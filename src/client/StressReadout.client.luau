@@ -1,0 +1,41 @@
+-- Stress-test readout, shown while a "/stress" test runs (src/server/Stress.luau): what the client draws, its frame
+-- rate, the snapshot data it receives and what a server tick costs.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local BugView = require(script.Parent.BugView)
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "TelhiStress"
+gui.ResetOnSpawn = false
+gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+local label = Instance.new("TextLabel")
+label.Size = UDim2.fromOffset(560, 26)
+label.Position = UDim2.new(0.5, -280, 0, 8)
+label.BackgroundColor3 = Color3.new(0, 0, 0)
+label.BackgroundTransparency = 0.35
+label.TextColor3 = Color3.new(1, 1, 1)
+label.Font = Enum.Font.Code
+label.TextSize = 16
+label.Parent = gui
+
+local frames = 0
+RunService.PreRender:Connect(function()
+	frames += 1
+end)
+
+while true do
+	local bytes0, frames0 = BugView.bytes, frames
+	task.wait(1)
+	gui.Enabled = ReplicatedStorage:GetAttribute("StressTest") ~= nil
+	local n = 0
+	for _ in BugView.bugs do
+		n += 1
+	end
+	label.Text = string.format(
+		"bugs %d | rigs %d | flips %d | dots %d | %d fps | snapshots %.1f KB/s | server tick %s ms",
+		n, BugView.rigs, BugView.flips, n - BugView.rigs - BugView.flips, frames - frames0, (BugView.bytes - bytes0) / 1024,
+		tostring(ReplicatedStorage:GetAttribute("BugStepMs") or "?")
+	)
+end

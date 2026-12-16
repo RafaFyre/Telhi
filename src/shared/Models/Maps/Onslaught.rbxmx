@@ -1,0 +1,2011 @@
+<roblox version="4">
+  <Item class="Model" referent="0">
+    <Properties>
+      <string name="Name">x</string>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+    <Item class="Part" referent="1">
+      <Properties>
+        <string name="Name">Ground</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>0</X>
+          <Y>-1</Y>
+          <Z>0</Z>
+          <R00>1</R00>
+          <R01>0</R01>
+          <R02>0</R02>
+          <R10>0</R10>
+          <R11>1</R11>
+          <R12>0</R12>
+          <R20>0</R20>
+          <R21>0</R21>
+          <R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9205850</Color3uint8>
+        <token name="Material">1360</token>
+        <Vector3 name="size">
+          <X>2400</X>
+          <Y>2</Y>
+          <Z>2400</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="2">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-1015.65412</X>
+          <Y>0.521445</Y>
+          <Z>-911.12684</Z>
+          <R00>0.728756</R00>
+          <R01>-0.023325</R01>
+          <R02>0.684376</R02>
+          <R10>0.018126</R10>
+          <R11>0.999727</R11>
+          <R12>0.014771</R12>
+          <R20>-0.684533</R20>
+          <R21>0.00164</R21>
+          <R22>0.72898</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>32.47572</X>
+          <Y>3.042891</Y>
+          <Z>16.082825</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="3">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-503.74362</X>
+          <Y>0.197137</Y>
+          <Z>-715.6274</Z>
+          <R00>-0.108109</R00>
+          <R01>-0.013277</R01>
+          <R02>0.99405</R02>
+          <R10>-0.243041</R10>
+          <R11>0.969922</R11>
+          <R12>-0.013477</R12>
+          <R20>-0.963973</R20>
+          <R21>-0.243052</R21>
+          <R22>-0.108084</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>27.960064</X>
+          <Y>2.394275</Y>
+          <Z>15.519379</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="4">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-525.13012</X>
+          <Y>8.81966</Y>
+          <Z>785.78156</Z>
+          <R00>-0.70923</R00>
+          <R01>-0.185097</R01>
+          <R02>0.680244</R02>
+          <R10>-0.233506</R10>
+          <R11>0.972127</R11>
+          <R12>0.021064</R12>
+          <R20>-0.665183</R20>
+          <R21>-0.143902</R21>
+          <R22>-0.732683</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>4.57463</X>
+          <Y>19.63932</Y>
+          <Z>5.163805</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="5">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>111.718352</X>
+          <Y>0.624381</Y>
+          <Z>252.97966</Z>
+          <R00>0.973313</R00>
+          <R01>0.192274</R01>
+          <R02>0.125266</R02>
+          <R10>-0.166066</R10>
+          <R11>0.966888</R11>
+          <R12>-0.193775</R12>
+          <R20>-0.158376</R20>
+          <R21>0.167801</R21>
+          <R22>0.973016</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>39.149742</X>
+          <Y>3.248761</Y>
+          <Z>23.818073</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="6">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-155.343292</X>
+          <Y>12.03454</Y>
+          <Z>-998.03368</Z>
+          <R00>-0.978438</R00>
+          <R01>0.119934</R01>
+          <R02>0.168149</R02>
+          <R10>0.118507</R10>
+          <R11>0.99278</R11>
+          <R12>-0.018534</R12>
+          <R20>-0.169157</R20>
+          <R21>0.001793</R21>
+          <R22>-0.985587</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>7.072063</X>
+          <Y>26.069078</Y>
+          <Z>5.706863</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="7">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-352.25232</X>
+          <Y>20.195522</Y>
+          <Z>-298.8242</Z>
+          <R00>-0.401573</R00>
+          <R01>-0.039455</R01>
+          <R02>0.914977</R02>
+          <R10>-0.264292</R10>
+          <R11>0.961559</R11>
+          <R12>-0.074531</R12>
+          <R20>-0.876863</R20>
+          <R21>-0.271751</R21>
+          <R22>-0.396564</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>4.533173</X>
+          <Y>42.391045</Y>
+          <Z>5.289708</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="8">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>383.247864</X>
+          <Y>0.655244</Y>
+          <Z>876.45332</Z>
+          <R00>-0.093511</R00>
+          <R01>0.008392</R01>
+          <R02>0.995583</R02>
+          <R10>-0.138814</R10>
+          <R11>0.990088</R11>
+          <R12>-0.021383</R12>
+          <R20>-0.985894</R20>
+          <R21>-0.1402</R21>
+          <R22>-0.091419</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>35.664436</X>
+          <Y>3.310489</Y>
+          <Z>23.79817</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="9">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>957.83668</X>
+          <Y>0.967506</Y>
+          <Z>702.95152</Z>
+          <R00>0.999793</R00>
+          <R01>-0.009642</R01>
+          <R02>0.017906</R02>
+          <R10>0.012869</R10>
+          <R11>0.981715</R11>
+          <R12>-0.189919</R12>
+          <R20>-0.015747</R20>
+          <R21>0.19011</R21>
+          <R22>0.981636</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>39.09677</X>
+          <Y>3.935013</Y>
+          <Z>18.228523</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="10">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>466.48492</X>
+          <Y>0.557553</Y>
+          <Z>102.949812</Z>
+          <R00>-0.428029</R00>
+          <R01>0.061687</R01>
+          <R02>0.901657</R02>
+          <R10>0.105044</R10>
+          <R11>0.994302</R11>
+          <R12>-0.018159</R12>
+          <R20>-0.897639</R20>
+          <R21>0.086941</R21>
+          <R22>-0.43207</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>39.423347</X>
+          <Y>3.115107</Y>
+          <Z>22.347391</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="11">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-390.24164</X>
+          <Y>20.650953</Y>
+          <Z>-547.3828</Z>
+          <R00>0.996436</R00>
+          <R01>-0.071204</R01>
+          <R02>0.045227</R02>
+          <R10>0.07459</R10>
+          <R11>0.994143</R11>
+          <R12>-0.078201</R12>
+          <R20>-0.039394</R20>
+          <R21>0.081295</R21>
+          <R22>0.995911</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>4.096291</X>
+          <Y>43.301907</Y>
+          <Z>7.333476</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="12">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>451.04748</X>
+          <Y>16.249565</Y>
+          <Z>1029.3102</Z>
+          <R00>-0.840854</R00>
+          <R01>-0.184998</R01>
+          <R02>0.508666</R02>
+          <R10>-0.177229</R10>
+          <R11>0.982073</R11>
+          <R12>0.064202</R12>
+          <R20>-0.511424</R20>
+          <R21>-0.036166</R21>
+          <R22>-0.858567</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>7.945101</X>
+          <Y>34.499134</Y>
+          <Z>7.21967</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="13">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-705.36492</X>
+          <Y>19.42351</Y>
+          <Z>-215.974152</Z>
+          <R00>-0.997381</R00>
+          <R01>0.065508</R01>
+          <R02>0.030648</R02>
+          <R10>0.068146</R10>
+          <R11>0.993153</R11>
+          <R12>0.094885</R12>
+          <R20>-0.024222</R20>
+          <R21>0.096725</R21>
+          <R22>-0.995016</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>7.254169</X>
+          <Y>40.84702</Y>
+          <Z>6.943677</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="14">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>947.20832</X>
+          <Y>18.435225</Y>
+          <Z>-22.422832</Z>
+          <R00>-0.171592</R00>
+          <R01>-0.002296</R01>
+          <R02>0.985165</R02>
+          <R10>-0.195362</R10>
+          <R11>0.980217</R11>
+          <R12>-0.031743</R12>
+          <R20>-0.965603</R20>
+          <R21>-0.197911</R21>
+          <R22>-0.168646</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.336031</X>
+          <Y>38.87045</Y>
+          <Z>7.415678</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="15">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-665.17176</X>
+          <Y>9.062613</Y>
+          <Z>-518.68444</Z>
+          <R00>0.969573</R00>
+          <R01>0.232819</R01>
+          <R02>0.075657</R02>
+          <R10>-0.243347</R10>
+          <R11>0.95028</R11>
+          <R12>0.194295</R12>
+          <R20>-0.02666</R20>
+          <R21>-0.206794</R21>
+          <R22>0.978021</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>5.910048</X>
+          <Y>20.125225</Y>
+          <Z>4.012844</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="16">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>1004.2568</X>
+          <Y>13.984933</Y>
+          <Z>-914.95088</Z>
+          <R00>0.419238</R00>
+          <R01>-0.074088</R01>
+          <R02>0.904848</R02>
+          <R10>0.103117</R10>
+          <R11>0.994101</R11>
+          <R12>0.03362</R12>
+          <R20>-0.902001</R20>
+          <R21>0.07921</R21>
+          <R22>0.424405</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>5.62015</X>
+          <Y>29.969866</Y>
+          <Z>6.929337</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="17">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>624.2376</X>
+          <Y>0.562637</Y>
+          <Z>62.37884</Z>
+          <R00>-0.739314</R00>
+          <R01>-0.190347</R01>
+          <R02>0.645897</R02>
+          <R10>-0.23907</R10>
+          <R11>0.970922</R11>
+          <R12>0.012485</R12>
+          <R20>-0.629492</R20>
+          <R21>-0.145184</R21>
+          <R22>-0.763322</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>25.304138</X>
+          <Y>3.125273</Y>
+          <Z>14.389692</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="18">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>679.8328</X>
+          <Y>0.356912</Y>
+          <Z>680.93852</Z>
+          <R00>0.421726</R00>
+          <R01>0.005829</R01>
+          <R02>0.906705</R02>
+          <R10>-0.148434</R10>
+          <R11>0.986933</R11>
+          <R12>0.062695</R12>
+          <R20>-0.894491</R20>
+          <R21>-0.161026</R21>
+          <R22>0.417081</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>25.745747</X>
+          <Y>2.713824</Y>
+          <Z>23.804895</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="19">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-199.600584</X>
+          <Y>0.33856</Y>
+          <Z>987.09792</Z>
+          <R00>-0.933664</R00>
+          <R01>0.040505</R01>
+          <R02>0.355853</R02>
+          <R10>-0.000979</R10>
+          <R11>0.993292</R11>
+          <R12>-0.11563</R12>
+          <R20>-0.358149</R20>
+          <R21>-0.108308</R21>
+          <R22>-0.927361</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>25.907864</X>
+          <Y>2.677119</Y>
+          <Z>18.05561</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="20">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>709.29004</X>
+          <Y>20.465986</Y>
+          <Z>-9.077032</Z>
+          <R00>0.86681</R00>
+          <R01>-0.100987</R01>
+          <R02>0.488305</R02>
+          <R10>0.160935</R10>
+          <R11>0.983529</R11>
+          <R12>-0.082278</R12>
+          <R20>-0.471954</R20>
+          <R21>0.149905</R21>
+          <R22>0.868786</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.790687</X>
+          <Y>42.931973</Y>
+          <Z>6.202618</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="21">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>228.20146</X>
+          <Y>7.857813</Y>
+          <Z>740.53932</Z>
+          <R00>-0.987875</R00>
+          <R01>-0.108656</R01>
+          <R02>0.11089</R02>
+          <R10>-0.092969</R10>
+          <R11>0.986063</R11>
+          <R12>0.137971</R12>
+          <R20>-0.124336</R20>
+          <R21>0.125989</R21>
+          <R22>-0.984209</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>5.181534</X>
+          <Y>17.715626</Y>
+          <Z>6.733844</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="22">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-899.79608</X>
+          <Y>0.828782</Y>
+          <Z>458.342744</Z>
+          <R00>-0.989297</R00>
+          <R01>-0.129785</R01>
+          <R02>0.066684</R02>
+          <R10>-0.139129</R10>
+          <R11>0.976768</R11>
+          <R12>-0.162994</R12>
+          <R20>-0.043981</R20>
+          <R21>-0.170527</R21>
+          <R22>-0.984371</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>34.60468</X>
+          <Y>3.657563</Y>
+          <Z>24.441078</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="23">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-226.52328</X>
+          <Y>0.725524</Y>
+          <Z>444.19968</Z>
+          <R00>0.643799</R00>
+          <R01>-0.129946</R01>
+          <R02>0.75408</R02>
+          <R10>0.239289</R10>
+          <R11>0.970239</R11>
+          <R12>-0.037098</R12>
+          <R20>-0.726818</R20>
+          <R21>0.204327</R21>
+          <R22>0.655734</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>30.593243</X>
+          <Y>3.451048</Y>
+          <Z>19.322556</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="24">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-749.17</X>
+          <Y>14.769529</Y>
+          <Z>462.8808</Z>
+          <R00>0.861078</R00>
+          <R01>0.20976</R01>
+          <R02>0.46319</R02>
+          <R10>-0.107164</R10>
+          <R11>0.965348</R11>
+          <R12>-0.237947</R12>
+          <R20>-0.497052</R20>
+          <R21>0.155254</R21>
+          <R22>0.853719</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.23814</X>
+          <Y>31.539059</Y>
+          <Z>7.552116</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="25">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>49.643736</X>
+          <Y>0.530114</Y>
+          <Z>-223.066328</Z>
+          <R00>0.0209</R00>
+          <R01>-0.005461</R01>
+          <R02>0.999767</R02>
+          <R10>0.122522</R10>
+          <R11>0.992462</R11>
+          <R12>0.00286</R12>
+          <R20>-0.992246</R20>
+          <R21>0.122434</R21>
+          <R22>0.021412</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>36.43163</X>
+          <Y>3.060227</Y>
+          <Z>23.619389</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="26">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>615.2492</X>
+          <Y>0.842791</Y>
+          <Z>-346.24826</Z>
+          <R00>-0.692936</R00>
+          <R01>-0.167577</R01>
+          <R02>0.701254</R02>
+          <R10>-0.365485</R10>
+          <R11>0.920031</R11>
+          <R12>-0.141292</R12>
+          <R20>-0.621498</R20>
+          <R21>-0.354204</R21>
+          <R22>-0.69877</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>39.24048</X>
+          <Y>3.685582</Y>
+          <Z>10.04014</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="27">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>856.59228</X>
+          <Y>0.793913</Y>
+          <Z>-475.757536</Z>
+          <R00>0.159922</R00>
+          <R01>-0.047323</R01>
+          <R02>0.985995</R02>
+          <R10>0.025721</R10>
+          <R11>0.998711</R11>
+          <R12>0.043762</R12>
+          <R20>-0.986794</R20>
+          <R21>0.018362</R21>
+          <R22>0.160933</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>21.55431</X>
+          <Y>3.587826</Y>
+          <Z>20.793718</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="28">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-862.26088</X>
+          <Y>0.271953</Y>
+          <Z>-247.09432</Z>
+          <R00>0.05434</R00>
+          <R01>0.00205</R01>
+          <R02>0.99852</R02>
+          <R10>-0.27014</R10>
+          <R11>0.962737</R11>
+          <R12>0.012725</R12>
+          <R20>-0.961287</R20>
+          <R21>-0.270431</R21>
+          <R22>0.052869</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>32.282864</X>
+          <Y>2.543907</Y>
+          <Z>17.46309</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="29">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-690.55004</X>
+          <Y>18.987062</Y>
+          <Z>566.3284</Z>
+          <R00>-0.613138</R00>
+          <R01>0.147293</R01>
+          <R02>0.776123</R02>
+          <R10>0.086251</R10>
+          <R11>0.989072</R11>
+          <R12>-0.119568</R12>
+          <R20>-0.785253</R20>
+          <R21>-0.00637</R21>
+          <R22>-0.619142</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.767381</X>
+          <Y>39.974125</Y>
+          <Z>4.147789</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="30">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>706.8846</X>
+          <Y>8.101054</Y>
+          <Z>300.26068</Z>
+          <R00>0.689608</R00>
+          <R01>-0.007423</R01>
+          <R02>0.724145</R02>
+          <R10>0.094541</R10>
+          <R11>0.992313</R11>
+          <R12>-0.07986</R12>
+          <R20>-0.717985</R20>
+          <R21>0.123534</R21>
+          <R22>0.685008</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>4.379095</X>
+          <Y>18.202108</Y>
+          <Z>7.953601</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="31">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>580.73396</X>
+          <Y>0.238876</Y>
+          <Z>-702.4782</Z>
+          <R00>0.956577</R00>
+          <R01>0.275001</R01>
+          <R02>0.096619</R02>
+          <R10>-0.248119</R10>
+          <R11>0.94219</R11>
+          <R12>-0.2252</R12>
+          <R20>-0.152964</R20>
+          <R21>0.191448</R21>
+          <R22>0.96951</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>19.261465</X>
+          <Y>2.477751</Y>
+          <Z>13.06947</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="32">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>875.84936</X>
+          <Y>0.170679</Y>
+          <Z>-33.822404</Z>
+          <R00>-0.292251</R00>
+          <R01>0.03907</R01>
+          <R02>0.955543</R02>
+          <R10>-0.110975</R10>
+          <R11>0.99103</R11>
+          <R12>-0.074462</R12>
+          <R20>-0.949881</R20>
+          <R21>-0.127803</R21>
+          <R22>-0.285294</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>32.626884</X>
+          <Y>2.341357</Y>
+          <Z>17.771196</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="33">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-894.91828</X>
+          <Y>20.306576</Y>
+          <Z>145.9632</Z>
+          <R00>0.626262</R00>
+          <R01>0.057434</R01>
+          <R02>0.777494</R02>
+          <R10>-0.248403</R10>
+          <R11>0.960006</R11>
+          <R12>0.12917</R12>
+          <R20>-0.73898</R20>
+          <R21>-0.274026</R21>
+          <R22>0.615482</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>4.223167</X>
+          <Y>42.61315</Y>
+          <Z>5.091243</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="34">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>673.11488</X>
+          <Y>0.864764</Y>
+          <Z>761.34864</Z>
+          <R00>-0.553328</R00>
+          <R01>-0.063804</R01>
+          <R02>0.830516</R02>
+          <R10>-0.01393</R10>
+          <R11>0.997631</R11>
+          <R12>0.067362</R12>
+          <R20>-0.832847</R20>
+          <R21>0.025704</R21>
+          <R22>-0.552907</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>32.692493</X>
+          <Y>3.729528</Y>
+          <Z>19.56407</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="35">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>332.54832</X>
+          <Y>15.473197</Y>
+          <Z>-359.04276</Z>
+          <R00>-0.608447</R00>
+          <R01>-0.095097</R01>
+          <R02>0.787876</R02>
+          <R10>-0.188577</R10>
+          <R11>0.981683</R11>
+          <R12>-0.027141</R12>
+          <R20>-0.770864</R20>
+          <R21>-0.165089</R21>
+          <R22>-0.615235</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>5.986043</X>
+          <Y>32.946396</Y>
+          <Z>6.700682</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="36">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-225.26976</X>
+          <Y>14.603385</Y>
+          <Z>656.3114</Z>
+          <R00>0.969174</R00>
+          <R01>0.047244</R01>
+          <R02>0.241807</R02>
+          <R10>-0.030159</R10>
+          <R11>0.996811</R11>
+          <R12>-0.073877</R12>
+          <R20>-0.244526</R20>
+          <R21>0.064307</R21>
+          <R22>0.967508</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.215584</X>
+          <Y>31.206772</Y>
+          <Z>6.637973</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="37">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>441.63064</X>
+          <Y>0.975648</Y>
+          <Z>24.627348</Z>
+          <R00>0.164782</R00>
+          <R01>0.027488</R01>
+          <R02>0.985947</R02>
+          <R10>-0.00988</R10>
+          <R11>0.999607</R11>
+          <R12>-0.026218</R12>
+          <R20>-0.98628</R20>
+          <R21>-0.005421</R21>
+          <R22>0.164989</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>22.908697</X>
+          <Y>3.951297</Y>
+          <Z>10.945042</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="38">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-571.08824</X>
+          <Y>0.944759</Y>
+          <Z>738.02852</Z>
+          <R00>0.822372</R00>
+          <R01>0.231448</R01>
+          <R02>0.519746</R02>
+          <R10>-0.276395</R10>
+          <R11>0.960998</R11>
+          <R12>0.009388</R12>
+          <R20>-0.497302</R20>
+          <R21>-0.151375</R21>
+          <R22>0.854269</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>28.364279</X>
+          <Y>3.889518</Y>
+          <Z>12.497461</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="39">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>546.00512</X>
+          <Y>16.473646</Y>
+          <Z>-590.79</Z>
+          <R00>-0.974963</R00>
+          <R01>-0.121146</R01>
+          <R02>0.186467</R02>
+          <R10>-0.119286</R10>
+          <R11>0.992633</R11>
+          <R12>0.021206</R12>
+          <R20>-0.187663</R20>
+          <R21>-0.001568</R21>
+          <R22>-0.982232</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>5.927798</X>
+          <Y>34.947292</Y>
+          <Z>5.247865</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="40">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>405.8992</X>
+          <Y>8.285737</Y>
+          <Z>-415.8815</Z>
+          <R00>-0.505076</R00>
+          <R01>0.097829</R01>
+          <R02>0.857513</R02>
+          <R10>0.166563</R10>
+          <R11>0.985926</R11>
+          <R12>-0.014373</R12>
+          <R20>-0.84685</R20>
+          <R21>0.135571</R21>
+          <R22>-0.514262</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.538082</X>
+          <Y>18.571474</Y>
+          <Z>6.187212</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="41">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>156.0158</X>
+          <Y>0.613685</Y>
+          <Z>576.34624</Z>
+          <R00>-0.516373</R00>
+          <R01>0.08238</R01>
+          <R02>0.852392</R02>
+          <R10>0.207402</R10>
+          <R11>0.97776</R11>
+          <R12>0.031147</R12>
+          <R20>-0.830869</R20>
+          <R21>0.192871</R21>
+          <R22>-0.521974</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>33.816048</X>
+          <Y>3.22737</Y>
+          <Z>19.225183</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="42">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>783.15544</X>
+          <Y>0.150208</Y>
+          <Z>747.34252</Z>
+          <R00>0.779026</R00>
+          <R01>-0.193586</R01>
+          <R02>0.596359</R02>
+          <R10>0.399766</R10>
+          <R11>0.886093</R11>
+          <R12>-0.234577</R12>
+          <R20>-0.483018</R20>
+          <R21>0.421145</R21>
+          <R22>0.767678</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>30.66878</X>
+          <Y>2.300415</Y>
+          <Z>13.824685</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="43">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>514.05316</X>
+          <Y>0.183037</Y>
+          <Z>38.81356</Z>
+          <R00>-0.439958</R00>
+          <R01>-0.045514</R01>
+          <R02>0.896864</R02>
+          <R10>0.004922</R10>
+          <R11>0.998578</R11>
+          <R12>0.05309</R12>
+          <R20>-0.898005</R20>
+          <R21>0.027772</R21>
+          <R22>-0.439108</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>21.782946</X>
+          <Y>2.366073</Y>
+          <Z>14.908078</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="44">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-392.5068</X>
+          <Y>10.298146</Y>
+          <Z>911.8462</Z>
+          <R00>-0.596132</R00>
+          <R01>-0.182752</R01>
+          <R02>0.781811</R02>
+          <R10>-0.500704</R10>
+          <R11>0.84582</R11>
+          <R12>-0.184074</R12>
+          <R20>-0.627632</R20>
+          <R21>-0.501189</R21>
+          <R22>-0.595725</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>4.604722</X>
+          <Y>22.596292</Y>
+          <Z>6.931354</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="45">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>16.271364</X>
+          <Y>0.770184</Y>
+          <Z>980.6786</Z>
+          <R00>-0.479956</R00>
+          <R01>0.076965</R01>
+          <R02>0.87391</R02>
+          <R10>0.08917</R10>
+          <R11>0.995265</R11>
+          <R12>-0.038681</R12>
+          <R20>-0.872749</R20>
+          <R21>0.059361</R21>
+          <R22>-0.484546</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>24.651907</X>
+          <Y>3.540369</Y>
+          <Z>14.123569</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="46">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>496.15444</X>
+          <Y>0.06359</Y>
+          <Z>-249.380064</Z>
+          <R00>-0.719078</R00>
+          <R01>-0.147422</R01>
+          <R02>0.679113</R02>
+          <R10>-0.307337</R10>
+          <R11>0.943939</R11>
+          <R12>-0.120513</R12>
+          <R20>-0.623274</R20>
+          <R21>-0.295375</R21>
+          <R22>-0.724074</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>21.154127</X>
+          <Y>2.127181</Y>
+          <Z>15.980194</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="47">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-836.99992</X>
+          <Y>0.583832</Y>
+          <Z>-343.54876</Z>
+          <R00>0.982315</R00>
+          <R01>0.180767</R01>
+          <R02>0.048802</R02>
+          <R10>-0.16636</R10>
+          <R11>0.962217</R11>
+          <R12>-0.215554</R12>
+          <R20>-0.085923</R20>
+          <R21>0.203623</R21>
+          <R22>0.975272</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>37.20239</X>
+          <Y>3.167665</Y>
+          <Z>20.946905</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="48">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-722.40868</X>
+          <Y>6.593582</Y>
+          <Z>-90.83538</Z>
+          <R00>0.562886</R00>
+          <R01>0.158318</R01>
+          <R02>0.811231</R02>
+          <R10>-0.30529</R10>
+          <R11>0.951903</R11>
+          <R12>0.026059</R12>
+          <R20>-0.768087</R20>
+          <R21>-0.262329</R21>
+          <R22>0.584145</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>4.036021</X>
+          <Y>15.187165</Y>
+          <Z>6.537858</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="49">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>565.89544</X>
+          <Y>0.985807</Y>
+          <Z>759.69404</Z>
+          <R00>-0.895491</R00>
+          <R01>0.172252</R01>
+          <R02>0.410396</R02>
+          <R10>0.14773</R10>
+          <R11>0.984832</R11>
+          <R12>-0.091006</R12>
+          <R20>-0.419847</R20>
+          <R21>-0.020867</R21>
+          <R22>-0.907355</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>32.971874</X>
+          <Y>3.971614</Y>
+          <Z>24.424917</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="50">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>908.02592</X>
+          <Y>0.303003</Y>
+          <Z>405.25844</Z>
+          <R00>-0.708125</R00>
+          <R01>-0.190672</R01>
+          <R02>0.679855</R02>
+          <R10>-0.321459</R10>
+          <R11>0.944334</R11>
+          <R12>-0.069979</R12>
+          <R20>-0.628667</R20>
+          <R21>-0.268099</R21>
+          <R22>-0.73</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>23.021416</X>
+          <Y>2.606005</Y>
+          <Z>21.930956</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="51">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>162.62176</X>
+          <Y>20.074173</Y>
+          <Z>-541.0014</Z>
+          <R00>-0.233741</R00>
+          <R01>-0.00272</R01>
+          <R02>0.972295</R02>
+          <R10>-0.290631</R10>
+          <R11>0.954473</R11>
+          <R12>-0.067198</R12>
+          <R20>-0.927846</R20>
+          <R21>-0.298286</R21>
+          <R22>-0.22389</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>6.652025</X>
+          <Y>42.148346</Y>
+          <Z>5.199543</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="52">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-935.64208</X>
+          <Y>17.500414</Y>
+          <Z>-203.327332</Z>
+          <R00>-0.772478</R00>
+          <R01>0.001596</R01>
+          <R02>0.635039</R02>
+          <R10>0.105136</R10>
+          <R11>0.986518</R11>
+          <R12>0.125411</R12>
+          <R20>-0.626278</R20>
+          <R21>0.163642</R21>
+          <R22>-0.762232</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.709396</X>
+          <Y>37.000828</Y>
+          <Z>7.192689</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="53">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>853.6836</X>
+          <Y>0.338632</Y>
+          <Z>58.52138</Z>
+          <R00>0.015546</R00>
+          <R01>0.000938</R01>
+          <R02>0.999879</R02>
+          <R10>0.116689</R10>
+          <R11>0.993165</R11>
+          <R12>-0.002746</R12>
+          <R20>-0.993047</R20>
+          <R21>0.116717</R21>
+          <R22>0.01533</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>38.098873</X>
+          <Y>2.677264</Y>
+          <Z>23.646315</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="54">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-6.66328</X>
+          <Y>0.761045</Y>
+          <Z>953.65948</Z>
+          <R00>-0.638826</R00>
+          <R01>0.046225</R01>
+          <R02>0.767962</R02>
+          <R10>0.133156</R10>
+          <R11>0.989772</R11>
+          <R12>0.05119</R12>
+          <R20>-0.757741</R20>
+          <R21>0.13496</R21>
+          <R22>-0.638447</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>23.61791</X>
+          <Y>3.522091</Y>
+          <Z>21.241636</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="55">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-865.09508</X>
+          <Y>0.405512</Y>
+          <Z>604.40788</Z>
+          <R00>-0.034046</R00>
+          <R01>-0.00153</R01>
+          <R02>0.999419</R02>
+          <R10>0.121142</R10>
+          <R11>0.992619</R11>
+          <R12>0.005646</R12>
+          <R20>-0.992051</R20>
+          <R21>0.121264</R21>
+          <R22>-0.03361</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>19.469597</X>
+          <Y>2.811025</Y>
+          <Z>21.086079</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="56">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>1019.914</X>
+          <Y>0.570123</Y>
+          <Z>-726.69408</Z>
+          <R00>0.283137</R00>
+          <R01>-0.030347</R01>
+          <R02>0.958599</R02>
+          <R10>0.131926</R10>
+          <R11>0.991231</R11>
+          <R12>-0.007586</R12>
+          <R20>-0.949963</R20>
+          <R21>0.128612</R21>
+          <R22>0.284658</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>20.87414</X>
+          <Y>3.140245</Y>
+          <Z>17.052189</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="57">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>704.29124</X>
+          <Y>7.585193</Y>
+          <Z>-834.41408</Z>
+          <R00>-0.429156</R00>
+          <R01>-0.039806</R01>
+          <R02>0.902353</R02>
+          <R10>-0.18992</R10>
+          <R11>0.980671</R11>
+          <R12>-0.047065</R12>
+          <R20>-0.883037</R20>
+          <R21>-0.191573</R21>
+          <R22>-0.428421</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>7.44308</X>
+          <Y>17.170385</Y>
+          <Z>7.264526</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="58">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-580.505</X>
+          <Y>8.033745</Y>
+          <Z>-735.12984</Z>
+          <R00>-0.382893</R00>
+          <R01>0.003105</R01>
+          <R02>0.923787</R02>
+          <R10>-0.231281</R10>
+          <R11>0.967825</R11>
+          <R12>-0.099115</R12>
+          <R20>-0.894373</R20>
+          <R21>-0.251604</R21>
+          <R22>-0.369855</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>6.430505</X>
+          <Y>18.06749</Y>
+          <Z>7.885961</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="59">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>631.2112</X>
+          <Y>0.184778</Y>
+          <Z>892.90288</Z>
+          <R00>0.574607</R00>
+          <R01>0.022457</R01>
+          <R02>0.818121</R02>
+          <R10>-0.172677</R10>
+          <R11>0.980448</R11>
+          <R12>0.094366</R12>
+          <R20>-0.800006</R20>
+          <R21>-0.195494</R21>
+          <R22>0.56725</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>15.807396</X>
+          <Y>2.369556</Y>
+          <Z>18.823456</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="60">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-823.18476</X>
+          <Y>0.65404</Y>
+          <Z>-44.953876</Z>
+          <R00>0.432172</R00>
+          <R01>0.109477</R01>
+          <R02>0.895121</R02>
+          <R10>-0.261392</R10>
+          <R11>0.965198</R11>
+          <R12>0.008154</R12>
+          <R20>-0.863077</R20>
+          <R21>-0.237502</R21>
+          <R22>0.445748</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>38.680656</X>
+          <Y>3.308081</Y>
+          <Z>19.903013</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="61">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>149.59348</X>
+          <Y>0.255821</Y>
+          <Z>249.100264</Z>
+          <R00>-0.593493</R00>
+          <R01>0.15789</R01>
+          <R02>0.7892</R02>
+          <R10>0.252156</R10>
+          <R11>0.967678</R11>
+          <R12>-0.003971</R12>
+          <R20>-0.764319</R20>
+          <R21>0.196645</R21>
+          <R22>-0.614124</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>16.854383</X>
+          <Y>2.511641</Y>
+          <Z>11.072224</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="62">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>560.805</X>
+          <Y>19.048323</Y>
+          <Z>943.79144</Z>
+          <R00>0.711401</R00>
+          <R01>-0.133483</R01>
+          <R02>0.689994</R02>
+          <R10>-0.001894</R10>
+          <R11>0.981429</R11>
+          <R12>0.191815</R12>
+          <R20>-0.702784</R20>
+          <R21>-0.137764</R21>
+          <R22>0.697937</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>7.526248</X>
+          <Y>40.096645</Y>
+          <Z>5.854847</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="63">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-275.73628</X>
+          <Y>0.50895</Y>
+          <Z>606.50892</Z>
+          <R00>-0.489842</R00>
+          <R01>-0.062485</R01>
+          <R02>0.869569</R02>
+          <R10>-0.023352</R10>
+          <R11>0.998011</R11>
+          <R12>0.05856</R12>
+          <R20>-0.871498</R20>
+          <R21>0.008379</R21>
+          <R22>-0.490327</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>25.267372</X>
+          <Y>3.0179</Y>
+          <Z>21.699017</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="64">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>933.02136</X>
+          <Y>15.807574</Y>
+          <Z>680.94872</Z>
+          <R00>0.97494</R00>
+          <R01>0.140175</R01>
+          <R02>0.17275</R02>
+          <R10>-0.179085</R10>
+          <R11>0.955206</R11>
+          <R12>0.235605</R12>
+          <R20>-0.131986</R20>
+          <R21>-0.260638</R21>
+          <R22>0.956372</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>5.980351</X>
+          <Y>33.615147</Y>
+          <Z>7.334285</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="65">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>680.66112</X>
+          <Y>0.327885</Y>
+          <Z>972.06848</Z>
+          <R00>0.078246</R00>
+          <R01>0.014505</R01>
+          <R02>0.996829</R02>
+          <R10>-0.414211</R10>
+          <R11>0.909977</R11>
+          <R12>0.019272</R12>
+          <R20>-0.906811</R20>
+          <R21>-0.414405</R21>
+          <R22>0.07721</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>26.383587</X>
+          <Y>2.655769</Y>
+          <Z>15.596644</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="66">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>-344.92096</X>
+          <Y>20.684315</Y>
+          <Z>66.011764</Z>
+          <R00>-0.953339</R00>
+          <R01>0.194754</R01>
+          <R02>0.230687</R02>
+          <R10>0.136758</R10>
+          <R11>0.959797</R11>
+          <R12>-0.245127</R12>
+          <R20>-0.269152</R20>
+          <R21>-0.20214</R21>
+          <R22>-0.941646</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9868945</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size">
+          <X>6.53467</X>
+          <Y>43.36863</Y>
+          <Z>7.992768</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="67">
+      <Properties>
+        <string name="Name">Ruin</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>779.67552</X>
+          <Y>0.829948</Y>
+          <Z>-105.362756</Z>
+          <R00>0.277646</R00>
+          <R01>0.075148</R01>
+          <R02>0.95774</R02>
+          <R10>-0.455984</R10>
+          <R11>0.887789</R11>
+          <R12>0.062529</R12>
+          <R20>-0.845572</R20>
+          <R21>-0.454075</R21>
+          <R22>0.280757</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7882280</Color3uint8>
+        <token name="Material">1040</token>
+        <Vector3 name="size">
+          <X>37.930786</X>
+          <Y>3.659896</Y>
+          <Z>15.098683</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="68">
+      <Properties>
+        <string name="Name">FoodStash</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>0</X>
+          <Y>2</Y>
+          <Z>0</Z>
+          <R00>0</R00>
+          <R01>-1</R01>
+          <R02>0</R02>
+          <R10>1</R10>
+          <R11>0</R11>
+          <R12>0</R12>
+          <R20>0</R20>
+          <R21>0</R21>
+          <R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">15779920</Color3uint8>
+        <token name="Material">1296</token>
+        <token name="shape">2</token>
+        <Vector3 name="size">
+          <X>4</X>
+          <Y>12</Y>
+          <Z>12</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+    <Item class="SpawnLocation" referent="69">
+      <Properties>
+        <string name="Name">HeroSpawn</string>
+        <bool name="Anchored">true</bool>
+        <token name="BottomSurface">0</token>
+        <CoordinateFrame name="CFrame">
+          <X>0</X>
+          <Y>0.5</Y>
+          <Z>50</Z>
+          <R00>1</R00>
+          <R01>0</R01>
+          <R02>0</R02>
+          <R10>0</R10>
+          <R11>1</R11>
+          <R12>0</R12>
+          <R20>0</R20>
+          <R21>0</R21>
+          <R22>1</R22>
+        </CoordinateFrame>
+        <Color3uint8 name="Color3uint8">15104040</Color3uint8>
+        <int name="Duration">0</int>
+        <token name="Material">256</token>
+        <Vector3 name="size">
+          <X>12</X>
+          <Y>1</Y>
+          <Z>12</Z>
+        </Vector3>
+        <token name="TopSurface">0</token>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>

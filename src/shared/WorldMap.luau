@@ -1,0 +1,29 @@
+-- Points of interest on the world map. Each one is its own Roblox server (see server/Cities.luau).
+-- pos (on the map's ground plane, roughly -110..110 by -70..70) decides which POIs link in campaigns.
+-- Its look is the model Models/Maps/WorldMap/Pois/<id>; keep that model at the same spot.
+local WorldMap = {}
+
+WorldMap.list = {
+	{ id = "glasshollow", name = "Glasshollow", kind = "city", pos = Vector2.new(-70, -35), heroes = 1,
+		blurb = "Shattered glass towers, where the old humans stacked themselves into the sky." },
+	{ id = "rustspires", name = "The Rust Spires", kind = "city", pos = Vector2.new(15, -45), heroes = 2,
+		blurb = "A forest of corroded pylons humming with leftover current." },
+	{ id = "drownedmall", name = "The Drowned Mall", kind = "city", pos = Vector2.new(75, 20), heroes = 1,
+		blurb = "Half-sunk halls full of plastic treasure and things that bite." },
+	{ id = "signalhill", name = "Signal Hill", kind = "city", pos = Vector2.new(-20, 40), heroes = 2,
+		blurb = "A dead radio mast. Whoever holds it sees the whole valley." },
+	{ id = "kesh", name = "Mound of Kesh", kind = "hive", pos = Vector2.new(-95, 35), heroes = 1,
+		blurb = "An ancient hive grown through a buried highway." },
+	{ id = "amberdeep", name = "Amberdeep Hive", kind = "hive", pos = Vector2.new(55, -5), heroes = 2,
+		blurb = "Its walls are sap, and its larders are the richest in the ruins." },
+	{ id = "cinderveil", name = "Cinderveil Hive", kind = "hive", pos = Vector2.new(95, -50), heroes = 1,
+		blurb = "Built in the ash of the last fire. Nothing grows here but the hive." },
+}
+
+WorldMap.byId = {}
+for _, poi in WorldMap.list do
+	assert(not WorldMap.byId[poi.id], "duplicate POI id " .. poi.id)
+	WorldMap.byId[poi.id] = poi
+end
+
+return WorldMap

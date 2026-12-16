@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telhi</title>
+<meta name="description" content="A multiplayer Roblox game: bug civilisations fight over the ruins humanity left behind.">
+<style>
+  :root { --bg:#16130f; --panel:#221d17; --ink:#ece4d6; --dim:#a89b87; --gold:#d9a441; --red:#b5463a; --blue:#4a7fc1; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 system-ui, sans-serif; }
+  main { max-width:920px; margin:0 auto; padding:0 20px 64px; }
+  header { text-align:center; padding:72px 0 32px; }
+  h1 { font-size:clamp(3rem, 10vw, 5.5rem); margin:0; letter-spacing:.08em; color:var(--gold); }
+  .tag { color:var(--dim); font-size:1.15rem; max-width:560px; margin:8px auto 0; }
+  h2 { color:var(--gold); border-bottom:1px solid #3a3128; padding-bottom:6px; margin-top:48px; }
+  .army { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; margin:24px 0; }
+  .army figure { margin:0; text-align:center; width:104px; }
+  .army img { width:96px; height:96px; image-rendering:auto; }
+  .army figcaption { font-size:.8rem; color:var(--dim); }
+  .vs { width:100%; text-align:center; color:var(--dim); font-size:.85rem; letter-spacing:.2em; margin:4px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:16px; }
+  .card { background:var(--panel); border-radius:8px; padding:16px 18px; }
+  .card h3 { margin:0 0 6px; font-size:1.05rem; }
+  .card p { margin:0; color:var(--dim); }
+  kbd { background:#3a3128; border-radius:4px; padding:1px 6px; font-size:.85em; }
+  code { background:#2c251e; padding:1px 5px; border-radius:4px; font-size:.9em; }
+  table { border-collapse:collapse; width:100%; }
+  td { padding:6px 8px; border-bottom:1px solid #2c251e; vertical-align:top; }
+  td:first-child { white-space:nowrap; }
+  a { color:var(--gold); }
+  footer { text-align:center; color:var(--dim); font-size:.85rem; margin-top:56px; }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>TELHI</h1>
+  <p class="tag">Humanity has been gone for thousands of years. Now the Telhi, the bug civilisations, fight over the ruins.</p>
+</header>
+
+<div class="army" id="allies"></div>
+<div class="vs">THE TELHI · VS · THE SWARM</div>
+<div class="army" id="enemies"></div>
+
+<h2>Onslaught</h2>
+<p>A multiplayer Roblox game for 12 heroes. Everyone defends the <strong>food stash</strong> at the heart of the ruins against a siege of 10 waves. The attackers march from three camps, thousands strong, in blocks of 20 under their own generals. Kill a camp's general and that camp falls back.</p>
+
+<div class="grid">
+  <div class="card"><h3>Armies, not mobs</h3><p>Troops fight in ranked blocks. Worn front blocks are relieved from the queue behind them, and nothing walks through anything.</p></div>
+  <div class="card"><h3>Command your creeps</h3><p>Every hero leads up to 100 creeps from the stash. Rally them to a point, call them back, or take the top-down Strategic View and move them by hand.</p></div>
+  <div class="card"><h3>Carnage</h3><p>Between sieges, two armies of 100,008 bugs each clash in open battle until one side breaks.</p></div>
+  <div class="card"><h3>Objectives and upgrades</h3><p>Hold points and carry food home for supplies, then spend them between waves on reserves and fortifications.</p></div>
+  <div class="card"><h3>Never short a player</h3><p>Empty seats are filled by AI heroes that fight, retreat when hurt and use their abilities.</p></div>
+  <div class="card"><h3>Thousands on screen</h3><p>Bugs are data on the server, sent as packed snapshots and drawn in render tiers on the client.</p></div>
+</div>
+
+<h2>Controls</h2>
+<table>
+  <tr><td>Click, <kbd>F</kbd>, R2</td><td>Strike</td></tr>
+  <tr><td><kbd>R</kbd></td><td>Rally your creeps to where you're pointing</td></tr>
+  <tr><td><kbd>Q</kbd></td><td>Creeps follow you</td></tr>
+  <tr><td><kbd>`</kbd></td><td>Strategic View: drag to select, right-click to move, WASD to pan</td></tr>
+  <tr><td>Hold <kbd>Left Alt</kbd></td><td>Free the mouse cursor</td></tr>
+</table>
+
+<h2>Run it</h2>
+<ol>
+  <li>Install <a href="https://rojo.space">Rojo</a> (the CLI and the Studio plugin).</li>
+  <li>Run <code>rojo serve</code> in the project folder.</li>
+  <li>In Roblox Studio, open a new Baseplate, click Connect in the Rojo plugin, then Play.</li>
+</ol>
+<p>Stress test: type <code>/stress 2000</code> in chat to add 2,000 bugs, <code>/stress 0</code> to clear them.</p>
+
+<h2>Status</h2>
+<p>Prototype: one Onslaught match is playable. Still to come: the world map with one server per city, hero select and the full roster of 39 heroes, the other modes, and the middle render tiers. The <a href="Telhi%20design%20doc%20(was%20Bug%20Heroes%203).pdf">design doc</a> has the full plan.</p>
+
+<footer>Telhi · a Roblox game in development</footer>
+</main>
+<script>
+  const units = ["Flea", "Sword_Flea", "Rifle_Flea", "Flea_Gunner", "Flea_Shielder", "Hungry_Bug", "War_Snail"];
+  const imgs = [];
+  for (const side of ["ally", "enemy"]) {
+    const row = document.getElementById(side === "ally" ? "allies" : "enemies");
+    for (const u of units) {
+      const f = document.createElement("figure");
+      const img = new Image();
+      img.alt = u.replace(/_/g, " ");
+      img.dataset.base = `img/${u}_${side}_front_walk_`;
+      img.src = img.dataset.base + "0.png";
+      f.append(img, Object.assign(document.createElement("figcaption"), { textContent: img.alt }));
+      row.append(f);
+      imgs.push(img);
+    }
+  }
+  // walk cycle: preload every frame first so swaps hit the cache (no flicker); stays still if any frame fails or reduced-motion is on
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const loads = imgs.flatMap(i => [0, 1, 2, 3].map(n => new Promise((ok, fail) => {
+      const p = new Image(); p.onload = ok; p.onerror = fail; p.src = i.dataset.base + n + ".png";
+    })));
+    Promise.all(loads).then(() => {
+      let frame = 0;
+      setInterval(() => { frame = (frame + 1) % 4; for (const i of imgs) i.src = i.dataset.base + frame + ".png"; }, 160);
+    }, () => {});
+  }
+</script>
+</body>
+</html>
