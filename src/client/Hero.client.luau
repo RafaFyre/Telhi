@@ -239,6 +239,21 @@ local function swingFx()
 	Debris:AddItem(sound, 1)
 end
 
+-- A ranged hero's shot, heard at once on this client (the mortar's deeper). Only you hear your own shots.
+local SHOT = "rbxassetid://120199496780539" -- hero_fly_rifle
+local function shotFx(gun)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root or player:GetAttribute("Ammo") == "RELOADING" then
+		return -- the server won't fire it
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId, sound.Volume = SHOT, 0.5
+	sound.PlaybackSpeed = if gun.lob then 0.55 else 1
+	sound.Parent = root
+	sound:Play()
+	Debris:AddItem(sound, 2)
+end
+
 -- Armor clang when your hero takes a hit.
 local CLANGS = { "rbxassetid://106040911127859", "rbxassetid://83405905801422" } -- enemy_armor_ant_armor_hit1, 2
 local lastClang = 0
@@ -288,6 +303,9 @@ task.spawn(function()
 		if hud.Visible then
 			local hero = Heroes.active(player)
 			tab.Text = string.upper(hero.name .. "  \\  " .. hero.title)
+			if hero.gun then -- ranged heroes: what's in the clip (the server keeps the count)
+				tab.Text ..= "   " .. (player:GetAttribute("Ammo") or `{hero.gun.clip}/{hero.gun.clip}`)
+			end
 			local left = readyAt - os.clock()
 			local shade = slots[1].Shade :: TextLabel
 			shade.Size = UDim2.fromScale(1, math.clamp(left / hero.ability.cooldown, 0, 1))
@@ -322,12 +340,19 @@ local function bindAll()
 		if player:GetAttribute("Strategic") then
 			return -- clicks select units in Strategic View
 		end
-		if os.clock() - lastSwing < STRIKE_COOLDOWN then
+		local gun = Heroes.active(player).gun
+		if os.clock() - lastSwing < (if gun then gun.rate else STRIKE_COOLDOWN) then
 			return -- matches the server's cooldown, so the swing you see is a swing that lands
 		end
 		lastSwing = os.clock()
-		strike:FireServer()
-		swingFx()
+		if gun then
+			-- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
+			shotFx(gun)
+			strike:FireServer(mouse.Hit.Position)
+		else
+			strike:FireServer()
+			swingFx()
+		end
 	end, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
 
 	bind("Ability", useAbility, Enum.KeyCode.E, Enum.KeyCode.ButtonX)

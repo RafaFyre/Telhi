@@ -12,6 +12,26 @@ function Rules.damage(damage: number, ap: number, light: number, heavy: number):
 	return math.max(1, math.floor(d))
 end
 
+-- Weight, on one scale (a Flea is 1): mass (how heavy a body is), heft (a melee weapon), shell (a bullet).
+-- Knockback: studs a hit throws its target, heft or shell past the target's mass.
+Rules.KNOCK = 1.2
+function Rules.knockback(heft: number, mass: number): number
+	return math.max(0, heft - mass) * Rules.KNOCK
+end
+
+-- Of an overlap between two bodies, the share `mine` moves: the other's mass over both, so heavy shoves light.
+function Rules.share(mine: number, theirs: number): number
+	return theirs / (mine + theirs)
+end
+
+-- Seconds a shell stops a body in its tracks: none unless the shell is at least as heavy as the body.
+function Rules.stagger(shell: number, mass: number): number
+	if shell < mass then
+		return 0
+	end
+	return math.min(1.5, 0.3 + (shell - mass) * 0.08)
+end
+
 -- Waves grow with the wave number and with every player past the first.
 function Rules.waveSize(wave: number, players: number, w): number
 	return math.floor((w.base + w.perWave * (wave - 1)) * (1 + w.perExtraPlayer * math.max(0, players - 1)))
@@ -57,6 +77,12 @@ function Rules.selfTest()
 	assert(Rules.damage(20, 0, 0, 3) == 10, "heavy armor halves the hit")
 	assert(Rules.damage(20, 3, 0, 3) == 20, "enough armor piercing ignores heavy armor")
 	assert(Rules.damage(20, 1, 4, 3) == 8, "both: light first, then heavy halves")
+
+	assert(Rules.knockback(1, 1) == 0 and Rules.knockback(1, 8) == 0, "light weapons don't move equal or heavier bodies")
+	assert(math.abs(Rules.knockback(12, 2) - 10 * Rules.KNOCK) < 1e-9, "knockback grows with heft past mass")
+	assert(Rules.share(1, 1) == 0.5, "equal masses split an overlap")
+	assert(Rules.share(8, 1) < 0.2 and Rules.share(1, 8) > 0.8, "heavy shoves light")
+	assert(Rules.stagger(1, 8) == 0 and Rules.stagger(8, 8) == 0.3 and Rules.stagger(100, 1) == 1.5, "stagger")
 
 	local w = { base = 6, perWave = 3, perExtraPlayer = 0.5 }
 	assert(Rules.waveSize(1, 1, w) == 6, "first wave, solo")

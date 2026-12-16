@@ -204,7 +204,8 @@ local function track(m: Instance)
 			else math.pi
 	end
 	-- Other heroes' swings get the sword sound here; your own plays at once from Hero.client's strike instead.
-	local otherHero = m.Name == "HeroBody" and m.Parent ~= Players.LocalPlayer.Character
+	-- Ranged heroes (Gun) shoot instead, so they get none.
+	local otherHero = m.Name == "HeroBody" and m.Parent ~= Players.LocalPlayer.Character and not m:GetAttribute("Gun")
 	body:GetAttributeChangedSignal("Attack"):Connect(function()
 		a.swingAt = os.clock()
 		if otherHero then

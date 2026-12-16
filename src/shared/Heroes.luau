@@ -15,52 +15,74 @@ Heroes.SWING_SOUNDS = {
 Heroes.list = {
 	{
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
-		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1,
+		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 6, heft = 5,
 		color = Color3.fromRGB(70, 110, 60), -- tints ability effects; the look is Models/Heroes/<id>
 	},
 	{
 		id = "sira", name = "Sira", title = "Mantis Blade", tier = "free",
-		hp = 110, damage = 32, ap = 2, lightArmor = 1, heavyArmor = 0,
+		hp = 110, damage = 32, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 5,
 		color = Color3.fromRGB(140, 200, 80), -- tints ability effects; the look is Models/Heroes/<id>
 	},
 	{
 		id = "vey", name = "Vey", title = "Firefly Scout", tier = "free",
-		hp = 90, damage = 22, ap = 4, lightArmor = 0, heavyArmor = 0,
+		hp = 90, damage = 22, ap = 4, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(60, 50, 40), -- tints ability effects; the look is Models/Heroes/<id>
 	},
 	{
 		id = "drum", name = "Drum", title = "Dung Roller", tier = "grind",
-		hp = 200, damage = 16, ap = 0, lightArmor = 4, heavyArmor = 2,
+		hp = 200, damage = 16, ap = 0, lightArmor = 4, heavyArmor = 2, mass = 8, heft = 6,
 		color = Color3.fromRGB(90, 60, 40), -- tints ability effects; the look is Models/Heroes/<id>
 	},
 	{
 		id = "nix", name = "Nix", title = "Weevil Sapper", tier = "grind",
-		hp = 120, damage = 26, ap = 6, lightArmor = 1, heavyArmor = 0,
+		hp = 120, damage = 26, ap = 6, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 4,
 		color = Color3.fromRGB(110, 100, 130), -- tints ability effects; the look is Models/Heroes/<id>
 	},
 	{
 		id = "oru", name = "Oru", title = "Stag Warden", tier = "pass",
-		hp = 180, damage = 28, ap = 3, lightArmor = 3, heavyArmor = 2,
+		hp = 180, damage = 28, ap = 3, lightArmor = 3, heavyArmor = 2, mass = 7, heft = 8,
 		color = Color3.fromRGB(120, 40, 30), -- tints ability effects; the look is Models/Heroes/<id>
 	},
 	{
 		id = "lumen", name = "Lumen", title = "Moth Seer", tier = "pass",
-		hp = 100, damage = 30, ap = 5, lightArmor = 0, heavyArmor = 0,
+		hp = 100, damage = 30, ap = 5, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(210, 200, 170), -- tints ability effects; the look is Models/Heroes/<id>
+	},
+	-- Ranged heroes: gun replaces the sword. Each click shoots where you point (Abilities.shoot): shell, shellSpeed,
+	-- splash and lob as for bugs (Config.Enemies), out to `range` studs, every `rate` seconds, `clip` shots and
+	-- then `reload` seconds to refill. Damage and armor piercing are the hero's.
+	-- model, scale: borrows a bug's model (Models/Bugs), scaled up to hero size.
+	{
+		id = "ace", name = "Ace", title = "Ant Gunner", tier = "free",
+		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
+		model = "Ant Warrior", scale = 2,
+		color = Color3.fromRGB(200, 170, 60),
+		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
+	},
+	{
+		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
+		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
+		model = "Ant Warrior", scale = 2.2,
+		color = Color3.fromRGB(110, 90, 70),
+		gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 },
 	},
 }
 
--- One ability per hero, of three kinds:
+-- One ability per hero, of five kinds:
 -- charge: dash forward `distance`, hitting bugs along the way; whirl: hit everything within `radius` around you;
--- flare: hit everything within `radius` of a spot `distance` ahead.
+-- flare: hit everything within `radius` of a spot `distance` ahead. heft: how hard it knocks bugs back (Rules.knockback).
+-- summon: `count` of `unit` (a Config.Enemies name) join you as creeps for `life` seconds.
+-- barrage: your next `shots` shots skip the clip, so they never wait on a reload.
 local ABILITIES = {
-	kett = { kind = "charge", name = "Horn Charge", cooldown = 6, distance = 18, damage = 30, ap = 2 },
-	sira = { kind = "whirl", name = "Blade Whirl", cooldown = 7, radius = 9, damage = 28, ap = 2 },
-	vey = { kind = "flare", name = "Firefly Flare", cooldown = 5, distance = 20, radius = 7, damage = 26, ap = 5 },
-	drum = { kind = "charge", name = "Dung Roll", cooldown = 8, distance = 24, damage = 24, ap = 1 },
-	nix = { kind = "flare", name = "Acid Bomb", cooldown = 7, distance = 16, radius = 6, damage = 30, ap = 8 },
-	oru = { kind = "whirl", name = "Mandible Sweep", cooldown = 8, radius = 11, damage = 34, ap = 4 },
-	lumen = { kind = "flare", name = "Moonbeam", cooldown = 6, distance = 24, radius = 9, damage = 28, ap = 5 },
+	kett = { kind = "charge", name = "Horn Charge", cooldown = 6, distance = 18, damage = 30, ap = 2, heft = 12 },
+	sira = { kind = "whirl", name = "Blade Whirl", cooldown = 7, radius = 9, damage = 28, ap = 2, heft = 9 },
+	vey = { kind = "flare", name = "Firefly Flare", cooldown = 5, distance = 20, radius = 7, damage = 26, ap = 5, heft = 7 },
+	drum = { kind = "charge", name = "Dung Roll", cooldown = 8, distance = 24, damage = 24, ap = 1, heft = 14 },
+	nix = { kind = "flare", name = "Acid Bomb", cooldown = 7, distance = 16, radius = 6, damage = 30, ap = 8, heft = 8 },
+	oru = { kind = "whirl", name = "Mandible Sweep", cooldown = 8, radius = 11, damage = 34, ap = 4, heft = 11 },
+	ace = { kind = "summon", name = "Rifle Block", cooldown = 25, unit = "Rifle Flea", count = 20, life = 30 },
+	maus = { kind = "barrage", name = "Barrage", cooldown = 18, shots = 8 },
+	lumen = { kind = "flare", name = "Moonbeam", cooldown = 6, distance = 24, radius = 9, damage = 28, ap = 5, heft = 7 },
 }
 
 Heroes.byId = {}
@@ -68,6 +90,12 @@ for _, h in Heroes.list do
 	Heroes.byId[h.id] = h
 	h.command = h.command or 100 -- most creeps this hero commands; give a hero its own `command` above to change it
 	h.ability = assert(ABILITIES[h.id], "hero has no ability: " .. h.id)
+	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
+	local hits = h.ability.kind ~= "summon" and h.ability.kind ~= "barrage"
+	assert(h.mass and (h.heft or h.gun) and (h.ability.heft or not hits), "hero needs mass, heft (or a gun) and an ability heft: " .. h.id)
+	if h.gun then
+		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
+	end
 end
 Heroes.default = "kett"
 
@@ -84,18 +112,39 @@ function Heroes.active(plr: Player)
 end
 
 local templates = script.Parent.Models.Heroes
+local function template(hero): Instance?
+	return if hero.model then script.Parent.Models.Bugs:FindFirstChild(hero.model) else templates:FindFirstChild(hero.id)
+end
 for _, h in Heroes.list do
-	local m = templates:FindFirstChild(h.id)
-	assert(m and m:FindFirstChild("Body"), "missing hero model with a Body part: " .. h.id)
+	local m = template(h)
+	assert(m and m:FindFirstChild("Body"), "missing hero model with a Body part: " .. (h.model or h.id))
 end
 
--- A fresh copy of the hero's model (src/shared/Models/Heroes/<id>.rbxmx): standing on y = 0, facing -Z, all parts anchored.
+-- A fresh copy of the hero's model (src/shared/Models/Heroes/<id>.rbxmx, or its borrowed bug model): standing on
+-- y = 0, facing -Z, all parts anchored.
 function Heroes.buildModel(hero): Model
-	local m = templates[hero.id]:Clone()
+	local m = (template(hero) :: Model):Clone()
 	m.PrimaryPart = m.Body -- hero select spins the model around its pivot
+	if hero.model then
+		m:ScaleTo(hero.scale or 1)
+		-- A bug model isn't saved at the origin (the Ant Warrior's sits at 60, 0, 48): centre its Body there, feet on y = 0.
+		-- Lowest point over every part in world space: GetBoundingBox leans with the tilted Body, which sank the feet.
+		local bottom = math.huge
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") then
+				local c, s = p.CFrame, p.Size / 2
+				bottom = math.min(bottom, c.Y - math.abs(c.XVector.Y) * s.X - math.abs(c.YVector.Y) * s.Y - math.abs(c.ZVector.Y) * s.Z)
+			end
+		end
+		local at = m.Body.Position
+		m:PivotTo(m:GetPivot() - Vector3.new(at.X, bottom, at.Z))
+	end
 	for _, p in m:GetDescendants() do
-		if p.Name == "Banner" and p:IsA("BasePart") then
-			p.Color = Config.Flags.ally -- heroes fly the player's team flag
+		if p:IsA("BasePart") then
+			p.Anchored = true -- a borrowed bug model has loose parts (bugs weld them in BugView)
+			if p.Name == "Banner" then
+				p.Color = Config.Flags.ally -- heroes fly the player's team flag
+			end
 		end
 	end
 	return m

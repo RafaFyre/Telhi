@@ -103,7 +103,7 @@ local function moveTo(ai, hum: Humanoid, goal: Vector3)
 	end
 end
 
-local function think(ai, strike: (BasePart, any) -> (), grid, threat)
+local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, threat)
 	local char = ai.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -154,6 +154,8 @@ local function think(ai, strike: (BasePart, any) -> (), grid, threat)
 		local worth = (a.kind == "whirl" and around >= 3)
 			or (a.kind == "flare" and math.abs(dist - a.distance) <= a.radius)
 			or (a.kind == "charge" and dist > 8 and dist <= a.distance)
+			or (a.kind == "summon" and dist <= 40)
+			or (a.kind == "barrage" and dist <= ai.hero.gun.range)
 		if worth then
 			face()
 			if Abilities.use(ai, char, ai.hero) then
@@ -161,21 +163,22 @@ local function think(ai, strike: (BasePart, any) -> (), grid, threat)
 			end
 		end
 	end
-	if dist <= Config.Hero.range * 0.7 then
+	local gun = ai.hero.gun
+	if dist <= (if gun then gun.range else Config.Hero.range) * 0.7 then
 		moveTo(ai, hum, root.Position) -- stand and fight
 		face()
-		if now - ai.lastStrike >= Config.Hero.cooldown then
+		if now - ai.lastStrike >= (if gun then gun.rate else Config.Hero.cooldown) then
 			ai.lastStrike = now
-			strike(root, ai.hero)
+			strike(ai, root, ai.hero, target)
 		end
 	else
 		moveTo(ai, hum, target)
 	end
 end
 
--- Keeps the seat count right as players come and go, and runs every AI hero's brain. strike(root, hero) is the
--- hero basic attack (Main.server.luau).
-function AiHeroes.run(strike: (BasePart, any) -> ())
+-- Keeps the seat count right as players come and go, and runs every AI hero's brain. strike(owner, root, hero, aim)
+-- is the hero basic attack (Main.server.luau).
+function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> ())
 	task.spawn(function()
 		while true do
 			task.wait(0.3)

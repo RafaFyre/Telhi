@@ -20,7 +20,7 @@ return {
 	General = {
 		name = "General", model = "Sword Flea", flag = Color3.fromRGB(230, 180, 40),
 		platform = 3, -- studs high; it stands on a dais by the stash so it's easy to spot
-		hp = 300, light = 3, heavy = 1, speed = 0, -- holds its platform; walking off would leave it floating
+		hp = 300, light = 3, heavy = 1, speed = 0, mass = 3, heft = 3, -- holds its platform; walking off would leave it floating
 		damage = 12, ap = 2, range = 4, aggro = 20, attackCooldown = 1, leash = 15,
 		cap = 300, -- most creeps it commands at once
 		threatRadius = 150, -- enemies this close to the stash are threats
@@ -116,41 +116,52 @@ return {
 	Waves = { firstDelay = 10, breakTime = 8, base = 8, perWave = 4, perExtraPlayer = 1, spawnRadius = 1000, spawnTime = 10 },
 
 	-- rise (optional): extra weight per wave past minWave, so later waves bring more elites.
+	-- Weights (Rules.luau, one scale, a Flea is 1): mass, how heavy the body is (heavier pushes lighter aside); heft,
+	-- its melee weapon (knocks back targets lighter than it); shell, its bullet, flying shellSpeed studs a second to
+	-- where the target stood when it fired (so a hero can dodge by moving). A shell can splash (radius), lob (arc
+	-- over) and stagger anything no heavier than itself; heavy ones crater (8+) and shake screens (5+).
 	Enemies = {
 		{
 			name = "Flea", minWave = 1, weight = 10, ally = true,
-			hp = 20, light = 0, heavy = 0, speed = 14, damage = 4, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+			hp = 20, light = 0, heavy = 0, speed = 14, mass = 1, heft = 1, damage = 4, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
 		},
 		{
 			name = "Sword Flea", minWave = 2, weight = 5, rise = 1, ally = true,
-			hp = 28, light = 1, heavy = 0, speed = 13, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+			hp = 28, light = 1, heavy = 0, speed = 13, mass = 1, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
 		},
 		{
 			-- Ranged, like the Flea Gunner: longer reach, slower shots.
 			name = "Rifle Flea", minWave = 3, weight = 3, rise = 0.5, ranged = true, ally = true,
-			hp = 16, light = 0, heavy = 0, speed = 12, damage = 5, ap = 2, range = 26, aggro = 32, attackCooldown = 1.8,
+			hp = 16, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1, shellSpeed = 120, damage = 5, ap = 2, range = 26, aggro = 32, attackCooldown = 1.8,
 		},
 		{
 			name = "Hungry Bug", minWave = 2, weight = 3, stashOnly = true,
-			hp = 25, light = 0, heavy = 0, speed = 12, damage = 10, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+			hp = 25, light = 0, heavy = 0, speed = 12, mass = 1.5, heft = 1, damage = 10, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
 		},
 		{
 			name = "Flea Shielder", minWave = 3, weight = 4, rise = 1, ally = true,
-			hp = 35, light = 4, heavy = 0, speed = 10, damage = 5, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+			hp = 35, light = 4, heavy = 0, speed = 10, mass = 2.5, heft = 2, damage = 5, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
 		},
 		{
 			name = "War Snail", minWave = 5, weight = 1, rise = 0.4,
-			hp = 200, light = 2, heavy = 5, speed = 5, damage = 20, ap = 3, range = 5, aggro = 20, attackCooldown = 2,
+			hp = 200, light = 2, heavy = 5, speed = 5, mass = 8, heft = 10, damage = 20, ap = 3, range = 5, aggro = 20, attackCooldown = 2,
 		},
 		{
 			-- Ranged: stops at range and shoots (a tracer, hit instantly).
 			name = "Flea Gunner", minWave = 4, weight = 3, rise = 0.6, ranged = true, ally = true,
-			hp = 18, light = 0, heavy = 0, speed = 12, damage = 3, ap = 1, range = 22, aggro = 30, attackCooldown = 1.5,
+			hp = 18, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1.5, shellSpeed = 100, damage = 3, ap = 1, range = 22, aggro = 30, attackCooldown = 1.5,
 		},
 		{
 			-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
 			name = "Ant Warrior", minWave = 3, weight = 4, rise = 0.8, ally = true,
-			hp = 32, light = 2, heavy = 0, speed = 12, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+			hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+		},
+		{
+			-- Artillery: lobs a heavy shell that splashes, craters and shakes the screen. Borrows the Gunner's model.
+			-- range and aggro stay at 32 or under: the target grid's cell is the longest aggro (Bugs.luau).
+			name = "Flea Mortar", model = "Flea Gunner", minWave = 6, weight = 1, rise = 0.3, ranged = true,
+			hp = 18, light = 0, heavy = 0, speed = 9, mass = 1.5, shell = 12, shellSpeed = 40, splash = 6, lob = true,
+			damage = 14, ap = 3, range = 30, aggro = 32, attackCooldown = 5,
 		},
 	},
 }

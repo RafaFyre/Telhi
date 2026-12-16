@@ -16,7 +16,7 @@ local ProvingGrounds = require(script.Parent.ProvingGrounds)
 local Director = require(script.Parent.Director)
 local Cities = require(script.Parent.Cities)
 local Campaign = require(script.Parent.Campaign)
-require(script.Parent.Abilities)
+local Abilities = require(script.Parent.Abilities)
 local CampaignRules = require(ReplicatedStorage.Shared.CampaignRules)
 
 Rules.selfTest()
@@ -47,8 +47,14 @@ local function rootAndHum(plr: Player)
 	return nil, nil
 end
 
--- Hero basic attack: a frontal sweep from root. plr (optional) sees damage numbers in Proving Grounds. AI heroes use it too.
-local function heroStrike(root: BasePart, hero, plr: Player?)
+-- Hero basic attack: a frontal sweep from root, or for a ranged hero a shot at `aim` (straight ahead without one).
+-- owner (a Player or an AI hero) keys a gun's clip. plr (optional) sees damage numbers in Proving Grounds. AI heroes
+-- use it too.
+local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: Player?)
+	if hero.gun then
+		Abilities.shoot(owner, root, hero, aim or root.Position + root.CFrame.LookVector * hero.gun.range)
+		return
+	end
 	HeroBody.swing(root.Parent :: Model)
 	local h = Config.Hero
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds" -- damage numbers only where players test heroes
@@ -58,7 +64,7 @@ local function heroStrike(root: BasePart, hero, plr: Player?)
 			local d = b.part.Position - root.Position
 			local flat = Vector3.new(d.X, 0, d.Z)
 			if flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(look) > 0.3) then
-				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, 2)
+				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, hero.heft)
 				if showHits then
 					ProvingGrounds.hitFx:FireClient(plr :: Player, b.part.Position, dealt)
 				end
@@ -67,17 +73,20 @@ local function heroStrike(root: BasePart, hero, plr: Player?)
 	end
 end
 
--- Server checks cooldown, range and arc; the client only says "I swung".
+-- Server checks cooldown, range and arc; the client only says "I swung", and for a ranged hero where it points.
 local lastStrike: { [Player]: number } = {}
-strike.OnServerEvent:Connect(function(plr)
+strike.OnServerEvent:Connect(function(plr, aim)
 	local now = os.clock()
-	if now - (lastStrike[plr] or 0) < Config.Hero.cooldown then
+	local hero = Heroes.active(plr)
+	if now - (lastStrike[plr] or 0) < (if hero.gun then hero.gun.rate else Config.Hero.cooldown) then
 		return
 	end
 	lastStrike[plr] = now
 	local root = rootAndHum(plr)
 	if root then
-		heroStrike(root, Heroes.active(plr), plr)
+		-- written this way so NaN and infinity fail too
+		local ok = typeof(aim) == "Vector3" and aim == aim and (aim - root.Position).Magnitude < 1000
+		heroStrike(plr, root, hero, if ok then aim else nil, plr)
 	end
 end)
 

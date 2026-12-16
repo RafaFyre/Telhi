@@ -39,6 +39,7 @@ local templates = ReplicatedStorage.Shared.Models.Bugs
 for _, stats in BugNet.kinds do
 	local m = templates:FindFirstChild(stats.model or stats.name)
 	assert(m and m:FindFirstChild("Body"), "missing bug model with a Body part: " .. (stats.model or stats.name))
+	assert(stats.mass and (stats.heft or stats.shell), "bug needs a mass and a heft or shell (Config.Enemies): " .. stats.name)
 end
 
 -- Snapshots name a player's creeps by a small index (bit 7 of the record's owner byte is taken), 1-127.
@@ -69,6 +70,10 @@ local focusRemote = Instance.new("UnreliableRemoteEvent")
 focusRemote.Name = "BugFocus"
 focusRemote.Parent = ReplicatedStorage
 local focusOf = {} :: { [Player]: Vector3 }
+-- Heavy shells landing: (position, shell weight) to every client, which shakes its camera if close (ImpactShake).
+local impactRemote = Instance.new("RemoteEvent")
+impactRemote.Name = "Impact"
+impactRemote.Parent = ReplicatedStorage
 focusRemote.OnServerEvent:Connect(function(plr, pos)
 	if typeof(pos) == "Vector3" and pos == pos then -- pos == pos fails for NaN
 		focusOf[plr] = pos
@@ -79,6 +84,10 @@ Players.PlayerRemoving:Connect(function(plr)
 end)
 
 local nextId = 0
+-- Bugs killed by a hit that threw them: out of Bugs.list, so dead to the whole battle (no targeting, blocking,
+-- bowling, counting), but still in snapshots, flying their arc for the eye. Each puffs and goes once it lands; its id
+-- stays taken in Bugs.byId till then, so no new bug borrows it mid-flight.
+local corpses = {} :: { any }
 
 -- Marching: a block that's moving carries a looped march sound (Sounds/Marching cuts) at its front rank's centre.
 -- Paste the asset IDs from Studio's Asset Manager; each block picks one, so neighbours don't march in lockstep.
@@ -162,7 +171,7 @@ function Bugs.spawn(faction: string, stats, position: Vector3, owner: any?, slot
 	p.Anchored = true
 	p.Size = body.Size
 	-- shortcut: flat world, bugs sit at a fixed height; raycast down once the map has elevation.
-	p.CFrame = CFrame.new(position.X, 0, position.Z) * body.CFrame
+	p.CFrame = CFrame.new(position.X, body.Position.Y, position.Z) * body.CFrame.Rotation -- not all templates sit at x, z = 0
 	repeat
 		nextId = nextId % 65535 + 1 -- ids are 16 bits in a snapshot; skip any still alive
 	until not Bugs.byId[nextId]
@@ -208,22 +217,57 @@ function Bugs.join(block, bug)
 	bug.block, bug.rank = block, #block.members
 end
 
--- from (optional): where the hit came from, for knockback away from it.
-function Bugs.hit(bug, damage: number, ap: number, from: Vector3?, knockback: number?): number
+-- from (optional): where the hit came from. heft (optional): how heavy the weapon or shell; past the bug's mass it
+-- knocks the bug back, away from `from` (Rules.knockback).
+function Bugs.hit(bug, damage: number, ap: number, from: Vector3?, heft: number?): number
 	local dealt = Rules.damage(damage, ap, bug.stats.light, bug.stats.heavy)
 	bug.hp -= dealt -- removed at the end of step()
+	if from and heft then
+		Bugs.knock(bug, from, Rules.knockback(heft, bug.stats.mass)) -- a killing hit still throws it (as a corpse)
+	end
 	if bug.hp <= 0 then
 		bug.killed = true -- dies with a puff; bugs removed by a reset just vanish
-		return dealt
-	end
-	if from and knockback and not bug.stats.static then
-		local away = bug.part.Position - from
-		away = Vector3.new(away.X, 0, away.Z)
-		if away.Magnitude > 0.01 then
-			bug.part.CFrame += away.Unit * knockback / (if bug.stats.heavy > 0 then 3 else 1) -- heavies barely budge
-		end
 	end
 	return dealt
+end
+
+-- Knockback: the bug is thrown `dist` studs away from `from` in an arc (Bugs.step flies it), bowling over the bugs
+-- it passes through low. A bug in the air doesn't walk, fight or block anyone.
+local GRAVITY = 80 -- studs/s², for arcs only: bugs aren't physics
+function Bugs.knock(bug, from: Vector3, dist: number)
+	if dist < 0.1 or bug.stats.static then
+		return
+	end
+	local p = bug.part.Position
+	local dx, dz = p.X - from.X, p.Z - from.Z
+	local d = math.sqrt(dx * dx + dz * dz)
+	if d < 0.01 then -- hit from right on top of it: out any way
+		local a = math.random() * 2 * math.pi
+		dx, dz, d = math.cos(a), math.sin(a), 1
+	end
+	local t = math.clamp(0.25 + dist * 0.025, 0.3, 0.9) -- seconds in the air: longer throws fly longer
+	local air = bug.air
+	bug.air = {
+		vx = dx / d * dist / t, vz = dz / d * dist / t, vy = GRAVITY * t / 2,
+		h = if air then air.h else 0, bowled = if air then air.bowled else {}, -- bowled: bugs it already hit
+	}
+end
+
+-- A hero stopped in its tracks for t seconds. WalkSpeed set here reaches a player's own client too.
+local function stagger(hum: Humanoid, t: number)
+	if t <= 0 then
+		return
+	end
+	local base = hum:GetAttribute("BaseWalk") or hum.WalkSpeed
+	local stop = math.max(hum:GetAttribute("StunUntil") or 0, os.clock() + t)
+	hum:SetAttribute("BaseWalk", base)
+	hum:SetAttribute("StunUntil", stop)
+	hum.WalkSpeed = 0
+	task.delay(stop - os.clock(), function()
+		if os.clock() >= (hum:GetAttribute("StunUntil") or 0) - 0.01 then -- not staggered again since
+			hum.WalkSpeed = base
+		end
+	end)
 end
 
 function Bugs.order(owner: any, rally: Vector3?)
@@ -318,19 +362,75 @@ end
 -- shortcut: 3x3 cells of HIT only see 4+ studs around, so two War Snails (or a hero and a snail) can overlap a little;
 -- widen HIT if big bugs start stacking.
 local HIT = 4
--- (x, z) pushed out to `sep` from (ox, oz) if closer. reach (against an enemy): kept inside 80% of it, so a melee
--- bug can still hit what it bumps into.
-local function pushOut(x: number, z: number, ox: number, oz: number, sep: number, reach: number?): (number, number)
-	if reach then
-		sep = math.min(sep, reach * 0.8)
-	end
+-- How far (dx, dz) (x, z) and (ox, oz) must move apart, all told, to stand `sep` apart; 0, 0 if they already do.
+-- Each side takes its share by mass (Rules.share), so heavy bodies shove light ones aside.
+local function overlap(x: number, z: number, ox: number, oz: number, sep: number): (number, number)
 	local dx, dz = x - ox, z - oz
 	local d2 = dx * dx + dz * dz
 	if d2 >= sep * sep or d2 < 1e-6 then
-		return x, z
+		return 0, 0
 	end
 	local d = math.sqrt(d2)
-	return ox + dx / d * sep, oz + dz / d * sep
+	local f = (sep - d) / d
+	return dx * f, dz * f
+end
+do
+	local dx, dz = overlap(1, 0, 0, 0, 3)
+	assert(dx == 2 and dz == 0 and overlap(5, 0, 0, 0, 3) == 0, "overlap")
+end
+
+-- Moves a grounded bug by (dx, dz) where another body shoved it.
+local function shove(o, dx: number, dz: number)
+	o.px += dx
+	o.pz += dz
+	o.part.CFrame += Vector3.new(dx, 0, dz)
+end
+
+-- One tick of a knocked-back bug's arc. While low it bowls over each grounded bug it passes through: throws it on
+-- (lighter ones further, heavier ones barely) and loses some of its own speed.
+local BOWL_HEIGHT = 3 -- studs: higher than this it sails over heads
+local BOWL_TIME = 0.25 -- a bowled bug of equal mass is thrown as far as the flier goes in this long
+local function fly(b, dt: number, hits)
+	local a = b.air
+	local p = b.part.Position
+	local nx, nz = p.X + a.vx * dt, p.Z + a.vz * dt
+	a.h += a.vy * dt
+	a.vy -= GRAVITY * dt
+	if a.h <= 0 then
+		b.air = nil -- landed
+	end
+	b.part.CFrame = b.part.CFrame.Rotation + Vector3.new(nx, b.y, nz)
+	b.px, b.pz = nx, nz
+	if not hits or a.h > BOWL_HEIGHT then -- no hits grid: a corpse, which bowls no one
+		return
+	end
+	local m = b.stats.mass
+	local hx, hz = nx // HIT, nz // HIT
+	for gx = hx - 1, hx + 1 do
+		for gz = hz - 1, hz + 1 do
+			local cell = hits[cellKey(gx, gz)]
+			if cell then
+				for _, o in cell do
+					if o ~= b and not o.isHero and o.hp > 0 and not o.air and not a.bowled[o] then
+						local dx, dz = o.px - nx, o.pz - nz
+						local sep = b.radius + o.radius
+						if dx * dx + dz * dz < sep * sep then
+							a.bowled[o] = true
+							local om = o.stats.mass
+							local speed = math.sqrt(a.vx * a.vx + a.vz * a.vz)
+							Bugs.knock(o, Vector3.new(nx, 0, nz), speed * BOWL_TIME * 2 * Rules.share(om, m))
+							if o.air then
+								o.air.bowled[b] = true -- so it can't bowl its bowler straight back
+							end
+							local keep = 1 - 0.5 * Rules.share(m, om)
+							a.vx *= keep
+							a.vz *= keep
+						end
+					end
+				end
+			end
+		end
+	end
 end
 
 -- Runs at 10 Hz over every bug, so it's kept lean: bugs go in the grid as themselves (no wrapper tables), one grid
@@ -375,6 +475,7 @@ function Bugs.step(dt: number, now: number)
 		table.insert(fixed, {
 			pos = p, px = p.X, pz = p.Z, faction = ALLY, radius = 0, hum = h.hum, hero = h.hero,
 			root = h.root, ai = typeof(h.owner) ~= "Instance", hit = math.max(h.root.Size.X, h.root.Size.Z) / 2,
+			mass = h.hero.mass,
 		})
 	end
 	local stash = Bugs.stash
@@ -387,7 +488,7 @@ function Bugs.step(dt: number, now: number)
 			local hk = cellKey(t.px // HIT, t.pz // HIT)
 			local h = hits[hk] or {}
 			hits[hk] = h
-			h[#h + 1] = { px = t.px, pz = t.pz, radius = t.hit, faction = ALLY, isHero = true }
+			h[#h + 1] = { px = t.px, pz = t.pz, radius = t.hit, faction = ALLY, isHero = true, mass = t.mass }
 		end
 	end
 	-- Blocks: drop the fallen (in order, so the back rank steps up into the gaps), then move each toward where its
@@ -443,6 +544,13 @@ function Bugs.step(dt: number, now: number)
 
 	for _, b in Bugs.list do
 		if b.hp <= 0 or b.stats.static then -- static: Proving Grounds dummies
+			continue
+		end
+		if b.air then -- knocked back: flying, nothing else
+			fly(b, dt, hits)
+			continue
+		end
+		if b.stun and now < b.stun then -- staggered by a shell: stands still, pushed about by anyone
 			continue
 		end
 		local s = b.stats
@@ -536,11 +644,12 @@ function Bugs.step(dt: number, now: number)
 						return -- killed mid-swing
 					end
 					if s.ranged then
-						Fx.tracer(b.part.Position, if isBug then target.part.Position else target.pos, Color3.fromRGB(255, 220, 120))
+						Bugs.fire(b, target, isBug)
+						return
 					end
 					if isBug then
 						if target.hp > 0 then
-							Bugs.hit(target, s.damage, s.ap)
+							Bugs.hit(target, s.damage, s.ap, b.part.Position, s.heft)
 						end
 					elseif target.hum then
 						if target.hum.Health > 0 then
@@ -577,9 +686,11 @@ function Bugs.step(dt: number, now: number)
 			if dist > 1 then
 				local newPos = pos + flat.Unit * math.min(dist, s.speed * dt)
 				newPos = Vector3.new(newPos.X, b.y, newPos.Z)
-				-- Hitbox: never step inside another bug or a hero, of either side; slide round its edge instead, so
-				-- forces meet and push rather than walk through each other, and crowds don't stack. Checked every
-				-- other tick (opposite the target scan), which is enough at a bug's pace to keep them apart.
+				-- Hitbox: never step inside another bug or a hero, of either side, so forces meet and push rather
+				-- than walk through each other, and crowds don't stack. The two split the overlap by mass: a heavy
+				-- bug shoves light ones out of its way, a light one slides round a heavy one. A hero's share of it
+				-- is moved in the hero pass below. Checked every other tick (opposite the target scan), which is
+				-- enough at a bug's pace to keep them apart.
 				if (b.phase + stepCount) % 2 == 1 then
 					local nx, nz = newPos.X, newPos.Z
 					local hx, hz = nx // HIT, nz // HIT
@@ -588,8 +699,22 @@ function Bugs.step(dt: number, now: number)
 							local cell = hits[cellKey(gx, gz)]
 							if cell then
 								for _, o in cell do
-									if o ~= b then
-										nx, nz = pushOut(nx, nz, o.px, o.pz, b.radius + o.radius, if o.faction ~= b.faction then s.range else nil)
+									if o ~= b and not o.air then
+										local sep = b.radius + o.radius
+										if o.faction ~= b.faction then
+											sep = math.min(sep, s.range * 0.8) -- so a melee bug can still hit what it bumps
+										end
+										local ox, oz = overlap(nx, nz, o.px, o.pz, sep)
+										if ox ~= 0 or oz ~= 0 then
+											-- A hero's mass counts half against enemies.
+											local om = if not o.isHero then o.stats.mass elseif b.faction == ALLY then o.mass else o.mass / 2
+											local share = if not o.isHero and o.stats.static then 1 else Rules.share(s.mass, om)
+											nx += ox * share
+											nz += oz * share
+											if not o.isHero and share < 1 then
+												shove(o, -ox * (1 - share), -oz * (1 - share))
+											end
+										end
 									end
 								end
 							end
@@ -602,10 +727,11 @@ function Bugs.step(dt: number, now: number)
 		end
 	end
 
-	-- Hero hitboxes: an AI hero (the server walks it) is pushed out of any bug it walked into, either side. Players'
-	-- heroes are walked by their own client, which pushes them the same way (BugView).
+	-- Hero hitboxes: a hero and a bug it overlaps split the overlap by mass, the hero's halved against enemies, so
+	-- heroes shove troops aside. The bug's share is moved here for every hero; the hero's share here for AI heroes
+	-- (the server walks them), and by its own client for a player's (BugView, the same way).
 	for _, t in fixed do
-		if t.ai then
+		if t.hum then
 			local x, z = t.px, t.pz
 			local hx, hz = x // HIT, z // HIT
 			for gx = hx - 1, hx + 1 do
@@ -613,30 +739,59 @@ function Bugs.step(dt: number, now: number)
 					local cell = hits[cellKey(gx, gz)]
 					if cell then
 						for _, o in cell do
-							if not o.isHero and o.hp > 0 then -- heroes bump each other by physics
-								x, z = pushOut(x, z, o.px, o.pz, t.hit + o.radius)
+							if not o.isHero and o.hp > 0 and not o.air then -- heroes bump each other by physics
+								local ox, oz = overlap(x, z, o.px, o.pz, t.hit + o.radius)
+								if ox ~= 0 or oz ~= 0 then
+									local hm = if o.faction == ALLY then t.mass else t.mass / 2
+									local share = if o.stats.static then 1 else Rules.share(hm, o.stats.mass)
+									if t.ai then
+										x += ox * share
+										z += oz * share
+									end
+									if share < 1 then
+										shove(o, -ox * (1 - share), -oz * (1 - share))
+									end
+								end
 							end
 						end
 					end
 				end
 			end
-			if x ~= t.px or z ~= t.pz then
+			if t.ai and (x ~= t.px or z ~= t.pz) then
 				t.root.CFrame += Vector3.new(x - t.px, 0, z - t.pz)
 			end
 		end
 	end
 
-	-- Remove the dead (swap-remove, order doesn't matter).
+	-- Corpses fly on; each that lands puffs and goes.
 	local dead = {}
+	local flying = {}
+	for _, c in corpses do
+		fly(c, dt, nil)
+		if c.air then
+			flying[#flying + 1] = c
+		else
+			Fx.puff(c.part.Position, c.color)
+			Bugs.byId[c.id] = nil
+			table.insert(dead, c.id)
+		end
+	end
+	corpses = flying
+
+	-- Remove the dead (swap-remove, order doesn't matter). One killed mid-throw becomes a corpse instead.
 	local i = 1
 	while i <= #Bugs.list do
 		local b = Bugs.list[i]
 		if b.hp <= 0 then
-			if b.killed then
-				Fx.puff(b.part.Position, b.color)
+			if b.killed and b.air then
+				corpses[#corpses + 1] = b
+			else
+				if b.killed then
+					Fx.puff(b.part.Position, b.color)
+				end
+				Bugs.byId[b.id] = nil
+				table.insert(dead, b.id)
 			end
-			Bugs.byId[b.id] = nil
-			table.insert(dead, b.id)
 			Bugs.list[i] = Bugs.list[#Bugs.list]
 			Bugs.list[#Bugs.list] = nil
 		else
@@ -650,19 +805,109 @@ function Bugs.step(dt: number, now: number)
 	end
 end
 
+-- Shots (Config.Enemies' shell, shellSpeed, splash, lob): a shot flies to where its target stood when it was fired
+-- and lands after its flight; a hero who has moved off that spot by then dodges it. Its shell knocks back and
+-- staggers what it hits, by weight (Rules.knockback, Rules.stagger); heavy ones shake screens and leave craters.
+local SHAKE_SHELL, CRATER_SHELL = 5, 8
+local DODGE = 0.5 -- studs of slack around a hero a direct shot was aimed at
+local DIRT = Color3.fromRGB(90, 70, 50)
+
+local function impact(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean)
+	local splash = s.splash or 0
+	local now = os.clock()
+	local function hitBug(o)
+		Bugs.hit(o, s.damage, s.ap, if splash > 0 then aim else from, s.shell)
+		local t = Rules.stagger(s.shell, o.stats.mass)
+		if t > 0 and o.hp > 0 and not o.stats.static then
+			o.stun = math.max(o.stun or 0, now + t)
+		end
+	end
+	local function hitHero(hum: Humanoid, hero)
+		if hum.Health > 0 then
+			hum:TakeDamage(Rules.damage(s.damage, s.ap, hero.lightArmor, hero.heavyArmor)) -- heroes wear armor too
+			stagger(hum, Rules.stagger(s.shell, hero.mass))
+		end
+	end
+	local function near(p: Vector3, r: number): boolean
+		local dx, dz = p.X - aim.X, p.Z - aim.Z
+		return dx * dx + dz * dz <= r * r
+	end
+	if splash > 0 then
+		-- shortcut: a splash walks every bug; give it the step's grid if artillery gets common.
+		for _, o in Bugs.list do
+			if o.hp > 0 and o.faction ~= faction and near(o.part.Position, splash + o.radius) then
+				hitBug(o)
+			end
+		end
+		if faction ~= ALLY then
+			for _, h in Bugs.heroes() do
+				if near(h.root.Position, splash + math.max(h.root.Size.X, h.root.Size.Z) / 2) then
+					hitHero(h.hum, h.hero)
+				end
+			end
+			local st = Bugs.stash
+			if st and near(st.pos, splash + st.radius) then
+				Bugs.onStashHit(s.damage)
+			end
+		end
+		Fx.puff(aim, DIRT)
+	elseif isBug then
+		-- Bugs don't dodge: a marching block would sidestep most shots by accident. Heroes do (below).
+		if target.hp > 0 then
+			hitBug(target)
+		end
+	elseif not target then
+		-- a hero's shot at empty ground: a miss
+	elseif target.hum then
+		if target.root.Parent and near(target.root.Position, target.hit + DODGE) then
+			hitHero(target.hum, target.hero)
+		end
+	elseif target.stash then
+		Bugs.onStashHit(s.damage)
+	end
+	if s.shell >= SHAKE_SHELL then
+		impactRemote:FireAllClients(aim, s.shell)
+	end
+	if s.shell >= CRATER_SHELL then
+		Fx.crater(aim, if splash > 0 then splash * 0.6 else 1.5)
+	end
+end
+
+-- A shot of `s` (shell, shellSpeed, splash, lob, damage, ap) by `faction` from `from` to `aim`. target (optional):
+-- what it was fired at, a bug if isBug; with none it hits only what its splash reaches.
+function Bugs.shoot(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean)
+	local time = (aim - from).Magnitude / s.shellSpeed
+	if s.lob then
+		local ground = Vector3.new(aim.X, 0.3, aim.Z)
+		Fx.lob(from, ground, time, DIRT)
+		Fx.mark(ground, s.splash or 1, time) -- where it'll land, so it can be dodged
+	else
+		Fx.tracer(from, aim, Color3.fromRGB(255, 220, 120), s.shellSpeed)
+	end
+	task.delay(time, impact, s, faction, from, aim, target, isBug)
+end
+
+-- A bug's shot at what it's fighting.
+function Bugs.fire(b, target, isBug: boolean)
+	local aim = if isBug then target.part.Position elseif target.root then target.root.Position else target.pos
+	Bugs.shoot(b.stats, b.faction, b.part.Position, aim, target, isBug)
+end
+
 local function record(buf: buffer, at: number, b)
 	local p = b.part.Position
-	BugNet.write(buf, at, b.id, b.kind, b.ownerIndex, b.faction == ALLY, p.X, p.Z, b.hp / b.stats.hp, b.attacks)
+	BugNet.write(buf, at, b.id, b.kind, b.ownerIndex, b.faction == ALLY, p.X, p.Z, b.hp / b.stats.hp, b.attacks, if b.air then b.air.h else 0)
 end
 
 -- Snapshots after each tick (packet layout in BugNet): every FULL_EVERY ticks one full snapshot to everyone, on the
 -- others each player gets the bugs near their camera. Every packet carries the ids that died this tick.
 function Bugs.send(dead: { number })
 	if stepCount % BugNet.FULL_EVERY == 0 then
-		local buf, at = BugNet.header(true, dead, #Bugs.list)
-		for _, b in Bugs.list do
-			record(buf, at, b)
-			at += BugNet.RECORD
+		local buf, at = BugNet.header(true, dead, #Bugs.list + #corpses)
+		for _, list in { Bugs.list, corpses } do
+			for _, b in list do
+				record(buf, at, b)
+				at += BugNet.RECORD
+			end
 		end
 		snapshot:FireAllClients(buf)
 		return
@@ -678,11 +923,13 @@ function Bugs.send(dead: { number })
 		local near = {}
 		if f then
 			local fx, fz = f.X, f.Z
-			for _, b in Bugs.list do
-				local p = b.part.Position
-				local dx, dz = p.X - fx, p.Z - fz
-				if dx * dx + dz * dz < r2 then
-					near[#near + 1] = b
+			for _, list in { Bugs.list, corpses } do
+				for _, b in list do
+					local p = b.part.Position
+					local dx, dz = p.X - fx, p.Z - fz
+					if dx * dx + dz * dz < r2 then
+						near[#near + 1] = b
+					end
 				end
 			end
 		end

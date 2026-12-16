@@ -13,6 +13,8 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local BugNet = require(ReplicatedStorage.Shared.BugNet)
+local Rules = require(ReplicatedStorage.Shared.Rules)
+local Heroes = require(ReplicatedStorage.Shared.Heroes)
 
 local RIGS = 30 -- full models at once (design doc budget)
 -- No cap on flipbooks: every bug past the rigs whose kind has frames draws as one (the user's call, 2026-12-16).
@@ -115,8 +117,10 @@ local function attackSound(look, x: number, z: number, near: boolean, now: numbe
 end
 
 local BugView = {}
--- id -> { id, kind, owner, ally, x0, z0, t0, x1, z1, t1, yaw, hp, attacks, model?, body?, bar?, dot?, selected? }
--- A bug slides from (x0, z0) at t0 to (x1, z1) at t1, the time its next update should arrive.
+-- id -> { id, kind, owner, ally, x0, z0, h0, t0, x1, z1, h1, t1, yaw, hp, attacks, model?, body?, bar?, dot?, selected? }
+-- A bug slides from (x0, z0) at t0 to (x1, z1) at t1, the time its next update should arrive. h: its height off the
+-- ground, above 0 while knocked back through the air.
+-- shortcut: the arc is drawn from 10 Hz samples, straight between them; simulate it here if it looks too jagged.
 BugView.bugs = {} :: { [number]: any }
 
 -- Dots: clones of one clear thin Part with the sprite as a Decal on each side, reused as bugs come and go.
@@ -339,7 +343,7 @@ end
 
 function BugView.position(v, now: number): Vector3
 	local a = math.clamp((now - v.t0) / (v.t1 - v.t0), 0, 1)
-	return Vector3.new(v.x0 + (v.x1 - v.x0) * a, looks[v.kind].y, v.z0 + (v.z1 - v.z0) * a)
+	return Vector3.new(v.x0 + (v.x1 - v.x0) * a, looks[v.kind].y + v.h0 + (v.h1 - v.h0) * a, v.z0 + (v.z1 - v.z0) * a)
 end
 
 function BugView.select(id: number, on: boolean)
@@ -388,7 +392,7 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 	local seen = if full then {} else nil
 	local r2 = BugNet.NEAR * BugNet.NEAR
 	for at = 3 + 2 * deadCount, buffer.len(buf) - 1, BugNet.RECORD do
-		local id, kind, owner, ally, x, z, hp, attacks = BugNet.read(buf, at)
+		local id, kind, owner, ally, x, z, hp, attacks, h = BugNet.read(buf, at)
 		local v = BugView.bugs[id]
 		if v and v.kind ~= kind then
 			remove(id) -- the id was reused by a bug of another kind
@@ -398,16 +402,16 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 		local dx, dz = x - focus.X, z - focus.Z
 		local gap = if dx * dx + dz * dz < r2 then 0.1 else 0.1 * BugNet.FULL_EVERY
 		if not v then
-			v = { id = id, kind = kind, owner = owner, ally = ally, x0 = x, z0 = z, t0 = now, x1 = x, z1 = z, t1 = now + gap, yaw = 0, hp = hp, attacks = attacks }
+			v = { id = id, kind = kind, owner = owner, ally = ally, x0 = x, z0 = z, h0 = h, t0 = now, x1 = x, z1 = z, h1 = h, t1 = now + gap, yaw = 0, hp = hp, attacks = attacks }
 			BugView.bugs[id] = v
 			takeDot(v) -- the next tier pass may promote it
 		else
 			local p = BugView.position(v, now)
 			local mx, mz = x - p.X, z - p.Z
-			if mx * mx + mz * mz > 0.01 then
-				v.yaw = math.atan2(-mx, -mz) -- face where it's walking; models face -Z
+			if mx * mx + mz * mz > 0.01 and h == 0 and v.h1 == 0 then
+				v.yaw = math.atan2(-mx, -mz) -- face where it's walking; models face -Z (not where it's thrown)
 			end
-			v.x0, v.z0, v.t0, v.x1, v.z1, v.t1 = p.X, p.Z, now, x, z, now + gap
+			v.x0, v.z0, v.h0, v.t0, v.x1, v.z1, v.h1, v.t1 = p.X, p.Z, p.Y - looks[kind].y, now, x, z, h, now + gap
 			v.owner = owner
 			if v.body then
 				if attacks ~= v.attacks then
@@ -553,22 +557,29 @@ RunService.Heartbeat:Connect(function()
 	BugView.rigs, BugView.flips = rigs, flips
 	workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 
-	-- Hitbox: your hero can't walk into a bug, either side's; it's pushed back out to the bug's edge. Done here because
-	-- your client walks your hero; the server does the same for AI heroes (Bugs.step).
+	-- Hitbox: your hero and a bug it walks into split the overlap by mass (your hero's halved against enemies), so a
+	-- heavy hero shoulders through troops. Your share is moved here because your client walks your hero; the bug's
+	-- share, and AI heroes', on the server (Bugs.step). Bugs in the air don't block.
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
 		local p = root.Position
 		local hit = math.max(root.Size.X, root.Size.Z) / 2
+		local mass = Heroes.active(player).mass
 		local x, z = p.X, p.Z
 		for _, v in bumpable do
-			if BugView.bugs[v.id] == v then -- still alive
+			if BugView.bugs[v.id] == v and v.h1 == 0 then -- still alive, and on the ground
 				local b = BugView.position(v, now)
-				local sep = hit + looks[v.kind].radius
+				local look = looks[v.kind]
+				local sep = hit + look.radius
 				local dx, dz = x - b.X, z - b.Z
 				local d2 = dx * dx + dz * dz
 				if d2 < sep * sep and d2 > 1e-6 then
 					local d = math.sqrt(d2)
-					x, z = b.X + dx / d * sep, b.Z + dz / d * sep
+					-- shortcut: Proving Grounds dummies never move, but this side can't tell them apart, so a hero leans into
+					-- them a little; send a static flag in the snapshot if that bothers testers.
+					local share = Rules.share(if v.ally then mass else mass / 2, look.stats.mass)
+					x += dx / d * (sep - d) * share
+					z += dz / d * (sep - d) * share
 				end
 			end
 		end

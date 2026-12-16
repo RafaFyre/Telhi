@@ -40,6 +40,7 @@ function HeroBody.dress(char: Model, hero)
 		end
 	end
 	model.Name = "HeroBody"
+	model:SetAttribute("Gun", hero.gun ~= nil) -- BugAnim: a ranged hero's shots get no sword sound
 	model.Parent = char
 	hum.MaxHealth = hero.hp
 	hum.Health = hero.hp
