@@ -25495,6 +25495,8 @@ return World
 -- forward swing. On each attack the weapon arm chops, straightening at the hit and folding on the follow-through, or
 -- for ranged units (ranged = true in Config.Enemies) kicks up while the elbow folds back with the recoil. A model
 -- with one straight stick per limb still works, without the bend. The FlagArm isn't animated: it holds the pole still.
+-- Running, the whole body moves too: it pops up at each stride and twists a little with the arms, which swing whole
+-- from the shoulder. Standing, it breathes: a slow rise and swell of the body, the arms drifting with it.
 -- Bug models are this client's own (BugView draws the nearest bugs as full models in workspace.Bugs and moves their
 -- Body); heroes are the server's. Here every animated part drops its weld (locally) and is placed each frame from the
 -- Body plus its pose, so nothing the server replicates can undo the pose. The swing connects at
@@ -25564,11 +25566,23 @@ local function recoilBend(t: number): number
 	return recoilAngle(t) / 0.45 * 0.6
 end
 
+-- Body motion, as fractions of the Body's height (so a hero at twice a flea's size moves twice as far).
+local BOB = 0.07 -- running: how high the body pops at each stride
+local TWIST, ROLL = 0.12, 0.04 -- running: radians the body turns with the arms and rocks side to side
+local BREATH_RATE = 2.2 -- idle: radians a second (about one breath in 3 seconds)
+local BREATH_RISE, BREATH_SWELL = 0.02, 0.03 -- idle: rise, and how much the body's mesh swells, at a full breath
+
 type Stick = { part: BasePart, rest: CFrame }
 -- One limb: swings `swing` about the body's side (X) axis through `pivot`; its lower stick and extras also bend
 -- about `hinge` through `elbow` (all in the body's space).
 type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, pivot: Vector3, elbow: Vector3, hinge: Vector3, phase: number }
-type Anim = { body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number, face: BugFace.Face? }
+-- base: where the Body stands before this script's bob and twist (BugView places a bug's each frame; a hero's
+-- follows its root). rigid: a hero's other parts, placed with the Body (a bug's are welded to it and follow).
+type Anim = {
+	body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number,
+	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
+	breath: number,
+}
 
 -- A stick's two ends along its longest axis, the one nearest `to` first.
 local function ends(s: Stick, to: Vector3): (Vector3, Vector3)
@@ -25595,7 +25609,12 @@ local function track(m: Instance)
 	if not body or not m.Parent then
 		return
 	end
-	local a: Anim = { body = body, chains = {}, ranged = RANGED[m.Name] == true, last = body.Position, speed = 0, step = 0, swingAt = -math.huge }
+	local mesh = body:FindFirstChildOfClass("SpecialMesh")
+	local a: Anim = {
+		body = body, chains = {}, ranged = RANGED[m.Name] == true, last = body.Position, speed = 0, step = 0, swingAt = -math.huge,
+		bodyRest = CFrame.identity, rigid = {}, mesh = mesh, meshScale = if mesh then mesh.Scale else Vector3.one,
+		breath = math.random() * 2 * math.pi, -- so a crowd doesn't breathe in step
+	}
 	local byKey: { [string]: Chain } = {}
 	for _, part in m:GetDescendants() do
 		local name = part.Name
@@ -25629,6 +25648,27 @@ local function track(m: Instance)
 	a.face = BugFace.new(m, body)
 	if #a.chains == 0 and not a.face then
 		return
+	end
+	-- A hero's parts are all welded to its root box (HeroBody.luau). Locally, the Body comes off it to bob, and every
+	-- part still welded (not a limb or face part, which are freed above) is placed with the Body instead.
+	local root = if m.Name == "HeroBody" and m.Parent then m.Parent:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if root then
+		a.root, a.bodyRest = root, root.CFrame:ToObjectSpace(body.CFrame)
+		local function unweld(p: BasePart)
+			for _, w in p:GetChildren() do
+				if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
+					w:Destroy() -- local only, like the limbs
+				end
+			end
+			p.Anchored = true
+		end
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and p ~= body and (p:FindFirstChildWhichIsA("WeldConstraint") or p:FindFirstChildWhichIsA("JointInstance")) then
+				table.insert(a.rigid, { part = p, rest = body.CFrame:ToObjectSpace(p.CFrame) })
+				unweld(p)
+			end
+		end
+		unweld(body)
 	end
 	for _, c in a.chains do
 		local upper = c.upper or c.lower
@@ -25720,8 +25760,8 @@ RunService.PreRender:Connect(function(dt)
 			anims[m] = nil
 			continue
 		end
-		local cf = a.body.CFrame
-		local pos = cf.Position
+		local base = if a.root then a.root.CFrame * a.bodyRest else a.body.CFrame
+		local pos = base.Position
 		-- The server moves bugs in 10 Hz steps, so smooth the measured speed instead of reading it frame by frame.
 		local flat = Vector3.new(pos.X - a.last.X, 0, pos.Z - a.last.Z)
 		a.last = pos
@@ -25731,6 +25771,22 @@ RunService.PreRender:Connect(function(dt)
 		local t = now - a.swingAt
 		-- The weapon arm eases out of its walking swing for the attack and back into it after.
 		local fade = if t >= 0 and t <= HIT + RECOVER then math.clamp(math.min(t, HIT + RECOVER - t) / 0.1, 0, 1) else 0
+		-- Running pops the body up as each leg passes under it (twice a stride) and twists it with the arms; standing,
+		-- it breathes. Legs stay on the unmoved frame so the feet keep to the ground.
+		local idle = 1 - walk
+		local breath = math.sin(now * BREATH_RATE + a.breath) -- -1 out .. 1 in
+		local h = a.body.Size.Y
+		local lift = h * (BOB * walk * math.abs(math.cos(a.step)) + BREATH_RISE * idle * (breath + 1) / 2)
+		local cf = base * CFrame.new(0, lift, 0) * CFrame.Angles(0, TWIST * walk * math.sin(a.step), ROLL * walk * math.sin(a.step))
+		if a.mesh then
+			a.mesh.Scale = a.meshScale * (1 + BREATH_SWELL * idle * (breath + 1) / 2)
+		end
+		table.insert(parts, a.body)
+		table.insert(cframes, cf)
+		for _, s in a.rigid do
+			table.insert(parts, s.part)
+			table.insert(cframes, cf * s.rest)
+		end
 		for _, c in a.chains do
 			local cyc = a.step + c.phase
 			local swing, bend
@@ -25739,15 +25795,16 @@ RunService.PreRender:Connect(function(dt)
 				swing = math.sin(cyc) * 0.6 * walk
 				bend = walk * (0.25 + 0.9 * math.max(0, math.cos(cyc)))
 			else
-				-- Arms swing opposite the legs, the elbow folding a little more as the arm comes forward.
-				swing = math.sin(cyc) * 0.5 * walk
-				bend = walk * (0.2 + 0.4 * math.max(0, math.sin(cyc)))
+				-- Arms swing whole from the shoulder, opposite the legs, the elbow held nearly still; standing, they drift
+				-- forward and out a little with each breath.
+				swing = math.sin(cyc) * 0.9 * walk + 0.06 * idle * breath
+				bend = walk * (0.1 + 0.12 * math.max(0, math.sin(cyc))) + 0.05 * idle * (breath + 1) / 2
 				if c.kind == "weapon" then
 					swing = swing * 0.5 * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
 					bend = bend * (1 - fade) + (if a.ranged then recoilBend(t) else swingBend(t))
 				end
 			end
-			local upperCF = cf * turn(c.pivot, CFrame.Angles(swing, 0, 0))
+			local upperCF = (if c.kind == "leg" then base else cf) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
 			local lowerCF = if c.upper and c.lower then upperCF * turn(c.elbow, CFrame.fromAxisAngle(c.hinge, bend)) else upperCF
 			if c.upper then
 				table.insert(parts, c.upper.part)
@@ -25774,10 +25831,11 @@ end)
         <Item class="ModuleScript" referent="664">
           <Properties>
             <string name="Name">BugFace</string>
-            <string name="Source"><![CDATA[-- Bug faces, posed each frame by BugAnim for models that have them. Eyelids close (squint), tilt (glare) and flatten
--- (bending their edge straighter); pupils look around; the mouth line curves (smile, frown) and slants (smirk,
--- scowl); a round mouth opens and shuts in its place while talking. A model needs an Eye per side; each Pupil, any
--- part named "... Eyelid", and Mouth are optional, each going with the nearest Eye.
+            <string name="Source"><![CDATA[-- Bug faces, posed each frame by BugAnim for models that have them. Pupils look around; the mouth line curves (smile,
+-- frown) and slants (smirk, scowl); a round mouth opens and shuts in its place while talking. A model needs an Eye per
+-- side; each Pupil and Mouth are optional, a Pupil going with the nearest Eye.
+-- Eyelids aren't animated (they clipped through the eyeball): they stay welded where the model puts them. A new lid
+-- rig is planned; each face's close/tilt/flat below are kept for it and unused until then.
 -- Other code can drive a face through attributes on the bug's Body:
 --   Face = "smile" | "smirk" | "frown" | "scowl" | "glare" | "squint" | "neutral"   holds that face until cleared
 --   TalkUntil = workspace:GetServerTimeNow() + seconds                               talks until then
@@ -25820,7 +25878,6 @@ type Bit = { part: BasePart, rest: CFrame, eye: CFrame }
 export type Face = {
 	body: BasePart,
 	pupils: { Bit },
-	lids: { Bit & { side: number, size: Vector3, height: number } },
 	mouth: CFrame?,
 	mouthW: number,
 	segs: { BasePart },
@@ -25867,7 +25924,7 @@ function BugFace.new(m: Model, body: BasePart): Face?
 		return best
 	end
 	local f: Face = {
-		body = body, pupils = {}, lids = {}, mouth = nil, mouthW = 0, segs = {}, talking = false,
+		body = body, pupils = {}, mouth = nil, mouthW = 0, segs = {}, talking = false,
 		pose = table.clone(FACES.neutral), look = Vector2.zero, lookTo = Vector2.zero, lookAt = 0,
 		idle = "neutral", idleUntil = 0, hurtAt = -math.huge, seed = math.random() * 100,
 	}
@@ -25879,12 +25936,6 @@ function BugFace.new(m: Model, body: BasePart): Face?
 		if p.Name == "Pupil" then
 			free(p)
 			table.insert(f.pupils, { part = p, rest = rest, eye = nearestEye(rest.Position) })
-		elseif p.Name:find("Eyelid") then
-			free(p)
-			local eye = nearestEye(rest.Position)
-			-- Height of the lid's centre above the eye's, so flattening can keep its lower edge where it was.
-			local height = eye:ToObjectSpace(rest).Position.Y
-			table.insert(f.lids, { part = p, rest = rest, eye = eye, side = math.sign(eye.Position.X), size = p.Size, height = height })
 		elseif p.Name == "Mouth" and not f.mouth then
 			f.mouth, f.mouthW = rest, p.Size.X
 			p.Transparency = 1 -- stays as the rest pose; the sticks below draw the line
@@ -25960,20 +26011,6 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 		table.insert(cframes, cf * aboutEye(b.eye, roll) * b.rest)
 	end
 
-	for _, l in f.lids do
-		-- Roll down over the eye (- about X sends the lid's front edge down), and drop the inner corner by rolling
-		-- about the forward axis toward the outer side, which the rest pose already does a little.
-		local rot = CFrame.Angles(0, 0, l.side * p.tilt) * CFrame.Angles(-p.close, 0, 0)
-		local h = l.size.Y * p.flat
-		if math.abs(l.part.Size.Y - h) > 0.005 then
-			l.part.Size = Vector3.new(l.size.X, h, l.size.Z)
-		end
-		-- Flattening shrinks the lid about its centre; slide it down so its lower edge stays put.
-		local drop = CFrame.new(0, -(l.size.Y - h) / 2, 0)
-		table.insert(parts, l.part)
-		table.insert(cframes, cf * aboutEye(l.eye, rot) * l.rest * drop)
-	end
-
 	local mouth = f.mouth
 	if mouth and f.talk and f.talkMesh then
 		local talking = (f.body:GetAttribute("TalkUntil") or 0) > workspace:GetServerTimeNow()
@@ -26016,70 +26053,70 @@ return BugFace
 --   local t = {} for _, d in game.Selection:Get() do if d:IsA("Decal") then table.insert(t, `\t["{d.Name}"] = "{d.Texture}",`) end end table.sort(t) print("\n" .. table.concat(t, "\n"))
 -- then paste the printed lines between the braces below. A kind with any frame missing draws as a dot instead.
 return {
-	["Flea_ally_back_attack_0"] = "rbxassetid://91833342387266",
-	["Flea_ally_back_attack_1"] = "rbxassetid://77911429045840",
-	["Flea_ally_back_attack_2"] = "rbxassetid://105996900717107",
-	["Flea_ally_back_attack_3"] = "rbxassetid://117724437145301",
-	["Flea_ally_back_walk_0"] = "rbxassetid://106759200371596",
-	["Flea_ally_back_walk_1"] = "rbxassetid://110809969371716",
-	["Flea_ally_back_walk_2"] = "rbxassetid://88553485636487",
-	["Flea_ally_back_walk_3"] = "rbxassetid://136084008322616",
-	["Flea_ally_front_attack_0"] = "rbxassetid://82462607886138",
-	["Flea_ally_front_attack_1"] = "rbxassetid://122782137124687",
-	["Flea_ally_front_attack_2"] = "rbxassetid://139515081762319",
-	["Flea_ally_front_attack_3"] = "rbxassetid://85760918060999",
-	["Flea_ally_front_walk_0"] = "rbxassetid://82897729779656",
-	["Flea_ally_front_walk_1"] = "rbxassetid://98065139085683",
-	["Flea_ally_front_walk_2"] = "rbxassetid://125217947951917",
-	["Flea_ally_front_walk_3"] = "rbxassetid://80029658380612",
+	["Flea_ally_back_attack_0"] = "rbxassetid://137853113083591",
+	["Flea_ally_back_attack_1"] = "rbxassetid://112234303264438",
+	["Flea_ally_back_attack_2"] = "rbxassetid://84089347649710",
+	["Flea_ally_back_attack_3"] = "rbxassetid://130773354574696",
+	["Flea_ally_back_walk_0"] = "rbxassetid://117925878544453",
+	["Flea_ally_back_walk_1"] = "rbxassetid://114777440163700",
+	["Flea_ally_back_walk_2"] = "rbxassetid://131444093118919",
+	["Flea_ally_back_walk_3"] = "rbxassetid://121816516743563",
+	["Flea_ally_front_attack_0"] = "rbxassetid://91460933547957",
+	["Flea_ally_front_attack_1"] = "rbxassetid://84793339964246",
+	["Flea_ally_front_attack_2"] = "rbxassetid://97433079199338",
+	["Flea_ally_front_attack_3"] = "rbxassetid://122540910993967",
+	["Flea_ally_front_walk_0"] = "rbxassetid://73600393351744",
+	["Flea_ally_front_walk_1"] = "rbxassetid://123494469192545",
+	["Flea_ally_front_walk_2"] = "rbxassetid://115249561752425",
+	["Flea_ally_front_walk_3"] = "rbxassetid://127202663028533",
 	["Flea_ally_left_attack_0"] = "rbxassetid://134595327166903",
-	["Flea_ally_left_attack_1"] = "rbxassetid://95425336644846",
+	["Flea_ally_left_attack_1"] = "rbxassetid://75467086603667",
 	["Flea_ally_left_attack_2"] = "rbxassetid://102391967522216",
 	["Flea_ally_left_attack_3"] = "rbxassetid://76850028132658",
-	["Flea_ally_left_walk_0"] = "rbxassetid://81070595574633",
-	["Flea_ally_left_walk_1"] = "rbxassetid://93362431061487",
-	["Flea_ally_left_walk_2"] = "rbxassetid://124880743844295",
-	["Flea_ally_left_walk_3"] = "rbxassetid://137386905247877",
-	["Flea_ally_right_attack_0"] = "rbxassetid://82550362744354",
-	["Flea_ally_right_attack_1"] = "rbxassetid://127291732475901",
-	["Flea_ally_right_attack_2"] = "rbxassetid://105883705207897",
-	["Flea_ally_right_attack_3"] = "rbxassetid://116485855183237",
-	["Flea_ally_right_walk_0"] = "rbxassetid://113697023899428",
-	["Flea_ally_right_walk_1"] = "rbxassetid://116028861231962",
-	["Flea_ally_right_walk_2"] = "rbxassetid://120983800211622",
-	["Flea_ally_right_walk_3"] = "rbxassetid://136269278842283",
-	["Flea_enemy_back_attack_0"] = "rbxassetid://124197437639249",
-	["Flea_enemy_back_attack_1"] = "rbxassetid://117766325103916",
-	["Flea_enemy_back_attack_2"] = "rbxassetid://101543430373524",
-	["Flea_enemy_back_attack_3"] = "rbxassetid://70604657721052",
-	["Flea_enemy_back_walk_0"] = "rbxassetid://132389890216025",
-	["Flea_enemy_back_walk_1"] = "rbxassetid://82825219801507",
-	["Flea_enemy_back_walk_2"] = "rbxassetid://111928193754051",
-	["Flea_enemy_back_walk_3"] = "rbxassetid://120292967452155",
-	["Flea_enemy_front_attack_0"] = "rbxassetid://80298259869158",
-	["Flea_enemy_front_attack_1"] = "rbxassetid://117056572638307",
-	["Flea_enemy_front_attack_2"] = "rbxassetid://86142695097261",
-	["Flea_enemy_front_attack_3"] = "rbxassetid://117298301158296",
-	["Flea_enemy_front_walk_0"] = "rbxassetid://80086048689603",
-	["Flea_enemy_front_walk_1"] = "rbxassetid://104761398791903",
-	["Flea_enemy_front_walk_2"] = "rbxassetid://108844447743380",
-	["Flea_enemy_front_walk_3"] = "rbxassetid://76487790537178",
-	["Flea_enemy_left_attack_0"] = "rbxassetid://125331550401885",
-	["Flea_enemy_left_attack_1"] = "rbxassetid://112802347974741",
-	["Flea_enemy_left_attack_2"] = "rbxassetid://91176784988193",
-	["Flea_enemy_left_attack_3"] = "rbxassetid://85208177138073",
-	["Flea_enemy_left_walk_0"] = "rbxassetid://104667122208617",
-	["Flea_enemy_left_walk_1"] = "rbxassetid://121340832236036",
-	["Flea_enemy_left_walk_2"] = "rbxassetid://85396842078380",
-	["Flea_enemy_left_walk_3"] = "rbxassetid://131484802960549",
-	["Flea_enemy_right_attack_0"] = "rbxassetid://118090770763678",
-	["Flea_enemy_right_attack_1"] = "rbxassetid://94731809533844",
-	["Flea_enemy_right_attack_2"] = "rbxassetid://138296782288352",
-	["Flea_enemy_right_attack_3"] = "rbxassetid://87785364006219",
-	["Flea_enemy_right_walk_0"] = "rbxassetid://132942822400014",
-	["Flea_enemy_right_walk_1"] = "rbxassetid://92288674998954",
-	["Flea_enemy_right_walk_2"] = "rbxassetid://104805200219985",
-	["Flea_enemy_right_walk_3"] = "rbxassetid://91187475988080",
+	["Flea_ally_left_walk_0"] = "rbxassetid://111822251110128",
+	["Flea_ally_left_walk_1"] = "rbxassetid://123504334248494",
+	["Flea_ally_left_walk_2"] = "rbxassetid://98279279522581",
+	["Flea_ally_left_walk_3"] = "rbxassetid://139463479775850",
+	["Flea_ally_right_attack_0"] = "rbxassetid://78790490247725",
+	["Flea_ally_right_attack_1"] = "rbxassetid://86207429605729",
+	["Flea_ally_right_attack_2"] = "rbxassetid://108596429060880",
+	["Flea_ally_right_attack_3"] = "rbxassetid://81585806499589",
+	["Flea_ally_right_walk_0"] = "rbxassetid://82789230066430",
+	["Flea_ally_right_walk_1"] = "rbxassetid://100143713159957",
+	["Flea_ally_right_walk_2"] = "rbxassetid://118224073507888",
+	["Flea_ally_right_walk_3"] = "rbxassetid://71254889842973",
+	["Flea_enemy_back_attack_0"] = "rbxassetid://109122394932526",
+	["Flea_enemy_back_attack_1"] = "rbxassetid://93608383803439",
+	["Flea_enemy_back_attack_2"] = "rbxassetid://120462460513938",
+	["Flea_enemy_back_attack_3"] = "rbxassetid://98780416875640",
+	["Flea_enemy_back_walk_0"] = "rbxassetid://81787394995411",
+	["Flea_enemy_back_walk_1"] = "rbxassetid://81055015209338",
+	["Flea_enemy_back_walk_2"] = "rbxassetid://77151369381880",
+	["Flea_enemy_back_walk_3"] = "rbxassetid://139227495708233",
+	["Flea_enemy_front_attack_0"] = "rbxassetid://70453302502050",
+	["Flea_enemy_front_attack_1"] = "rbxassetid://118128853801240",
+	["Flea_enemy_front_attack_2"] = "rbxassetid://80515031148775",
+	["Flea_enemy_front_attack_3"] = "rbxassetid://87674803017823",
+	["Flea_enemy_front_walk_0"] = "rbxassetid://92546122977811",
+	["Flea_enemy_front_walk_1"] = "rbxassetid://124430271552746",
+	["Flea_enemy_front_walk_2"] = "rbxassetid://97486846580066",
+	["Flea_enemy_front_walk_3"] = "rbxassetid://106906507698153",
+	["Flea_enemy_left_attack_0"] = "rbxassetid://129517528702840",
+	["Flea_enemy_left_attack_1"] = "rbxassetid://112416814160670",
+	["Flea_enemy_left_attack_2"] = "rbxassetid://80987074712303",
+	["Flea_enemy_left_attack_3"] = "rbxassetid://128709791149316",
+	["Flea_enemy_left_walk_0"] = "rbxassetid://77028449652207",
+	["Flea_enemy_left_walk_1"] = "rbxassetid://97594956166118",
+	["Flea_enemy_left_walk_2"] = "rbxassetid://97334161215177",
+	["Flea_enemy_left_walk_3"] = "rbxassetid://130306395555426",
+	["Flea_enemy_right_attack_0"] = "rbxassetid://132595816335992",
+	["Flea_enemy_right_attack_1"] = "rbxassetid://131731052469083",
+	["Flea_enemy_right_attack_2"] = "rbxassetid://125525901201852",
+	["Flea_enemy_right_attack_3"] = "rbxassetid://99258762530023",
+	["Flea_enemy_right_walk_0"] = "rbxassetid://87085517157663",
+	["Flea_enemy_right_walk_1"] = "rbxassetid://127257746680148",
+	["Flea_enemy_right_walk_2"] = "rbxassetid://92733686560361",
+	["Flea_enemy_right_walk_3"] = "rbxassetid://133492176966300",
 }
 ]]></string>
           </Properties>

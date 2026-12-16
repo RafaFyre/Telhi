@@ -1,7 +1,8 @@
--- Bug faces, posed each frame by BugAnim for models that have them. Eyelids close (squint), tilt (glare) and flatten
--- (bending their edge straighter); pupils look around; the mouth line curves (smile, frown) and slants (smirk,
--- scowl); a round mouth opens and shuts in its place while talking. A model needs an Eye per side; each Pupil, any
--- part named "... Eyelid", and Mouth are optional, each going with the nearest Eye.
+-- Bug faces, posed each frame by BugAnim for models that have them. Pupils look around; the mouth line curves (smile,
+-- frown) and slants (smirk, scowl); a round mouth opens and shuts in its place while talking. A model needs an Eye per
+-- side; each Pupil and Mouth are optional, a Pupil going with the nearest Eye.
+-- Eyelids aren't animated (they clipped through the eyeball): they stay welded where the model puts them. A new lid
+-- rig is planned; each face's close/tilt/flat below are kept for it and unused until then.
 -- Other code can drive a face through attributes on the bug's Body:
 --   Face = "smile" | "smirk" | "frown" | "scowl" | "glare" | "squint" | "neutral"   holds that face until cleared
 --   TalkUntil = workspace:GetServerTimeNow() + seconds                               talks until then
@@ -44,7 +45,6 @@ type Bit = { part: BasePart, rest: CFrame, eye: CFrame }
 export type Face = {
 	body: BasePart,
 	pupils: { Bit },
-	lids: { Bit & { side: number, size: Vector3, height: number } },
 	mouth: CFrame?,
 	mouthW: number,
 	segs: { BasePart },
@@ -91,7 +91,7 @@ function BugFace.new(m: Model, body: BasePart): Face?
 		return best
 	end
 	local f: Face = {
-		body = body, pupils = {}, lids = {}, mouth = nil, mouthW = 0, segs = {}, talking = false,
+		body = body, pupils = {}, mouth = nil, mouthW = 0, segs = {}, talking = false,
 		pose = table.clone(FACES.neutral), look = Vector2.zero, lookTo = Vector2.zero, lookAt = 0,
 		idle = "neutral", idleUntil = 0, hurtAt = -math.huge, seed = math.random() * 100,
 	}
@@ -103,12 +103,6 @@ function BugFace.new(m: Model, body: BasePart): Face?
 		if p.Name == "Pupil" then
 			free(p)
 			table.insert(f.pupils, { part = p, rest = rest, eye = nearestEye(rest.Position) })
-		elseif p.Name:find("Eyelid") then
-			free(p)
-			local eye = nearestEye(rest.Position)
-			-- Height of the lid's centre above the eye's, so flattening can keep its lower edge where it was.
-			local height = eye:ToObjectSpace(rest).Position.Y
-			table.insert(f.lids, { part = p, rest = rest, eye = eye, side = math.sign(eye.Position.X), size = p.Size, height = height })
 		elseif p.Name == "Mouth" and not f.mouth then
 			f.mouth, f.mouthW = rest, p.Size.X
 			p.Transparency = 1 -- stays as the rest pose; the sticks below draw the line
@@ -182,20 +176,6 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 	for _, b in f.pupils do
 		table.insert(parts, b.part)
 		table.insert(cframes, cf * aboutEye(b.eye, roll) * b.rest)
-	end
-
-	for _, l in f.lids do
-		-- Roll down over the eye (- about X sends the lid's front edge down), and drop the inner corner by rolling
-		-- about the forward axis toward the outer side, which the rest pose already does a little.
-		local rot = CFrame.Angles(0, 0, l.side * p.tilt) * CFrame.Angles(-p.close, 0, 0)
-		local h = l.size.Y * p.flat
-		if math.abs(l.part.Size.Y - h) > 0.005 then
-			l.part.Size = Vector3.new(l.size.X, h, l.size.Z)
-		end
-		-- Flattening shrinks the lid about its centre; slide it down so its lower edge stays put.
-		local drop = CFrame.new(0, -(l.size.Y - h) / 2, 0)
-		table.insert(parts, l.part)
-		table.insert(cframes, cf * aboutEye(l.eye, rot) * l.rest * drop)
 	end
 
 	local mouth = f.mouth

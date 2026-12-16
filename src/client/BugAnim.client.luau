@@ -5,6 +5,8 @@
 -- forward swing. On each attack the weapon arm chops, straightening at the hit and folding on the follow-through, or
 -- for ranged units (ranged = true in Config.Enemies) kicks up while the elbow folds back with the recoil. A model
 -- with one straight stick per limb still works, without the bend. The FlagArm isn't animated: it holds the pole still.
+-- Running, the whole body moves too: it pops up at each stride and twists a little with the arms, which swing whole
+-- from the shoulder. Standing, it breathes: a slow rise and swell of the body, the arms drifting with it.
 -- Bug models are this client's own (BugView draws the nearest bugs as full models in workspace.Bugs and moves their
 -- Body); heroes are the server's. Here every animated part drops its weld (locally) and is placed each frame from the
 -- Body plus its pose, so nothing the server replicates can undo the pose. The swing connects at
@@ -74,11 +76,23 @@ local function recoilBend(t: number): number
 	return recoilAngle(t) / 0.45 * 0.6
 end
 
+-- Body motion, as fractions of the Body's height (so a hero at twice a flea's size moves twice as far).
+local BOB = 0.07 -- running: how high the body pops at each stride
+local TWIST, ROLL = 0.12, 0.04 -- running: radians the body turns with the arms and rocks side to side
+local BREATH_RATE = 2.2 -- idle: radians a second (about one breath in 3 seconds)
+local BREATH_RISE, BREATH_SWELL = 0.02, 0.03 -- idle: rise, and how much the body's mesh swells, at a full breath
+
 type Stick = { part: BasePart, rest: CFrame }
 -- One limb: swings `swing` about the body's side (X) axis through `pivot`; its lower stick and extras also bend
 -- about `hinge` through `elbow` (all in the body's space).
 type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, pivot: Vector3, elbow: Vector3, hinge: Vector3, phase: number }
-type Anim = { body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number, face: BugFace.Face? }
+-- base: where the Body stands before this script's bob and twist (BugView places a bug's each frame; a hero's
+-- follows its root). rigid: a hero's other parts, placed with the Body (a bug's are welded to it and follow).
+type Anim = {
+	body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number,
+	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
+	breath: number,
+}
 
 -- A stick's two ends along its longest axis, the one nearest `to` first.
 local function ends(s: Stick, to: Vector3): (Vector3, Vector3)
@@ -105,7 +119,12 @@ local function track(m: Instance)
 	if not body or not m.Parent then
 		return
 	end
-	local a: Anim = { body = body, chains = {}, ranged = RANGED[m.Name] == true, last = body.Position, speed = 0, step = 0, swingAt = -math.huge }
+	local mesh = body:FindFirstChildOfClass("SpecialMesh")
+	local a: Anim = {
+		body = body, chains = {}, ranged = RANGED[m.Name] == true, last = body.Position, speed = 0, step = 0, swingAt = -math.huge,
+		bodyRest = CFrame.identity, rigid = {}, mesh = mesh, meshScale = if mesh then mesh.Scale else Vector3.one,
+		breath = math.random() * 2 * math.pi, -- so a crowd doesn't breathe in step
+	}
 	local byKey: { [string]: Chain } = {}
 	for _, part in m:GetDescendants() do
 		local name = part.Name
@@ -139,6 +158,27 @@ local function track(m: Instance)
 	a.face = BugFace.new(m, body)
 	if #a.chains == 0 and not a.face then
 		return
+	end
+	-- A hero's parts are all welded to its root box (HeroBody.luau). Locally, the Body comes off it to bob, and every
+	-- part still welded (not a limb or face part, which are freed above) is placed with the Body instead.
+	local root = if m.Name == "HeroBody" and m.Parent then m.Parent:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	if root then
+		a.root, a.bodyRest = root, root.CFrame:ToObjectSpace(body.CFrame)
+		local function unweld(p: BasePart)
+			for _, w in p:GetChildren() do
+				if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
+					w:Destroy() -- local only, like the limbs
+				end
+			end
+			p.Anchored = true
+		end
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and p ~= body and (p:FindFirstChildWhichIsA("WeldConstraint") or p:FindFirstChildWhichIsA("JointInstance")) then
+				table.insert(a.rigid, { part = p, rest = body.CFrame:ToObjectSpace(p.CFrame) })
+				unweld(p)
+			end
+		end
+		unweld(body)
 	end
 	for _, c in a.chains do
 		local upper = c.upper or c.lower
@@ -230,8 +270,8 @@ RunService.PreRender:Connect(function(dt)
 			anims[m] = nil
 			continue
 		end
-		local cf = a.body.CFrame
-		local pos = cf.Position
+		local base = if a.root then a.root.CFrame * a.bodyRest else a.body.CFrame
+		local pos = base.Position
 		-- The server moves bugs in 10 Hz steps, so smooth the measured speed instead of reading it frame by frame.
 		local flat = Vector3.new(pos.X - a.last.X, 0, pos.Z - a.last.Z)
 		a.last = pos
@@ -241,6 +281,22 @@ RunService.PreRender:Connect(function(dt)
 		local t = now - a.swingAt
 		-- The weapon arm eases out of its walking swing for the attack and back into it after.
 		local fade = if t >= 0 and t <= HIT + RECOVER then math.clamp(math.min(t, HIT + RECOVER - t) / 0.1, 0, 1) else 0
+		-- Running pops the body up as each leg passes under it (twice a stride) and twists it with the arms; standing,
+		-- it breathes. Legs stay on the unmoved frame so the feet keep to the ground.
+		local idle = 1 - walk
+		local breath = math.sin(now * BREATH_RATE + a.breath) -- -1 out .. 1 in
+		local h = a.body.Size.Y
+		local lift = h * (BOB * walk * math.abs(math.cos(a.step)) + BREATH_RISE * idle * (breath + 1) / 2)
+		local cf = base * CFrame.new(0, lift, 0) * CFrame.Angles(0, TWIST * walk * math.sin(a.step), ROLL * walk * math.sin(a.step))
+		if a.mesh then
+			a.mesh.Scale = a.meshScale * (1 + BREATH_SWELL * idle * (breath + 1) / 2)
+		end
+		table.insert(parts, a.body)
+		table.insert(cframes, cf)
+		for _, s in a.rigid do
+			table.insert(parts, s.part)
+			table.insert(cframes, cf * s.rest)
+		end
 		for _, c in a.chains do
 			local cyc = a.step + c.phase
 			local swing, bend
@@ -249,15 +305,16 @@ RunService.PreRender:Connect(function(dt)
 				swing = math.sin(cyc) * 0.6 * walk
 				bend = walk * (0.25 + 0.9 * math.max(0, math.cos(cyc)))
 			else
-				-- Arms swing opposite the legs, the elbow folding a little more as the arm comes forward.
-				swing = math.sin(cyc) * 0.5 * walk
-				bend = walk * (0.2 + 0.4 * math.max(0, math.sin(cyc)))
+				-- Arms swing whole from the shoulder, opposite the legs, the elbow held nearly still; standing, they drift
+				-- forward and out a little with each breath.
+				swing = math.sin(cyc) * 0.9 * walk + 0.06 * idle * breath
+				bend = walk * (0.1 + 0.12 * math.max(0, math.sin(cyc))) + 0.05 * idle * (breath + 1) / 2
 				if c.kind == "weapon" then
 					swing = swing * 0.5 * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
 					bend = bend * (1 - fade) + (if a.ranged then recoilBend(t) else swingBend(t))
 				end
 			end
-			local upperCF = cf * turn(c.pivot, CFrame.Angles(swing, 0, 0))
+			local upperCF = (if c.kind == "leg" then base else cf) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
 			local lowerCF = if c.upper and c.lower then upperCF * turn(c.elbow, CFrame.fromAxisAngle(c.hinge, bend)) else upperCF
 			if c.upper then
 				table.insert(parts, c.upper.part)
