@@ -83,7 +83,7 @@ local function scanEnemies(stash: Vector3)
 				grid[k] = cell
 			end
 			table.insert(cell, b)
-			local dx, dz = p.X - stash.X, p.Z - stash.Z
+			local dx, dz = b.x - stash.X, b.z - stash.Z
 			local d2 = dx * dx + dz * dz
 			if d2 < threatD2 then
 				threat, threatD2 = b, d2
