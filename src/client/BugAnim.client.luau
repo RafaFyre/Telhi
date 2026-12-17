@@ -144,10 +144,7 @@ local function slither(along: number, step: number, walk: number): CFrame
 	return CFrame.new(SLITHER * walk * math.sin(step - along * SLITHER_WAVE), 0, 0) -- Body space X is the snail's side
 end
 
-local function smooth(x: number): number
-	x = math.clamp(x, 0, 1)
-	return x * x * (3 - 2 * x)
-end
+local smooth = PoseSwing.smooth
 local anims: { [Model]: Anim } = {}
 
 -- One of `ids`, heard from `part` (fading out past 150 studs), freed once it's done.

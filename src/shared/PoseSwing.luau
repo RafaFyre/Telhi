@@ -6,10 +6,11 @@
 -- BugAnim plays it on every client; Main.server sweeps the weapon's hitbox through the same poses.
 local PoseSwing = {}
 
-local function smooth(x: number): number
+function PoseSwing.smooth(x: number): number
 	x = math.clamp(x, 0, 1)
 	return x * x * (3 - 2 * x)
 end
+local smooth = PoseSwing.smooth
 
 -- A row may hold more poses: a timing with a prefix (the Ant Captain's slam) reads <prefix>windup, <prefix>mid and
 -- <prefix>finish instead.

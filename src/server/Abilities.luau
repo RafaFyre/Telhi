@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
 local Bugs = require(script.Parent.Bugs)
 local Fx = require(script.Parent.Fx)
 local HeroBody = require(script.Parent.HeroBody)
@@ -22,14 +23,6 @@ local NORMAL_WALK = 16 -- a Humanoid's default WalkSpeed; HeroBody leaves it the
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
-end
-
--- Flat distance from point p to the segment a-b.
-local function segmentDist(p: Vector3, a: Vector3, b: Vector3): number
-	local ab, ap = flat(b - a), flat(p - a)
-	local len2 = ab:Dot(ab)
-	local t = if len2 > 0 then math.clamp(ap:Dot(ab) / len2, 0, 1) else 0
-	return (ap - ab * t).Magnitude
 end
 
 local Abilities = {}
@@ -271,7 +264,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 		char:PivotTo(char:GetPivot() + look * dist)
 		Fx.streak(from - Vector3.new(0, 2.5, 0), to - Vector3.new(0, 2.5, 0), color)
 		hitAll(function(p)
-			return segmentDist(p, from, to) <= 4
+			return PoseSwing.flatDistance(p, from, to) <= 4
 		end, from)
 	elseif a.kind == "whirl" then
 		local center = root.Position
