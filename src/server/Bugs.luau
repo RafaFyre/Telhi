@@ -1245,8 +1245,31 @@ function Bugs.send(dead: { number })
 	end
 	local band3, slow, bucket = stepCount % 5 == 0, stepCount % 10 == 0, stepCount % 5
 	local time = workspace:GetServerTimeNow()
-	-- shortcut: every player checks every live bug and every block (12 x 2,500 + 12 x 15,000 / 5 a tick); give it the
-	-- step's grid if it shows up in the profiler.
+	-- Live bugs and corpses, bucketed once a tick in cells of LIVE_NEAR, so each player reads only the 3x3 cells
+	-- around its focus. order: each one's place in Bugs.list then corpses, which is the order its record goes out in
+	-- (the client caps ouch sounds per packet, so the order picks which bugs get one). loose: the ones in no block,
+	-- in that order, which go to every player on slow ticks.
+	-- shortcut: every player still checks every block (12 x 15,000 / 5 a tick); bucket them too if the profiler says so.
+	local cells, order, loose, n = {}, {}, {}, 0
+	for _, list in { Bugs.list, corpses } do
+		for _, b in list do
+			n += 1
+			order[b] = n
+			local key = cellKey(b.x // LIVE_NEAR, b.z // LIVE_NEAR)
+			local cell = cells[key]
+			if not cell then
+				cell = {}
+				cells[key] = cell
+			end
+			cell[#cell + 1] = b
+			if not b.block then
+				loose[#loose + 1] = b
+			end
+		end
+	end
+	local byOrder = function(a, b)
+		return order[a] < order[b]
+	end
 	for _, plr in Players:GetPlayers() do
 		local st = sentTo[plr]
 		if not st then
@@ -1265,14 +1288,26 @@ function Bugs.send(dead: { number })
 		if f then
 			local fx, fz = f.X, f.Z
 			local near, d2Of = {}, {}
-			for _, list in { Bugs.list, corpses } do
-				for _, b in list do
-					local dx, dz = b.x - fx, b.z - fz
-					local d2 = dx * dx + dz * dz
-					if d2 < LIVE_NEAR * LIVE_NEAR then
-						near[#near + 1] = b
-						d2Of[b] = d2
-					elseif slow and not b.block then
+			local cx, cz = fx // LIVE_NEAR, fz // LIVE_NEAR
+			for gx = cx - 1, cx + 1 do
+				for gz = cz - 1, cz + 1 do
+					local cell = cells[cellKey(gx, gz)]
+					if cell then
+						for _, b in cell do
+							local dx, dz = b.x - fx, b.z - fz
+							local d2 = dx * dx + dz * dz
+							if d2 < LIVE_NEAR * LIVE_NEAR then
+								near[#near + 1] = b
+								d2Of[b] = d2
+							end
+						end
+					end
+				end
+			end
+			table.sort(near, byOrder) -- back into list order, as one pass over the lists would have them
+			if slow then
+				for _, b in loose do
+					if not d2Of[b] then
 						p.live[#p.live + 1] = liveRecord(b)
 					end
 				end

@@ -35,6 +35,7 @@ live bug: 12 players x 2,500 = 30,000 reads a tick.
 - Play-test: bugs walk, turn and fight as before; knockback arcs; corpses fly; abilities hit the same bugs.
 
 ### 2. Send from the grid, not from every bug
+Status: done on the cleanup branch, with its own grid of LIVE_NEAR cells built once a tick (the step's 4-stud grid is too fine for a 120-stud reach); records go out in the same order as before.
 `Bugs.send` loops every live bug and every corpse for every player (the `shortcut:` comment there says so). Use the
 cells `Bugs.step` already built: a player only needs the cells within `LIVE_NEAR`. The far loop (bugs outside a
 block, on every 10th tick) still walks the whole list, but only on those ticks. The sort by distance stays, so the
