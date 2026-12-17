@@ -84,13 +84,13 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 				local hits = 0
 				for _, bug in Bugs.list do
 					if bug.hp > 0 and bug.faction ~= Config.AllyFaction and not struck[bug] then
-						local size = bug.part.Size
-						if PoseSwing.flatDistance(bug.part.Position, a, b) <= reach + math.max(size.X, size.Z) / 2 then
+						local size = bug.size
+						if PoseSwing.flatDistance(Bugs.posOf(bug), a, b) <= reach + math.max(size.X, size.Z) / 2 then
 							struck[bug] = true
 							hits += 1
 							local dealt = Bugs.hit(bug, hero.damage, hero.ap, root.Position, hero.heft)
 							if showHits then
-								ProvingGrounds.hitFx:FireClient(plr :: Player, bug.part.Position, dealt)
+								ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(bug), dealt)
 							end
 						end
 					end
@@ -104,13 +104,13 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 	local hits = 0
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction then
-			local d = b.part.Position - root.Position
+			local d = Bugs.posOf(b) - root.Position
 			local flat = Vector3.new(d.X, 0, d.Z)
 			if flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(look) > 0.3) then
 				hits += 1
 				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, hero.heft)
 				if showHits then
-					ProvingGrounds.hitFx:FireClient(plr :: Player, b.part.Position, dealt)
+					ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 				end
 			end
 		end

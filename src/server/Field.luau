@@ -51,7 +51,7 @@ function Field.army(faction: string, general, fx: number, fz: number, wings)
 		end
 	end
 	if general then
-		general.post = general.part.Position
+		general.post = Bugs.posOf(general)
 	end
 	table.insert(Field.armies, army)
 	return army
@@ -181,8 +181,7 @@ local function enemyGrid()
 	end
 	for _, b in Bugs.list do
 		if b.hp > 0 and not b.retreat and not b.stats.static and not b.block then
-			local p = b.part.Position
-			add(b.faction, p.X, p.Z)
+			add(b.faction, b.x, b.z)
 		end
 	end
 	for _, k in Bugs.blocks do
@@ -492,17 +491,17 @@ end
 -- its aggro, plus how far it walks in a second. Returns a block, a bug, or a hero point (has `root`).
 local function pickLoose(b, cells, looseCells, heroCells)
 	local s = b.stats
-	local p = b.part.Position
+	local px, pz = b.x, b.z
 	local r = s.aggro + s.speed * THINK
 	local best, bestD2 = nil, r * r
 	local function consider(e, ex: number, ez: number)
-		local dx, dz = ex - p.X, ez - p.Z
+		local dx, dz = ex - px, ez - pz
 		local d2 = dx * dx + dz * dz
 		if d2 < bestD2 then
 			best, bestD2 = e, d2
 		end
 	end
-	local cx, cz, span = p.X // SIGHT, p.Z // SIGHT, math.ceil(r / SIGHT)
+	local cx, cz, span = px // SIGHT, pz // SIGHT, math.ceil(r / SIGHT)
 	for gx = cx - span, cx + span do
 		for gz = cz - span, cz + span do
 			local key = gx * 100003 + gz
@@ -537,9 +536,8 @@ function Field.target()
 	local heroCells = Field.grid(Field.heroes(), SIGHT)
 	local loose, points = {}, {}
 	for _, b in Bugs.list do
-		if b.hp > 0 and not b.block and b.part then
-			local p = b.part.Position
-			points[#points + 1] = { x = p.X, z = p.Z, bug = b }
+		if b.hp > 0 and not b.block and b.live then
+			points[#points + 1] = { x = b.x, z = b.z, bug = b }
 			if not (b.retreat or b.stats.static or b.stats.stashOnly) then
 				loose[#loose + 1] = b
 			end

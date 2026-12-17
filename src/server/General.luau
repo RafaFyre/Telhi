@@ -53,7 +53,6 @@ function General.ensure()
 	bug = Bugs.spawn(ALLY, G, post, nil, nil, post)
 	bug.exact = true
 	bug.y += G.platform -- Bugs.step keeps every bug at its own y
-	bug.part.CFrame += Vector3.new(0, G.platform, 0)
 end
 
 -- Hero HP a few seconds back, to see who is losing health fast. Weak keys: dead heroes' humanoids drop out.

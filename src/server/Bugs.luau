@@ -1,6 +1,6 @@
 -- Server-side bugs (allied creeps and enemy waves), kept as data: the server never makes or replicates a bug model.
--- Each bug's `part` is a stand-in Part that is never parented, so its Position, CFrame and Size work as before for
--- every caller but nothing replicates. After each tick the bugs go out as packed snapshots (BugNet) and each client
+-- A live bug's position is plain numbers (x, z, and y from its template); Bugs.posOf builds a Vector3 for callers
+-- that want one. Nothing replicates. After each tick the bugs go out as packed snapshots (BugNet) and each client
 -- draws them in render tiers (src/client/BugView.luau). Hit flashes and health bars are drawn there too.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,7 +28,7 @@ Bugs.aiHeroes = {} :: { any }
 -- centre), tx, tz (where it's going), fx, fz (its facing), started (bugs when it took the field), speed, forming }.
 -- Each tick here they move, and their bugs walk to their places in the ranks.
 -- The band plan (docs/band-plan.md): a block member is either live (in Bugs.list, stepped one by one, `live` true)
--- or numbers (only in its block's members, no part and no id, standing at its place in the ranks; `live` false).
+-- or numbers (only in its block's members, no position and no id, standing at its place in the ranks; `live` false).
 -- Blocks.luau decides which, and runs the numbers' fights. Each block has a u16 `id` for the network, `target`
 -- (the enemy block its general ordered it at, Field.luau), `band` (2-6) and `vx, vz` (its velocity this tick).
 Bugs.blocks = {} :: { any }
@@ -183,17 +183,6 @@ local function updateMarch(now: number)
 	end
 end
 
--- The stand-in part for a bug of `stats` at (x, z): never parented, see the top of this file.
-local function makePart(stats, x: number, z: number): Part
-	local body = templates[stats.model or stats.name].Body :: BasePart -- the template stands on y = 0 at the origin
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.Size = body.Size
-	-- shortcut: flat world, bugs sit at a fixed height; raycast down once the map has elevation.
-	p.CFrame = CFrame.new(x, body.Position.Y, z) * body.CFrame.Rotation -- not all templates sit at x, z = 0
-	return p
-end
-
 local function claimId(): number
 	repeat
 		nextId = nextId % 65535 + 1 -- ids are 16 bits in a snapshot; skip any still alive
@@ -201,7 +190,7 @@ local function claimId(): number
 	return nextId
 end
 
--- A bug's table without its part, id or place in Bugs.list: what a numbers member is (Bugs.spawnNumber).
+-- A bug's table without its position, id or place in Bugs.list: what a numbers member is (Bugs.spawnNumber).
 local function newBug(faction: string, stats, owner: any?, slot: number?, rally: Vector3?)
 	assert(BugNet.kindOf[stats.name], "bug isn't General or in Config.Enemies, so snapshots can't name it: " .. stats.name)
 	local body = templates[stats.model or stats.name].Body :: BasePart
@@ -210,10 +199,12 @@ local function newBug(faction: string, stats, owner: any?, slot: number?, rally:
 		live = false,
 		kind = BugNet.kindOf[stats.name],
 		ownerIndex = if typeof(owner) == "Instance" then ownerIndex[owner] or 0 else 0,
-		part = nil :: Part?,
+		x = 0, z = 0, -- where it stands while live (y is `y`)
+		size = body.Size, -- its template Body's
 		color = body.Color,
 		radius = math.max(body.Size.X, body.Size.Z) / 2 + F.hitboxPad, -- its hitbox, against enemy bugs
-		y = body.Position.Y,
+		-- shortcut: flat world, bugs sit at a fixed height; raycast down once the map has elevation.
+		y = body.Position.Y, -- the template stands on y = 0 at the origin
 		faction = faction,
 		stats = stats,
 		hp = stats.hp,
@@ -230,9 +221,9 @@ local function newBug(faction: string, stats, owner: any?, slot: number?, rally:
 	}
 end
 
--- Makes a bug live: its part, an id, and a place in Bugs.list, standing at (x, z).
+-- Makes a bug live: an id and a place in Bugs.list, standing at (x, z).
 local function goLive(bug, x: number, z: number)
-	bug.part = makePart(bug.stats, x, z)
+	bug.x, bug.z = x, z
 	bug.id = claimId()
 	bug.live = true
 	bug.phase = #Bugs.list % 2
@@ -248,7 +239,7 @@ function Bugs.spawn(faction: string, stats, position: Vector3, owner: any?, slot
 	return bug
 end
 
--- A new numbers member of `block` (docs/band-plan.md): no part or id until Blocks wakes it. For armies spawned far
+-- A new numbers member of `block` (docs/band-plan.md): no position or id until Blocks wakes it. For armies spawned far
 -- from every hero, so a battle of 100,000 never puts them all in Bugs.list.
 function Bugs.spawnNumber(faction: string, stats, block, owner: any?)
 	local bug = newBug(faction, stats, owner, nil, nil)
@@ -299,10 +290,10 @@ function Bugs.place(k, rank: number): (number, number)
 	return k.cx - k.fz * right - k.fx * back, k.cz + k.fx * right - k.fz * back
 end
 
--- A bug's flat position: its part's if live, else its place in its block (or its regiment's centre).
+-- A bug's position: where it stands if live, else its place in its block (or its regiment's centre).
 function Bugs.posOf(b): Vector3
 	if b.live then
-		return b.part.Position
+		return Vector3.new(b.x, b.y, b.z)
 	elseif b.block then
 		local x, z = Bugs.place(b.block, b.rank)
 		return Vector3.new(x, b.y, z)
@@ -334,7 +325,7 @@ function Bugs.all(): { any }
 	return out
 end
 
--- Numbers member -> live bug at its place, facing its block's way.
+-- Numbers member -> live bug at its place.
 function Bugs.wake(m)
 	if m.live or m.hp <= 0 or not m.block then
 		return
@@ -342,7 +333,6 @@ function Bugs.wake(m)
 	local k = m.block
 	local x, z = Bugs.place(k, m.rank)
 	goLive(m, x, z)
-	m.part.CFrame = CFrame.lookAt(m.part.Position, m.part.Position + Vector3.new(k.fx, 0, k.fz))
 	m.near, m.lastAttack = nil, 0
 	k.dirty = true
 end
@@ -369,7 +359,7 @@ function Bugs.sleepNow(b)
 	end
 	Bugs.byId[b.id] = nil
 	table.insert(sleptIds, b.id)
-	b.live, b.sleep, b.id, b.part, b.near, b.stun, b.air = false, nil, 0, nil, nil, nil, nil
+	b.live, b.sleep, b.id, b.near, b.stun, b.air = false, nil, 0, nil, nil, nil
 end
 
 -- Wakes every numbers member within r of (x, z): a hero's swing or ability is about to hit there (Main, Abilities).
@@ -418,8 +408,7 @@ function Bugs.knock(bug, from: Vector3, dist: number)
 	if dist < 0.1 or bug.stats.static or not bug.live then
 		return
 	end
-	local p = bug.part.Position
-	local dx, dz = p.X - from.X, p.Z - from.Z
+	local dx, dz = bug.x - from.X, bug.z - from.Z
 	local d = math.sqrt(dx * dx + dz * dz)
 	if d < 0.01 then -- hit from right on top of it: out any way
 		local a = math.random() * 2 * math.pi
@@ -587,7 +576,8 @@ end
 local function shove(o, dx: number, dz: number)
 	o.px += dx
 	o.pz += dz
-	o.part.CFrame += Vector3.new(dx, 0, dz)
+	o.x += dx
+	o.z += dz
 end
 
 -- One tick of a knocked-back bug's arc. While low it bowls over each grounded bug it passes through: throws it on
@@ -596,14 +586,13 @@ local BOWL_HEIGHT = 3 -- studs: higher than this it sails over heads
 local BOWL_TIME = 0.25 -- a bowled bug of equal mass is thrown as far as the flier goes in this long
 local function fly(b, dt: number, hits)
 	local a = b.air
-	local p = b.part.Position
-	local nx, nz = p.X + a.vx * dt, p.Z + a.vz * dt
+	local nx, nz = b.x + a.vx * dt, b.z + a.vz * dt
 	a.h += a.vy * dt
 	a.vy -= GRAVITY * dt
 	if a.h <= 0 then
 		b.air = nil -- landed
 	end
-	b.part.CFrame = b.part.CFrame.Rotation + Vector3.new(nx, b.y, nz)
+	b.x, b.z = nx, nz
 	b.px, b.pz = nx, nz
 	if not hits or a.h > BOWL_HEIGHT then -- no hits grid: a corpse, which bowls no one
 		return
@@ -657,9 +646,8 @@ function Bugs.step(dt: number, now: number)
 	local hits = {} -- HIT cell key -> bugs, every faction
 	for _, b in Bugs.list do
 		if b.hp > 0 then
-			local p = b.part.Position
-			b.px, b.pz = p.X, p.Z
-			local hk = cellKey(p.X // HIT, p.Z // HIT)
+			b.px, b.pz = b.x, b.z
+			local hk = cellKey(b.x // HIT, b.z // HIT)
 			local h = hits[hk]
 			if not h then
 				h = {}
@@ -787,7 +775,6 @@ function Bugs.step(dt: number, now: number)
 			continue
 		end
 		local s = b.stats
-		local pos = b.part.Position
 		local px, pz = b.px, b.pz
 		local ownerRoot = ownerRootOf(b.owner)
 		-- Its place in its block's ranks: `files` across, from the front rank back.
@@ -894,7 +881,7 @@ function Bugs.step(dt: number, now: number)
 				local target, isBug = best, bestIsBug
 				task.delay(Config.AttackWindup, function()
 					if b.hp <= 0 or not b.live then
-						return -- killed mid-swing, or back to numbers (no part to swing from)
+						return -- killed mid-swing, or back to numbers (nowhere to swing from)
 					end
 					if s.ranged then
 						Bugs.fire(b, target, isBug)
@@ -902,7 +889,7 @@ function Bugs.step(dt: number, now: number)
 					end
 					if isBug then
 						if target.hp > 0 then
-							Bugs.hit(target, dmg, s.ap, b.part.Position, s.heft)
+							Bugs.hit(target, dmg, s.ap, Bugs.posOf(b), s.heft)
 						end
 					elseif target.hum then
 						if target.hum.Health > 0 then
@@ -934,18 +921,17 @@ function Bugs.step(dt: number, now: number)
 		end
 
 		if goal then
-			local flat = Vector3.new(goal.X - pos.X, 0, goal.Z - pos.Z)
-			local dist = flat.Magnitude
+			local toX, toZ = goal.X - b.x, goal.Z - b.z
+			local dist = math.sqrt(toX * toX + toZ * toZ)
 			if dist > 1 then
-				local newPos = pos + flat.Unit * math.min(dist, s.speed * Rules.rush(b.rush, now) * dt)
-				newPos = Vector3.new(newPos.X, b.y, newPos.Z)
+				local stride = math.min(dist, s.speed * Rules.rush(b.rush, now) * dt) / dist
+				local nx, nz = b.x + toX * stride, b.z + toZ * stride
 				-- Hitbox: never step inside another bug or a hero, of either side, so forces meet and push rather
 				-- than walk through each other, and crowds don't stack. The two split the overlap by mass: a heavy
 				-- bug shoves light ones out of its way, a light one slides round a heavy one. A hero's share of it
 				-- is moved in the hero pass below. Checked every other tick (opposite the target scan), which is
 				-- enough at a bug's pace to keep them apart.
 				if (b.phase + stepCount) % 2 == 1 then
-					local nx, nz = newPos.X, newPos.Z
 					local hx, hz = nx // HIT, nz // HIT
 					for gx = hx - 1, hx + 1 do
 						for gz = hz - 1, hz + 1 do
@@ -973,9 +959,8 @@ function Bugs.step(dt: number, now: number)
 							end
 						end
 					end
-					newPos = Vector3.new(nx, b.y, nz)
 				end
-				b.part.CFrame = CFrame.lookAt(newPos, newPos + flat) -- an unparented part: no physics, no replication
+				b.x, b.z = nx, nz
 			end
 		end
 	end
@@ -1024,7 +1009,7 @@ function Bugs.step(dt: number, now: number)
 		if c.air then
 			flying[#flying + 1] = c
 		else
-			Fx.puff(c.part.Position, c.color)
+			Fx.puff(Bugs.posOf(c), c.color)
 			Bugs.byId[c.id] = nil
 			table.insert(dead, c.id)
 		end
@@ -1040,7 +1025,7 @@ function Bugs.step(dt: number, now: number)
 				-- Back to numbers (Bugs.sleep): it stays in its block; clients draw it at its place from now on.
 				Bugs.byId[b.id] = nil
 				table.insert(dead, b.id)
-				b.live, b.sleep, b.id, b.part, b.near, b.stun = false, nil, 0, nil, nil, nil
+				b.live, b.sleep, b.id, b.near, b.stun = false, nil, 0, nil, nil
 				if b.block then
 					b.block.dirty = true
 				end
@@ -1048,7 +1033,7 @@ function Bugs.step(dt: number, now: number)
 				corpses[#corpses + 1] = b
 			else
 				if b.killed then
-					Fx.puff(b.part.Position, b.color)
+					Fx.puff(Bugs.posOf(b), b.color)
 				end
 				Bugs.byId[b.id] = nil
 				table.insert(dead, b.id)
@@ -1098,7 +1083,7 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 	if splash > 0 then
 		-- shortcut: a splash walks every bug; give it the step's grid if artillery gets common.
 		for _, o in Bugs.list do
-			if o.hp > 0 and o.faction ~= faction and near(o.part.Position, splash + o.radius) then
+			if o.hp > 0 and o.faction ~= faction and near(Bugs.posOf(o), splash + o.radius) then
 				hitBug(o)
 			end
 		end
@@ -1158,7 +1143,7 @@ function Bugs.fire(b, target, isBug: boolean)
 		s = table.clone(s)
 		s.damage *= b.dmgMul
 	end
-	Bugs.shoot(s, b.faction, b.part.Position, aim, target, isBug)
+	Bugs.shoot(s, b.faction, Bugs.posOf(b), aim, target, isBug)
 end
 
 -- The band 2 budget (10 Hz records), shared out once a second: each player gets min(their Nearby detail, an even
@@ -1248,10 +1233,9 @@ function Bugs.send(dead: { number })
 	local function liveRecord(b)
 		local r = recs[b]
 		if not r then
-			local p = b.part.Position
 			local k = if b.block and not b.retreat then b.block else nil
 			r = {
-				id = b.id, kind = b.kind, owner = b.ownerIndex, ally = b.faction == ALLY, x = p.X, z = p.Z,
+				id = b.id, kind = b.kind, owner = b.ownerIndex, ally = b.faction == ALLY, x = b.x, z = b.z,
 				hp = b.hp / b.stats.hp, attacks = b.attacks, h = if b.air then b.air.h else 0,
 				block = if k then k.id else 0, slot = if k then b.rank else 0,
 			}
@@ -1283,8 +1267,7 @@ function Bugs.send(dead: { number })
 			local near, d2Of = {}, {}
 			for _, list in { Bugs.list, corpses } do
 				for _, b in list do
-					local q = b.part.Position
-					local dx, dz = q.X - fx, q.Z - fz
+					local dx, dz = b.x - fx, b.z - fz
 					local d2 = dx * dx + dz * dz
 					if d2 < LIVE_NEAR * LIVE_NEAR then
 						near[#near + 1] = b

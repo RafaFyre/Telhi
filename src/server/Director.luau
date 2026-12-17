@@ -255,7 +255,7 @@ local KINDS = {
 				return false
 			end
 			for _, b in Bugs.list do
-				if b.faction == "Enemy" and b.hp > 0 and flatDist2(b.part.Position, at) < r2 then
+				if b.faction == "Enemy" and b.hp > 0 and flatDist2(Bugs.posOf(b), at) < r2 then
 					return false
 				end
 			end

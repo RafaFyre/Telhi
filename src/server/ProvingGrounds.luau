@@ -27,7 +27,7 @@ end
 local function label(bug, text: string)
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.fromOffset(160, 36)
-	gui.StudsOffset = Vector3.new(0, bug.part.Size.Y / 2 + 2, 0)
+	gui.StudsOffset = Vector3.new(0, bug.size.Y / 2 + 2, 0)
 	gui.MaxDistance = 80
 	local t = Instance.new("TextLabel")
 	t.Size = UDim2.fromScale(1, 1)
@@ -44,7 +44,7 @@ local function label(bug, text: string)
 	post.Anchored, post.CanCollide, post.CanQuery, post.CanTouch = true, false, false, false
 	post.Transparency = 1
 	post.Size = Vector3.one
-	post.Position = bug.part.Position
+	post.Position = Bugs.posOf(bug)
 	post.Parent = workspace
 	gui.Parent = post
 end

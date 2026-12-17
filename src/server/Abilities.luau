@@ -47,8 +47,7 @@ end
 local function eachCreepNear(p: Vector3, r: number, fn: (any) -> ())
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction == Config.AllyFaction then
-			local q = b.part.Position
-			local dx, dz = q.X - p.X, q.Z - p.Z
+			local dx, dz = b.x - p.X, b.z - p.Z
 			if dx * dx + dz * dz <= r * r then
 				fn(b)
 			end
@@ -170,8 +169,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		local best = SNAP * SNAP
 		for _, b in Bugs.list do
 			if b.hp > 0 and b.faction ~= Config.AllyFaction then
-				local p = b.part.Position
-				local dx, dz = p.X - spot.X, p.Z - spot.Z
+				local dx, dz = b.x - spot.X, b.z - spot.Z
 				if dx * dx + dz * dz < best then
 					target, best = b, dx * dx + dz * dz
 				end
@@ -190,7 +188,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		end
 	end
 	HeroBody.swing(root.Parent :: Model)
-	local at = if target then target.part.Position elseif g.lob then spot else spot + Vector3.new(0, 1.5, 0)
+	local at = if target then Bugs.posOf(target) elseif g.lob then spot else spot + Vector3.new(0, 1.5, 0)
 	Bugs.shoot(g, Config.AllyFaction, from, at, target, target ~= nil)
 	showAmmo(owner, g, st)
 	return true
@@ -243,10 +241,10 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds"
 	local function hitAll(test: (Vector3) -> boolean, from: Vector3)
 		for _, b in Bugs.list do
-			if b.hp > 0 and b.faction ~= Config.AllyFaction and test(b.part.Position) then
+			if b.hp > 0 and b.faction ~= Config.AllyFaction and test(Bugs.posOf(b)) then
 				local dealt = Bugs.hit(b, a.damage, a.ap, from, a.heft)
 				if showHits then
-					ProvingGrounds.hitFx:FireClient(plr :: Player, b.part.Position, dealt)
+					ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 				end
 			end
 		end
@@ -344,14 +342,14 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 			Fx.ring(from + dir * 3, 5, color)
 			for _, b in Bugs.list do
 				if b.hp > 0 and b.faction ~= Config.AllyFaction then
-					local d = flat(b.part.Position - from)
+					local d = flat(Bugs.posOf(b) - from)
 					local along = d:Dot(dir)
 					if along >= 0 and along <= a.distance and (d - dir * along).Magnitude <= a.width / 2 + b.radius then
 						task.delay(along / a.speed, function()
 							if b.hp > 0 then
 								local dealt = Bugs.hit(b, a.damage, a.ap, from, a.heft)
 								if showHits then
-									ProvingGrounds.hitFx:FireClient(plr :: Player, b.part.Position, dealt)
+									ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 								end
 							end
 						end)

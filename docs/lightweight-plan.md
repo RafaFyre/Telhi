@@ -22,6 +22,7 @@ So the architecture is already the right one. What's left is the cost of each ti
 Each one stays inside its own commit, keeps the behaviour the same, and lists what to play-test.
 
 ### 1. Bugs as numbers, not Parts
+Status: done on the cleanup branch; needs the play-test below.
 A live bug's position lives on `b.part` (`Position` read, `CFrame` written every tick). Each property read crosses
 the Lua-to-engine bridge and makes a new Vector3. The send loop alone reads `b.part.Position` once per player per
 live bug: 12 players x 2,500 = 30,000 reads a tick.

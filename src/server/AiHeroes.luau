@@ -76,8 +76,7 @@ local function scanEnemies(stash: Vector3)
 	local threat, threatD2 = nil, GUARD * GUARD
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= ALLY and not b.stats.static then
-			local p = b.part.Position
-			local k = key(p.X // CELL, p.Z // CELL)
+			local k = key(b.x // CELL, b.z // CELL)
 			local cell = grid[k]
 			if not cell then
 				cell = {}
@@ -127,7 +126,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 			local cell = grid[key(cx + dx, cz + dz)]
 			if cell then
 				for _, b in cell do
-					local d = (flat(b.part.Position) - pos).Magnitude
+					local d = (flat(Bugs.posOf(b)) - pos).Magnitude
 					if d < bestDist then
 						best, bestDist = b, d
 					end
@@ -143,7 +142,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		moveTo(ai, hum, home)
 		return
 	end
-	local target = best.part.Position
+	local target = Bugs.posOf(best)
 	local dist = (flat(target) - pos).Magnitude
 	local function face()
 		root.CFrame = CFrame.lookAt(root.Position, Vector3.new(target.X, root.Position.Y, target.Z))
