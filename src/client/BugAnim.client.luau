@@ -113,6 +113,7 @@ type Anim = {
 	chest: { lean: number, swing: number, sway: number, tempo: number, parts: { [Instance]: boolean }, pivot: Vector3, up: Vector3, fwd: Vector3 }?,
 	snail: Snail?, snailFace: BugFace.Face?, look: Look?,
 	slam: PoseSwing.Timing?, move: PoseSwing.Timing?, -- the hero's slam, and the keyframed move playing (nil: its swing)
+	parked: boolean?, -- a rig BugView took out of workspace.Bugs to reuse: kept, not animated
 }
 type Posed = { part: BasePart, row: PoseSwing.Row, last: CFrame, from: CFrame }
 -- A snail's parts (slime: its soft body; shell: the shell and what sits on it), the shell's base (Body space), world
@@ -162,7 +163,15 @@ local function playAt(part: BasePart, ids: { string }, volume: number)
 end
 
 local function track(m: Instance)
-	if not m:IsA("Model") or anims[m] then
+	if not m:IsA("Model") then
+		return
+	end
+	local kept = anims[m]
+	if kept then
+		-- A reused rig (BugView): its limbs are already freed and measured, so pick up where it is now.
+		if kept.parked then
+			kept.parked, kept.last, kept.speed = nil, kept.body.Position, 0
+		end
 		return
 	end
 	local body = m:WaitForChild("Body", 5) :: BasePart?
@@ -397,12 +406,18 @@ local function track(m: Instance)
 		start(a.slam)
 	end)
 	anims[m] = a
+	m.Destroying:Once(function()
+		anims[m] = nil
+	end)
 end
 
 local folder = workspace:WaitForChild("Bugs")
 folder.ChildAdded:Connect(track)
 folder.ChildRemoved:Connect(function(m)
-	anims[m :: Model] = nil
+	local a = anims[m :: Model]
+	if a then
+		a.parked = true -- BugView keeps it to reuse; Destroying (above) drops it for good
+	end
 end)
 for _, m in folder:GetChildren() do
 	task.spawn(track, m)
@@ -448,6 +463,9 @@ RunService.PreRender:Connect(function(dt)
 	for m, a in anims do
 		if not a.body.Parent then
 			anims[m] = nil
+			continue
+		end
+		if a.parked then
 			continue
 		end
 		local base = if a.root then a.root.CFrame * a.bodyRest else a.body.CFrame

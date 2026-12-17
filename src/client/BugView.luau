@@ -31,8 +31,9 @@ local function defaultDetail(): number
 	return if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then DETAIL.phone else DETAIL.pc
 end
 local RIGS = math.min(MAX_RIGS, defaultDetail())
--- No cap on flipbooks: every bug past the rigs whose kind has frames draws as one (the user's call, 2026-12-16).
-local FLIPS = math.huge
+-- Flipbooks past the rigs, nearest first; the rest draw as dots. Capped (2026-12-17, was uncapped): each is a Part and
+-- Decal Roblox can't batch, and 1,601 of them held a PC at 11 FPS.
+local FLIPS = if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then 300 else 800
 local FLIP_RATE = 1 / 15 -- seconds between flipbook moves and frame changes
 local DOT_RATE = 0.2 -- seconds between dot moves (5x a second)
 local TIER_RATE = 0.2 -- seconds between re-sorting bugs into tiers
@@ -191,9 +192,13 @@ local function mark(part: BasePart, on: boolean)
 	end
 end
 
+-- The camera, read once a frame (Heartbeat below), not once per bug.
+local camCF = workspace.CurrentCamera.CFrame
+local camRot = camCF.Rotation
+
 -- Faces the camera's way, like a billboard (the quad is double-sided and faces +Z).
 local function dotFrame(v, now: number): CFrame
-	return CFrame.new(BugView.position(v, now)) * workspace.CurrentCamera.CFrame.Rotation
+	return CFrame.new(BugView.position(v, now)) * camRot
 end
 
 local function takeDot(v)
@@ -247,7 +252,7 @@ assert(viewOf(math.pi / 2, -10, 0) == 0) -- turned to face -X, seen from -X: its
 -- The sheet cell a flipbook shows now: an attack plays once from its start, a moving bug walks, a still one stands.
 local function cellOf(v, now: number): (number, number)
 	local p = BugView.position(v, now)
-	local cam = workspace.CurrentCamera.CFrame.Position
+	local cam = camCF.Position
 	local view = viewOf(v.yaw, cam.X - p.X, cam.Z - p.Z)
 	if v.attackAt and now - v.attackAt < ATTACK_TIME then
 		return math.floor((now - v.attackAt) / ATTACK_TIME * COLS), view * 2 + 1
@@ -268,7 +273,7 @@ local function showCell(v, now: number)
 	local cell = row * COLS + col
 	if cell ~= v.cell then
 		v.cell = cell
-		v.flip.Decal.Texture = looks[v.kind].frames[if v.ally then "ally" else "enemy"][cell + 1]
+		v.flipDecal.Texture = looks[v.kind].frames[if v.ally then "ally" else "enemy"][cell + 1]
 	end
 end
 
@@ -276,7 +281,7 @@ local function takeFlip(v)
 	local p = table.remove(freeFlips) or flipBase:Clone()
 	local s = looks[v.kind].dot * 1.5
 	p.Size = Vector3.new(s, s, 0.05)
-	v.flip, v.cell = p, nil
+	v.flip, v.flipDecal, v.cell = p, p.Decal, nil
 	showCell(v, os.clock())
 	p.CFrame = dotFrame(v, os.clock())
 	mark(p, v.selected == true)
@@ -288,7 +293,7 @@ local function dropFlip(v)
 		mark(v.flip, false)
 		v.flip.Parent = nil
 		table.insert(freeFlips, v.flip)
-		v.flip = nil
+		v.flip, v.flipDecal = nil, nil
 	end
 end
 
@@ -312,25 +317,39 @@ local function healthBar(v): Frame
 	return fill
 end
 
+-- Rigs put down are kept, per kind and team, and reused: no clone and welding each time a bug becomes a rig. BugAnim
+-- keeps a kept rig's animation state while it's out of workspace.Bugs.
+local freeRigs = {} :: { [number]: { Model } }
+local RIG_POOL = 10 -- most kept per kind and team
+local function rigKey(v): number
+	return v.kind * 2 + (if v.ally then 1 else 0)
+end
+
 local function makeRig(v)
 	local look = looks[v.kind]
-	local m = look.model:Clone()
-	m.Name = look.stats.name -- a borrowed model goes by its unit's name: BugAnim reads it (the Ant Gunner shoots)
-	local body = m.Body :: BasePart
-	-- Weld every part to Body so the model moves as one (welds, not WeldConstraints: BugAnim poses legs and weapons).
-	for _, q in m:GetDescendants() do
-		if q:IsA("BasePart") and q ~= body then
-			if q.Name == "Banner" then
-				q.Color = look.stats.flag or if v.ally then Config.Flags.ally else Config.Flags.enemy
+	local m = table.remove(freeRigs[rigKey(v)] or {})
+	local body
+	if m then
+		body = m.Body :: BasePart
+	else
+		m = look.model:Clone()
+		m.Name = look.stats.name -- a borrowed model goes by its unit's name: BugAnim reads it (the Ant Gunner shoots)
+		body = m.Body :: BasePart
+		-- Weld every part to Body so the model moves as one (welds, not WeldConstraints: BugAnim poses legs and weapons).
+		for _, q in m:GetDescendants() do
+			if q:IsA("BasePart") and q ~= body then
+				if q.Name == "Banner" then
+					q.Color = look.stats.flag or if v.ally then Config.Flags.ally else Config.Flags.enemy
+				end
+				q.Anchored, q.CanCollide, q.Massless = false, false, true
+				local w = Instance.new("Weld")
+				w.Part0, w.Part1 = body, q
+				w.C0 = body.CFrame:ToObjectSpace(q.CFrame)
+				w.Parent = q
 			end
-			q.Anchored, q.CanCollide, q.Massless = false, false, true
-			local w = Instance.new("Weld")
-			w.Part0, w.Part1 = body, q
-			w.C0 = body.CFrame:ToObjectSpace(q.CFrame)
-			w.Parent = q
 		end
+		body.Anchored = true
 	end
-	body.Anchored = true
 	v.model, v.body = m, body
 	if v.hp < 1 then
 		v.bar = healthBar(v)
@@ -347,7 +366,21 @@ end
 
 local function dropRig(v)
 	if v.model then
-		v.model:Destroy()
+		local pool = freeRigs[rigKey(v)] or {}
+		freeRigs[rigKey(v)] = pool
+		if #pool < RIG_POOL then
+			local body = v.body
+			mark(body, false)
+			local bar = body:FindFirstChildOfClass("BillboardGui") -- its health bar: the next bug starts unhurt
+			if bar then
+				bar:Destroy()
+			end
+			body.Color = looks[v.kind].color -- in case it went mid hit-flash
+			v.model.Parent = nil
+			table.insert(pool, v.model)
+		else
+			v.model:Destroy()
+		end
 		v.model, v.body, v.bar = nil, nil, nil
 	end
 end
@@ -805,11 +838,33 @@ local function layoutBlocks(now: number)
 	end
 end
 
+-- Whether p is on screen, give or take MARGIN of the screen's width on each side (just-off-screen bugs keep their
+-- tier, so panning doesn't pop them in at the edge). Plain CFrame maths, not Camera:WorldToViewportPoint per bug.
+-- tanY: tan of half the camera's vertical field of view; aspect: width / height.
+local MARGIN = 0.15
+local function onScreen(cf: CFrame, tanY: number, aspect: number, p: Vector3): boolean
+	local q = cf:PointToObjectSpace(p)
+	local depth = -q.Z -- the camera looks down its -Z
+	if depth <= 0 then
+		return false
+	end
+	local nx, ny = q.X / (depth * tanY * aspect), q.Y / (depth * tanY) -- -1..1 across the screen
+	return math.abs(nx) <= 1 + 2 * MARGIN and math.abs(ny) <= 1 + 2 * MARGIN * aspect
+end
+do
+	local t = math.tan(math.rad(35))
+	assert(onScreen(CFrame.identity, t, 16 / 9, Vector3.new(0, 0, -10)), "ahead is on screen")
+	assert(not onScreen(CFrame.identity, t, 16 / 9, Vector3.new(0, 0, 10)), "behind is off screen")
+	assert(not onScreen(CFrame.identity, t, 16 / 9, Vector3.new(100, 0, -10)), "far right is off screen")
+	assert(onScreen(CFrame.identity, t, 16 / 9, Vector3.new(13, 0, -10)), "just past the right edge keeps its tier")
+end
+
 local function sortTiers()
 	local camera = workspace.CurrentCamera
-	local cam = camera.CFrame.Position
+	local cf = camera.CFrame
+	local cam = cf.Position
 	local vp = camera.ViewportSize
-	local margin = vp.X * 0.15 -- just-off-screen bugs keep their tier, so panning doesn't pop them in at the edge
+	local tanY, aspect = math.tan(math.rad(camera.FieldOfView) / 2), vp.X / math.max(1, vp.Y)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hx, hz = if root then root.Position.X else math.huge, if root then root.Position.Z else math.huge
 	local now = os.clock()
@@ -834,8 +889,7 @@ local function sortTiers()
 		-- A rig holds against flipbooks and a flipbook against dots by KEEP (squared distances, so rigs' KEEP^2).
 		dist[v] = d:Dot(d) * (if v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
 		-- Off-screen bugs rank after every visible one, so they can't take the rig and flipbook slots.
-		local s = camera:WorldToViewportPoint(p)
-		if s.Z <= 0 or s.X < -margin or s.X > vp.X + margin or s.Y < -margin or s.Y > vp.Y + margin then
+		if not onScreen(cf, tanY, aspect, p) then
 			dist[v] += 1e12
 		end
 		if v.layout then
@@ -869,13 +923,15 @@ local MESH_RATE, FAR_RATE = 1 / 15, 1 / 3 -- block meshes in band 4, and past it
 -- Heartbeat, so bodies are placed before BugAnim poses their limbs in the next frame's PreRender.
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
+	camCF = workspace.CurrentCamera.CFrame
+	camRot = camCF.Rotation
 	if now >= tierAt then
 		tierAt = now + TIER_RATE
 		layoutBlocks(now)
 		sortTiers()
 	end
 	local parts, cframes = {}, {}
-	local look = workspace.CurrentCamera.CFrame.LookVector
+	local look = camCF.LookVector
 	local moveDots = now >= dotAt or look:Dot(dotLook) < 0.999 -- turning the camera re-faces the sprites at once
 	if moveDots then
 		dotAt, dotLook = now + DOT_RATE, look
