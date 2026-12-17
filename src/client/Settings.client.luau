@@ -40,12 +40,7 @@ local function setOpen(value: boolean)
 end
 
 local function button(text: string, y: number, color: Color3, onClick: () -> ()): TextButton
-	local b = Ui.plate(card, UDim2.fromScale(0.8, 0.12), UDim2.fromScale(0.1, y), true) :: TextButton
-	local t = Ui.text(b, text, UDim2.fromScale(0.9, 0.7), UDim2.fromScale(0.05, 0.15), color)
-	t.Name = "Label"
-	t.TextXAlignment = Enum.TextXAlignment.Center
-	b.Activated:Connect(onClick)
-	return b
+	return Ui.button(card, text, UDim2.fromScale(0.8, 0.12), UDim2.fromScale(0.1, y), color, onClick)
 end
 
 local resume = button("RESUME", 0.17, Ui.GREEN, function()

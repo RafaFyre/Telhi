@@ -9,13 +9,7 @@ local partyResult = ReplicatedStorage:WaitForChild("PartyResult") :: RemoteEvent
 
 local CampaignParty = {}
 
-local function button(parent: Instance, text: string, size: UDim2, pos: UDim2, color: Color3, onClick: () -> ()): TextButton
-	local b = Ui.plate(parent, size, pos, true) :: TextButton
-	local t = Ui.text(b, text, UDim2.fromScale(0.9, 0.7), UDim2.fromScale(0.05, 0.15), color)
-	t.TextXAlignment = Enum.TextXAlignment.Center
-	b.Activated:Connect(onClick)
-	return b
-end
+local button = Ui.button
 
 function CampaignParty.open(onClose: () -> ())
 	local me = Players.LocalPlayer

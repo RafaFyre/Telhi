@@ -53,6 +53,16 @@ function Ui.plate(parent: Instance, size: UDim2, pos: UDim2, clickable: boolean)
 	return p
 end
 
+-- A clickable plate with centred text (its TextLabel is named Label) that calls onClick.
+function Ui.button(parent: Instance, text: string, size: UDim2, pos: UDim2, color: Color3, onClick: () -> ()): TextButton
+	local b = Ui.plate(parent, size, pos, true) :: TextButton
+	local t = Ui.text(b, text, UDim2.fromScale(0.9, 0.7), UDim2.fromScale(0.05, 0.15), color)
+	t.Name = "Label"
+	t.TextXAlignment = Enum.TextXAlignment.Center
+	b.Activated:Connect(onClick)
+	return b
+end
+
 -- Full-screen cardboard sheet with graph-paper lines.
 function Ui.sheet(parent: Instance): Frame
 	local bg = Instance.new("Frame")
