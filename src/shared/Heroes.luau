@@ -124,6 +124,10 @@ function Heroes.unlocked(hero): boolean
 end
 assert(Heroes.byId[Heroes.default] and Heroes.unlocked(Heroes.byId[Heroes.default]), "default hero must exist and be free")
 
+-- Ranged heroes aim through a reticle this high up the screen (0 top, 1 bottom), not the centre: the camera looks
+-- down past the hero while shots go out level. ShiftLock draws it there, Hero.client aims through it.
+Heroes.GUN_AIM_Y = 0.3
+
 -- The hero a player is fighting as right now: in Proving Grounds any hero can be tried, locked ones included.
 function Heroes.active(plr: Player)
 	local id = if plr:GetAttribute("Mode") == "ProvingGrounds" then plr:GetAttribute("TrialHero") else nil

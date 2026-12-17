@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local UserInputService = game:GetService("UserInputService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 
@@ -372,8 +373,16 @@ local function bindAll()
 		lastSwing = os.clock()
 		if gun then
 			-- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
+			-- Mouse locked: through the raised reticle instead (Heroes.GUN_AIM_Y), out to the sky if nothing's there.
+			local aim = mouse.Hit.Position
+			if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+				local cam = workspace.CurrentCamera
+				local ray = cam:ViewportPointToRay(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * Heroes.GUN_AIM_Y)
+				local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
+				aim = if hit then hit.Position else ray.Origin + ray.Direction * 1000
+			end
 			shotFx(gun)
-			strike:FireServer(mouse.Hit.Position)
+			strike:FireServer(aim)
 		else
 			strike:FireServer()
 			swingFx()

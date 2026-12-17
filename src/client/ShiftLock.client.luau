@@ -3,11 +3,37 @@
 -- and Roblox's own menu free it too.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Heroes = require(ReplicatedStorage.Shared.Heroes)
+
 local player = Players.LocalPlayer
-local OFFSET = Vector3.new(2, 0, 0) -- camera over the right shoulder, so the hero doesn't hide the centre of the screen
+local OFFSET = Vector3.new(4, 1, 0) -- camera well over the right shoulder: hero sits left, the centre stays clear to aim
+
+-- Reticle at the exact screen centre (where the locked mouse aims); replaces the mouse icon while locked.
+local reticle = Instance.new("ScreenGui")
+reticle.Name = "Reticle"
+reticle.IgnoreGuiInset = true
+reticle.ResetOnSpawn = false
+reticle.Enabled = false
+reticle.Parent = player:WaitForChild("PlayerGui")
+local cross = Instance.new("Frame") -- 0x0 at the aim point; ranged heroes move it up to Heroes.GUN_AIM_Y
+cross.BackgroundTransparency = 1
+cross.Position = UDim2.fromScale(0.5, 0.5)
+cross.Parent = reticle
+for _, size in { Vector2.new(16, 2), Vector2.new(2, 16) } do
+	local bar = Instance.new("Frame")
+	bar.AnchorPoint = Vector2.new(0.5, 0.5)
+	bar.Size = UDim2.fromOffset(size.X, size.Y)
+	bar.BackgroundColor3 = Color3.new(1, 1, 1)
+	bar.BorderSizePixel = 0
+	local outline = Instance.new("UIStroke")
+	outline.Transparency = 0.4
+	outline.Parent = bar
+	bar.Parent = cross
+end
 
 local locked = false
 local function setLocked(hum: Humanoid?, value: boolean)
@@ -18,6 +44,8 @@ local function setLocked(hum: Humanoid?, value: boolean)
 	if locked ~= value then
 		locked = value
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		UserInputService.MouseIconEnabled = not value
+		reticle.Enabled = value
 	end
 end
 
@@ -37,6 +65,7 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 		return
 	end
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	cross.Position = UDim2.fromScale(0.5, if Heroes.active(player).gun then Heroes.GUN_AIM_Y else 0.5)
 	local look = workspace.CurrentCamera.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
 	if flat.Magnitude > 1e-3 then
