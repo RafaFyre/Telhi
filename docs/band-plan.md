@@ -277,6 +277,7 @@ Studio Play on a PC (server and client share one process, so FPS reads low). Ons
 | `/stress 5000`, hero view at the stash | 5,135 | 30 / 936 / 4,169 | 45 | 395 KB/s | 24 ms |
 | `/stress 10000`, hero view at the stash | 9,553 | 30 / 1,601 / 7,922 | 11 | 605 KB/s | 80 ms |
 | **After steps 1-5**: `/stress 20000`, hero view | 20,324 troops, 2,487 drawn, 1,018 blocks (892 whole) | 100 / 141 / 2,246 | 31 | 75 KB/s | 18.2 ms |
+| **After the client draw fixes** (9d61b22): `/stress 20000`, hero view at the front | 20,876 troops, 2,986 drawn, 1,130 blocks (991 whole) | 30 / 53 / 2,903 | 38 | 65 KB/s | 18.6 ms |
 
 - Bytes follow the camera: today's BugNet sends 10 Hz for bugs within `NEAR` (150) of the camera focus and 2 Hz for
   the rest, so the strategic view, which looks at the whole battle, costs about 3× the hero view. Both are over 50 KB/s.
@@ -285,11 +286,22 @@ Studio Play on a PC (server and client share one process, so FPS reads low). Ons
   right at this.
 - Bytes: about 75 bytes per bug per second, 4-12× the 50 KB/s budget.
 - The 11 FPS at 10,000 is mostly the server's 80 ms sharing Studio's process; a phone on a live server will tell.
-- Still to measure: a phone; the MeshPart test.
+- **After steps 1-5**, 20,000 costs the server less than 5,000 did before (18 ms against 24), and bytes fall to
+  65-75 KB/s: still over the 50 KB/s budget, and that count leaves out the server's effects (`Fx.luau` builds Parts and
+  tweens on the server, which replicate on their own). Step 3's check (server under 30 ms at 20,000) holds in a solo
+  test, not yet with 12 heroes.
+- **The client is now the limit.** The draw fixes (flipbooks capped at 300 phone / 800 PC, the camera read once a frame,
+  culling without `WorldToViewportPoint`, rigs reused) took 31 to 38 FPS, though the run before had 100 rigs and this
+  one 30, so not all of it is the fixes.
+- **Dots are nearly everything drawn** (2,903 of 2,986). Only 53 flipbooks: most kinds have no flipbook frames, so
+  past the 30 rigs they draw as dots. Next: fewer dots (a lower Model distance cap, so more blocks draw whole) or the
+  baked bug and block meshes.
+- Still to measure: a phone; 12 heroes; the MeshPart test; 100,000 and 300,000 (step 5's checks).
 
 ## Build status (2026-12-17)
 
-Steps 1-5 are written in one pass and **not yet run**. Where each lives:
+Steps 1-5 are written in one pass and have run at `/stress 20000` in Studio (see the measurements above); not yet on a
+phone, with 12 heroes, or past 20,000. Where each lives:
 
 | Step | Code |
 |---|---|
