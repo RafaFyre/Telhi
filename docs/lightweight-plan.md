@@ -50,6 +50,7 @@ second in a big fight. Push `{ at, bug, target, isBug, dmg }` onto a list instea
 - Play-test: hits still land as the swing connects (BugAnim), ranged bugs still fire, and the stash still takes damage.
 
 ### 4. Reuse tables each tick
+Status: done on the cleanup branch for the hit grid (its cell lists pooled), roots, dead ids, and all of Bugs.send's scratch, the packet included. Not `Bugs.blocks`: it is swapped for a new list each tick and other modules read it, so reusing it is not provably safe. Not `fixed` (a handful of heroes).
 `Bugs.step` builds a new `hits` grid (a table per cell), `fixed`, `blocks`, `roots` and `dead` every tick. Keep them
 between ticks and `table.clear` them. Same for the per-player `p` in `Bugs.send`. This is GC pressure, not
 logic. Do it after 1-3, and only if the profiler still shows garbage collection.

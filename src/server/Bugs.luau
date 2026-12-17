@@ -686,19 +686,41 @@ end)
 -- distances are compared squared (no Vector2s), and each owner's hero is looked up once per tick, not once per creep.
 local stepCount = 0
 local stepMs = 0 -- smoothed cost of a tick, shown by the stress-test readout
+
+-- Scratch tables kept from tick to tick and cleared, not rebuilt, so a big battle makes less garbage. Each is used
+-- only within the tick (snapshots are packed into a new buffer before they go), so nothing sees one reused.
+-- Grids: cell key -> list; their emptied lists wait in a pool for the next tick's cells.
+local function cellIn(grid, pool, key)
+	local cell = grid[key]
+	if not cell then
+		local n = #pool
+		cell = pool[n] or {}
+		pool[n] = nil
+		grid[key] = cell
+	end
+	return cell
+end
+local function emptyGrid(grid, pool)
+	for _, cell in grid do
+		table.clear(cell)
+		pool[#pool + 1] = cell
+	end
+	table.clear(grid)
+end
+local hits, hitPool = {}, {} -- HIT cell key -> bugs (and heroes), every faction
+local roots = {} -- owner -> root part, or false
+local dead = {} -- ids gone this tick, for the snapshot
+
 function Bugs.step(dt: number, now: number)
 	local started = os.clock()
 	stepCount += 1
-	local hits = {} -- HIT cell key -> bugs, every faction
+	emptyGrid(hits, hitPool)
+	table.clear(roots)
+	table.clear(dead)
 	for _, b in Bugs.list do
 		if b.hp > 0 then
 			b.px, b.pz = b.x, b.z
-			local hk = cellKey(b.x // HIT, b.z // HIT)
-			local h = hits[hk]
-			if not h then
-				h = {}
-				hits[hk] = h
-			end
+			local h = cellIn(hits, hitPool, cellKey(b.x // HIT, b.z // HIT))
 			h[#h + 1] = b
 		end
 	end
@@ -728,8 +750,7 @@ function Bugs.step(dt: number, now: number)
 	for _, t in fixed do
 		if t.hum then
 			local hk = cellKey(t.px // HIT, t.pz // HIT)
-			local h = hits[hk] or {}
-			hits[hk] = h
+			local h = cellIn(hits, hitPool, hk)
 			h[#h + 1] = { px = t.px, pz = t.pz, radius = t.hit, faction = ALLY, isHero = true, mass = t.mass }
 		end
 	end
@@ -796,7 +817,6 @@ function Bugs.step(dt: number, now: number)
 	updateMarch(now)
 	local FILES = F.files
 
-	local roots = {} -- owner -> root part, or false
 	local function ownerRootOf(owner): BasePart?
 		if not owner then
 			return nil
@@ -1028,7 +1048,6 @@ function Bugs.step(dt: number, now: number)
 	end
 
 	-- Corpses fly on; each that lands puffs and goes.
-	local dead = {}
 	local flying = {}
 	for _, c in corpses do
 		fly(c, dt, nil)
@@ -1240,6 +1259,11 @@ end
 --   block records: within BLOCK_NEAR every 2 s and whenever one changes, further out on new orders, on its count
 --   crossing a step of 4 (at most every 5 s), and every 30 s; each block is looked at twice a second,
 --   regiments on change and every 30 s, volleys near them, and every id that died or went back to numbers.
+-- Bugs.send's scratch, reused like Bugs.step's: the live record made for each bug this tick (shared by every
+-- player's packet), the LIVE_NEAR grid, each bug's order, the loose bugs, one player's near bugs and their squared
+-- distances, and the packet itself (packed into a buffer before the next player's is filled).
+local recs, cells, cellPool, order, loose, near, d2Of = {}, {}, {}, {}, {}, {}, {}
+local packet = { live = {}, blocks = {}, moved = {}, volleys = {}, regiments = {} }
 function Bugs.send(dead: { number })
 	if stepCount % 10 == 1 then
 		shareBudget()
@@ -1255,7 +1279,7 @@ function Bugs.send(dead: { number })
 	Bugs.goneRegiments = {}
 	local volleys = Bugs.volleys
 	Bugs.volleys = {}
-	local recs = {}
+	table.clear(recs)
 	local function liveRecord(b)
 		local r = recs[b]
 		if not r then
@@ -1276,17 +1300,15 @@ function Bugs.send(dead: { number })
 	-- (the client caps ouch sounds per packet, so the order picks which bugs get one). loose: the ones in no block,
 	-- in that order, which go to every player on slow ticks.
 	-- shortcut: every player still checks every block (12 x 15,000 / 5 a tick); bucket them too if the profiler says so.
-	local cells, order, loose, n = {}, {}, {}, 0
+	emptyGrid(cells, cellPool)
+	table.clear(order)
+	table.clear(loose)
+	local n = 0
 	for _, list in { Bugs.list, corpses } do
 		for _, b in list do
 			n += 1
 			order[b] = n
-			local key = cellKey(b.x // LIVE_NEAR, b.z // LIVE_NEAR)
-			local cell = cells[key]
-			if not cell then
-				cell = {}
-				cells[key] = cell
-			end
+			local cell = cellIn(cells, cellPool, cellKey(b.x // LIVE_NEAR, b.z // LIVE_NEAR))
 			cell[#cell + 1] = b
 			if not b.block then
 				loose[#loose + 1] = b
@@ -1310,10 +1332,17 @@ function Bugs.send(dead: { number })
 			local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 			f = root and root.Position
 		end
-		local p = { time = time, dead = dead, live = {}, blocks = {}, moved = {}, goneB = goneB, volleys = {}, regiments = {}, goneR = goneR }
+		local p = packet
+		p.time, p.dead, p.goneB, p.goneR = time, dead, goneB, goneR
+		table.clear(p.live)
+		table.clear(p.blocks)
+		table.clear(p.moved)
+		table.clear(p.volleys)
+		table.clear(p.regiments)
 		if f then
 			local fx, fz = f.X, f.Z
-			local near, d2Of = {}, {}
+			table.clear(near)
+			table.clear(d2Of)
 			local cx, cz = fx // LIVE_NEAR, fz // LIVE_NEAR
 			for gx = cx - 1, cx + 1 do
 				for gz = cz - 1, cz + 1 do
