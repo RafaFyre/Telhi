@@ -94,6 +94,7 @@ type Anim = {
 	body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number,
 	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
 	breath: number, twist: number, roll: number,
+	voice: { attack: { string }?, idle: { string }? }?, nextIdle: number?, -- a hero's voice lines; when it next idles aloud
 	-- A hero with keyframed attacks (hero.poses, PoseSwing): its timing, each posed part with its pose row, where
 	-- it sat last frame and where it began this swing (Body space), and its Head's row (the face follows the Head).
 	timing: PoseSwing.Timing?, posed: { Posed }, head: Posed?,
@@ -120,6 +121,18 @@ local function turn(point: Vector3, rot: CFrame): CFrame
 end
 local anims: { [Model]: Anim } = {}
 
+-- One of `ids`, heard from `part` (fading out past 150 studs), freed once it's done.
+local function playAt(part: BasePart, ids: { string }, volume: number)
+	local s = Instance.new("Sound")
+	s.SoundId, s.Volume = ids[math.random(#ids)], volume
+	s.RollOffMaxDistance = 150
+	s.Parent = part
+	s:Play()
+	s.Ended:Once(function()
+		s:Destroy()
+	end)
+end
+
 local function track(m: Instance)
 	if not m:IsA("Model") or anims[m] then
 		return
@@ -137,7 +150,7 @@ local function track(m: Instance)
 	}
 	local hero = Heroes.byId[m:GetAttribute("Hero")]
 	if hero then
-		a.twist, a.roll, a.timing = hero.sway.twist, hero.sway.roll, hero.poses
+		a.twist, a.roll, a.timing, a.voice = hero.sway.twist, hero.sway.roll, hero.poses, hero.voice
 	end
 	local function unweld(p: BasePart)
 		for _, w in p:GetChildren() do
@@ -278,13 +291,12 @@ local function track(m: Instance)
 			e.from = e.last -- a keyframed swing starts from wherever each part is, mid-return included
 		end
 		a.swingAt = os.clock()
+		a.nextIdle = nil -- fighting: the idle chatter waits until it stands still again
 		if otherHero then
-			local s = Instance.new("Sound")
-			s.SoundId, s.Volume = SWING_SOUNDS[math.random(#SWING_SOUNDS)], 0.5
-			s.RollOffMaxDistance = 150
-			s.Parent = body
-			s:Play()
-			game:GetService("Debris"):AddItem(s, 2)
+			playAt(body, SWING_SOUNDS, 0.5)
+			if a.voice and a.voice.attack then
+				playAt(body, a.voice.attack, 1)
+			end
 		end
 	end)
 	anims[m] = a
@@ -350,6 +362,17 @@ RunService.PreRender:Connect(function(dt)
 		local walk = math.clamp(a.speed / 6, 0, 1)
 		a.step += dt * 14 * walk * (if a.chest then a.chest.tempo else 1) -- a chest-first hero sets its own pace
 		local t = now - a.swingAt
+		-- Standing still, a hero with idle lines says one every Heroes.idleDelay seconds; walking restarts the wait.
+		if a.voice and a.voice.idle then
+			if walk > 0.1 then
+				a.nextIdle = nil
+			elseif not a.nextIdle then
+				a.nextIdle = now + Heroes.idleDelay(math.random())
+			elseif now >= a.nextIdle then
+				a.nextIdle = nil
+				playAt(a.body, a.voice.idle, 0.8)
+			end
+		end
 		-- The weapon arm eases out of its walking swing for the attack and back into it after.
 		local fade = if t >= 0 and t <= HIT + RECOVER then math.clamp(math.min(t, HIT + RECOVER - t) / 0.1, 0, 1) else 0
 		-- Running pops the body up as each leg passes under it (twice a stride) and twists it with the arms; standing,

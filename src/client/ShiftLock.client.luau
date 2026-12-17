@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
-local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Heroes = require(ReplicatedStorage.Shared.Heroes) -- the active hero's gun sets the reticle height
 
 local player = Players.LocalPlayer
 local OFFSET = Vector3.new(4, 1, 0) -- camera well over the right shoulder: hero sits left, the centre stays clear to aim

@@ -11,6 +11,10 @@ local HeroBody = {}
 -- hero's legs are much shorter or longer than 2 studs.
 local HIP = 2
 HeroBody.ROOT_Y = HIP + 1 -- root centre above the feet
+local DEATH_SOUNDS = {
+	"rbxassetid://84888629852396", -- hero_death_1
+	"rbxassetid://99922129469106", -- hero_death_2
+}
 
 -- Puts `hero`'s model on the character (replacing the one it wears) and gives it that hero's HP.
 function HeroBody.dress(char: Model, hero)
@@ -72,6 +76,15 @@ function HeroBody.build(name: string, hero, at: CFrame): (Model, Humanoid)
 	hum.RequiresNeck = false -- there's no neck joint; without this the Humanoid dies on spawn
 	hum.Parent = char
 	HeroBody.dress(char, hero)
+	-- Every hero, player or AI, is built here, so this covers any hero's death. A server Play is heard by every client.
+	local death = Instance.new("Sound")
+	death.Name = "DeathSound"
+	death.SoundId = DEATH_SOUNDS[math.random(#DEATH_SOUNDS)]
+	death.RollOffMinDistance = 15
+	death.Parent = root
+	hum.Died:Once(function()
+		death:Play()
+	end)
 	char.Parent = workspace
 	return char, hum
 end

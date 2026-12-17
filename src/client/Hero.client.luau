@@ -246,6 +246,14 @@ local function swingFx()
 	sound.Parent = root
 	sound:Play()
 	Debris:AddItem(sound, 1)
+	local voice = Heroes.active(player).voice
+	if voice and voice.attack then
+		local v = Instance.new("Sound")
+		v.SoundId = voice.attack[math.random(#voice.attack)]
+		v.Parent = root
+		v:Play()
+		Debris:AddItem(v, 3)
+	end
 end
 
 -- A ranged hero's shot, heard at once on this client (the mortar's deeper). Only you hear your own shots.

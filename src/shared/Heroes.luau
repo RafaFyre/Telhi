@@ -11,6 +11,30 @@ Heroes.SWING_SOUNDS = {
 	"rbxassetid://137037290547602",
 }
 
+-- Voice lines (Sounds/Bug Heroes cuts): attack plays with each swing, idle every so often while standing (BugAnim).
+local function ids(...: number): { string }
+	local t = {}
+	for i, id in { ... } do
+		t[i] = "rbxassetid://" .. id
+	end
+	return t
+end
+local BEETLE_VOICE = {
+	attack = ids(104806617441414, 95126814619602, 111432845710623, 81378861694594, 79790180689371, 111170728182110, 111321562633955), -- beetle_voice_attack1-7
+	idle = ids(120984719363854, 117775629087804, 119421701673280), -- beetle_voice_select_1-3
+}
+local ANT_VOICE = {
+	idle = ids(118956015203251, 89905231433754, 115483894168757, 103416850777449, 98044131908841), -- ant_voice_select_1-5
+}
+
+-- Seconds until a standing hero's next idle line: 5 to 14, most often near 9 (triangular). r is uniform in [0, 1).
+function Heroes.idleDelay(r: number): number
+	local lo, peak, hi = 5, 9, 14
+	local cut = (peak - lo) / (hi - lo)
+	return if r < cut then lo + math.sqrt(r * (hi - lo) * (peak - lo)) else hi - math.sqrt((1 - r) * (hi - lo) * (hi - peak))
+end
+assert(Heroes.idleDelay(0) == 5 and math.abs(Heroes.idleDelay(4 / 9) - 9) < 1e-9 and Heroes.idleDelay(0.999999) < 14)
+
 -- tier: "free" (from first launch), "grind" (earned by playing) or "pass" (Robux game pass), per the design doc.
 -- sway: running, radians the body turns with the arms (twist) and rocks side to side (roll); BugAnim.
 Heroes.list = {
@@ -18,6 +42,7 @@ Heroes.list = {
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
 		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 12, heft = 5,
 		model = "Beetle", scale = 1.4, -- about as tall as Ace and Maus
+		voice = BEETLE_VOICE,
 		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Beetle.luau. The
 		-- branch is the hitbox, from mid to finish; it holds the end until hold and is back in idle by back.
 		poses = { name = "Beetle", windup = 0.22, mid = 0.32, finish = 0.42, hold = 0.55, back = 1.0 },
@@ -72,6 +97,7 @@ Heroes.list = {
 		id = "ace", name = "Ace", title = "Ant Gunner", tier = "free",
 		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
 		model = "Ant Warrior", scale = 2,
+		voice = ANT_VOICE,
 		color = Color3.fromRGB(200, 170, 60),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
@@ -80,6 +106,7 @@ Heroes.list = {
 		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
 		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
 		model = "Ant Warrior", scale = 2.2,
+		voice = ANT_VOICE,
 		color = Color3.fromRGB(110, 90, 70),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 },

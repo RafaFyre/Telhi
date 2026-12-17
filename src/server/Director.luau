@@ -23,6 +23,12 @@ local round, wave = 0, 0 -- a new start/stop bumps `round`, so loops from older 
 local stashMax = Config.Stash.hp -- Fortify raises it during a siege
 local stashHp = stashMax
 local opts = nil -- nil while idle
+-- Not in a part, so it has no position and the whole map hears it; played on the server, so every client does.
+local horn = Instance.new("Sound")
+horn.Name = "WaveHorn"
+horn.SoundId = "rbxassetid://98178763992442" -- war_horn_wave_start
+horn.Volume = 0.8
+horn.Parent = workspace
 local ending = false
 local stashPart: BasePart, stashColor: Color3, status: StringValue
 -- The siege while Onslaught runs, else nil:
@@ -138,6 +144,7 @@ local function runRound(myRound: number, o)
 	task.wait(W.firstDelay)
 	while round == myRound do
 		wave += 1
+		horn:Play()
 		local n = Rules.waveSize(wave, #Players:GetPlayers() + #Bugs.aiHeroes, W)
 		-- Spawn in bursts so even a wave of thousands is all on the field within ~W.spawnTime seconds.
 		local perBurst = math.max(1, math.ceil(n * 0.15 / W.spawnTime))
@@ -364,6 +371,7 @@ local function runSiege(myRound: number)
 		war.spawned = 0
 		raiseCamps()
 		war.phase = "attack"
+		horn:Play()
 		war.nextObj = os.clock() + WAR.objective.every
 		syncAttributes()
 		local started = os.clock()
