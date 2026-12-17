@@ -181,6 +181,8 @@ command.OnServerEvent:Connect(function(plr, ids, pos)
 	end
 end)
 
+local forming = {} -- owner -> its forming block (Platoons, below); declared here so PlayerRemoving sees it
+
 Players.PlayerRemoving:Connect(function(plr)
 	Bugs.removeOwner(plr)
 	if forming[plr] then
@@ -212,7 +214,6 @@ local rng = Random.new()
 -- Platoons: a hero's stash creeps form a block by the stash (forming[owner]); once full it deploys to the hero, and
 -- a player gets a card for it (a Configuration in their Platoons folder: Alive, Total, Order) while any are alive.
 local PL = Config.Platoon
-local forming = {} -- owner -> its forming block
 local cards = {} -- card -> its members
 local cardCount = 0
 local function platoonFolder(plr: Player)
