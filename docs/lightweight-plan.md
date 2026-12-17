@@ -43,6 +43,7 @@ same bugs get the budget.
 - Play-test: `/stress 20000` with several players. The same bugs draw near you; the readout's server tick drops.
 
 ### 3. One queue for swings landing
+Status: done on the cleanup branch for melee and ranged swings. Shots in flight (`Bugs.shoot`) still take a `task.delay` each: their flight times differ, so they would need a heap, not a queue.
 Every attack starts a `task.delay(Config.AttackWindup, fn)`: one thread and one closure per swing, thousands a
 second in a big fight. Push `{ at, bug, target, isBug, dmg }` onto a list instead, and drain what's due on Heartbeat.
 `task.delay` itself resumes on a Heartbeat, so swings land on the same frame as before.

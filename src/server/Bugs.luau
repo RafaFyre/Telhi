@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
@@ -636,6 +637,51 @@ local function xzOf(o): (number?, number?)
 	return nil, nil
 end
 
+-- Swings landing: a bug's hit lands Config.AttackWindup after it starts its swing (when BugAnim's swing connects).
+-- Every swing waits the same time, so a queue in the order they started is also the order they land: one list
+-- drained each frame instead of a thread per swing. Entries: { at (os.clock), b, s (its stats), target, isBug, dmg }.
+local swings, swingHead, swingTail = {}, 1, 0
+
+local function land(w)
+	local b, s, target, dmg = w.b, w.s, w.target, w.dmg
+	if b.hp <= 0 or not b.live then
+		return -- killed mid-swing, or back to numbers (nowhere to swing from)
+	end
+	if s.ranged then
+		Bugs.fire(b, target, w.isBug)
+		return
+	end
+	if w.isBug then
+		if target.hp > 0 then
+			Bugs.hit(target, dmg, s.ap, Bugs.posOf(b), s.heft)
+		end
+	elseif target.hum then
+		if target.hum.Health > 0 then
+			-- Heroes wear armor too.
+			target.hum:TakeDamage(Rules.damage(dmg, s.ap, target.hero.lightArmor, target.hero.heavyArmor))
+		end
+	elseif target.stash then
+		Bugs.onStashHit(dmg)
+	end
+end
+
+RunService.Heartbeat:Connect(function()
+	local now = os.clock()
+	while swingHead <= swingTail and swings[swingHead].at <= now do
+		local w = swings[swingHead]
+		swings[swingHead] = nil
+		swingHead += 1
+		-- One swing's error mustn't stop the rest landing (each had its own thread before): report it and go on.
+		local ok, err = pcall(land, w)
+		if not ok then
+			task.spawn(error, err, 0)
+		end
+	end
+	if swingHead > swingTail then
+		swingHead, swingTail = 1, 0 -- empty: start the indexes over
+	end
+end)
+
 -- Runs at 10 Hz over every bug, so it's kept lean: no bug scans for targets (its general hands it one, Field.target),
 -- distances are compared squared (no Vector2s), and each owner's hero is looked up once per tick, not once per creep.
 local stepCount = 0
@@ -878,28 +924,8 @@ function Bugs.step(dt: number, now: number)
 				b.lastAttack = now
 				-- Clients start the swing now (BugAnim); the hit lands when the swing connects, Config.AttackWindup later.
 				b.attacks += 1 -- goes out in the next snapshot
-				local target, isBug = best, bestIsBug
-				task.delay(Config.AttackWindup, function()
-					if b.hp <= 0 or not b.live then
-						return -- killed mid-swing, or back to numbers (nowhere to swing from)
-					end
-					if s.ranged then
-						Bugs.fire(b, target, isBug)
-						return
-					end
-					if isBug then
-						if target.hp > 0 then
-							Bugs.hit(target, dmg, s.ap, Bugs.posOf(b), s.heft)
-						end
-					elseif target.hum then
-						if target.hum.Health > 0 then
-							-- Heroes wear armor too.
-							target.hum:TakeDamage(Rules.damage(dmg, s.ap, target.hero.lightArmor, target.hero.heavyArmor))
-						end
-					elseif target.stash then
-						Bugs.onStashHit(dmg)
-					end
-				end)
+				swingTail += 1
+				swings[swingTail] = { at = os.clock() + Config.AttackWindup, b = b, s = s, target = best, isBug = bestIsBug, dmg = dmg }
 			end
 		elseif best then
 			goal = if bestIsBug then Bugs.posOf(best) else best.pos
