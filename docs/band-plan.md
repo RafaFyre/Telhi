@@ -315,14 +315,15 @@ phone, with 12 heroes, or past 20,000. Where each lives:
 
 Shortcuts taken (each has a `shortcut:` comment in the code):
 
-- Loose bugs (heroes' creeps, stash-runners, generals) aren't blocks of one: they stay live, and still use the old area
-  scan. So does a block member with no order or none of its target in reach.
-- Heroes aren't lane targets for generals yet; bugs still check the few heroes themselves.
+- Loose bugs (heroes' creeps, stash-runners, generals) aren't blocks of one: they stay live, but take a target from
+  `Field.target` once a second like blocks do (nearest enemy block, loose bug or hero in aggro). No bug scans the area.
 - No bug or block meshes yet (Blender): layout members use the flipbooks and sprites, block meshes are slabs with the
   team sprite tiled on top, regiment cards a wall of it along the front line (not camera-facing).
 - Lanchester kills whole members instead of cutting every member's HP in proportion.
 - No per-block rout rule; Field's relief swaps worn fronts as before.
-- The hero grid and the `id % 5` spread for bands are skipped: every block checks every hero twice a second.
+- The hero grid is in (`Field.grid`: 300-stud cells for bands 2-4, 1,100 for 5-6 and regiment splits), but the
+  `id % 5` spread for bands is skipped: every block checks its 3x3 cells twice a second.
+- Regiments still look at every block to see if an enemy is within 60 studs.
 - Siege and Carnage still spawn their reinforcements live (Blocks puts far ones to sleep at once); `fieldCap` raised,
   not removed.
 

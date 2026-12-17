@@ -347,11 +347,65 @@ local function command(army, grids, hostileBlocks, now: number)
 	end
 end
 
--- Targets (docs/band-plan.md section 5): which enemy block each block's bugs fight. A block gets the nearest enemy
--- block ahead in its own lane (PITCH wide, straight ahead), else the nearest within REACH; a block of shooters the
--- strongest (alive x damage) within its range. Read by Bugs.step, so bugs choose among 20 instead of scanning.
--- shortcut: heroes aren't block targets yet; bugs still check the few heroes themselves every tick (Bugs.step).
+-- Heroes as points for grids: { x, z, root, worth, i }. worth: how many blocks may go for it at once (hp / 20,
+-- docs/band-plan.md section 5). skipProving: leave out heroes in the Proving Grounds.
+function Field.heroes(skipProving: boolean?): { any }
+	local list = {}
+	for _, h in Bugs.heroes() do
+		if not (skipProving and h.mode == "ProvingGrounds") then
+			local p = h.root.Position
+			local hp = h.hero and h.hero.hp or 100
+			list[#list + 1] = { x = p.X, z = p.Z, root = h.root, worth = math.ceil(hp / 20), i = #list + 1 }
+		end
+	end
+	return list
+end
+
+-- Points ({ x, z, ... }) in cells of `size` studs. Anything within `size` of a point finds it in its own 3x3 cells,
+-- so nobody walks every hero (docs/band-plan.md section 2).
+function Field.grid(list, size: number)
+	local cells = {}
+	for _, e in list do
+		local key = (e.x // size) * 100003 + e.z // size
+		local c = cells[key]
+		if not c then
+			c = {}
+			cells[key] = c
+		end
+		c[#c + 1] = e
+	end
+	return cells
+end
+
+-- The nearest point of a Field.grid to (x, z) in the 3x3 cells around it, and its distance (math.huge if none).
+-- Exact for anything within `size`.
+function Field.nearestIn(cells, size: number, x: number, z: number): (any?, number)
+	local best, bestD2 = nil, math.huge
+	local cx, cz = x // size, z // size
+	for gx = cx - 1, cx + 1 do
+		for gz = cz - 1, cz + 1 do
+			local c = cells[gx * 100003 + gz]
+			if c then
+				for _, e in c do
+					local dx, dz = e.x - x, e.z - z
+					local d2 = dx * dx + dz * dz
+					if d2 < bestD2 then
+						best, bestD2 = e, d2
+					end
+				end
+			end
+		end
+	end
+	return best, math.sqrt(bestD2)
+end
+
+-- Targets (docs/band-plan.md section 5): generals pick what every block and loose bug fights, once a second, so no bug
+-- scans the area. A block gets the nearest enemy block or hero ahead in its own lane (PITCH wide, straight ahead),
+-- else the nearest within REACH; a block of shooters the strongest (alive x damage) within its range, else the
+-- nearest hero in range. A hero takes at most its `worth` of blocks, so a few go for it, not the whole line.
+-- Read by Bugs.step: a block's bugs choose among its target's 20 members, or go for its hero.
 local REACH = 80
+local EMPTY = {}
 local function cellsOf(blocks)
 	local cells = {}
 	for _, k in blocks do
@@ -371,41 +425,105 @@ local function strength(k): number
 	return #k.members * (if m then m.stats.damage / m.stats.attackCooldown else 0)
 end
 
-local function pickTarget(k, cells)
+local function pickTarget(k, cells, heroCells, load, looseCells)
 	local lead = k.members[1]
 	local range = if k.ranged and lead then lead.stats.range + F.files * F.spacing / 2 else nil
 	local reach = range or REACH
+	local reach2 = reach * reach
 	local inLane, laneAhead = nil, math.huge
-	local near, nearD2 = nil, reach * reach
+	local near, nearD2 = nil, reach2
 	local strong, strongest = nil, 0
+	local loose, looseD2 = nil, reach2 -- a loose enemy bug (a hero's creep): only if there's nothing else
+	local foeHeroes = heroCells and k.faction ~= ALLY
+	local function consider(e, ex: number, ez: number, isHero: boolean)
+		local ox, oz = ex - k.cx, ez - k.cz
+		local d2 = ox * ox + oz * oz
+		if range then
+			if isHero then
+				if d2 < nearD2 then
+					near, nearD2 = e, d2
+				end
+			elseif d2 < reach2 and strength(e) > strongest then
+				strong, strongest = e, strength(e)
+			end
+		else
+			local ahead = ox * k.fx + oz * k.fz
+			if ahead > -F.contact and ahead < REACH and math.abs(ox * k.fz - oz * k.fx) < PITCH / 2 and ahead < laneAhead then
+				inLane, laneAhead = e, ahead
+			end
+			if d2 < nearD2 then
+				near, nearD2 = e, d2
+			end
+		end
+	end
 	local cx, cz, span = k.cx // SIGHT, k.cz // SIGHT, math.ceil(reach / SIGHT)
 	for gx = cx - span, cx + span do
 		for gz = cz - span, cz + span do
-			local c = cells[gx * 100003 + gz]
-			if c then
-				for _, e in c do
-					if e.faction ~= k.faction and not e.gone and #e.members > 0 then
-						local ox, oz = e.cx - k.cx, e.cz - k.cz
+			local key = gx * 100003 + gz
+			for _, e in cells[key] or EMPTY do
+				if e.faction ~= k.faction and not e.gone and #e.members > 0 then
+					consider(e, e.cx, e.cz, false)
+				end
+			end
+			if foeHeroes then
+				for _, h in heroCells[key] or EMPTY do
+					if (load[h] or 0) < h.worth then
+						consider(h, h.x, h.z, true)
+					end
+				end
+			end
+			if looseCells then
+				for _, e in looseCells[key] or EMPTY do
+					if e.bug.faction ~= k.faction then
+						local ox, oz = e.x - k.cx, e.z - k.cz
 						local d2 = ox * ox + oz * oz
-						if range then
-							if d2 < nearD2 and strength(e) > strongest then
-								strong, strongest = e, strength(e)
-							end
-						else
-							local ahead = ox * k.fx + oz * k.fz
-							if ahead > -F.contact and ahead < REACH and math.abs(ox * k.fz - oz * k.fx) < PITCH / 2 and ahead < laneAhead then
-								inLane, laneAhead = e, ahead
-							end
-							if d2 < nearD2 then
-								near, nearD2 = e, d2
-							end
+						if d2 < looseD2 then
+							loose, looseD2 = e.bug, d2
 						end
 					end
 				end
 			end
 		end
 	end
-	return strong or inLane or near
+	return strong or inLane or near, loose
+end
+
+-- A loose bug's target (a hero's creep, a stash-runner, a general): the nearest enemy block, loose bug or hero within
+-- its aggro, plus how far it walks in a second. Returns a block, a bug, or a hero point (has `root`).
+local function pickLoose(b, cells, looseCells, heroCells)
+	local s = b.stats
+	local p = b.part.Position
+	local r = s.aggro + s.speed * THINK
+	local best, bestD2 = nil, r * r
+	local function consider(e, ex: number, ez: number)
+		local dx, dz = ex - p.X, ez - p.Z
+		local d2 = dx * dx + dz * dz
+		if d2 < bestD2 then
+			best, bestD2 = e, d2
+		end
+	end
+	local cx, cz, span = p.X // SIGHT, p.Z // SIGHT, math.ceil(r / SIGHT)
+	for gx = cx - span, cx + span do
+		for gz = cz - span, cz + span do
+			local key = gx * 100003 + gz
+			for _, e in cells[key] or EMPTY do
+				if e.faction ~= b.faction and not e.gone and #e.members > 0 then
+					consider(e, e.cx, e.cz)
+				end
+			end
+			for _, e in looseCells[key] or EMPTY do
+				if e.bug.faction ~= b.faction then
+					consider(e.bug, e.x, e.z)
+				end
+			end
+			if b.faction ~= ALLY then
+				for _, h in heroCells[key] or EMPTY do
+					consider(h, h.x, h.z)
+				end
+			end
+		end
+	end
+	return best
 end
 
 function Field.target()
@@ -416,8 +534,39 @@ function Field.target()
 		end
 	end
 	local cells = cellsOf(fielded)
+	local heroCells = Field.grid(Field.heroes(), SIGHT)
+	local loose, points = {}, {}
+	for _, b in Bugs.list do
+		if b.hp > 0 and not b.block and b.part then
+			local p = b.part.Position
+			points[#points + 1] = { x = p.X, z = p.Z, bug = b }
+			if not (b.retreat or b.stats.static or b.stats.stashOnly) then
+				loose[#loose + 1] = b
+			end
+		end
+	end
+	local looseCells = Field.grid(points, SIGHT)
+	local load = {} -- hero point -> blocks sent at it
 	for _, k in fielded do
-		k.target = if k.retreat or k.forming then nil else pickTarget(k, cells)
+		local t, bug = nil, nil
+		if not (k.retreat or k.forming) then
+			t, bug = pickTarget(k, cells, heroCells, load, looseCells)
+		end
+		k.foe = if t then nil else bug -- Bugs.step: its members go for this loose bug
+		if t and t.root then
+			load[t] = (load[t] or 0) + 1
+			k.target, k.heroT = nil, t.root
+		else
+			k.target, k.heroT = t, nil
+		end
+	end
+	for _, b in loose do
+		local t = pickLoose(b, cells, looseCells, heroCells)
+		if t and t.root then
+			b.foe, b.foeHero = nil, t.root
+		else
+			b.foe, b.foeHero = t, nil
+		end
 	end
 end
 
@@ -479,6 +628,13 @@ do
 	assert(pickTarget(me, cellsOf({ me, ahead, beside })) == ahead, "Field: lane target first")
 	assert(pickTarget(me, cellsOf({ me, beside })) == beside, "Field: nearest when the lane is empty")
 	assert(pickTarget(me, cellsOf({ me, at("A", 0, 20) })) == nil, "Field: no friendly targets")
+	-- Heroes: one in my lane beats the block behind it, until it has its worth of blocks; the grid finds it.
+	local hero = { x = 0, z = 10, worth = 1, root = true }
+	local hc = Field.grid({ hero }, SIGHT)
+	assert(pickTarget(me, cellsOf({ me, ahead }), hc, {}) == hero, "Field: a hero in the lane")
+	assert(pickTarget(me, cellsOf({ me, ahead }), hc, { [hero] = 1 }) == ahead, "Field: a hero takes only its worth")
+	assert(Field.nearestIn(Field.grid({ hero }, 300), 300, 250, 10) == hero, "hero grid: found from the next cell")
+	assert(select(2, Field.nearestIn(Field.grid({ hero }, 300), 300, 900, 10)) == math.huge, "hero grid: none far off")
 end
 
 task.spawn(function()

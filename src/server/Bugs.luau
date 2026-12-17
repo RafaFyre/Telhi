@@ -557,11 +557,6 @@ local function slotOffset(slot: number): Vector3
 	return Vector3.new((col - 4.5) * 3.5, 0, 5 + row * 3.5)
 end
 
--- Grid cell size: at least the longest aggro range, so the 3x3 cells around a bug hold everything it can see.
-local CELL = 0
-for _, e in Config.Enemies do
-	CELL = math.max(CELL, e.aggro)
-end
 local function cellKey(cx: number, cz: number): number
 	return cx * 100003 + cz -- unique while |cz| < 50,000 cells, far past any map
 end
@@ -652,32 +647,18 @@ local function xzOf(o): (number?, number?)
 	return nil, nil
 end
 
--- Runs at 10 Hz over every bug, so it's kept lean: bugs go in the grid as themselves (no wrapper tables), one grid
--- per faction so a bug only walks cells of factions it fights, distances are compared squared (no square roots, no
--- Vector2s), and each owner's hero is looked up once per tick instead of once per creep.
+-- Runs at 10 Hz over every bug, so it's kept lean: no bug scans for targets (its general hands it one, Field.target),
+-- distances are compared squared (no Vector2s), and each owner's hero is looked up once per tick, not once per creep.
 local stepCount = 0
 local stepMs = 0 -- smoothed cost of a tick, shown by the stress-test readout
 function Bugs.step(dt: number, now: number)
 	local started = os.clock()
 	stepCount += 1
-	local grids = {} -- faction -> cell key -> bugs
 	local hits = {} -- HIT cell key -> bugs, every faction
 	for _, b in Bugs.list do
 		if b.hp > 0 then
 			local p = b.part.Position
 			b.px, b.pz = p.X, p.Z
-			local grid = grids[b.faction]
-			if not grid then
-				grid = {}
-				grids[b.faction] = grid
-			end
-			local key = cellKey(p.X // CELL, p.Z // CELL)
-			local cell = grid[key]
-			if not cell then
-				cell = {}
-				grid[key] = cell
-			end
-			cell[#cell + 1] = b
 			local hk = cellKey(p.X // HIT, p.Z // HIT)
 			local h = hits[hk]
 			if not h then
@@ -700,6 +681,14 @@ function Bugs.step(dt: number, now: number)
 	local stash = Bugs.stash
 	if stash then
 		table.insert(fixed, { pos = stash.pos, px = stash.pos.X, pz = stash.pos.Z, faction = ALLY, radius = stash.radius, stash = true })
+	end
+	local heroAt, stashT = {}, nil -- hero root part -> its entry; the stash entry
+	for _, t in fixed do
+		if t.root then
+			heroAt[t.root] = t
+		elseif t.stash then
+			stashT = t
+		end
 	end
 	-- Heroes go in the hit grid too, so a bug's hitbox check finds them with the bugs around it.
 	for _, t in fixed do
@@ -824,50 +813,38 @@ function Bugs.step(dt: number, now: number)
 			local ax, az = px - anchor.X, pz - anchor.Z
 			free = ax * ax + az * az < leash * leash
 		end
-		-- Staggered: half the bugs scan the grid each tick for their nearest hostile bug and remember it; on the other
-		-- tick they only re-measure that one. It's their target if they're free to fight, and their hitbox check below.
+		-- Staggered: half the bugs pick their nearest hostile from their ordered target each tick and remember it; on the
+		-- other tick they only re-measure that one. It's their target if they're free to fight, and their hitbox check below.
 		local near, near2 = b.near, s.aggro * s.aggro
 		if s.stashOnly or b.retreat then -- stash-only bugs ignore other bugs
 			near = nil
 		elseif (b.phase + stepCount) % 2 == 0 then
 			near = nil
-			-- Ordered (docs/band-plan.md section 5): the nearest living member of the block its general sent it at,
-			-- 20 at most, live or numbers.
-			local t = k and k.target
+			-- Ordered (docs/band-plan.md section 5): its general (Field.target, once a second) gave its block a target,
+			-- or the bug itself if it is loose. A block: the nearest living member, 20 at most, live or numbers.
+			-- A bug: that one. No bug scans the area.
+			local t = if k then k.target or k.foe else b.foe
 			if t and not t.gone then
-				for _, m in t.members do
-					if m.hp > 0 then
-						local mx, mz = xzOf(m)
-						if mx then
-							local dx, dz = px - mx, pz - mz
-							local d2 = dx * dx + dz * dz
-							if d2 < near2 then
-								near, near2 = m, d2
+				if t.members then
+					for _, m in t.members do
+						if m.hp > 0 then
+							local mx, mz = xzOf(m)
+							if mx then
+								local dx, dz = px - mx, pz - mz
+								local d2 = dx * dx + dz * dz
+								if d2 < near2 then
+									near, near2 = m, d2
+								end
 							end
 						end
 					end
-				end
-			end
-			-- shortcut: no order, or none of its target in reach: the old scan of the area. Goes once every bug is in a
-			-- block with orders (loose creeps and stash-runners still need it).
-			if not near then
-				local cx, cz = px // CELL, pz // CELL
-				for faction, grid in grids do
-					if faction == b.faction then
-						continue
-					end
-					for gx = cx - 1, cx + 1 do
-						for gz = cz - 1, cz + 1 do
-							local cell = grid[cellKey(gx, gz)]
-							if cell then
-								for _, o in cell do
-									local dx, dz = px - o.px, pz - o.pz
-									local d2 = dx * dx + dz * dz
-									if d2 < near2 then
-										near, near2 = o, d2
-									end
-								end
-							end
+				elseif t.hp > 0 then
+					local mx, mz = xzOf(t)
+					if mx then
+						local dx, dz = px - mx, pz - mz
+						local d2 = dx * dx + dz * dz
+						if d2 < near2 then
+							near, near2 = t, d2
 						end
 					end
 				end
@@ -886,14 +863,20 @@ function Bugs.step(dt: number, now: number)
 			end
 		end
 		if free then
-			-- Heroes and the stash are few and checked every tick.
-			for _, t in fixed do
-				if t.faction ~= b.faction and (not s.stashOnly or t.stash) then
-					local dx, dz = px - t.px, pz - t.pz
-					local d = math.sqrt(dx * dx + dz * dz) - t.radius
-					if d < bestDist then
-						best, bestDist = t, d
-					end
+			-- The hero its general sent it at, if any, and the stash (one point): checked every tick.
+			local ht = heroAt[if k then k.heroT else b.foeHero]
+			if ht and not s.stashOnly then
+				local dx, dz = px - ht.px, pz - ht.pz
+				local d = math.sqrt(dx * dx + dz * dz)
+				if d < bestDist then
+					best, bestDist = ht, d
+				end
+			end
+			if stashT and b.faction ~= ALLY then
+				local dx, dz = px - stashT.px, pz - stashT.pz
+				local d = math.sqrt(dx * dx + dz * dz) - stashT.radius
+				if d < bestDist then
+					best, bestDist = stashT, d
 				end
 			end
 			if near and bestDist > 0 and near2 < bestDist * bestDist then

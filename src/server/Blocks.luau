@@ -16,6 +16,7 @@ local B = Config.Bands
 local F = Config.Field
 local THINK = 0.5
 local CONTACT = F.engage + F.contact -- front centres this close: two melee blocks are fighting
+local NEAR, FAR = B.edges[3][1], B.edges[4][2] -- hero grid cells: band 4's enter edge, band 5's leave edge
 local LANCHESTER_CAP = 600 -- seconds: a fight that won't halve anyone sooner is looked at again then
 
 local Blocks = {}
@@ -297,7 +298,7 @@ local function split(r)
 	r.gone = true
 end
 
-local function stepRegiments(now: number, heroes)
+local function stepRegiments(now: number, farCells)
 	local list = {}
 	for _, r in Bugs.regiments do
 		if not r.gone then
@@ -319,10 +320,7 @@ local function stepRegiments(now: number, heroes)
 	end
 	for _, r in list do
 		local cx, cz = (r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2
-		local d = math.huge
-		for _, h in heroes do
-			d = math.min(d, flatDist(h.X, h.Z, cx, cz))
-		end
+		local _, d = Field.nearestIn(farCells, FAR, cx, cz) -- exact within FAR, and splitAt is inside it
 		local blockNear = false
 		for _, k in Bugs.blocks do
 			if k.faction ~= r.faction and #k.members > 0 and flatDist(k.cx, k.cz, cx, cz) < 60 then
@@ -396,12 +394,10 @@ local pass = 0
 function Blocks.think()
 	pass += 1
 	local now = os.clock()
-	local heroes = {}
-	for _, h in Bugs.heroes() do
-		if h.mode ~= "ProvingGrounds" then
-			heroes[#heroes + 1] = h.root.Position
-		end
-	end
+	-- The hero grid (docs/band-plan.md section 2): a block looks in the 3x3 cells around it, never at every hero.
+	-- NEAR cells find any hero within band 4's edge exactly; past that, FAR cells (band 5's leave edge) settle 5 or 6.
+	local heroes = Field.heroes(true)
+	local nearCells, farCells = Field.grid(heroes, NEAR), Field.grid(heroes, FAR)
 
 	-- Bands, from each block's front centre to the nearest hero. A hero's own creeps stay live.
 	local cands, loose = {}, #Bugs.list
@@ -410,14 +406,11 @@ function Blocks.think()
 		if n == 0 then
 			continue
 		end
-		local d, near = math.huge, 1
-		for i, h in heroes do
-			local hd = flatDist(h.X, h.Z, k.cx, k.cz)
-			if hd < d then
-				d, near = hd, i
-			end
+		local h, d = Field.nearestIn(nearCells, NEAR, k.cx, k.cz)
+		if d > NEAR then
+			h, d = Field.nearestIn(farCells, FAR, k.cx, k.cz)
 		end
-		k.heroD, k.nearHero = d, near
+		k.heroD, k.nearHero = d, if h then h.i else 1
 		k.band = if k.owned then 2 else Blocks.band(d, k.band or 6)
 		for _, m in k.members do
 			if m.live then
@@ -579,7 +572,7 @@ function Blocks.think()
 			end
 		end
 	end
-	stepRegiments(now, heroes)
+	stepRegiments(now, farCells)
 end
 
 -- Self-check (runs on server start).
