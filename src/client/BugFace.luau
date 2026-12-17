@@ -70,10 +70,14 @@ local function free(part: BasePart)
 	part.Anchored = true
 end
 
-function BugFace.new(m: Model, body: BasePart): Face?
+-- skip (optional): a group of m with a face of its own (the Ant Captain's Snail), left out of this one.
+function BugFace.new(m: Instance, body: BasePart, skip: Instance?): Face?
+	local function mine(p: Instance): boolean
+		return p:IsA("BasePart") and not (skip and p:IsDescendantOf(skip))
+	end
 	local eyes = {}
 	for _, p in m:GetDescendants() do
-		if p:IsA("BasePart") and p.Name == "Eye" then
+		if mine(p) and p.Name == "Eye" then
 			table.insert(eyes, body.CFrame:ToObjectSpace(p.CFrame))
 		end
 	end
@@ -96,7 +100,7 @@ function BugFace.new(m: Model, body: BasePart): Face?
 		idle = "neutral", idleUntil = 0, hurtAt = -math.huge, seed = math.random() * 100,
 	}
 	for _, p in m:GetDescendants() do
-		if not p:IsA("BasePart") then
+		if not mine(p) then
 			continue
 		end
 		local rest = body.CFrame:ToObjectSpace(p.CFrame)

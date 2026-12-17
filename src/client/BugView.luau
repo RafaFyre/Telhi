@@ -5,6 +5,12 @@
 -- The rest (kinds with no frames yet) are sprites: a clear card with the decal on both faces, moved DOT_RATE times a second (or when the
 -- camera turns).
 -- shortcut: three of the doc's five tiers; simple rigs and regiment blobs slot in later.
+-- The band plan (docs/band-plan.md section 7): the server sends live bugs one by one and blocks as layouts. A block's
+-- members without a live record are drawn at their places in its ranks (layout entries, in BugView.bugs under
+-- negative keys) up to the Model distance cap, nearest blocks first; past it, and past band 4, a block draws whole as
+-- one block mesh, and a regiment (band 6) as one card along its front line.
+-- shortcut: the bug and block meshes aren't baked yet (Blender); layout entries use the flipbooks and sprites, block
+-- meshes are a slab with the team's sprite tiled on top, cards a wall of it. Swap in the MeshParts when they exist.
 -- Strategic View reads BugView.bugs to select your creeps.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,7 +22,15 @@ local BugNet = require(ReplicatedStorage.Shared.BugNet)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 
-local RIGS = 30 -- full models at once (design doc budget)
+-- Full models at once: your Nearby detail setting (Settings.client.luau, the bugs the server sends at 10 Hz), but
+-- never more than MAX_RIGS (the user's call, 2026-12-17); the rest of the 10 Hz bugs draw as flipbooks.
+local MAX_RIGS = 30
+local DETAIL = Config.Bands.detail
+local UserInputService = game:GetService("UserInputService")
+local function defaultDetail(): number
+	return if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then DETAIL.phone else DETAIL.pc
+end
+local RIGS = math.min(MAX_RIGS, defaultDetail())
 -- No cap on flipbooks: every bug past the rigs whose kind has frames draws as one (the user's call, 2026-12-16).
 local FLIPS = math.huge
 local FLIP_RATE = 1 / 15 -- seconds between flipbook moves and frame changes
@@ -238,8 +252,14 @@ local function cellOf(v, now: number): (number, number)
 	if v.attackAt and now - v.attackAt < ATTACK_TIME then
 		return math.floor((now - v.attackAt) / ATTACK_TIME * COLS), view * 2 + 1
 	end
-	local mx, mz = v.x1 - v.x0, v.z1 - v.z0
-	local col = if now < v.t1 and mx * mx + mz * mz > 0.01 then math.floor(now * WALK_FPS + v.id) % COLS else 0
+	local walking
+	if v.layout then -- a layout entry walks while its block marches
+		walking = v.layout.vx * v.layout.vx + v.layout.vz * v.layout.vz > 0.01
+	else
+		local mx, mz = v.x1 - v.x0, v.z1 - v.z0
+		walking = now < v.t1 and mx * mx + mz * mz > 0.01
+	end
+	local col = if walking then math.floor(now * WALK_FPS + v.id) % COLS else 0
 	return col, view * 2
 end
 
@@ -295,6 +315,7 @@ end
 local function makeRig(v)
 	local look = looks[v.kind]
 	local m = look.model:Clone()
+	m.Name = look.stats.name -- a borrowed model goes by its unit's name: BugAnim reads it (the Ant Gunner shoots)
 	local body = m.Body :: BasePart
 	-- Weld every part to Body so the model moves as one (welds, not WeldConstraints: BugAnim poses legs and weapons).
 	for _, q in m:GetDescendants() do
@@ -331,17 +352,65 @@ local function dropRig(v)
 	end
 end
 
+local liveBySlot = {} :: { [number]: { [number]: number } } -- block id -> slot -> live bug id: those slots aren't laid out
+
+local function unclaim(v)
+	if v.block and v.block ~= 0 then
+		local slots = liveBySlot[v.block]
+		if slots and slots[v.slot] == v.id then
+			slots[v.slot] = nil
+		end
+	end
+end
+
+local function claim(v)
+	if v.block and v.block ~= 0 then
+		local slots = liveBySlot[v.block] or {}
+		liveBySlot[v.block] = slots
+		slots[v.slot] = v.id
+	end
+end
+
 local function remove(id: number)
 	local v = BugView.bugs[id]
 	if v then
 		dropRig(v)
 		dropFlip(v)
 		dropDot(v)
+		if not v.layout then
+			unclaim(v)
+		end
 		BugView.bugs[id] = nil
 	end
 end
 
+-- Blocks, by id: their last record (BugNet) and when it came (os.clock), moved on by their velocity in between.
+-- { id, ally, alive, kind, kind2, x, z, vx, vz, facing, state, at, synth = { [slot]: key }, mesh: Part? }
+BugView.blocks = {} :: { [number]: any }
+-- Regiments, by id: { ..., at, card: Part? }.
+BugView.regiments = {} :: { [number]: any }
+local STALE_BLOCK = 35 -- seconds without a record: a block the server stopped telling us about (refreshes are 30 s)
+local F = Config.Field
+
+local function blockXZ(b, now: number): (number, number)
+	local t = math.min(now - b.at, STALE_BLOCK)
+	return b.x + b.vx * t, b.z + b.vz * t
+end
+
+-- A slot's place in a block's ranks, as Bugs.place on the server.
+local function placeOf(b, slot: number, now: number): (number, number)
+	local x, z = blockXZ(b, now)
+	local fx, fz = math.sin(b.facing), math.cos(b.facing)
+	local files = F.files
+	local right, back = ((slot - 1) % files - (files - 1) / 2) * F.spacing, (slot - 1) // files * F.spacing
+	return x - fz * right - fx * back, z + fx * right - fz * back
+end
+
 function BugView.position(v, now: number): Vector3
+	if v.layout then
+		local x, z = placeOf(v.layout, v.slot, now)
+		return Vector3.new(x, looks[v.kind].y, z)
+	end
 	local a = math.clamp((now - v.t0) / (v.t1 - v.t0), 0, 1)
 	return Vector3.new(v.x0 + (v.x1 - v.x0) * a, looks[v.kind].y + v.h0 + (v.h1 - v.h0) * a, v.z0 + (v.z1 - v.z0) * a)
 end
@@ -379,40 +448,191 @@ local function focusPoint(): Vector3
 end
 local focus = Vector3.zero
 
+-- Block meshes and regiment cards: pooled Parts with the team's sprite tiled on them.
+-- shortcut: stand-ins for the baked block meshes and crowd cards of the plan's asset list.
+local meshFolder = Instance.new("Folder")
+meshFolder.Name = "BugBlocks"
+meshFolder.Parent = workspace
+local function tiled(part: BasePart, faces: { Enum.NormalId }, tex: string, size: number)
+	for _, face in faces do
+		local t = Instance.new("Texture")
+		t.Face, t.Texture = face, tex
+		t.StudsPerTileU, t.StudsPerTileV = size, size
+		t.Parent = part
+	end
+end
+local function slab(ally: boolean): Part
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material = Enum.Material.SmoothPlastic
+	p.Color = (if ally then Config.Flags.ally else Config.Flags.enemy):Lerp(Color3.fromRGB(70, 50, 35), 0.6)
+	return p
+end
+local freeMeshes = { [true] = {}, [false] = {} }
+local function takeMesh(b)
+	local p = table.remove(freeMeshes[b.ally])
+	if not p then
+		p = slab(b.ally)
+		tiled(p, { Enum.NormalId.Top }, if b.ally then SPRITES.ally else SPRITES.enemy, F.spacing)
+	end
+	p.Parent = meshFolder
+	b.mesh = p
+end
+local function dropMesh(b)
+	if b.mesh then
+		b.mesh.Parent = nil
+		table.insert(freeMeshes[b.ally], b.mesh)
+		b.mesh = nil
+	end
+end
+local function meshFrame(b, now: number): (CFrame, Vector3)
+	local ranks = math.max(1, math.ceil(b.alive / F.files))
+	local depth, width = ranks * F.spacing, math.min(b.alive, F.files) * F.spacing
+	local x, z = blockXZ(b, now)
+	local fx, fz = math.sin(b.facing), math.cos(b.facing)
+	local cx, cz = x - fx * (depth - F.spacing) / 2, z - fz * (depth - F.spacing) / 2
+	return CFrame.lookAt(Vector3.new(cx, 0.6, cz), Vector3.new(cx + fx, 0.6, cz + fz)), Vector3.new(width, 1.2, depth)
+end
+
+local function cardFrame(r, now: number): (CFrame, Vector3)
+	local t = math.min(now - r.at, STALE_BLOCK)
+	local x1, z1, x2, z2 = r.x1 + r.vx * t, r.z1 + r.vz * t, r.x2 + r.vx * t, r.z2 + r.vz * t
+	local mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
+	local len = math.max(4, math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2))
+	local along = if len > 4 then Vector3.new(x2 - x1, 0, z2 - z1).Unit else Vector3.xAxis
+	local at = Vector3.new(mx, 2.5, mz)
+	-- shortcut: stands along its front line, not turned to the camera as the plan has it.
+	return CFrame.fromMatrix(at, along, Vector3.yAxis), Vector3.new(len, 5, 0.2)
+end
+
+local function dropBlock(id: number)
+	local b = BugView.blocks[id]
+	if b then
+		for _, key in b.synth do
+			remove(key)
+		end
+		dropMesh(b)
+		BugView.blocks[id] = nil
+		liveBySlot[id] = nil
+	end
+end
+
+local function dropRegiment(id: number)
+	local r = BugView.regiments[id]
+	if r then
+		if r.card then
+			r.card:Destroy()
+		end
+		BugView.regiments[id] = nil
+	end
+end
+
+-- Volleys from blocks drawn as tracers, at most VOLLEY_MAX a second (section 4).
+local VOLLEY_MAX = 12
+local volleysLeft, volleyAt = VOLLEY_MAX, 0
+local function tracer(a: Vector3, b: Vector3)
+	local p = Instance.new("Part")
+	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+	p.Material, p.Color = Enum.Material.Neon, Color3.fromRGB(255, 220, 120)
+	local len = (b - a).Magnitude
+	p.Size = Vector3.new(0.15, 0.15, math.max(0.5, len))
+	p.CFrame = CFrame.lookAt((a + b) / 2, b)
+	p.Parent = meshFolder
+	game:GetService("Debris"):AddItem(p, 0.12)
+end
+
 BugView.bytes = 0 -- snapshot bytes received, for the stress-test readout
 local snapshot = ReplicatedStorage:WaitForChild("BugSnapshot") :: RemoteEvent
 snapshot.OnClientEvent:Connect(function(buf: buffer)
 	BugView.bytes += buffer.len(buf)
 	local now = os.clock()
-	local full = buffer.readu8(buf, 0) == 1
-	local deadCount = buffer.readu16(buf, 1)
-	for i = 1, deadCount do
-		remove(buffer.readu16(buf, 1 + 2 * i))
+	local p = BugNet.unpack(buf)
+	for _, id in p.dead do
+		remove(id)
 	end
-	local seen = if full then {} else nil
-	local r2 = BugNet.NEAR * BugNet.NEAR
-	for at = 3 + 2 * deadCount, buffer.len(buf) - 1, BugNet.RECORD do
-		local id, kind, owner, ally, x, z, hp, attacks, h = BugNet.read(buf, at)
+	for _, id in p.goneB do
+		dropBlock(id)
+	end
+	for _, id in p.goneR do
+		dropRegiment(id)
+	end
+	for _, r in p.blocks do
+		local b = BugView.blocks[r.id]
+		r.at, r.synth = now, {}
+		if b then
+			r.synth, r.mesh = b.synth, b.mesh
+			if b.ally ~= r.ally then -- the id went to a block of the other side
+				for _, key in b.synth do
+					remove(key)
+				end
+				dropMesh(b)
+				r.synth, r.mesh = {}, nil
+			end
+		end
+		BugView.blocks[r.id] = r
+	end
+	for _, r in p.moved do -- short records: only where it is, how fast, how many (unknown blocks wait for a full one)
+		local b = BugView.blocks[r.id]
+		if b then
+			b.x, b.z, b.vx, b.vz, b.alive, b.at = r.x, r.z, r.vx, r.vz, r.alive, now
+		end
+	end
+	for _, r in p.regiments do
+		local old = BugView.regiments[r.id]
+		r.at = now
+		r.card = old and old.card
+		BugView.regiments[r.id] = r
+	end
+	if now - volleyAt >= 1 then
+		volleyAt, volleysLeft = now, VOLLEY_MAX
+	end
+	for _, v in p.volleys do
+		local from, at = BugView.blocks[v.from], BugView.blocks[v.at]
+		if from and at then
+			for _ = 1, math.min(v.shells, 3) do
+				if volleysLeft <= 0 then
+					break
+				end
+				volleysLeft -= 1
+				local ax, az = placeOf(from, math.random(1, math.max(1, from.alive)), now)
+				local bx, bz = placeOf(at, math.random(1, math.max(1, at.alive)), now)
+				tracer(Vector3.new(ax, 2, az), Vector3.new(bx, 1.5, bz))
+			end
+			attackSound(looks[v.kind] or looks[1], from.x, from.z, false, now)
+		end
+	end
+	for _, r in p.live do
+		local id, kind, owner, ally, x, z, hp, attacks, h = r.id, r.kind, r.owner, r.ally, r.x, r.z, r.hp, r.attacks, r.h
 		local v = BugView.bugs[id]
 		if v and v.kind ~= kind then
 			remove(id) -- the id was reused by a bug of another kind
 			v = nil
 		end
-		-- Near bugs update every tick, the rest with each full snapshot.
-		local dx, dz = x - focus.X, z - focus.Z
-		local gap = if dx * dx + dz * dz < r2 then 0.1 else 0.1 * BugNet.FULL_EVERY
+		-- Glide to the record over about the time the next one should take (10 Hz near, 2 Hz further).
+		local gap = if v then math.clamp(now - v.recvAt, 0.1, 1) else 0.1
 		if not v then
-			v = { id = id, kind = kind, owner = owner, ally = ally, x0 = x, z0 = z, h0 = h, t0 = now, x1 = x, z1 = z, h1 = h, t1 = now + gap, yaw = 0, hp = hp, attacks = attacks }
+			v = { id = id, kind = kind, owner = owner, ally = ally, x0 = x, z0 = z, h0 = h, t0 = now, x1 = x, z1 = z, h1 = h, t1 = now + gap, yaw = 0, hp = hp, attacks = attacks, block = r.block, slot = r.slot }
+			-- Taking over from its layout entry: start where that one stood, facing its block's way.
+			local b = BugView.blocks[r.block]
+			if b then
+				v.yaw = math.atan2(-math.sin(b.facing), -math.cos(b.facing))
+			end
 			BugView.bugs[id] = v
+			claim(v)
 			takeDot(v) -- the next tier pass may promote it
 		else
-			local p = BugView.position(v, now)
-			local mx, mz = x - p.X, z - p.Z
+			local q = BugView.position(v, now)
+			local mx, mz = x - q.X, z - q.Z
 			if mx * mx + mz * mz > 0.01 and h == 0 and v.h1 == 0 then
 				v.yaw = math.atan2(-mx, -mz) -- face where it's walking; models face -Z (not where it's thrown)
 			end
-			v.x0, v.z0, v.h0, v.t0, v.x1, v.z1, v.h1, v.t1 = p.X, p.Z, p.Y - looks[kind].y, now, x, z, h, now + gap
+			v.x0, v.z0, v.h0, v.t0, v.x1, v.z1, v.h1, v.t1 = q.X, q.Z, q.Y - looks[kind].y, now, x, z, h, now + gap
 			v.owner = owner
+			if v.block ~= r.block or v.slot ~= r.slot then
+				unclaim(v)
+				v.block, v.slot = r.block, r.slot
+				claim(v)
+			end
 			if v.body then
 				if attacks ~= v.attacks then
 					v.body:SetAttribute("Attack", (v.body:GetAttribute("Attack") or 0) + 1) -- BugAnim swings
@@ -429,11 +649,12 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 					end)
 				end
 			end
+			local near = gap < 0.2
 			if attacks ~= v.attacks then
 				v.attackAt = now -- a flipbook plays its attack from here
-				attackSound(looks[kind], x, z, gap == 0.1, now)
+				attackSound(looks[kind], x, z, near, now)
 			end
-			if hp < v.hp and looks[kind].flea and gap == 0.1 and ouches < OUCH_MAX then
+			if hp < v.hp and looks[kind].flea and near and ouches < OUCH_MAX then
 				ouches += 1
 				local s = playAt(OUCH[math.random(#OUCH)], x, z, 0.5, 120) -- each of the three equally likely
 				local freed = false
@@ -448,18 +669,9 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 			end
 			v.hp, v.attacks = hp, attacks
 		end
+		v.recvAt = now
 		if v.bar then
 			v.bar.Size = UDim2.fromScale(hp, 1)
-		end
-		if seen then
-			seen[id] = true
-		end
-	end
-	if seen then
-		for id in BugView.bugs do
-			if not seen[id] then
-				remove(id)
-			end
 		end
 	end
 end)
@@ -473,9 +685,125 @@ task.spawn(function()
 	end
 end)
 
--- Tiers: the RIGS bugs nearest the camera become rigs, the rest flipbooks if their kind has frames, else dots.
+-- Settings (Settings.client.luau writes these player attributes): Nearby detail goes to the server, which has the
+-- final say on how many bugs we get at 10 Hz; Model distance is ours alone.
+local detailRemote = ReplicatedStorage:WaitForChild("BugDetail") :: RemoteEvent
+local meshCap = Config.Bands.meshCap.Medium
+local function readSettings()
+	local detail = math.clamp(player:GetAttribute("NearbyDetail") or defaultDetail(), DETAIL.min, DETAIL.max)
+	detailRemote:FireServer(detail)
+	RIGS = math.min(MAX_RIGS, detail)
+	meshCap = Config.Bands.meshCap[player:GetAttribute("ModelDistance") or "Medium"] or Config.Bands.meshCap.Medium
+end
+player:GetAttributeChangedSignal("NearbyDetail"):Connect(readSettings)
+player:GetAttributeChangedSignal("ModelDistance"):Connect(readSettings)
+readSettings()
+
+-- Tiers: the RIGS live bugs nearest the camera become rigs, the rest flipbooks if their kind has frames, else dots.
+-- Layout entries never become rigs: rigs are exactly the bugs the server picked for us.
 local bumpable = {} -- bugs near your hero, for its hitbox (Heartbeat below); refreshed with the tiers
 local BUMP_NEAR = 15 -- studs: covers a hero and a bug closing on each other until the next refresh
+local LIVE_NEAR = Config.Bands.edges[2][1]
+local MESH_NEAR = Config.Bands.edges[3][2] -- past band 4: block meshes only
+local WORN = F.size / 4 -- a block this worn draws as members if the cap has room
+
+-- Which blocks draw their members one by one (nearest first, up to meshCap members), and which draw whole.
+local function layoutBlocks(now: number)
+	local cam = workspace.CurrentCamera.CFrame.Position
+	local order, dist = {}, {}
+	for id, b in BugView.blocks do
+		if now - b.at > STALE_BLOCK then
+			dropBlock(id)
+			continue
+		end
+		local x, z = blockXZ(b, now)
+		dist[b] = (x - cam.X) ^ 2 + (z - cam.Z) ^ 2
+		order[#order + 1] = b
+	end
+	table.sort(order, function(a, b)
+		return dist[a] < dist[b]
+	end)
+	local used = 0
+	local function wantMembers(b): boolean
+		return dist[b] < MESH_NEAR * MESH_NEAR and used + b.alive <= meshCap
+	end
+	local whole = {}
+	for _, b in order do
+		local members = wantMembers(b)
+		if members then
+			used += b.alive
+		end
+		b.members = members
+		if not members and b.alive > WORN then
+			whole[#whole + 1] = b
+		end
+	end
+	for _, b in order do
+		if not b.members and b.alive <= WORN and wantMembers(b) then
+			used += b.alive
+			b.members = true -- worn blocks come back to members once there's room (no worn block meshes yet)
+		end
+	end
+	for _, b in order do
+		local slots = liveBySlot[b.id]
+		if b.members then
+			dropMesh(b)
+			local top = b.alive
+			for slot in b.synth do
+				top = math.max(top, slot)
+			end
+			for slot = 1, top do
+				local key = b.synth[slot]
+				local want = slot <= b.alive and not (slots and slots[slot])
+				if want and not key then
+					key = -(b.id * 256 + slot)
+					local kind = if b.kind2 ~= 0 and slot % 2 == 0 then b.kind2 else b.kind
+					if looks[kind] then
+						local v = {
+							id = key, kind = kind, owner = 0, ally = b.ally, layout = b, slot = slot, hp = 1, attacks = 0,
+							x0 = 0, z0 = 0, h0 = 0, t0 = now, x1 = 0, z1 = 0, h1 = 0, t1 = now,
+							yaw = math.atan2(-math.sin(b.facing), -math.cos(b.facing)),
+						}
+						BugView.bugs[key] = v
+						b.synth[slot] = key
+						takeDot(v)
+					end
+				elseif key and not want then
+					remove(key)
+					b.synth[slot] = nil
+				elseif key then
+					local v = BugView.bugs[key]
+					if v then
+						v.layout = b -- the newest record
+						v.yaw = math.atan2(-math.sin(b.facing), -math.cos(b.facing))
+					end
+				end
+			end
+		else
+			for slot, key in b.synth do
+				remove(key)
+				b.synth[slot] = nil
+			end
+			if b.alive > 0 then
+				if not b.mesh then
+					takeMesh(b)
+				end
+			else
+				dropMesh(b)
+			end
+		end
+	end
+	for id, r in BugView.regiments do
+		if now - r.at > STALE_BLOCK then
+			dropRegiment(id)
+		elseif not r.card then
+			local p = slab(r.ally)
+			tiled(p, { Enum.NormalId.Front, Enum.NormalId.Back }, if r.ally then SPRITES.ally else SPRITES.enemy, 4)
+			p.Parent = meshFolder
+			r.card = p
+		end
+	end
+end
 
 local function sortTiers()
 	local camera = workspace.CurrentCamera
@@ -484,10 +812,24 @@ local function sortTiers()
 	local margin = vp.X * 0.15 -- just-off-screen bugs keep their tier, so panning doesn't pop them in at the edge
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hx, hz = if root then root.Position.X else math.huge, if root then root.Position.Z else math.huge
+	local now = os.clock()
 	local order, dist = {}, {}
 	table.clear(bumpable)
-	for _, v in BugView.bugs do
-		local p = BugView.position(v, os.clock())
+	for id, v in BugView.bugs do
+		local p = BugView.position(v, now)
+		-- A live bug the server stopped sending: dead to us once its records are this late (past band 3 sooner,
+		-- where its block's layout takes over).
+		if not v.layout and v.recvAt then
+			local fx, fz = p.X - focus.X, p.Z - focus.Z
+			local late = if fx * fx + fz * fz > (LIVE_NEAR + 10) ^ 2 then 1.2 else 2.5
+			if v.block == 0 then
+				late = 2.5 -- loose bugs far out come once a second
+			end
+			if now - v.recvAt > late then
+				remove(id)
+				continue
+			end
+		end
 		local d = p - cam
 		-- A rig holds against flipbooks and a flipbook against dots by KEEP (squared distances, so rigs' KEEP^2).
 		dist[v] = d:Dot(d) * (if v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
@@ -495,6 +837,9 @@ local function sortTiers()
 		local s = camera:WorldToViewportPoint(p)
 		if s.Z <= 0 or s.X < -margin or s.X > vp.X + margin or s.Y < -margin or s.Y > vp.Y + margin then
 			dist[v] += 1e12
+		end
+		if v.layout then
+			dist[v] += 1e13 -- after every live bug: never a rig
 		end
 		order[#order + 1] = v
 		local bx, bz = p.X - hx, p.Z - hz
@@ -508,7 +853,7 @@ local function sortTiers()
 		end)
 	end
 	for rank, v in order do
-		local want = if rank <= RIGS then "rig" elseif rank <= RIGS + FLIPS and looks[v.kind].frames then "flip" else "dot"
+		local want = if rank <= RIGS and not v.layout then "rig" elseif rank <= RIGS + FLIPS and looks[v.kind].frames then "flip" else "dot"
 		local have = if v.model then "rig" elseif v.flip then "flip" else "dot"
 		if want ~= have then
 			if have == "rig" then dropRig(v) elseif have == "flip" then dropFlip(v) else dropDot(v) end
@@ -519,11 +864,14 @@ end
 
 BugView.rigs, BugView.flips = 0, 0
 local tierAt, dotAt, dotLook, flipAt, flipLook = 0, 0, Vector3.zero, 0, Vector3.zero
+local meshAt, farAt = 0, 0
+local MESH_RATE, FAR_RATE = 1 / 15, 1 / 3 -- block meshes in band 4, and past it (and cards)
 -- Heartbeat, so bodies are placed before BugAnim poses their limbs in the next frame's PreRender.
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
 	if now >= tierAt then
 		tierAt = now + TIER_RATE
+		layoutBlocks(now)
 		sortTiers()
 	end
 	local parts, cframes = {}, {}
@@ -555,6 +903,43 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 	BugView.rigs, BugView.flips = rigs, flips
+	-- Block meshes: band 4 at 15 Hz, further out (and regiment cards) at 3 Hz, gliding along their velocity.
+	local near, far = now >= meshAt, now >= farAt
+	if near then
+		meshAt = now + MESH_RATE
+	end
+	if far then
+		farAt = now + FAR_RATE
+	end
+	if near or far then
+		local cam = workspace.CurrentCamera.CFrame.Position
+		for _, b in BugView.blocks do
+			if b.mesh then
+				local x, z = blockXZ(b, now)
+				local close = (x - cam.X) ^ 2 + (z - cam.Z) ^ 2 < MESH_NEAR * MESH_NEAR
+				if (close and near) or (not close and far) then
+					local cf, size = meshFrame(b, now)
+					if b.mesh.Size ~= size then
+						b.mesh.Size = size
+					end
+					parts[#parts + 1] = b.mesh
+					cframes[#cframes + 1] = cf
+				end
+			end
+		end
+		if far then
+			for _, r in BugView.regiments do
+				if r.card then
+					local cf, size = cardFrame(r, now)
+					if r.card.Size ~= size then
+						r.card.Size = size
+					end
+					parts[#parts + 1] = r.card
+					cframes[#cframes + 1] = cf
+				end
+			end
+		end
+	end
 	workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 
 	-- Hitbox: your hero and a bug it walks into split the overlap by mass (your hero's halved against enemies), so a

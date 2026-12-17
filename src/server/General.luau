@@ -72,14 +72,14 @@ function General.think()
 
 	-- One pass: the General's creeps, a crowd grid of every enemy, and threat clusters near the stash.
 	local creeps, crowd, cells = {}, {}, {}
-	for _, b in Bugs.list do
+	for _, b in Bugs.all() do -- numbers too: a block past the live cap still threatens the stash
 		if b.hp <= 0 then
 			continue
 		end
 		if b.owner == General.owner then
 			table.insert(creeps, b)
 		elseif b.faction ~= ALLY and not b.stats.static then
-			local p = b.part.Position
+			local p = Bugs.posOf(b)
 			local k = key(p.X, p.Z, NEAR)
 			crowd[k] = (crowd[k] or 0) + 1
 			local dx, dz = p.X - stash.pos.X, p.Z - stash.pos.Z

@@ -396,9 +396,12 @@ local function runSiege(myRound: number)
 		endObjective()
 		war.phase = "retreat"
 		war.spawned = war.deployed
-		for _, b in Bugs.list do
+		for _, b in Bugs.all() do -- numbers too: their blocks march off whole (Bugs.step)
 			if b.faction == "Enemy" and b.hp > 0 then
-				b.retreat = nearestCamp(b.part.Position)
+				b.retreat = nearestCamp(Bugs.posOf(b))
+				if b.block then
+					b.block.dirty = true
+				end
 			end
 		end
 		local calledBack = os.clock()
@@ -408,9 +411,12 @@ local function runSiege(myRound: number)
 		if round ~= myRound then
 			return
 		end
-		for _, b in Bugs.list do
+		for _, b in Bugs.all() do
 			if b.retreat then
 				b.hp = 0 -- stragglers (stuck or slow): gone
+				if b.block then
+					b.block.dirty = true
+				end
 			end
 		end
 		if w == WAR.waves then
@@ -509,7 +515,7 @@ local function runCarnage(myRound: number)
 				end
 			end
 		end
-		for _, b in Bugs.list do
+		for _, b in Bugs.all() do -- numbers and regiments count too
 			if b.wing and b.hp > 0 and not b.retreat then
 				b.wing.alive += 1
 			end

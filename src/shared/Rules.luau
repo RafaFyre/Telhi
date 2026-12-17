@@ -37,6 +37,55 @@ function Rules.waveSize(wave: number, players: number, w): number
 	return math.floor((w.base + w.perWave * (wave - 1)) * (1 + w.perExtraPlayer * math.max(0, players - 1)))
 end
 
+-- Band 4 block math (docs/band-plan.md section 4). Melee: damage a second from `front` bugs of a block in contact,
+-- each hitting for `damage` (ap) every `cooldown` against armour (light, heavy), times (1 + bonus).
+function Rules.blockMelee(front: number, damage: number, ap: number, light: number, heavy: number, cooldown: number, bonus: number): number
+	return front * Rules.damage(damage, ap, light, heavy) / cooldown * (1 + bonus)
+end
+
+-- Shooters: damage a second from `shooters` in range, `hitShare` of their shots landing.
+function Rules.volley(shooters: number, damage: number, cooldown: number, hitShare: number): number
+	return shooters * damage * hitShare / cooldown
+end
+
+-- Lanchester's square law: A and B bugs fighting, each A taking `a` B's a second (its damage a second over a B's hp),
+-- each B taking `b` A's. Who's left after t seconds (never below 0).
+function Rules.lanchester(A0: number, B0: number, a: number, b: number, t: number): (number, number)
+	if a <= 0 or b <= 0 then -- a side that can't hurt: the other just grinds it down
+		return math.max(0, A0 - b * B0 * t), math.max(0, B0 - a * A0 * t)
+	end
+	local k = math.sqrt(a * b)
+	-- The formulas only hold until one side is wiped out: stop the clock there.
+	for _, r in { B0 * math.sqrt(b / a) / math.max(A0, 1e-9), A0 * math.sqrt(a / b) / math.max(B0, 1e-9) } do
+		if r < 1 then
+			t = math.min(t, 0.5 * math.log((1 + r) / (1 - r)) / k) -- atanh(r) / k
+		end
+	end
+	local c, s = math.cosh(k * t), math.sinh(k * t)
+	return math.max(0, A0 * c - math.sqrt(b / a) * B0 * s), math.max(0, B0 * c - math.sqrt(a / b) * A0 * s)
+end
+
+-- Seconds until one side of a Lanchester fight falls to half (bisection, 30 steps), at most `cap`.
+function Rules.lanchesterHalf(A0: number, B0: number, a: number, b: number, cap: number): number
+	local function done(t: number): boolean
+		local A, B = Rules.lanchester(A0, B0, a, b, t)
+		return A <= A0 / 2 or B <= B0 / 2
+	end
+	if not done(cap) then
+		return cap
+	end
+	local lo, hi = 0, cap
+	for _ = 1, 30 do
+		local mid = (lo + hi) / 2
+		if done(mid) then
+			hi = mid
+		else
+			lo = mid
+		end
+	end
+	return hi
+end
+
 -- Onslaught: the attacking army for wave w (Config.War).
 function Rules.attackers(wave: number, war): number
 	return war.attackers + war.attackersPerWave * (wave - 1)
@@ -69,6 +118,15 @@ function Rules.pick(enemies, wave: number, roll: number)
 	return last
 end
 
+-- Speed multiplier under the Ant Captain's Charge: r = { fast, slow, boost, drag } (os.clock() times and
+-- fractions), faster by boost until fast, then slower by drag until slow, then back to normal. r nil: no charge.
+function Rules.rush(r, now: number): number
+	if not r or now >= r.slow then
+		return 1
+	end
+	return if now < r.fast then 1 + r.boost else 1 - r.drag
+end
+
 function Rules.selfTest()
 	assert(Rules.damage(25, 0, 0, 0) == 25, "no armor")
 	assert(Rules.damage(6, 0, 4, 0) == 2, "light armor soaks damage")
@@ -94,8 +152,19 @@ function Rules.selfTest()
 	assert(Rules.pick(list, 5, 0).name == "a", "low roll picks first")
 	local rising = { { name = "a", minWave = 1, weight = 10 }, { name = "b", minWave = 1, weight = 1, rise = 10 } }
 	assert(Rules.pick(rising, 1, 0.5).name == "a" and Rules.pick(rising, 3, 0.5).name == "b", "elites rise each wave")
+	local r = { fast = 10, slow = 25, boost = 0.5, drag = 0.5 }
+	assert(Rules.rush(nil, 0) == 1 and Rules.rush(r, 5) == 1.5 and Rules.rush(r, 20) == 0.5 and Rules.rush(r, 25) == 1, "charge: fast, slow, done")
 	local war = { attackers = 6000, attackersPerWave = 2000 }
 	assert(Rules.attackers(1, war) == 6000 and Rules.attackers(2, war) == 8000, "army resupplies each wave")
+
+	assert(Rules.blockMelee(10, 4, 0, 0, 0, 1, 0) == 40 and Rules.blockMelee(10, 4, 0, 0, 0, 2, 0.5) == 30, "block melee")
+	assert(math.abs(Rules.volley(10, 5, 1, 0.6) - 30) < 1e-9, "block volley")
+	-- Even sides halve together after ln 2 / k; the bigger side wins by the square law.
+	local t = Rules.lanchesterHalf(20, 20, 0.1, 0.1, 1000)
+	assert(math.abs(t - math.log(2) / 0.1) < 0.01, "lanchester: even sides halve at ln 2 / k")
+	local A, B = Rules.lanchester(20, 10, 0.1, 0.1, 1000)
+	assert(B < 1e-6 and math.abs(A - math.sqrt(300)) < 0.01, "lanchester: square law survivors")
+	assert(Rules.lanchesterHalf(20, 20, 0, 0, 50) == 50, "lanchester: no damage, no end")
 end
 
 return Rules

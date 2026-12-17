@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Bugs = require(script.Parent.Bugs)
 local Fx = require(script.Parent.Fx)
 local HeroBody = require(script.Parent.HeroBody)
@@ -13,7 +14,11 @@ local ability = Instance.new("RemoteEvent")
 ability.Name = "Ability"
 ability.Parent = ReplicatedStorage
 
-local lastUse: { [any]: number } = {}
+local lastUse: { [any]: { [number]: number } } = {} -- owner -> ability slot -> when it was last used
+local healing: { [any]: { untilT: number, heal: number, radius: number } } = {} -- Charge's heal-on-hit, by owner
+-- Planted flags (We Hold Here): where, until when, and their buff.
+local flags: { { pos: Vector3, radius: number, untilT: number, damage: number, range: number, model: Model } } = {}
+local NORMAL_WALK = 16 -- a Humanoid's default WalkSpeed; HeroBody leaves it there
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -37,8 +42,93 @@ for _, e in Config.Enemies do
 	units[e.name] = u
 end
 for _, h in Heroes.list do
-	assert(h.ability.kind ~= "summon" or units[h.ability.unit], "summon of a unit not in Config.Enemies: " .. h.id)
+	for _, a in h.abilities do
+		for _, u in a.units or { a.unit } do
+			assert(a.kind ~= "summon" or units[u], "summon of a unit not in Config.Enemies: " .. h.id)
+		end
+	end
 end
+
+-- Living allied bugs within r of p (flat), each passed to fn. shortcut: walks every bug; use Bugs.step's grid if it
+-- shows up in the profiler.
+local function eachCreepNear(p: Vector3, r: number, fn: (any) -> ())
+	for _, b in Bugs.list do
+		if b.hp > 0 and b.faction == Config.AllyFaction then
+			local q = b.part.Position
+			local dx, dz = q.X - p.X, q.Z - p.Z
+			if dx * dx + dz * dz <= r * r then
+				fn(b)
+			end
+		end
+	end
+end
+local function heal(b, hp: number)
+	b.hp = math.min(b.stats.hp, b.hp + hp)
+end
+
+-- A hero's walk speed, kept in BaseWalk too: that's what a stagger (Bugs.luau) puts back when it ends.
+local function setWalk(hum: Humanoid, v: number)
+	hum:SetAttribute("BaseWalk", v)
+	if os.clock() >= (hum:GetAttribute("StunUntil") or 0) then
+		hum.WalkSpeed = v
+	end
+end
+
+-- The flag of We Hold Here: a copy of the Ant Captain's CreepFlag, three times its size, standing upright.
+local FLAG = (ReplicatedStorage.Shared.Models.Bugs :: Instance):FindFirstChild("CreepFlag", true) :: BasePart
+assert(FLAG, "Ant Captain model needs a CreepFlag (We Hold Here plants a copy)")
+local function plantFlag(at: Vector3, yaw: number): Model
+	local m = Instance.new("Model")
+	m.Name = "HoldFlag"
+	local pole = FLAG:Clone()
+	pole.Parent = m
+	m.PrimaryPart = pole
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+			if p.Name == "Banner" then
+				p.Color = Config.Flags.ally
+			end
+		end
+	end
+	m:ScaleTo(3)
+	m:PivotTo(CFrame.new(at.X, pole.Size.Y / 2, at.Z) * CFrame.Angles(0, yaw, 0)) -- shortcut: flat world, ground at y = 0
+	m.Parent = workspace:FindFirstChild("Fx") or workspace
+	return m
+end
+
+-- Every half second: planted flags buff the creeps around them (Bugs.step reads dmgMul and rangeMul) and expire;
+-- heroes with a regen passive (the Ant Captain's Morale Boost) heal the creeps around them.
+local TICK = 0.5
+task.spawn(function()
+	while true do
+		task.wait(TICK)
+		local now = os.clock()
+		for i = #flags, 1, -1 do
+			if now >= flags[i].untilT then
+				flags[i].model:Destroy()
+				table.remove(flags, i)
+			end
+		end
+		for _, b in Bugs.list do
+			b.dmgMul, b.rangeMul = nil, nil
+		end
+		for _, f in flags do
+			eachCreepNear(f.pos, f.radius, function(b)
+				b.dmgMul, b.rangeMul = 1 + f.damage, 1 + f.range
+			end)
+		end
+		for _, h in Bugs.heroes() do
+			for _, p in h.hero.passives or {} do
+				if p.regen then
+					eachCreepNear(h.root.Position, p.radius, function(b)
+						heal(b, p.regen * TICK)
+					end)
+				end
+			end
+		end
+	end
+end)
 
 -- Ranged heroes' guns (Heroes.luau, hero.gun): owner -> { ammo, reloadAt, barrage }. A clip of gun.clip shots, then
 -- gun.reload seconds to refill; a barrage's shots skip the clip.
@@ -74,6 +164,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		return false
 	end
 	local from = root.Position + Vector3.new(0, 1, 0)
+	Bugs.awaken(aim.X, aim.Z, 12) -- block members kept as numbers where it's aimed become bugs it can hit
 	local d = flat(aim - from)
 	if d.Magnitude < 0.5 then
 		d = flat(root.CFrame.LookVector) -- pointing at your own feet: shoot ahead
@@ -112,21 +203,47 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 	return true
 end
 
--- Uses `hero`'s ability from `char` if it's off cooldown; returns whether it fired. `owner` (a Player or an AI hero)
--- keys the cooldown; plr (optional) sees damage numbers in Proving Grounds.
-function Abilities.use(owner: any, char: Model?, hero, plr: Player?): boolean
+-- An enemy struck by `owner`'s basic attack, `hits` of them (Main's heroStrike): under Charge, each heals the
+-- creeps around the hero.
+function Abilities.landed(owner: any, root: BasePart, hits: number)
+	local h = healing[owner]
+	if h and hits > 0 and os.clock() < h.untilT then
+		eachCreepNear(root.Position, h.radius, function(b)
+			heal(b, h.heal * hits)
+		end)
+	end
+end
+
+-- Uses `hero`'s ability in slot `index` (default 1) from `char` if it's off cooldown; returns whether it fired.
+-- `owner` (a Player or an AI hero) keys the cooldown; plr (optional) sees damage numbers in Proving Grounds.
+function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: number?): boolean
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not (hum and root and hum.Health > 0) then
 		return false
 	end
-	local a = hero.ability
-	local now = os.clock()
-	if now - (lastUse[owner] or -math.huge) < a.cooldown then
+	local slot = index or 1
+	local a = hero.abilities[slot]
+	if not a then
 		return false
 	end
-	lastUse[owner] = now
-	HeroBody.swing(char :: Model)
+	local now = os.clock()
+	local cooldowns = lastUse[owner] or {}
+	lastUse[owner] = cooldowns
+	if now - (cooldowns[slot] or -math.huge) < a.cooldown then
+		return false
+	end
+	cooldowns[slot] = now
+	local root0 = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root0 then
+		-- Block members kept as numbers within its reach become bugs it can hit (Smash reaches 100 studs).
+		Bugs.awaken(root0.Position.X, root0.Position.Z, math.max(a.distance or 0, a.radius or 0, a.range or 0, 30))
+	end
+	if a.kind == "smash" and hero.slam then
+		HeroBody.slam(char :: Model)
+	else
+		HeroBody.swing(char :: Model)
+	end
 
 	local look = flat(root.CFrame.LookVector).Unit
 	local color = hero.color:Lerp(Color3.new(1, 1, 1), 0.5)
@@ -164,21 +281,89 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?): boolean
 		end, center)
 	elseif a.kind == "summon" then
 		-- They join as your creeps in your free slots (rows behind you), and leave when their time is up.
+		-- With `units`, they take turns (half and half for two). Ones that stay fill only the slots you have left:
+		-- up to what you command, or a platoons passive's worth of platoons.
 		local used = Bugs.usedSlots(owner)
-		local slot, spawned = 1, {}
-		for _ = 1, a.count do
-			while used[slot] do
-				slot += 1
+		local count = a.count
+		if not a.life then
+			local cap = hero.command
+			for _, p in hero.passives or {} do
+				cap = if p.platoons then math.max(cap, p.platoons * Config.Platoon.size) else cap
 			end
-			used[slot] = true
+			local have = 0
+			for _ in used do
+				have += 1
+			end
+			count = math.min(count, cap - have)
+		end
+		local list = a.units or { a.unit }
+		local n, spawned = 1, {}
+		for i = 1, count do
+			while used[n] do
+				n += 1
+			end
+			used[n] = true
 			local r, ang = math.random() * 5, math.random() * 2 * math.pi
 			local at = root.Position + look * 4 + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r)
-			table.insert(spawned, Bugs.spawn(Config.AllyFaction, units[a.unit], at, owner, slot))
+			table.insert(spawned, Bugs.spawn(Config.AllyFaction, units[list[(i - 1) % #list + 1]], at, owner, n))
 		end
 		Fx.ring(root.Position + look * 4, 6, color)
-		task.delay(a.life, function()
-			for _, b in spawned do
-				b.hp = 0 -- dismissed: leaves without a puff
+		if a.life then
+			task.delay(a.life, function()
+				for _, b in spawned do
+					b.hp = 0 -- dismissed: leaves without a puff
+				end
+			end)
+		end
+	elseif a.kind == "flag" then
+		local at = root.Position
+		local _, yaw = root.CFrame:ToOrientation()
+		table.insert(flags, { pos = at, radius = a.radius, untilT = now + a.life, damage = a.damage, range = a.range, model = plantFlag(at, yaw) })
+		Fx.ring(at, a.radius, color)
+	elseif a.kind == "rush" then
+		-- One timeline for the hero and every creep caught in it; a newer Charge takes over the hero's.
+		local r = { fast = now + a.fast, slow = now + a.fast + a.slow, boost = a.boost, drag = a.drag }
+		eachCreepNear(root.Position, a.radius, function(b)
+			b.rush = r
+		end)
+		local h = hum :: Humanoid
+		h:SetAttribute("Rush", r.slow)
+		setWalk(h, NORMAL_WALK * Rules.rush(r, now))
+		for _, at in { r.fast, r.slow } do
+			task.delay(at - now, function()
+				if h:GetAttribute("Rush") == r.slow then
+					setWalk(h, NORMAL_WALK * Rules.rush(r, os.clock() + 0.01))
+				end
+			end)
+		end
+		healing[owner] = { untilT = now + a.healFor, heal = a.heal, radius = a.radius }
+		Fx.ring(root.Position, a.radius, color)
+	elseif a.kind == "smash" then
+		-- The shockwave leaves when the hammer lands (hero.slam's mid) and rolls out ahead, hitting each enemy in its
+		-- path as it passes, throwing it back (heft, away from the hero).
+		task.delay(if hero.slam then hero.slam.mid else 0, function()
+			if not root.Parent then
+				return
+			end
+			local from = root.Position
+			local dir = flat(root.CFrame.LookVector).Unit
+			Fx.streak(from - Vector3.new(0, 2.5, 0), from + dir * a.distance - Vector3.new(0, 2.5, 0), color)
+			Fx.ring(from + dir * 3, 5, color)
+			for _, b in Bugs.list do
+				if b.hp > 0 and b.faction ~= Config.AllyFaction then
+					local d = flat(b.part.Position - from)
+					local along = d:Dot(dir)
+					if along >= 0 and along <= a.distance and (d - dir * along).Magnitude <= a.width / 2 + b.radius then
+						task.delay(along / a.speed, function()
+							if b.hp > 0 then
+								local dealt = Bugs.hit(b, a.damage, a.ap, from, a.heft)
+								if showHits then
+									ProvingGrounds.hitFx:FireClient(plr :: Player, b.part.Position, dealt)
+								end
+							end
+						end)
+					end
+				end
 			end
 		end)
 	elseif a.kind == "barrage" then
@@ -199,12 +384,13 @@ end
 
 -- Forgets an owner's cooldown (players leaving, AI heroes removed).
 function Abilities.forget(owner: any)
-	lastUse[owner], guns[owner] = nil, nil
+	lastUse[owner], guns[owner], healing[owner] = nil, nil, nil
 end
 
-ability.OnServerEvent:Connect(function(plr)
+ability.OnServerEvent:Connect(function(plr, index)
 	if plr:GetAttribute("Mode") then
-		Abilities.use(plr, plr.Character, Heroes.active(plr), plr)
+		local i = if typeof(index) == "number" and index == index then math.floor(index) else 1 -- index == index: not NaN
+		Abilities.use(plr, plr.Character, Heroes.active(plr), plr, i)
 	end
 end)
 

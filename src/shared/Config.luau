@@ -37,6 +37,21 @@ return {
 	-- gather at their wing's muster point; a block marches off once full or after `formTime` seconds. Generals stand
 	-- `generalBack` behind the middle of their line, further back while an enemy is within `generalSafe`.
 	-- hitboxPad: on top of their Body sizes, how far apart enemy bugs keep (Bugs.step), so lines can't walk through.
+	-- The band plan (docs/band-plan.md): a block's band from its distance to the nearest hero (the server) or to your
+	-- camera (your client). edges: { enter, leave } studs for bands 2-5; past band 5's leave is band 6 (regiments).
+	-- liveCap: block members stepped as bugs, server wide, shared evenly by heroes; wakeRate: at most this many go
+	-- live (and as many back) a second. detail: the band 2 budget (10 Hz records), shared by players, and each
+	-- player's own "Nearby detail" range and defaults. meshCap: the client's "Model distance" (members drawn one by
+	-- one before blocks draw whole). regimentAfter: seconds a wing stays past band 5 before it merges.
+	Bands = {
+		edges = { { 50, 60 }, { 120, 140 }, { 300, 330 }, { 1000, 1100 } },
+		liveCap = 2500, wakeRate = 150,
+		detail = { budget = 1200, min = 30, max = 150, phone = 40, pc = 60 },
+		meshCap = { Low = 1000, Medium = 2500, High = 4000 },
+		regimentAfter = 10, splitAt = 1000, regimentRout = 0.6,
+		hitShare = 0.6, -- share of a block's shots that land (band 4 volleys)
+	},
+
 	Field = {
 		size = 20, files = 10, spacing = 2.5, gap = 6,
 		filesPerWing = 3, lineGap = 12, shootBack = 10,
@@ -60,7 +75,7 @@ return {
 	Carnage = {
 		firstDelay = 15, maxTime = 1500,
 		armySize = 100008, retreatAt = 0.6, -- 100,008 = 9 wings of 11,112
-		fieldCap = 1200, burst = 5, spawnEvery = 0.5, -- up to `burst` per wing every spawnEvery seconds
+		fieldCap = 12000, burst = 20, spawnEvery = 0.5, -- up to `burst` per wing every spawnEvery seconds (raised for the band plan)
 		armies = { -800, 0, 800 }, wingGap = 90, telhiLine = -60, swarmLine = -1000, back = 40,
 		commanderHp = 3000,
 		tier = 5, -- troops are picked as on this siege wave: every unit unlocked, elites not yet weighted up
@@ -86,7 +101,7 @@ return {
 		waves = 10, firstDelay = 10, breakTime = 25, maxWaveTime = 300,
 		commanderHp = 1500, campFiles = 5,
 		attackers = 6000, attackersPerWave = 2000, deploy = 0.9, retreatAt = 0.22,
-		fieldCap = 800, burst = 40, spawnEvery = 0.5, -- up to `burst` attackers leave the camps every spawnEvery seconds
+		fieldCap = 4000, burst = 40, spawnEvery = 0.5, -- raised from 800 for the band plan; up to `burst` attackers leave the camps every spawnEvery seconds
 		defenders = 2000,
 		camps = { Vector3.new(-800, 0, -940), Vector3.new(0, 0, -1040), Vector3.new(800, 0, -940) },
 		pois = {
@@ -155,6 +170,12 @@ return {
 			-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
 			name = "Ant Warrior", minWave = 3, weight = 4, rise = 0.8, ally = true,
 			hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+		},
+		{
+			-- Summoned only (the Ant Captain's Comrades), never in a wave: minWave is never reached. The Ant Warrior
+			-- holding the BasicRifle (tools/export-ant-gunner.js). range * 1.15 (We Hold Here) stays under aggro.
+			name = "Ant Gunner", minWave = math.huge, weight = 0, ranged = true,
+			hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
 		},
 		{
 			-- Artillery: lobs a heavy shell that splashes, craters and shakes the screen. Borrows the Gunner's model.

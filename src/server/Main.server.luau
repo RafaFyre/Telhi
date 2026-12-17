@@ -24,6 +24,7 @@ Rules.selfTest()
 CampaignRules.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
+require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
 local stashPart = World.build()
 Bugs.stash = { pos = Vector3.new(stashPart.Position.X, 0, stashPart.Position.Z), radius = Config.Stash.radius }
 
@@ -57,6 +58,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 		return
 	end
 	HeroBody.swing(root.Parent :: Model)
+	Bugs.awaken(root.Position.X, root.Position.Z, 30) -- block members kept as numbers here become bugs it can hit
 	local h = Config.Hero
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds" -- damage numbers only where players test heroes
 	local model = (root.Parent :: Model):FindFirstChild("HeroBody")
@@ -84,11 +86,13 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 				end
 				local cf = body.CFrame * PoseSwing.at(row, at, hero.poses, row.idle)
 				local a, b = cf * Vector3.new(-half, 0, 0), cf * Vector3.new(half, 0, 0)
+				local hits = 0
 				for _, bug in Bugs.list do
 					if bug.hp > 0 and bug.faction ~= Config.AllyFaction and not struck[bug] then
 						local size = bug.part.Size
 						if PoseSwing.flatDistance(bug.part.Position, a, b) <= reach + math.max(size.X, size.Z) / 2 then
 							struck[bug] = true
+							hits += 1
 							local dealt = Bugs.hit(bug, hero.damage, hero.ap, root.Position, hero.heft)
 							if showHits then
 								ProvingGrounds.hitFx:FireClient(plr :: Player, bug.part.Position, dealt)
@@ -96,16 +100,19 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 						end
 					end
 				end
+				Abilities.landed(owner, root, hits)
 			end)
 		end
 		return
 	end
 	local look = root.CFrame.LookVector
+	local hits = 0
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction then
 			local d = b.part.Position - root.Position
 			local flat = Vector3.new(d.X, 0, d.Z)
 			if flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(look) > 0.3) then
+				hits += 1
 				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, hero.heft)
 				if showHits then
 					ProvingGrounds.hitFx:FireClient(plr :: Player, b.part.Position, dealt)
@@ -113,6 +120,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			end
 		end
 	end
+	Abilities.landed(owner, root, hits)
 end
 
 -- Server checks cooldown, range and arc; the client only says "I swung", and for a ranged hero where it points.

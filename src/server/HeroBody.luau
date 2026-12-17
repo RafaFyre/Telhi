@@ -59,6 +59,14 @@ function HeroBody.swing(char: Model)
 	end
 end
 
+-- Plays the hero's slam (hero.slam: the Ant Captain's Smash) on every client: BugAnim watches the Slam attribute.
+function HeroBody.slam(char: Model)
+	local body = char:FindFirstChild("HeroBody") and char.HeroBody:FindFirstChild("Body")
+	if body then
+		body:SetAttribute("Slam", (body:GetAttribute("Slam") or 0) + 1)
+	end
+end
+
 -- A fresh `hero` character named `name` in the workspace, its root placed at `at`. AI heroes use this directly.
 function HeroBody.build(name: string, hero, at: CFrame): (Model, Humanoid)
 	local char = Instance.new("Model")

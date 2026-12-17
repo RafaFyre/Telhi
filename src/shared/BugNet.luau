@@ -1,17 +1,21 @@
--- Wire format for bug snapshots, server Bugs.luau -> client BugView.luau. The server keeps bugs as data and never
--- replicates a bug model; each client draws them itself in render tiers (design doc), so this is all that crosses the
--- network for thousands of bugs.
+-- Wire format for bug snapshots, server Bugs.luau -> client BugView.luau (docs/band-plan.md section 6). The server keeps
+-- bugs as data and never replicates a bug model; each client draws them itself, so this is all that crosses the network.
 --
--- Packet (a buffer): u8 full, u16 dead count, u16 dead ids..., then records to the end.
--- full = 1: every live bug is in it, and the client drops any it knows that isn't. Sent to everyone every FULL_EVERY ticks.
--- full = 0: only the bugs near that player's camera (NEAR studs), sent to them on every other tick.
+-- Packet (a buffer), one per player per tick, sections in this order, each a u16 count then its records:
+--   f64 server time (workspace:GetServerTimeNow), then
+--   dead      u16 ids: live bugs gone this tick (killed, or back to numbers in their block)
+--   live      LIVE bytes each: bugs stepped one by one (band 2 at 10 Hz, band 3 at about 3 Hz)
+--   blocks    BLOCK bytes each: a block's layout, from which clients draw the members they have no live record for
+--   moved     SHORT bytes each: a block the client has, when only its position, speed or count changed
+--   goneB     u16 ids: blocks gone (emptied, merged into a regiment)
+--   volleys   VOLLEY bytes each: "block A shot n shells at block B" (band 4 shooters)
+--   regiments REGIMENT bytes each: a whole wing past band 5
+--   goneR     u16 ids: regiments gone (split back into blocks, routed off the field)
 local Config = require(script.Parent.Config)
 
 local BugNet = {}
 
-BugNet.NEAR = 150 -- studs from a player's camera focus that get updates every tick (10 Hz)
-BugNet.FULL_EVERY = 5 -- ticks between full snapshots: 2 Hz for everything else
-BugNet.RECORD = 11 -- bytes per bug
+BugNet.LIVE, BugNet.BLOCK, BugNet.SHORT, BugNet.VOLLEY, BugNet.REGIMENT = 14, 16, 10, 6, 18
 
 -- Bug kinds by index, the same list on server and client.
 BugNet.kinds = { Config.General, table.unpack(Config.Enemies) }
@@ -21,61 +25,211 @@ for i, s in BugNet.kinds do
 end
 assert(#BugNet.kinds <= 255, "a record's kind is one byte")
 
+-- Block states (u8).
+BugNet.STATE = { forming = 0, marching = 1, fighting = 2, routed = 3, holding = 4 }
+
 local function quarter(v: number): number
 	return math.clamp(math.round(v * 4), -32768, 32767) -- quarter studs, +-8192 studs
 end
-
--- Record: u16 id, u8 kind, u8 owner (BugOwner index of a player, 0 for none; bit 7 = allied), i16 x, i16 z,
--- u8 hp (share of max, 1-255 while alive), u8 attack count (wraps), u8 height off the ground (quarter studs, to 63.75:
--- a knocked-back bug in its arc).
-function BugNet.write(buf: buffer, at: number, id: number, kind: number, owner: number, ally: boolean, x: number, z: number, hpShare: number, attacks: number, height: number)
-	buffer.writeu16(buf, at, id)
-	buffer.writeu8(buf, at + 2, kind)
-	buffer.writeu8(buf, at + 3, owner + (if ally then 128 else 0))
-	buffer.writei16(buf, at + 4, quarter(x))
-	buffer.writei16(buf, at + 6, quarter(z))
-	buffer.writeu8(buf, at + 8, math.clamp(math.ceil(hpShare * 255), 1, 255))
-	buffer.writeu8(buf, at + 9, attacks % 256)
-	buffer.writeu8(buf, at + 10, math.clamp(math.round(height * 4), 0, 255))
+local function speed(v: number): number
+	return math.clamp(math.round(v * 4), -128, 127) -- quarter studs a second, +-32
 end
 
-function BugNet.read(buf: buffer, at: number): (number, number, number, boolean, number, number, number, number, number)
+-- live: { id, kind, owner (BugOwner index, 0 none), ally, x, z, hp (share of max), attacks, h (height), block (id, 0
+-- none), slot (rank in its block) }. Layout: u16 id, u8 kind, u8 owner + 128 if allied, i16 x, i16 z, u8 hp (1-255
+-- while alive), u8 attacks (wraps), u8 height (quarter studs), u16 block, u8 slot.
+local function writeLive(buf: buffer, at: number, r)
+	buffer.writeu16(buf, at, r.id)
+	buffer.writeu8(buf, at + 2, r.kind)
+	buffer.writeu8(buf, at + 3, r.owner + (if r.ally then 128 else 0))
+	buffer.writei16(buf, at + 4, quarter(r.x))
+	buffer.writei16(buf, at + 6, quarter(r.z))
+	buffer.writeu8(buf, at + 8, math.clamp(math.ceil(r.hp * 255), 1, 255))
+	buffer.writeu8(buf, at + 9, r.attacks % 256)
+	buffer.writeu8(buf, at + 10, math.clamp(math.round(r.h * 4), 0, 255))
+	buffer.writeu16(buf, at + 11, r.block)
+	buffer.writeu8(buf, at + 13, math.clamp(r.slot, 0, 255))
+end
+local function readLive(buf: buffer, at: number)
 	local o = buffer.readu8(buf, at + 3)
-	return buffer.readu16(buf, at),
-		buffer.readu8(buf, at + 2),
-		o % 128,
-		o >= 128,
-		buffer.readi16(buf, at + 4) / 4,
-		buffer.readi16(buf, at + 6) / 4,
-		buffer.readu8(buf, at + 8) / 255,
-		buffer.readu8(buf, at + 9),
-		buffer.readu8(buf, at + 10) / 4
+	return {
+		id = buffer.readu16(buf, at), kind = buffer.readu8(buf, at + 2), owner = o % 128, ally = o >= 128,
+		x = buffer.readi16(buf, at + 4) / 4, z = buffer.readi16(buf, at + 6) / 4, hp = buffer.readu8(buf, at + 8) / 255,
+		attacks = buffer.readu8(buf, at + 9), h = buffer.readu8(buf, at + 10) / 4,
+		block = buffer.readu16(buf, at + 11), slot = buffer.readu8(buf, at + 13),
+	}
 end
 
--- Packet header with the dead ids; records go from the returned offset on.
-function BugNet.header(full: boolean, dead: { number }, records: number): (buffer, number)
-	local at = 3 + 2 * #dead
-	local buf = buffer.create(at + records * BugNet.RECORD)
-	buffer.writeu8(buf, 0, if full then 1 else 0)
-	buffer.writeu16(buf, 1, #dead)
-	for i, id in dead do
-		buffer.writeu16(buf, 1 + 2 * i, id)
+-- block: { id, ally, alive, kind, kind2 (0 none), x, z (front rank's centre), vx, vz, facing (radians, of (fx, fz)
+-- as atan2(fx, fz)), state }. Layout: u16 id, u8 army (128 if allied), u8 alive, u8 kind, u8 kind2, i16 x, i16 z,
+-- i8 vx, i8 vz, u8 facing (256 steps), u8 state, u16 ms (since the header's time; 0: the record is as of then).
+local function writeBlock(buf: buffer, at: number, r)
+	buffer.writeu16(buf, at, r.id)
+	buffer.writeu8(buf, at + 2, if r.ally then 128 else 0)
+	buffer.writeu8(buf, at + 3, math.clamp(r.alive, 0, 255))
+	buffer.writeu8(buf, at + 4, r.kind)
+	buffer.writeu8(buf, at + 5, r.kind2)
+	buffer.writei16(buf, at + 6, quarter(r.x))
+	buffer.writei16(buf, at + 8, quarter(r.z))
+	buffer.writei8(buf, at + 10, speed(r.vx))
+	buffer.writei8(buf, at + 11, speed(r.vz))
+	buffer.writeu8(buf, at + 12, math.round(r.facing / (2 * math.pi) * 256) % 256)
+	buffer.writeu8(buf, at + 13, r.state)
+	buffer.writeu16(buf, at + 14, 0)
+end
+local function readBlock(buf: buffer, at: number)
+	return {
+		id = buffer.readu16(buf, at), ally = buffer.readu8(buf, at + 2) >= 128, alive = buffer.readu8(buf, at + 3),
+		kind = buffer.readu8(buf, at + 4), kind2 = buffer.readu8(buf, at + 5),
+		x = buffer.readi16(buf, at + 6) / 4, z = buffer.readi16(buf, at + 8) / 4,
+		vx = buffer.readi8(buf, at + 10) / 4, vz = buffer.readi8(buf, at + 11) / 4,
+		facing = buffer.readu8(buf, at + 12) / 256 * 2 * math.pi, state = buffer.readu8(buf, at + 13),
+		ms = buffer.readu16(buf, at + 14),
+	}
+end
+
+-- Short block record, for a block the client has whose facing, state and kinds haven't changed (the plan's first
+-- extra trim): { id, alive, x, z, vx, vz }. Layout: u16 id, u8 alive, i16 x, i16 z, i8 vx, i8 vz, u8 0.
+local function writeShort(buf: buffer, at: number, r)
+	buffer.writeu16(buf, at, r.id)
+	buffer.writeu8(buf, at + 2, math.clamp(r.alive, 0, 255))
+	buffer.writei16(buf, at + 3, quarter(r.x))
+	buffer.writei16(buf, at + 5, quarter(r.z))
+	buffer.writei8(buf, at + 7, speed(r.vx))
+	buffer.writei8(buf, at + 8, speed(r.vz))
+	buffer.writeu8(buf, at + 9, 0)
+end
+local function readShort(buf: buffer, at: number)
+	return {
+		id = buffer.readu16(buf, at), alive = buffer.readu8(buf, at + 2),
+		x = buffer.readi16(buf, at + 3) / 4, z = buffer.readi16(buf, at + 5) / 4,
+		vx = buffer.readi8(buf, at + 7) / 4, vz = buffer.readi8(buf, at + 8) / 4,
+	}
+end
+
+-- volley: { from, at (block ids), shells, kind }. Layout: u16, u16, u8, u8.
+local function writeVolley(buf: buffer, at: number, r)
+	buffer.writeu16(buf, at, r.from)
+	buffer.writeu16(buf, at + 2, r.at)
+	buffer.writeu8(buf, at + 4, math.clamp(r.shells, 0, 255))
+	buffer.writeu8(buf, at + 5, r.kind)
+end
+local function readVolley(buf: buffer, at: number)
+	return { from = buffer.readu16(buf, at), at = buffer.readu16(buf, at + 2), shells = buffer.readu8(buf, at + 4), kind = buffer.readu8(buf, at + 5) }
+end
+
+-- regiment: { id, ally, count, x1, z1, x2, z2 (its front line's ends), vx, vz, state }. Layout: u16 id, u8 army,
+-- u24 count, i16 x 4, i8 vx, i8 vz, u8 state, u16 ms.
+local function writeRegiment(buf: buffer, at: number, r)
+	buffer.writeu16(buf, at, r.id)
+	buffer.writeu8(buf, at + 2, if r.ally then 128 else 0)
+	local n = math.clamp(r.count, 0, 16777215)
+	buffer.writeu16(buf, at + 3, n % 65536)
+	buffer.writeu8(buf, at + 5, n // 65536)
+	buffer.writei16(buf, at + 6, quarter(r.x1))
+	buffer.writei16(buf, at + 8, quarter(r.z1))
+	buffer.writei16(buf, at + 10, quarter(r.x2))
+	buffer.writei16(buf, at + 12, quarter(r.z2))
+	buffer.writei8(buf, at + 14, speed(r.vx))
+	buffer.writei8(buf, at + 15, speed(r.vz))
+	buffer.writeu8(buf, at + 16, r.state)
+	buffer.writeu8(buf, at + 17, 0) -- shortcut: the plan's u16 ms is one byte here (always 0), so the record stays 18
+end
+local function readRegiment(buf: buffer, at: number)
+	return {
+		id = buffer.readu16(buf, at), ally = buffer.readu8(buf, at + 2) >= 128,
+		count = buffer.readu16(buf, at + 3) + buffer.readu8(buf, at + 5) * 65536,
+		x1 = buffer.readi16(buf, at + 6) / 4, z1 = buffer.readi16(buf, at + 8) / 4,
+		x2 = buffer.readi16(buf, at + 10) / 4, z2 = buffer.readi16(buf, at + 12) / 4,
+		vx = buffer.readi8(buf, at + 14) / 4, vz = buffer.readi8(buf, at + 15) / 4, state = buffer.readu8(buf, at + 16),
+	}
+end
+
+local SECTIONS = {
+	{ "dead", 2 }, { "live", BugNet.LIVE, writeLive, readLive }, { "blocks", BugNet.BLOCK, writeBlock, readBlock },
+	{ "moved", BugNet.SHORT, writeShort, readShort },
+	{ "goneB", 2 }, { "volleys", BugNet.VOLLEY, writeVolley, readVolley },
+	{ "regiments", BugNet.REGIMENT, writeRegiment, readRegiment }, { "goneR", 2 },
+}
+
+-- p: { time, dead, live, blocks, goneB, volleys, regiments, goneR } (lists; missing ones are empty).
+function BugNet.pack(p): buffer
+	local size = 8
+	for _, s in SECTIONS do
+		size += 2 + #(p[s[1]] or {}) * s[2]
 	end
-	return buf, at
+	local buf = buffer.create(size)
+	buffer.writef64(buf, 0, p.time or 0)
+	local at = 8
+	for _, s in SECTIONS do
+		local list = p[s[1]] or {}
+		buffer.writeu16(buf, at, #list)
+		at += 2
+		for _, r in list do
+			if s[3] then
+				s[3](buf, at, r)
+			else
+				buffer.writeu16(buf, at, r)
+			end
+			at += s[2]
+		end
+	end
+	return buf
+end
+
+-- Packets with nothing in them aren't worth sending.
+function BugNet.empty(p): boolean
+	for _, s in SECTIONS do
+		if p[s[1]] and #p[s[1]] > 0 then
+			return false
+		end
+	end
+	return true
+end
+
+function BugNet.unpack(buf: buffer)
+	local p = { time = buffer.readf64(buf, 0) }
+	local at = 8
+	for _, s in SECTIONS do
+		local n = buffer.readu16(buf, at)
+		at += 2
+		local list = table.create(n)
+		for i = 1, n do
+			list[i] = if s[4] then s[4](buf, at) else buffer.readu16(buf, at)
+			at += s[2]
+		end
+		p[s[1]] = list
+	end
+	return p
 end
 
 function BugNet.selfTest()
-	local dead = { 7, 65535 }
-	local buf, at = BugNet.header(true, dead, 1)
-	BugNet.write(buf, at, 65000, 3, 25, true, -1500.3, 812.6, 0.5, 300, 3.3)
-	assert(buffer.readu8(buf, 0) == 1 and buffer.readu16(buf, 1) == 2 and buffer.readu16(buf, 5) == 65535, "header")
-	local id, kind, owner, ally, x, z, hp, attacks, height = BugNet.read(buf, at)
-	assert(id == 65000 and kind == 3 and owner == 25 and ally, "record ids")
-	assert(math.abs(x + 1500.3) <= 0.125 and math.abs(z - 812.6) <= 0.125, "record position")
-	assert(math.abs(hp - 0.5) < 0.01 and attacks == 300 % 256, "record hp and attacks")
-	assert(math.abs(height - 3.3) <= 0.125, "record height")
-	BugNet.write(buf, at, 1, 1, 0, false, 0, 0, 0.0001, 0, 0)
-	assert(select(7, BugNet.read(buf, at)) > 0, "a live bug never reads as 0 hp")
+	local buf = BugNet.pack({
+		time = 1234.5,
+		dead = { 7, 65535 },
+		live = { { id = 65000, kind = 3, owner = 25, ally = true, x = -1500.3, z = 812.6, hp = 0.5, attacks = 300, h = 3.3, block = 4000, slot = 17 } },
+		blocks = { { id = 9, ally = false, alive = 20, kind = 2, kind2 = 0, x = 10, z = -20, vx = 3.5, vz = -40, facing = math.pi, state = 2 } },
+		volleys = { { from = 9, at = 12, shells = 6, kind = 4 } },
+		moved = { { id = 9, alive = 13, x = -4.25, z = 7, vx = -1.5, vz = 0 } },
+		regiments = { { id = 3, ally = true, count = 100008, x1 = 0, z1 = 0, x2 = 300, z2 = -5, vx = 0, vz = 2, state = 1 } },
+		goneR = { 5 },
+	})
+	assert(buffer.len(buf) == 8 + 2 * 8 + 2 * 2 + 14 + 16 + 10 + 6 + 18 + 2, "packet size")
+	local s = BugNet.unpack(buf).moved[1]
+	assert(s.id == 9 and s.alive == 13 and s.x == -4.25 and s.z == 7 and s.vx == -1.5 and s.vz == 0, "short block record")
+	local p = BugNet.unpack(buf)
+	assert(p.time == 1234.5 and p.dead[2] == 65535 and #p.goneB == 0 and p.goneR[1] == 5, "header and id lists")
+	local l = p.live[1]
+	assert(l.id == 65000 and l.kind == 3 and l.owner == 25 and l.ally and l.block == 4000 and l.slot == 17, "live ids")
+	assert(math.abs(l.x + 1500.3) <= 0.125 and math.abs(l.z - 812.6) <= 0.125, "live position")
+	assert(math.abs(l.hp - 0.5) < 0.01 and l.attacks == 300 % 256 and math.abs(l.h - 3.3) <= 0.125, "live hp, attacks, height")
+	local b = p.blocks[1]
+	assert(b.id == 9 and not b.ally and b.alive == 20 and b.kind == 2 and b.state == 2, "block ids")
+	assert(b.x == 10 and b.z == -20 and b.vx == 3.5 and b.vz == -32 and math.abs(b.facing - math.pi) < 0.03, "block motion")
+	assert(p.volleys[1].from == 9 and p.volleys[1].at == 12 and p.volleys[1].shells == 6, "volley")
+	local r = p.regiments[1]
+	assert(r.count == 100008 and r.ally and r.x2 == 300 and r.vz == 2, "regiment")
+	assert(BugNet.empty({ time = 1 }) and not BugNet.empty({ goneR = { 1 } }), "empty")
 end
 
 return BugNet

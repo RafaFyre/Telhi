@@ -40,19 +40,49 @@ local function setOpen(value: boolean)
 end
 
 local function button(text: string, y: number, color: Color3, onClick: () -> ()): TextButton
-	local b = Ui.plate(card, UDim2.fromScale(0.8, 0.16), UDim2.fromScale(0.1, y), true) :: TextButton
+	local b = Ui.plate(card, UDim2.fromScale(0.8, 0.12), UDim2.fromScale(0.1, y), true) :: TextButton
 	local t = Ui.text(b, text, UDim2.fromScale(0.9, 0.7), UDim2.fromScale(0.05, 0.15), color)
+	t.Name = "Label"
 	t.TextXAlignment = Enum.TextXAlignment.Center
 	b.Activated:Connect(onClick)
 	return b
 end
 
-local resume = button("RESUME", 0.22, Ui.GREEN, function()
+local resume = button("RESUME", 0.17, Ui.GREEN, function()
 	setOpen(false)
 end)
 
+-- The band plan's two settings (docs/band-plan.md section 8), as player attributes BugView reads. Nearby detail: how
+-- many bugs near you are full models on 10 Hz updates (the server has the final say). Model distance: how many
+-- bugs are drawn one by one before blocks draw whole. Local to this session.
+local Config = require(ReplicatedStorage.Shared.Config)
+local D = Config.Bands.detail
+local DETAILS = { 30, 40, 60, 80, 100, 150 }
+local DISTANCES = { "Low", "Medium", "High" }
+if player:GetAttribute("NearbyDetail") == nil then
+	player:SetAttribute("NearbyDetail", if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then D.phone else D.pc)
+end
+if player:GetAttribute("ModelDistance") == nil then
+	player:SetAttribute("ModelDistance", "Medium")
+end
+local function nextOf(list, value)
+	local i = table.find(list, value) or 0
+	return list[i % #list + 1]
+end
+local detailButton, distanceButton
+detailButton = button("", 0.59, Ui.WHITE, function()
+	player:SetAttribute("NearbyDetail", nextOf(DETAILS, player:GetAttribute("NearbyDetail")))
+	detailButton.Label.Text = "NEARBY DETAIL: " .. player:GetAttribute("NearbyDetail")
+end)
+detailButton.Label.Text = "NEARBY DETAIL: " .. player:GetAttribute("NearbyDetail")
+distanceButton = button("", 0.73, Ui.WHITE, function()
+	player:SetAttribute("ModelDistance", nextOf(DISTANCES, player:GetAttribute("ModelDistance")))
+	distanceButton.Label.Text = "MODEL DISTANCE: " .. string.upper(player:GetAttribute("ModelDistance"))
+end)
+distanceButton.Label.Text = "MODEL DISTANCE: " .. string.upper(player:GetAttribute("ModelDistance"))
+
 -- Back to the main menu: lobby modes leave straight away, campaigns quit to the lobby. Hidden where neither applies.
-local mainMenu = button("MAIN MENU", 0.44, Ui.YELLOW, function()
+local mainMenu = button("MAIN MENU", 0.31, Ui.YELLOW, function()
 	setOpen(false)
 	if player:GetAttribute("Campaign") then
 		campaignCmd:FireServer("quit")
@@ -61,7 +91,7 @@ local mainMenu = button("MAIN MENU", 0.44, Ui.YELLOW, function()
 	end
 end)
 
-button("LEAVE GAME", 0.66, Color3.fromRGB(240, 110, 90), function()
+button("LEAVE GAME", 0.45, Color3.fromRGB(240, 110, 90), function()
 	player:Kick("Thanks for playing Telhi!") -- the only way a game can make a player leave
 end)
 

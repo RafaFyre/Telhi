@@ -11,6 +11,9 @@
 -- Body); heroes are the server's. Here every animated part drops its weld (locally) and is placed each frame from the
 -- Body plus its pose, so nothing the server replicates can undo the pose. The swing connects at
 -- Config.AttackWindup, the same moment the server lands the hit.
+-- Snails (a War Snail, or the Ant Captain's Snail group): walking, the soft body slithers side to side in a wave
+-- from head to tail and the shell sways about its base, where it meets the body. A rider (the Ant Captain's Ant
+-- group) sits on the shell, so it sways with it, and bounces a little instead of walking.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -83,6 +86,13 @@ local BOB = 0.07 -- running: how high the body pops at each stride
 local TWIST, ROLL = 0.024, 0.008 -- running: radians the body turns with the arms and rocks side to side (heroes: their sway)
 local BREATH_RATE = 2.2 -- idle: radians a second (about one breath in 3 seconds)
 local BREATH_RISE, BREATH_SWELL = 0.02, 0.03 -- idle: rise, and how much the body's mesh swells, at a full breath
+local RIDE_BOB = 0.1 -- a rider's bounce on its snail, as BOB
+local SLITHER, SLITHER_WAVE = 0.12, 1.5 -- snails: studs the body sways side to side; radians of wave per stud along it
+local SHELL_ROLL, SHELL_PITCH = 0.04, 0.015 -- snails: radians the shell rocks side to side and back and forth
+-- Heads that look around (hero.lookAround), standing: radians each turn goes to (+ his left, - his right, 0 front),
+-- in order; an empty one is a glance of the eyes alone. TURN seconds a turn, HOLD seconds held.
+local LOOKS = { { -0.6, 0 }, { 0.6, 0 }, { -0.6, 0.6, 0 }, {} }
+local TURN, HOLD = 0.5, 0.9
 
 type Stick = { part: BasePart, rest: CFrame }
 -- One limb: swings `swing` about the body's side (X) axis through `pivot`; its lower stick and extras also bend
@@ -101,8 +111,16 @@ type Anim = {
 	-- A hero that walks chest first (hero.chest): those parts, the point they turn about (the Core, else the
 	-- Body's centre), and world up and forward in the Body's space, the axes of the swing and the sway.
 	chest: { lean: number, swing: number, sway: number, tempo: number, parts: { [Instance]: boolean }, pivot: Vector3, up: Vector3, fwd: Vector3 }?,
+	snail: Snail?, snailFace: BugFace.Face?, look: Look?,
+	slam: PoseSwing.Timing?, move: PoseSwing.Timing?, -- the hero's slam, and the keyframed move playing (nil: its swing)
 }
 type Posed = { part: BasePart, row: PoseSwing.Row, last: CFrame, from: CFrame }
+-- A snail's parts (slime: its soft body; shell: the shell and what sits on it), the shell's base (Body space), world
+-- up and forward in the Body's space, how far forward its eyes sit, and whether something rides it.
+type Snail = { all: { [Instance]: boolean }, slime: { [Instance]: boolean }, shell: { [Instance]: boolean }, pivot: Vector3, up: Vector3, fwd: Vector3, eye: number, rider: boolean }
+-- A head that looks around: its parts, the neck it turns about, world up (Body space); the turn now, and the
+-- sequence it's in (LOOKS), at which step, turning from where to where since when; when the next one starts.
+type Look = { parts: { [Instance]: boolean }, neck: Vector3, up: Vector3, yaw: number, seq: { number }?, i: number, from: number, to: number, at: number, nextAt: number }
 
 -- A stick's two ends along its longest axis, the one nearest `to` first.
 local function ends(s: Stick, to: Vector3): (Vector3, Vector3)
@@ -118,6 +136,16 @@ end
 -- A rotation about an axis through a point.
 local function turn(point: Vector3, rot: CFrame): CFrame
 	return CFrame.new(point) * rot * CFrame.new(-point)
+end
+
+-- A snail's slither at `along` studs forward of its Body, `walk` of the full sway, `step` into the stride.
+local function slither(along: number, step: number, walk: number): CFrame
+	return CFrame.new(SLITHER * walk * math.sin(step - along * SLITHER_WAVE), 0, 0) -- Body space X is the snail's side
+end
+
+local function smooth(x: number): number
+	x = math.clamp(x, 0, 1)
+	return x * x * (3 - 2 * x)
 end
 local anims: { [Model]: Anim } = {}
 
@@ -150,8 +178,42 @@ local function track(m: Instance)
 	}
 	local hero = Heroes.byId[m:GetAttribute("Hero")]
 	if hero then
-		a.twist, a.roll, a.timing, a.voice = hero.sway.twist, hero.sway.roll, hero.poses, hero.voice
+		a.twist, a.roll, a.timing, a.voice, a.slam = hero.sway.twist, hero.sway.roll, hero.poses, hero.voice, hero.slam
 	end
+	-- A snail: the Ant Captain's Snail group, or a War Snail itself (its Shell group sits in the model). The shell
+	-- sways about its lowest point, under its middle.
+	local snailGroup = m:FindFirstChild("Snail") or (if m:FindFirstChild("Shell") then m else nil)
+	if snailGroup then
+		local up = body.CFrame:VectorToObjectSpace(Vector3.yAxis)
+		local sn: Snail = { all = {}, slime = {}, shell = {}, pivot = Vector3.zero, up = up, fwd = up:Cross(Vector3.xAxis), eye = 0, rider = snailGroup ~= m }
+		local shellModel = snailGroup:FindFirstChild("Shell")
+		local low, sum, n, eyes, eyeAlong = math.huge, Vector3.zero, 0, 0, 0
+		for _, p in snailGroup:GetDescendants() do
+			if p:IsA("BasePart") and p ~= body then -- a War Snail's Body is its shell, and moves as the Body
+				sn.all[p] = true
+				if shellModel and p:IsDescendantOf(shellModel) then
+					sn.shell[p] = true
+					if p.Name ~= "Saddle" then
+						local c, z = p.CFrame, p.Size / 2
+						low = math.min(low, c.Y - math.abs(c.XVector.Y) * z.X - math.abs(c.YVector.Y) * z.Y - math.abs(c.ZVector.Y) * z.Z)
+						sum, n = sum + p.Position, n + 1
+					end
+				else
+					sn.slime[p] = true
+				end
+				if p.Name == "Eye" then
+					eyes, eyeAlong = eyes + 1, eyeAlong + body.CFrame:PointToObjectSpace(p.Position):Dot(sn.fwd)
+				end
+			end
+		end
+		if n > 0 then
+			local mid = sum / n
+			sn.pivot = body.CFrame:PointToObjectSpace(Vector3.new(mid.X, low, mid.Z))
+		end
+		sn.eye = if eyes > 0 then eyeAlong / eyes else 0
+		a.snail = sn
+	end
+	local snail = a.snail
 	local function unweld(p: BasePart)
 		for _, w in p:GetChildren() do
 			if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
@@ -163,9 +225,14 @@ local function track(m: Instance)
 	local byKey: { [string]: Chain } = {}
 	local riderOf: { [Instance]: Chain } = {} -- upper sticks (and their riders), to the limb they belong to
 	for _, part in m:GetDescendants() do
+		if snail and snail.all[part] then
+			continue -- placed with the snail below
+		end
 		local name = part.Name
+		-- A part inside the Weapon (the Ant Captain's hammer head and grip) is carried with it.
+		local inWeapon = part.Parent and part.Parent.Name == "Weapon" and part.Parent:IsA("BasePart")
 		local kind = UPPER[name] or LOWER[name]
-			or (if name == "Weapon" then "weapon" elseif name == "Shield" then "arm" elseif name == "Foot" then "leg" else nil)
+			or (if name == "Weapon" or inWeapon then "weapon" elseif name == "Shield" then "arm" elseif name == "Foot" then "leg" else nil)
 		if part:IsA("BasePart") and part ~= body and not kind and riderOf[part.Parent] then
 			-- A part inside an upper stick (the Beetle's Bicep and Tricep) moves with it, as if welded to it.
 			local c = riderOf[part.Parent]
@@ -214,14 +281,31 @@ local function track(m: Instance)
 			up = up, fwd = up:Cross(Vector3.xAxis), -- the Body only leans about its side (X) axis
 		}
 	end
-	a.face = BugFace.new(m, body)
+	-- A rider's snail has a face of its own.
+	local rider = snail and snail.rider and snailGroup
+	a.face = BugFace.new(m, body, if rider then rider else nil)
+	if rider then
+		a.snailFace = BugFace.new(rider, body)
+	end
+	if hero and hero.lookAround then
+		local head = m:FindFirstChild("Head", true) :: BasePart?
+		if head and head:IsA("BasePart") then
+			local set = { [head] = true }
+			for _, p in head:GetDescendants() do
+				set[p] = true
+			end
+			local up = body.CFrame:VectorToObjectSpace(Vector3.yAxis)
+			local neck = body.CFrame:PointToObjectSpace(head.Position) - up * head.Size.Y * 0.45
+			a.look = { parts = set, neck = neck, up = up, yaw = 0, seq = nil, i = 0, from = 0, to = 0, at = 0, nextAt = os.clock() + 3 }
+		end
+	end
 	if a.timing then
 		-- Each part to its pose row: same name, nearest idle place (names repeat). The face's pupils and mouth stay
 		-- BugFace's, moved with the Head below.
 		local rows = PoseSwing.rows(a.timing, m:GetScale())
 		local FACE = { Pupil = true, Mouth = true, MouthLine = true, TalkMouth = true }
 		for _, p in m:GetDescendants() do
-			if p:IsA("BasePart") and not FACE[p.Name] then
+			if p:IsA("BasePart") and not FACE[p.Name] and not (snail and snail.all[p]) then
 				local rest = body.CFrame:ToObjectSpace(p.CFrame)
 				local best, d = nil, math.huge
 				for _, r in rows do
@@ -238,7 +322,7 @@ local function track(m: Instance)
 			end
 		end
 	end
-	if #a.chains == 0 and not a.face then
+	if #a.chains == 0 and not a.face and not snail then
 		return
 	end
 	-- A hero's parts are all welded to its root box (HeroBody.luau). Locally, the Body comes off it to bob, and every
@@ -253,6 +337,12 @@ local function track(m: Instance)
 			end
 		end
 		unweld(body)
+	elseif snail then
+		-- A War Snail's shell is its Body, so the shell follows it; its soft body comes off to slither.
+		for p in snail.slime do
+			table.insert(a.rigid, { part = p :: BasePart, rest = body.CFrame:ToObjectSpace((p :: BasePart).CFrame) })
+			unweld(p :: BasePart)
+		end
 	end
 	for _, c in a.chains do
 		local upper = c.upper or c.lower
@@ -286,10 +376,11 @@ local function track(m: Instance)
 	-- Other heroes' swings get the sword sound here; your own plays at once from Hero.client's strike instead.
 	-- Ranged heroes (Gun) shoot instead, so they get none.
 	local otherHero = m.Name == "HeroBody" and m.Parent ~= Players.LocalPlayer.Character and not m:GetAttribute("Gun")
-	body:GetAttributeChangedSignal("Attack"):Connect(function()
+	local function start(move: PoseSwing.Timing?)
 		for _, e in a.posed do
 			e.from = e.last -- a keyframed swing starts from wherever each part is, mid-return included
 		end
+		a.move = move
 		a.swingAt = os.clock()
 		a.nextIdle = nil -- fighting: the idle chatter waits until it stands still again
 		if otherHero then
@@ -298,6 +389,12 @@ local function track(m: Instance)
 				playAt(body, a.voice.attack, 1)
 			end
 		end
+	end
+	body:GetAttributeChangedSignal("Attack"):Connect(function()
+		start(nil)
+	end)
+	body:GetAttributeChangedSignal("Slam"):Connect(function()
+		start(a.slam)
 	end)
 	anims[m] = a
 end
@@ -360,7 +457,9 @@ RunService.PreRender:Connect(function(dt)
 		a.last = pos
 		a.speed += (flat.Magnitude / math.max(dt, 1e-3) - a.speed) * math.min(1, dt * 6)
 		local walk = math.clamp(a.speed / 6, 0, 1)
-		a.step += dt * 14 * walk * (if a.chest then a.chest.tempo else 1) -- a chest-first hero sets its own pace
+		local snail = a.snail
+		a.step += dt * 14 * walk * (if a.chest then a.chest.tempo elseif snail then 0.5 else 1) -- chest-first heroes, snails: their own pace
+		local limbWalk = if snail then 0 else walk -- a rider sits still on its snail
 		local t = now - a.swingAt
 		-- Standing still, a hero with idle lines says one every Heroes.idleDelay seconds; walking restarts the wait.
 		if a.voice and a.voice.idle then
@@ -380,8 +479,14 @@ RunService.PreRender:Connect(function(dt)
 		local idle = 1 - walk
 		local breath = math.sin(now * BREATH_RATE + a.breath) -- -1 out .. 1 in
 		local h = a.body.Size.Y
-		local lift = h * (BOB * walk * math.abs(math.cos(a.step)) + BREATH_RISE * idle * (breath + 1) / 2)
-		local cf = base * CFrame.new(0, lift, 0) * CFrame.Angles(0, a.twist * walk * math.sin(a.step), a.roll * walk * math.sin(a.step))
+		local lift = h * ((if snail then RIDE_BOB else BOB) * walk * math.abs(math.cos(a.step)) + BREATH_RISE * idle * (breath + 1) / 2)
+		-- A snail's shell sways about its base; whatever rides it (the Ant) sways with it, and bounces on top.
+		local ride = base
+		if snail then
+			ride = base * turn(snail.pivot, CFrame.fromAxisAngle(snail.fwd, SHELL_ROLL * walk * math.sin(a.step)) * CFrame.Angles(SHELL_PITCH * walk * math.cos(a.step), 0, 0))
+		end
+		local cf = if snail and not snail.rider then ride -- a War Snail's Body is its shell
+			else ride * CFrame.new(0, lift, 0) * CFrame.Angles(0, a.twist * walk * math.sin(a.step), a.roll * walk * math.sin(a.step))
 		if a.mesh then
 			a.mesh.Scale = a.meshScale * (1 + BREATH_SWELL * idle * (breath + 1) / 2)
 		end
@@ -399,33 +504,74 @@ RunService.PreRender:Connect(function(dt)
 				* CFrame.Angles(-chest.lean * walk, 0, 0) -- - about the side axis tips the top forward
 			chestCF = cf * turn(chest.pivot, rot)
 		end
+		-- Looking around (standing, not fighting): runs through one of LOOKS now and then, the head turning about
+		-- the neck; walking or fighting it eases back to the front.
+		local look = a.look
+		local headCF = cf
+		if look then
+			if walk > 0.1 or (t >= 0 and t < 1.5) then
+				look.seq = nil
+				look.yaw -= look.yaw * math.min(1, dt * 6)
+				look.nextAt = now + 2 + math.random() * 3
+			elseif look.seq then
+				look.yaw = look.from + (look.to - look.from) * smooth((now - look.at) / TURN)
+				if now - look.at >= TURN + HOLD then
+					look.i += 1
+					local to = look.seq[look.i]
+					if to then
+						look.from, look.to, look.at = look.yaw, to, now
+					else
+						look.seq, look.nextAt = nil, now + 3 + math.random() * 5
+					end
+				end
+			elseif now >= look.nextAt then
+				local pick = LOOKS[math.random(#LOOKS)]
+				if #pick == 0 then -- a glance: the eyes alone, held to one side
+					if a.face then
+						a.face.lookTo = Vector2.new(if math.random() < 0.5 then -0.45 else 0.45, 0)
+						a.face.lookAt = now + 1.5
+					end
+					look.nextAt = now + 3 + math.random() * 5
+				else
+					look.seq, look.i, look.from, look.to, look.at = pick, 1, look.yaw, pick[1], now
+				end
+			end
+			headCF = cf * turn(look.neck, CFrame.fromAxisAngle(look.up, look.yaw))
+		end
 		for _, s in a.rigid do
-			table.insert(parts, s.part)
-			table.insert(cframes, (if chest and chest.parts[s.part] then chestCF else cf) * s.rest)
+			local p = s.part
+			local at = if snail and snail.slime[p] then base * slither(s.rest.Position:Dot(snail.fwd), a.step, walk)
+				elseif snail and snail.shell[p] then ride
+				elseif look and look.parts[p] then headCF
+				elseif chest and chest.parts[p] then chestCF
+				else cf
+			table.insert(parts, p)
+			table.insert(cframes, at * s.rest)
 		end
 		for _, c in a.chains do
 			local cyc = a.step + c.phase
 			local swing, bend
 			if c.kind == "leg" then
 				-- The knee stays a little bent while running and bends more on the forward swing, lifting the foot.
-				swing = math.sin(cyc) * 0.6 * walk
-				bend = walk * (0.25 + 0.9 * math.max(0, math.cos(cyc)))
+				swing = math.sin(cyc) * 0.6 * limbWalk
+				bend = limbWalk * (0.25 + 0.9 * math.max(0, math.cos(cyc)))
 			else
 				-- Arms swing whole from the shoulder, opposite the legs, the elbow held nearly still; standing, they drift
 				-- forward and out a little with each breath. Every arm, weapon arm included, swings the same.
-				swing = math.sin(cyc) * 0.45 * walk + 0.03 * idle * breath
-				bend = walk * (0.1 + 0.12 * math.max(0, math.sin(cyc))) + 0.05 * idle * (breath + 1) / 2
+				swing = math.sin(cyc) * 0.45 * limbWalk + 0.03 * idle * breath
+				bend = limbWalk * (0.1 + 0.12 * math.max(0, math.sin(cyc))) + 0.05 * idle * (breath + 1) / 2
 				if c.kind == "weapon" and a.timing then
 					-- Keyframed: the arm carries the branch on the back, folded; walking only rocks it a little.
 					-- Its attack is the pose swing below.
-					swing, bend = math.sin(cyc) * 0.1 * walk, 0
+					swing, bend = math.sin(cyc) * 0.1 * limbWalk, 0
 				elseif c.kind == "weapon" then
 					swing = swing * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
 					bend = bend * (1 - fade) + (if a.ranged then recoilBend(t) else swingBend(t))
 				end
 			end
-			-- Arms hang from the chest, so they ride its swing and sway; legs stay on the unmoved frame.
-			local upperCF = (if c.kind == "leg" then base else chestCF) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
+			-- Arms hang from the chest, so they ride its swing and sway; legs stay on the unmoved frame (a rider's, on
+			-- the swaying shell).
+			local upperCF = (if c.kind == "leg" then ride else chestCF) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
 			local lowerCF = if c.upper and c.lower then upperCF * turn(c.elbow, CFrame.fromAxisAngle(c.hinge, bend)) else upperCF
 			if c.upper then
 				table.insert(parts, c.upper.part)
@@ -448,7 +594,7 @@ RunService.PreRender:Connect(function(dt)
 		if a.timing then
 			-- The keyframed swing (PoseSwing) takes over each posed part from its walk or idle animation, blending
 			-- back out as it returns to idle. Every part remembers where it was, so a new swing starts from there.
-			local timing = a.timing :: PoseSwing.Timing
+			local timing = (a.move or a.timing) :: PoseSwing.Timing
 			local index = {}
 			for i = first, #parts do
 				index[parts[i]] = i
@@ -468,8 +614,14 @@ RunService.PreRender:Connect(function(dt)
 				faceCF = cf * a.head.last * a.head.row.idle:Inverse()
 			end
 		end
+		if snail and not snail.rider then
+			faceCF = base * slither(snail.eye, a.step, walk) -- a War Snail's eyes are on its soft body
+		end
 		if a.face then
 			BugFace.pose(a.face, faceCF, now, dt, t >= 0 and t < 2, parts, cframes) -- scowls for 2s after each attack
+		end
+		if a.snailFace and snail then
+			BugFace.pose(a.snailFace, base * slither(snail.eye, a.step, walk), now, dt, t >= 0 and t < 2, parts, cframes)
 		end
 	end
 	workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)

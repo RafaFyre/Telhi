@@ -11,8 +11,8 @@ gui.Name = "TelhiStress"
 gui.ResetOnSpawn = false
 gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 local label = Instance.new("TextLabel")
-label.Size = UDim2.fromOffset(560, 26)
-label.Position = UDim2.new(0.5, -280, 0, 8)
+label.Size = UDim2.fromOffset(1100, 26)
+label.Position = UDim2.new(0.5, -550, 0, 110) -- below the Director's banner, which covered it
 label.BackgroundColor3 = Color3.new(0, 0, 0)
 label.BackgroundTransparency = 0.35
 label.TextColor3 = Color3.new(1, 1, 1)
@@ -29,13 +29,24 @@ while true do
 	local bytes0, frames0 = BugView.bytes, frames
 	task.wait(1)
 	gui.Enabled = ReplicatedStorage:GetAttribute("StressTest") ~= nil
-	local n = 0
+	local n, blocks, meshes, regiments, troops = 0, 0, 0, 0, 0
 	for _ in BugView.bugs do
 		n += 1
 	end
+	for _, b in BugView.blocks do
+		blocks += 1
+		troops += b.alive
+		if b.mesh then
+			meshes += 1
+		end
+	end
+	for _, r in BugView.regiments do
+		regiments += 1
+		troops += r.count
+	end
 	label.Text = string.format(
-		"bugs %d | rigs %d | flips %d | dots %d | %d fps | snapshots %.1f KB/s | server tick %s ms",
-		n, BugView.rigs, BugView.flips, n - BugView.rigs - BugView.flips, frames - frames0, (BugView.bytes - bytes0) / 1024,
-		tostring(ReplicatedStorage:GetAttribute("BugStepMs") or "?")
+		"drawn %d | rigs %d | flips %d | dots %d | blocks %d (%d whole) | regiments %d | troops %d | %d fps | snapshots %.1f KB/s | server tick %s ms",
+		n, BugView.rigs, BugView.flips, n - BugView.rigs - BugView.flips, blocks, meshes, regiments, troops,
+		frames - frames0, (BugView.bytes - bytes0) / 1024, tostring(ReplicatedStorage:GetAttribute("BugStepMs") or "?")
 	)
 end

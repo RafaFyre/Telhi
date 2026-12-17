@@ -41,7 +41,7 @@ Heroes.list = {
 	{
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
 		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 12, heft = 5,
-		model = "Beetle", scale = 1.4, -- about as tall as Ace and Maus
+		model = "Beetle",
 		voice = BEETLE_VOICE,
 		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Beetle.luau. The
 		-- branch is the hitbox, from mid to finish; it holds the end until hold and is back in idle by back.
@@ -92,11 +92,11 @@ Heroes.list = {
 	-- Ranged heroes: gun replaces the sword. Each click shoots where you point (Abilities.shoot): shell, shellSpeed,
 	-- splash and lob as for bugs (Config.Enemies), out to `range` studs, every `rate` seconds, `clip` shots and
 	-- then `reload` seconds to refill. Damage and armor piercing are the hero's.
-	-- model, scale: borrows a bug's model (Models/Bugs), scaled up to hero size.
+	-- model: borrows a bug's model (Models/Bugs), at its own size.
 	{
 		id = "ace", name = "Ace", title = "Ant Gunner", tier = "free",
 		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
-		model = "Ant Warrior", scale = 2,
+		model = "Ant Warrior",
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(200, 170, 60),
 		sway = { twist = 0.024, roll = 0.008 },
@@ -105,18 +105,44 @@ Heroes.list = {
 	{
 		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
 		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
-		model = "Ant Warrior", scale = 2.2,
+		model = "Ant Warrior",
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(110, 90, 70),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 },
 	},
+	-- Rides a war snail (the model's Snail group; BugAnim slithers it and sways the shell, the Ant group rides on top).
+	-- poses: his hammer swing, right to left in front of him (as Kett's, PoseSwing); slam: the Smash, the same way
+	-- (keys slamwindup, slammid, slamfinish of Poses/AntCaptain.luau). lookAround: standing, he turns his head to
+	-- look over his troops (BugAnim). passives (Abilities): with `regen`, creeps within `radius` regen that many HP a
+	-- second; with `platoons`, summons that stay (Comrades) go up to that many platoons (Config.Platoon.size each)
+	-- instead of stopping at `command`, which still caps the creeps the stash sends him.
+	{
+		id = "captain", name = "Captain", title = "Army Ant Captain", tier = "free",
+		hp = 220, damage = 24, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 10, heft = 8,
+		model = "Ant Captain",
+		voice = ANT_VOICE,
+		poses = { name = "AntCaptain", windup = 0.25, mid = 0.35, finish = 0.47, hold = 0.6, back = 1.0 },
+		slam = { name = "AntCaptain", prefix = "slam", windup = 0.4, mid = 0.52, finish = 0.58, hold = 0.85, back = 1.4 },
+		lookAround = true,
+		passives = {
+			{ name = "Morale Boost", radius = 50, regen = 1 },
+			{ name = "Army of Platoons", platoons = 100 },
+		},
+		color = Color3.fromRGB(150, 60, 40),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
 }
 
--- One ability per hero, of five kinds:
+-- Abilities: one per hero, or a list (slot 1 on E or 1, the rest on 2, 3, 4; Hero.client). Kinds:
 -- charge: dash forward `distance`, hitting bugs along the way; whirl: hit everything within `radius` around you;
 -- flare: hit everything within `radius` of a spot `distance` ahead. heft: how hard it knocks bugs back (Rules.knockback).
--- summon: `count` of `unit` (a Config.Enemies name) join you as creeps for `life` seconds.
+-- summon: `count` of `unit` (a Config.Enemies name; or `units`, taking turns) join you as creeps for `life` seconds
+-- (no life: they stay, up to what you command).
+-- flag: plant a flag; for `life` seconds creeps within `radius` of it deal +`damage` and reach +`range` (fractions).
+-- rush: you and creeps within `radius` go +`boost` faster for `fast` seconds, then -`drag` slower for `slow` more; for
+-- `healFor` seconds each enemy you hit heals creeps within `radius` of you by `heal`.
+-- smash: a shockwave `distance` ahead and `width` wide, travelling `speed` studs a second (played with hero.slam).
 -- barrage: your next `shots` shots skip the clip, so they never wait on a reload.
 local ABILITIES = {
 	kett = { kind = "charge", name = "Horn Charge", cooldown = 6, distance = 18, damage = 30, ap = 2, heft = 12 },
@@ -127,6 +153,12 @@ local ABILITIES = {
 	oru = { kind = "whirl", name = "Mandible Sweep", cooldown = 8, radius = 11, damage = 34, ap = 4, heft = 11 },
 	ace = { kind = "summon", name = "Rifle Block", cooldown = 25, unit = "Rifle Flea", count = 20, life = 30 },
 	maus = { kind = "barrage", name = "Barrage", cooldown = 18, shots = 8 },
+	captain = {
+		{ kind = "summon", name = "Comrades", cooldown = 30, units = { "Ant Gunner", "Ant Warrior" }, count = Config.Platoon.size },
+		{ kind = "flag", name = "We Hold Here", cooldown = 35, life = 20, radius = 50, damage = 0.25, range = 0.15 },
+		{ kind = "rush", name = "Charge", cooldown = 40, radius = 50, boost = 0.5, fast = 10, drag = 0.5, slow = 15, heal = 8, healFor = 15 },
+		{ kind = "smash", name = "Smash", cooldown = 12, distance = 100, width = 6, speed = 150, damage = 100, ap = 3, heft = 15 },
+	},
 	lumen = { kind = "flare", name = "Moonbeam", cooldown = 6, distance = 24, radius = 9, damage = 28, ap = 5, heft = 7 },
 }
 
@@ -134,10 +166,16 @@ Heroes.byId = {}
 for _, h in Heroes.list do
 	Heroes.byId[h.id] = h
 	h.command = h.command or 100 -- most creeps this hero commands; give a hero its own `command` above to change it
-	h.ability = assert(ABILITIES[h.id], "hero has no ability: " .. h.id)
+	local a = assert(ABILITIES[h.id], "hero has no ability: " .. h.id)
+	h.abilities = if a.kind then { a } else a
+	h.ability = h.abilities[1] -- the one on E, and the one AI heroes use
 	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
-	local hits = h.ability.kind ~= "summon" and h.ability.kind ~= "barrage"
-	assert(h.mass and (h.heft or h.gun) and (h.ability.heft or not hits), "hero needs mass, heft (or a gun) and an ability heft: " .. h.id)
+	assert(h.mass and (h.heft or h.gun), "hero needs mass and heft (or a gun): " .. h.id)
+	for _, ab in h.abilities do
+		local hits = ab.kind ~= "summon" and ab.kind ~= "barrage" and ab.kind ~= "flag" and ab.kind ~= "rush"
+		assert(ab.heft or not hits, "hero ability needs a heft: " .. h.id .. " " .. ab.name)
+	end
+	assert(not h.slam or h.poses, "a slam plays through PoseSwing, so the hero needs poses: " .. h.id)
 	assert(h.sway and h.sway.twist and h.sway.roll, "hero needs sway = { twist, roll }: " .. h.id)
 	if h.gun then
 		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
@@ -176,7 +214,6 @@ function Heroes.buildModel(hero): Model
 	local m = (template(hero) :: Model):Clone()
 	m.PrimaryPart = m.Body -- hero select spins the model around its pivot
 	if hero.model then
-		m:ScaleTo(hero.scale or 1)
 		-- A bug model isn't saved at the origin (the Ant Warrior's sits at 60, 0, 48): centre its Body there, feet on y = 0.
 		-- Lowest point over every part in world space: GetBoundingBox leans with the tilted Body, which sank the feet.
 		local bottom = math.huge

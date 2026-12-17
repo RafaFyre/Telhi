@@ -29,8 +29,13 @@ local function alive(k): boolean
 end
 
 local function newForming(army, at: Vector3)
-	return Bugs.newBlock(army.faction, at, army.fx, army.fz, true)
+	local k = Bugs.newBlock(army.faction, at, army.fx, army.fz, true)
+	k.army = army
+	return k
 end
+
+-- Set by Blocks.luau: a block released to a wing that's a regiment (band 6) joins the regiment.
+Field.absorb = function(_file, _block) end
 
 -- A new army facing (fx, fz), toward the enemy. general: a bug that commands it (or nil). wings: { { at = Vector3
 -- (its muster point and where its files start), goal = Vector3 (where it marches while it sees no enemy), files } }.
@@ -59,6 +64,13 @@ local function release(army, w: number, kind: string)
 	local block = wing.forming[kind]
 	block.forming, block.started, block.ranged = nil, #block.members, kind == "ranged"
 	wing.forming[kind] = newForming(army, Vector3.new(block.cx, 0, block.cz))
+	Field.file(army, w, block)
+end
+
+-- A ready block joins the file of wing w that needs it most (shooters to the file with the fewest shooters, melee to
+-- one with no front, else the shortest queue). A wing that's a regiment takes it in (Field.absorb).
+function Field.file(army, w: number, block)
+	block.army, block.forming = army, nil
 	local best, bestN = nil, math.huge
 	for _, file in army.files do
 		if file.wing == w then
@@ -67,6 +79,10 @@ local function release(army, w: number, kind: string)
 				best, bestN = file, n
 			end
 		end
+	end
+	if best.regiment then
+		Field.absorb(best, block)
+		return
 	end
 	table.insert(if block.ranged then best.shooters else best.queue, block)
 end
@@ -85,9 +101,12 @@ end
 -- Every bug of the army falls back to its muster point (Bugs.step takes it off the field there).
 function Field.rout(army)
 	army.routed = true
-	for _, b in Bugs.list do
+	for _, b in Bugs.all() do -- numbers too: their blocks march off whole (Bugs.step)
 		if b.army == army and b.hp > 0 then
 			b.retreat, b.march = b.muster, nil
+			if b.block then
+				b.block.dirty = true
+			end
 		end
 	end
 end
@@ -141,6 +160,8 @@ local function relieve(file)
 end
 
 -- Living hostile bugs by faction, in cells of SIGHT, as flat {x, z, x, z, ...} lists; heroes count as Telhi.
+-- A block counts as its front rank's two ends and centre (docs/band-plan.md section 5: generals read blocks, not
+-- bugs), so a battle of 300,000 costs a few points per block; loose bugs count one by one.
 local function enemyGrid()
 	local grids = {}
 	local function add(faction: string, x: number, z: number)
@@ -159,9 +180,18 @@ local function enemyGrid()
 		c[#c + 1] = z
 	end
 	for _, b in Bugs.list do
-		if b.hp > 0 and not b.retreat and not b.stats.static then
+		if b.hp > 0 and not b.retreat and not b.stats.static and not b.block then
 			local p = b.part.Position
 			add(b.faction, p.X, p.Z)
+		end
+	end
+	for _, k in Bugs.blocks do
+		local n = #k.members
+		if n > 0 and not k.retreat then
+			local half = (math.min(n, F.files) - 1) / 2 * F.spacing
+			add(k.faction, k.cx, k.cz)
+			add(k.faction, k.cx - k.fz * half, k.cz + k.fx * half)
+			add(k.faction, k.cx + k.fz * half, k.cz - k.fx * half)
 		end
 	end
 	for _, h in Bugs.heroes() do
@@ -210,6 +240,9 @@ end
 -- One front block's march: toward the nearest enemy it sees, else the nearest enemy block, else its wing's goal.
 -- Straight ahead, keeping the line, while that is ahead of the army; once it's beside or behind, toward it.
 local function advance(army, file, front, grids, hostileBlocks)
+	if front.retreat then
+		return -- called back: marching to camp (Bugs.step)
+	end
 	local dx, dz = front.tx - front.cx, front.tz - front.cz
 	if dx * dx + dz * dz > ARRIVED * ARRIVED then
 		return -- still getting into its place
@@ -252,6 +285,9 @@ end
 
 -- Blocks behind a file's front stand `back` studs behind it, facing the same way.
 local function place(k, front, back: number)
+	if k.retreat then
+		return
+	end
 	k.tx, k.tz = front.tx - front.fx * back, front.tz - front.fz * back
 	k.fx, k.fz = front.fx, front.fz
 end
@@ -268,6 +304,9 @@ local function command(army, grids, hostileBlocks, now: number)
 	end
 	local cx, cz, n = 0, 0, 0
 	for _, file in army.files do
+		if file.regiment then
+			continue -- its wing is one regiment, far from every hero (Blocks.luau)
+		end
 		file.queue, file.shooters = prune(file.queue), prune(file.shooters)
 		if not alive(file.front) then
 			-- The front fell: the next block (melee first) takes its place in the line.
@@ -308,7 +347,82 @@ local function command(army, grids, hostileBlocks, now: number)
 	end
 end
 
+-- Targets (docs/band-plan.md section 5): which enemy block each block's bugs fight. A block gets the nearest enemy
+-- block ahead in its own lane (PITCH wide, straight ahead), else the nearest within REACH; a block of shooters the
+-- strongest (alive x damage) within its range. Read by Bugs.step, so bugs choose among 20 instead of scanning.
+-- shortcut: heroes aren't block targets yet; bugs still check the few heroes themselves every tick (Bugs.step).
+local REACH = 80
+local function cellsOf(blocks)
+	local cells = {}
+	for _, k in blocks do
+		local key = (k.cx // SIGHT) * 100003 + k.cz // SIGHT
+		local c = cells[key]
+		if not c then
+			c = {}
+			cells[key] = c
+		end
+		c[#c + 1] = k
+	end
+	return cells
+end
+
+local function strength(k): number
+	local m = k.members[1]
+	return #k.members * (if m then m.stats.damage / m.stats.attackCooldown else 0)
+end
+
+local function pickTarget(k, cells)
+	local lead = k.members[1]
+	local range = if k.ranged and lead then lead.stats.range + F.files * F.spacing / 2 else nil
+	local reach = range or REACH
+	local inLane, laneAhead = nil, math.huge
+	local near, nearD2 = nil, reach * reach
+	local strong, strongest = nil, 0
+	local cx, cz, span = k.cx // SIGHT, k.cz // SIGHT, math.ceil(reach / SIGHT)
+	for gx = cx - span, cx + span do
+		for gz = cz - span, cz + span do
+			local c = cells[gx * 100003 + gz]
+			if c then
+				for _, e in c do
+					if e.faction ~= k.faction and not e.gone and #e.members > 0 then
+						local ox, oz = e.cx - k.cx, e.cz - k.cz
+						local d2 = ox * ox + oz * oz
+						if range then
+							if d2 < nearD2 and strength(e) > strongest then
+								strong, strongest = e, strength(e)
+							end
+						else
+							local ahead = ox * k.fx + oz * k.fz
+							if ahead > -F.contact and ahead < REACH and math.abs(ox * k.fz - oz * k.fx) < PITCH / 2 and ahead < laneAhead then
+								inLane, laneAhead = e, ahead
+							end
+							if d2 < nearD2 then
+								near, nearD2 = e, d2
+							end
+						end
+					end
+				end
+			end
+		end
+	end
+	return strong or inLane or near
+end
+
+function Field.target()
+	local fielded = {}
+	for _, k in Bugs.blocks do
+		if not k.gone and #k.members > 0 then
+			fielded[#fielded + 1] = k
+		end
+	end
+	local cells = cellsOf(fielded)
+	for _, k in fielded do
+		k.target = if k.retreat or k.forming then nil else pickTarget(k, cells)
+	end
+end
+
 function Field.think()
+	Field.target()
 	if #Field.armies == 0 then
 		return
 	end
@@ -350,6 +464,21 @@ do
 	assert(file.front == fresh and file.queue[2] == worn, "Field: a worn front block should swap with a fit one")
 	local merged = prune({ fake(6, 20), fake(8, 20) })
 	assert(#merged == 1 and #merged[1].members == 14, "Field: two worn blocks should merge")
+
+	-- Targets: the block in my lane beats a nearer one beside it; with none ahead, the nearest within reach.
+	local function at(faction: string, x: number, z: number)
+		local k = fake(20, 20)
+		k.faction, k.cx, k.cz = faction, x, z
+		for i, m in k.members do
+			m.hp, m.stats = 20, { damage = 4, attackCooldown = 1, range = 3 }
+			k.members[i] = m
+		end
+		return k
+	end
+	local me, ahead, beside = at("A", 0, 0), at("B", 0, 40), at("B", 30, 10)
+	assert(pickTarget(me, cellsOf({ me, ahead, beside })) == ahead, "Field: lane target first")
+	assert(pickTarget(me, cellsOf({ me, beside })) == beside, "Field: nearest when the lane is empty")
+	assert(pickTarget(me, cellsOf({ me, at("A", 0, 20) })) == nil, "Field: no friendly targets")
 end
 
 task.spawn(function()

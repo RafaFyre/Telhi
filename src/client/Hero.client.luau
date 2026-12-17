@@ -95,13 +95,13 @@ barText.TextColor3 = Color3.new(1, 1, 1)
 barText.Font = Enum.Font.SourceSans
 barText.TextSize = 19
 barText.Parent = barBack
--- shortcut: heroes have one ability each, so only slot 1 (E) does anything; slots 2-5 are placeholders until the kit grows.
+-- Slot i is the hero's ability i (Heroes.luau): 1 on E or 1, 2-4 on 2-4. A slot past the hero's kit does nothing.
 local SLOT_COLORS = { Color3.fromRGB(190, 10, 10), Color3.fromRGB(100, 160, 240), Color3.fromRGB(100, 40, 220), Color3.fromRGB(255, 220, 80), Color3.fromRGB(250, 160, 70) }
 local slots = {}
 for i, color in SLOT_COLORS do
 	local s = Instance.new("TextButton")
 	s.Text = ""
-	s.AutoButtonColor = i == 1
+	s.AutoButtonColor = true
 	s.Position = UDim2.new(0, 6 + (i - 1) * (SLOT + GAP), 0, 34)
 	s.Size = UDim2.new(0, SLOT, 0, SLOT)
 	s.BackgroundColor3 = color
@@ -207,7 +207,7 @@ local function advance(action: string)
 	end
 end
 
-local ACTIONS = { "Strike", "Ability", "Rally", "Follow" }
+local ACTIONS = { "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Rally", "Follow" }
 
 -- The old ghost-sword arc: a neon sweep in front of the hero.
 local function ghostArc(root: BasePart)
@@ -304,16 +304,17 @@ if player.Character then
 end
 
 -- Ability: the server owns the real cooldown; this copy only drives the HUD and skips pointless requests.
-local readyAt = 0
+local readyAt: { [number]: number } = {} -- by slot
 local STRIKE_COOLDOWN = require(ReplicatedStorage.Shared.Config).Hero.cooldown
 local lastSwing = 0
 local strikeQueued = false
-local function useAbility()
-	if os.clock() < readyAt then
+local function useAbility(i: number)
+	local a = Heroes.active(player).abilities[i]
+	if not a or os.clock() < (readyAt[i] or 0) then
 		return
 	end
-	readyAt = os.clock() + Heroes.active(player).ability.cooldown
-	abilityRemote:FireServer()
+	readyAt[i] = os.clock() + a.cooldown
+	abilityRemote:FireServer(i)
 end
 task.spawn(function()
 	while true do
@@ -324,17 +325,22 @@ task.spawn(function()
 			if hero.gun then -- ranged heroes: what's in the clip (the server keeps the count)
 				tab.Text ..= "   " .. (player:GetAttribute("Ammo") or `{hero.gun.clip}/{hero.gun.clip}`)
 			end
-			local left = readyAt - os.clock()
-			local shade = slots[1].Shade :: TextLabel
-			shade.Size = UDim2.fromScale(1, math.clamp(left / hero.ability.cooldown, 0, 1))
-			shade.Text = if left > 0 then string.format("%.1f", left) else ""
+			for i, s in slots do
+				local a = hero.abilities[i]
+				local left = if a then (readyAt[i] or 0) - os.clock() else 0
+				local shade = s.Shade :: TextLabel
+				shade.Size = UDim2.fromScale(1, if a then math.clamp(left / a.cooldown, 0, 1) else 0)
+				shade.Text = if left > 0 then string.format("%.1f", left) else ""
+			end
 		end
 	end
 end)
-slots[1].Activated:Connect(function()
-	useAbility()
-	advance("Ability")
-end)
+for i, s in slots do
+	s.Activated:Connect(function()
+		useAbility(i)
+		advance("Ability")
+	end)
+end
 local function showHud()
 	local mode = player:GetAttribute("Mode")
 	hud.Visible = mode ~= nil and not player:GetAttribute("Strategic")
@@ -397,8 +403,19 @@ local function bindAll()
 		end
 	end, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
 
-	bind("Ability", useAbility, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
+	bind("Ability", function()
+		useAbility(1)
+	end, Enum.KeyCode.E, Enum.KeyCode.One, Enum.KeyCode.ButtonX)
 	ContextActionService:SetTitle("Ability", Heroes.active(player).ability.name)
+	-- No touch buttons for these: on mobile the slots themselves are the buttons.
+	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 } } do
+		ContextActionService:BindAction("Ability" .. i + 1, function(_, state)
+			if state == Enum.UserInputState.Begin then
+				useAbility(i + 1)
+			end
+			return Enum.ContextActionResult.Pass
+		end, false, table.unpack(keys))
+	end
 
 	-- shortcut: rallies where the mouse points (on touch: the last tap, on gamepad: screen centre); add a proper tap-to-place mode for mobile.
 	bind("Rally", function()

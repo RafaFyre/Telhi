@@ -1,46 +1,1425 @@
 <roblox version="4">
-  <Item class="Model" referent="0">
+  <Item class="Model" referent="RBX0">
     <Properties>
-      <string name="Name">x</string>
+      <string name="AttributesSerialize"></string>
+      <bool name="DefinesCapabilities">false</bool>
+      <token name="LevelOfDetail">0</token>
+      <CoordinateFrame name="ModelMeshCFrame"><X>3.19999981</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+      <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+      <token name="ModelStreamingMode">0</token>
+      <string name="Name">War Snail</string>
       <bool name="NeedsPivotMigration">false</bool>
+      <Ref name="PrimaryPart">null</Ref>
+      <float name="ScaleFactor">1</float>
+      <string name="SerializedOverrides"></string>
     </Properties>
-    <Item class="Part" referent="1">
+    <Item class="Part" referent="RBX1">
       <Properties>
-        <string name="Name">Body</string>
         <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame">
-          <X>0</X>
-          <Y>1.75</Y>
-          <Z>0</Z>
-          <R00>1</R00>
-          <R01>0</R01>
-          <R02>0</R02>
-          <R10>0</R10>
-          <R11>1</R11>
-          <R12>0</R12>
-          <R20>0</R20>
-          <R21>0</R21>
-          <R22>1</R22>
-        </CoordinateFrame>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>0.718449512</Y><Z>10.8096361</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
         <bool name="CanTouch">false</bool>
         <bool name="CastShadow">false</bool>
-        <Color3uint8 name="Color3uint8">7887490</Color3uint8>
-        <token name="Material">272</token>
-        <Vector3 name="size">
-          <X>4</X>
-          <Y>3.5</Y>
-          <Z>6</Z>
-        </Vector3>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
         <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>2.10000014</X><Y>1</Y><Z>1.85000002</Z></Vector3>
       </Properties>
-      <Item class="SpecialMesh" referent="2">
+      <Item class="SpecialMesh" referent="RBX2">
         <Properties>
-          <string name="Name">Mesh</string>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
           <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
         </Properties>
       </Item>
+    </Item>
+    <Item class="Part" referent="RBX3">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>0.698118129</Y><Z>9.80963612</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>2.10000014</X><Y>1</Y><Z>2.04999995</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX4">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX5">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>0.748117843</Y><Z>11.7096357</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>2.10000014</X><Y>1.10000002</Y><Z>1.85000002</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX6">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX7">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>1.20221547</Y><Z>9.35963726</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>1.89999998</X><Y>1</Y><Z>1.54999995</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX8">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX9">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>1.60221533</Y><Z>9.10963726</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>1.70000005</X><Y>1</Y><Z>1.04999995</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX10">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX11">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>0.893717089</Y><Z>12.4285183</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>0.984807849</R11><R12>-0.173648179</R12><R20>0</R20><R21>0.173648193</R21><R22>0.984807849</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>1.30000007</X><Y>1</Y><Z>1.85000002</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX12">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="RBX13">
+      <Properties>
+        <string name="AttributesSerialize"></string>
+        <bool name="DefinesCapabilities">false</bool>
+        <token name="LevelOfDetail">0</token>
+        <CoordinateFrame name="ModelMeshCFrame"><X>-2.40019274</X><Y>-5.1000185</Y><Z>-2.00000095</Z><R00>1.00001109</R00><R01>0.00000277162985</R01><R02>1.43943062e-8</R02><R10>0.00000277162962</R10><R11>1</R11><R12>3.85675003e-9</R12><R20>-1.4394141e-8</R20><R21>-3.85670873e-9</R21><R22>1</R22></CoordinateFrame>
+        <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="ModelStreamingMode">0</token>
+        <string name="Name">Model</string>
+        <bool name="NeedsPivotMigration">false</bool>
+        <Ref name="PrimaryPart">null</Ref>
+        <float name="ScaleFactor">1</float>
+        <string name="SerializedOverrides"></string>
+      </Properties>
+      <Item class="Part" referent="RBX14">
+        <Properties>
+          <bool name="Anchored">true</bool>
+          <string name="AttributesSerialize"></string>
+          <bool name="AudioCanCollide">true</bool>
+          <float name="BackParamA">-0.5</float>
+          <float name="BackParamB">0.5</float>
+          <token name="BackSurface">0</token>
+          <token name="BackSurfaceInput">0</token>
+          <float name="BottomParamA">-0.5</float>
+          <float name="BottomParamB">0.5</float>
+          <token name="BottomSurface">0</token>
+          <token name="BottomSurfaceInput">0</token>
+          <CoordinateFrame name="CFrame"><X>19.4591866</X><Y>2.76782576</Y><Z>8.45343494</Z><R00>0.965922952</R00><R01>-0.258830488</R01><R02>2.10468414e-18</R02><R10>0.258830458</R10><R11>0.965922773</R11><R12>-7.85441658e-18</R12><R20>0</R20><R21>-8.13151629e-18</R21><R22>1</R22></CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">true</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CastShadow">false</bool>
+          <string name="CollisionGroup">Default</string>
+          <int name="CollisionGroupId">0</int>
+          <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+          <bool name="DefinesCapabilities">false</bool>
+          <bool name="EnableFluidForces">true</bool>
+          <float name="FrontParamA">-0.5</float>
+          <float name="FrontParamB">0.5</float>
+          <token name="FrontSurface">0</token>
+          <token name="FrontSurfaceInput">0</token>
+          <float name="LeftParamA">-0.5</float>
+          <float name="LeftParamB">0.5</float>
+          <token name="LeftSurface">0</token>
+          <token name="LeftSurfaceInput">0</token>
+          <bool name="Locked">false</bool>
+          <bool name="Massless">false</bool>
+          <token name="Material">2309</token>
+          <string name="MaterialVariantSerialized"></string>
+          <string name="Name">Right Eyelid</string>
+          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <float name="Reflectance">0</float>
+          <float name="RightParamA">-0.5</float>
+          <float name="RightParamB">0.5</float>
+          <token name="RightSurface">0</token>
+          <token name="RightSurfaceInput">0</token>
+          <int name="RootPriority">0</int>
+          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <float name="TopParamA">-0.5</float>
+          <float name="TopParamB">0.5</float>
+          <token name="TopSurface">0</token>
+          <token name="TopSurfaceInput">0</token>
+          <float name="Transparency">0</float>
+          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="formFactorRaw">1</token>
+          <token name="shape">1</token>
+          <Vector3 name="size"><X>0.793455958</X><Y>0.583432555</Y><Z>0.804263651</Z></Vector3>
+        </Properties>
+        <Item class="SpecialMesh" referent="RBX15">
+          <Properties>
+            <string name="AttributesSerialize"></string>
+            <bool name="DefinesCapabilities">false</bool>
+            <token name="MeshType">3</token>
+            <string name="Name">Mesh</string>
+            <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Part" referent="RBX16">
+        <Properties>
+          <bool name="Anchored">true</bool>
+          <string name="AttributesSerialize"></string>
+          <bool name="AudioCanCollide">true</bool>
+          <float name="BackParamA">-0.5</float>
+          <float name="BackParamB">0.5</float>
+          <token name="BackSurface">0</token>
+          <token name="BackSurfaceInput">0</token>
+          <float name="BottomParamA">-0.5</float>
+          <float name="BottomParamB">0.5</float>
+          <token name="BottomSurface">0</token>
+          <token name="BottomSurfaceInput">0</token>
+          <CoordinateFrame name="CFrame"><X>18.1564789</X><Y>2.6375306</Y><Z>8.14245796</Z><R00>1.00000012</R00><R01>2.98023224e-8</R01><R02>0</R02><R10>2.98023224e-8</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CastShadow">false</bool>
+          <string name="CollisionGroup">Default</string>
+          <int name="CollisionGroupId">0</int>
+          <Color3uint8 name="Color3uint8">0</Color3uint8>
+          <bool name="DefinesCapabilities">false</bool>
+          <bool name="EnableFluidForces">true</bool>
+          <float name="FrontParamA">-0.5</float>
+          <float name="FrontParamB">0.5</float>
+          <token name="FrontSurface">0</token>
+          <token name="FrontSurfaceInput">0</token>
+          <float name="LeftParamA">-0.5</float>
+          <float name="LeftParamB">0.5</float>
+          <token name="LeftSurface">0</token>
+          <token name="LeftSurfaceInput">0</token>
+          <bool name="Locked">false</bool>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <string name="MaterialVariantSerialized"></string>
+          <string name="Name">Pupil</string>
+          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <float name="Reflectance">0</float>
+          <float name="RightParamA">-0.5</float>
+          <float name="RightParamB">0.5</float>
+          <token name="RightSurface">0</token>
+          <token name="RightSurfaceInput">0</token>
+          <int name="RootPriority">0</int>
+          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <float name="TopParamA">-0.5</float>
+          <float name="TopParamB">0.5</float>
+          <token name="TopSurface">0</token>
+          <token name="TopSurfaceInput">0</token>
+          <float name="Transparency">0</float>
+          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="formFactorRaw">1</token>
+          <token name="shape">1</token>
+          <Vector3 name="size"><X>0.337500006</X><Y>0.337500006</Y><Z>0.337500006</Z></Vector3>
+        </Properties>
+        <Item class="SpecialMesh" referent="RBX17">
+          <Properties>
+            <string name="AttributesSerialize"></string>
+            <bool name="DefinesCapabilities">false</bool>
+            <token name="MeshType">3</token>
+            <string name="Name">Mesh</string>
+            <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Part" referent="RBX18">
+        <Properties>
+          <bool name="Anchored">true</bool>
+          <string name="AttributesSerialize"></string>
+          <bool name="AudioCanCollide">true</bool>
+          <float name="BackParamA">-0.5</float>
+          <float name="BackParamB">0.5</float>
+          <token name="BackSurface">0</token>
+          <token name="BackSurfaceInput">0</token>
+          <float name="BottomParamA">-0.5</float>
+          <float name="BottomParamB">0.5</float>
+          <token name="BottomSurface">0</token>
+          <token name="BottomSurfaceInput">0</token>
+          <CoordinateFrame name="CFrame"><X>19.5364799</X><Y>2.63753048</Y><Z>8.14245796</Z><R00>1.00000012</R00><R01>2.98023224e-8</R01><R02>1.43941925e-8</R02><R10>2.98023224e-8</R10><R11>1.00000358</R11><R12>-2.59456527e-8</R12><R20>-1.4394141e-8</R20><R21>2.59456527e-8</R21><R22>1.00000358</R22></CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CastShadow">false</bool>
+          <string name="CollisionGroup">Default</string>
+          <int name="CollisionGroupId">0</int>
+          <Color3uint8 name="Color3uint8">0</Color3uint8>
+          <bool name="DefinesCapabilities">false</bool>
+          <bool name="EnableFluidForces">true</bool>
+          <float name="FrontParamA">-0.5</float>
+          <float name="FrontParamB">0.5</float>
+          <token name="FrontSurface">0</token>
+          <token name="FrontSurfaceInput">0</token>
+          <float name="LeftParamA">-0.5</float>
+          <float name="LeftParamB">0.5</float>
+          <token name="LeftSurface">0</token>
+          <token name="LeftSurfaceInput">0</token>
+          <bool name="Locked">false</bool>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <string name="MaterialVariantSerialized"></string>
+          <string name="Name">Pupil</string>
+          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <float name="Reflectance">0</float>
+          <float name="RightParamA">-0.5</float>
+          <float name="RightParamB">0.5</float>
+          <token name="RightSurface">0</token>
+          <token name="RightSurfaceInput">0</token>
+          <int name="RootPriority">0</int>
+          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <float name="TopParamA">-0.5</float>
+          <float name="TopParamB">0.5</float>
+          <token name="TopSurface">0</token>
+          <token name="TopSurfaceInput">0</token>
+          <float name="Transparency">0</float>
+          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="formFactorRaw">1</token>
+          <token name="shape">1</token>
+          <Vector3 name="size"><X>0.337500006</X><Y>0.337500006</Y><Z>0.337500006</Z></Vector3>
+        </Properties>
+        <Item class="SpecialMesh" referent="RBX19">
+          <Properties>
+            <string name="AttributesSerialize"></string>
+            <bool name="DefinesCapabilities">false</bool>
+            <token name="MeshType">3</token>
+            <string name="Name">Mesh</string>
+            <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Part" referent="RBX20">
+        <Properties>
+          <bool name="Anchored">true</bool>
+          <string name="AttributesSerialize"></string>
+          <bool name="AudioCanCollide">true</bool>
+          <float name="BackParamA">-0.5</float>
+          <float name="BackParamB">0.5</float>
+          <token name="BackSurface">0</token>
+          <token name="BackSurfaceInput">0</token>
+          <float name="BottomParamA">-0.5</float>
+          <float name="BottomParamB">0.5</float>
+          <token name="BottomSurface">0</token>
+          <token name="BottomSurfaceInput">0</token>
+          <CoordinateFrame name="CFrame"><X>18.2285004</X><Y>2.76675371</Y><Z>8.45343494</Z><R00>0.965923071</R00><R01>0.258830607</R01><R02>0</R02><R10>-0.258830428</R10><R11>0.965922892</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">true</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CastShadow">false</bool>
+          <string name="CollisionGroup">Default</string>
+          <int name="CollisionGroupId">0</int>
+          <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+          <bool name="DefinesCapabilities">false</bool>
+          <bool name="EnableFluidForces">true</bool>
+          <float name="FrontParamA">-0.5</float>
+          <float name="FrontParamB">0.5</float>
+          <token name="FrontSurface">0</token>
+          <token name="FrontSurfaceInput">0</token>
+          <float name="LeftParamA">-0.5</float>
+          <float name="LeftParamB">0.5</float>
+          <token name="LeftSurface">0</token>
+          <token name="LeftSurfaceInput">0</token>
+          <bool name="Locked">false</bool>
+          <bool name="Massless">false</bool>
+          <token name="Material">2309</token>
+          <string name="MaterialVariantSerialized"></string>
+          <string name="Name">Left Eyelid</string>
+          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <float name="Reflectance">0</float>
+          <float name="RightParamA">-0.5</float>
+          <float name="RightParamB">0.5</float>
+          <token name="RightSurface">0</token>
+          <token name="RightSurfaceInput">0</token>
+          <int name="RootPriority">0</int>
+          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <float name="TopParamA">-0.5</float>
+          <float name="TopParamB">0.5</float>
+          <token name="TopSurface">0</token>
+          <token name="TopSurfaceInput">0</token>
+          <float name="Transparency">0</float>
+          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="formFactorRaw">1</token>
+          <token name="shape">1</token>
+          <Vector3 name="size"><X>0.793455958</X><Y>0.583432555</Y><Z>0.804263651</Z></Vector3>
+        </Properties>
+        <Item class="SpecialMesh" referent="RBX21">
+          <Properties>
+            <string name="AttributesSerialize"></string>
+            <bool name="DefinesCapabilities">false</bool>
+            <token name="MeshType">3</token>
+            <string name="Name">Mesh</string>
+            <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Part" referent="RBX22">
+        <Properties>
+          <bool name="Anchored">true</bool>
+          <string name="AttributesSerialize"></string>
+          <bool name="AudioCanCollide">true</bool>
+          <float name="BackParamA">-0.5</float>
+          <float name="BackParamB">0.5</float>
+          <token name="BackSurface">0</token>
+          <token name="BackSurfaceInput">0</token>
+          <float name="BottomParamA">-0.5</float>
+          <float name="BottomParamB">0.5</float>
+          <token name="BottomSurface">0</token>
+          <token name="BottomSurfaceInput">0</token>
+          <CoordinateFrame name="CFrame"><X>18.2164764</X><Y>2.67503099</Y><Z>8.42747211</Z><R00>1.00000012</R00><R01>2.98023224e-8</R01><R02>0</R02><R10>2.98023224e-8</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CastShadow">false</bool>
+          <string name="CollisionGroup">Default</string>
+          <int name="CollisionGroupId">0</int>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <bool name="DefinesCapabilities">false</bool>
+          <bool name="EnableFluidForces">true</bool>
+          <float name="FrontParamA">-0.5</float>
+          <float name="FrontParamB">0.5</float>
+          <token name="FrontSurface">0</token>
+          <token name="FrontSurfaceInput">0</token>
+          <float name="LeftParamA">-0.5</float>
+          <float name="LeftParamB">0.5</float>
+          <token name="LeftSurface">0</token>
+          <token name="LeftSurfaceInput">0</token>
+          <bool name="Locked">false</bool>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <string name="MaterialVariantSerialized"></string>
+          <string name="Name">Eye</string>
+          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <float name="Reflectance">0</float>
+          <float name="RightParamA">-0.5</float>
+          <float name="RightParamB">0.5</float>
+          <token name="RightSurface">0</token>
+          <token name="RightSurfaceInput">0</token>
+          <int name="RootPriority">0</int>
+          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <float name="TopParamA">-0.5</float>
+          <float name="TopParamB">0.5</float>
+          <token name="TopSurface">0</token>
+          <token name="TopSurfaceInput">0</token>
+          <float name="Transparency">0</float>
+          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="formFactorRaw">1</token>
+          <token name="shape">1</token>
+          <Vector3 name="size"><X>0.75</X><Y>0.75</Y><Z>0.75</Z></Vector3>
+        </Properties>
+        <Item class="SpecialMesh" referent="RBX23">
+          <Properties>
+            <string name="AttributesSerialize"></string>
+            <bool name="DefinesCapabilities">false</bool>
+            <token name="MeshType">3</token>
+            <string name="Name">Mesh</string>
+            <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Part" referent="RBX24">
+        <Properties>
+          <bool name="Anchored">true</bool>
+          <string name="AttributesSerialize"></string>
+          <bool name="AudioCanCollide">true</bool>
+          <float name="BackParamA">-0.5</float>
+          <float name="BackParamB">0.5</float>
+          <token name="BackSurface">0</token>
+          <token name="BackSurfaceInput">0</token>
+          <float name="BottomParamA">-0.5</float>
+          <float name="BottomParamB">0.5</float>
+          <token name="BottomSurface">0</token>
+          <token name="BottomSurfaceInput">0</token>
+          <CoordinateFrame name="CFrame"><X>19.4764824</X><Y>2.67503099</Y><Z>8.42747211</Z><R00>1.00000012</R00><R01>2.98023224e-8</R01><R02>1.43941419e-8</R02><R10>2.98023224e-8</R10><R11>1</R11><R12>3.36589956e-8</R12><R20>-1.4394141e-8</R20><R21>-3.36589956e-8</R21><R22>1</R22></CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <bool name="CastShadow">false</bool>
+          <string name="CollisionGroup">Default</string>
+          <int name="CollisionGroupId">0</int>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <bool name="DefinesCapabilities">false</bool>
+          <bool name="EnableFluidForces">true</bool>
+          <float name="FrontParamA">-0.5</float>
+          <float name="FrontParamB">0.5</float>
+          <token name="FrontSurface">0</token>
+          <token name="FrontSurfaceInput">0</token>
+          <float name="LeftParamA">-0.5</float>
+          <float name="LeftParamB">0.5</float>
+          <token name="LeftSurface">0</token>
+          <token name="LeftSurfaceInput">0</token>
+          <bool name="Locked">false</bool>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <string name="MaterialVariantSerialized"></string>
+          <string name="Name">Eye</string>
+          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <float name="Reflectance">0</float>
+          <float name="RightParamA">-0.5</float>
+          <float name="RightParamB">0.5</float>
+          <token name="RightSurface">0</token>
+          <token name="RightSurfaceInput">0</token>
+          <int name="RootPriority">0</int>
+          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <float name="TopParamA">-0.5</float>
+          <float name="TopParamB">0.5</float>
+          <token name="TopSurface">0</token>
+          <token name="TopSurfaceInput">0</token>
+          <float name="Transparency">0</float>
+          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="formFactorRaw">1</token>
+          <token name="shape">1</token>
+          <Vector3 name="size"><X>0.75</X><Y>0.75</Y><Z>0.75</Z></Vector3>
+        </Properties>
+        <Item class="SpecialMesh" referent="RBX25">
+          <Properties>
+            <string name="AttributesSerialize"></string>
+            <bool name="DefinesCapabilities">false</bool>
+            <token name="MeshType">3</token>
+            <string name="Name">Mesh</string>
+            <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX26">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.3178215</X><Y>2.19493977</Y><Z>8.94869709</Z><R00>0.98480773</R00><R01>-0.173648164</R01><R02>0</R02><R10>0.157378688</R10><R11>0.892538846</R11><R12>0.42261824</R12><R20>-0.0733868927</R20><R21>-0.416197747</R21><R22>0.906307697</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>0.516270101</X><Y>1.89999998</Y><Z>0.649999976</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX27">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX28">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>19.2620773</X><Y>2.04406504</Y><Z>8.98187351</Z><R00>0.98480773</R00><R01>0.173648223</R01><R02>0</R02><R10>-0.157378718</R10><R11>0.892539203</R11><R12>0.422618419</R12><R20>0.0733869001</R20><R21>-0.416197926</R21><R22>0.906308115</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>0.516270101</X><Y>2</Y><Z>0.649999976</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX29">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX30">
+      <Properties>
+        <bool name="Anchored">true</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.817276</X><Y>1.03755168</Y><Z>9.0668869</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>0.906307876</R11><R12>0.42261833</R12><R20>0</R20><R21>-0.42261833</R21><R22>0.906307876</R22></CoordinateFrame>
+        <bool name="CanCollide">false</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">false</bool>
+        <bool name="CastShadow">false</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">2573869</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">BaseSphere</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">1</token>
+        <Vector3 name="size"><X>1.30000007</X><Y>1.79999995</Y><Z>1.04999995</Z></Vector3>
+      </Properties>
+      <Item class="SpecialMesh" referent="RBX31">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="MeshType">3</token>
+          <string name="Name">Mesh</string>
+          <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+          <string name="SerializedOverrides"></string>
+          <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="RBX32">
+      <Properties>
+        <string name="AttributesSerialize"></string>
+        <bool name="DefinesCapabilities">false</bool>
+        <token name="LevelOfDetail">0</token>
+        <CoordinateFrame name="ModelMeshCFrame"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="ModelStreamingMode">0</token>
+        <string name="Name">Shell</string>
+        <bool name="NeedsPivotMigration">false</bool>
+        <Ref name="PrimaryPart">null</Ref>
+        <float name="ScaleFactor">1</float>
+        <string name="SerializedOverrides"></string>
+      </Properties>
+      <Item class="Model" referent="RBX33">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="LevelOfDetail">0</token>
+          <CoordinateFrame name="ModelMeshCFrame"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+          <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="ModelStreamingMode">0</token>
+          <string name="Name">Model</string>
+          <bool name="NeedsPivotMigration">false</bool>
+          <Ref name="PrimaryPart">null</Ref>
+          <float name="ScaleFactor">1</float>
+          <string name="SerializedOverrides"></string>
+        </Properties>
+        <Item class="Part" referent="RBX34">
+          <Properties>
+            <bool name="Anchored">true</bool>
+            <string name="AttributesSerialize"></string>
+            <bool name="AudioCanCollide">true</bool>
+            <float name="BackParamA">-0.5</float>
+            <float name="BackParamB">0.5</float>
+            <token name="BackSurface">0</token>
+            <token name="BackSurfaceInput">0</token>
+            <float name="BottomParamA">-0.5</float>
+            <float name="BottomParamB">0.5</float>
+            <token name="BottomSurface">0</token>
+            <token name="BottomSurfaceInput">0</token>
+            <CoordinateFrame name="CFrame"><X>19.6672745</X><Y>2.07528786</Y><Z>11.0096359</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+            <bool name="CanCollide">false</bool>
+            <bool name="CanQuery">true</bool>
+            <bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool>
+            <string name="CollisionGroup">Default</string>
+            <int name="CollisionGroupId">0</int>
+            <Color3uint8 name="Color3uint8">14320961</Color3uint8>
+            <bool name="DefinesCapabilities">false</bool>
+            <bool name="EnableFluidForces">true</bool>
+            <float name="FrontParamA">-0.5</float>
+            <float name="FrontParamB">0.5</float>
+            <token name="FrontSurface">0</token>
+            <token name="FrontSurfaceInput">0</token>
+            <float name="LeftParamA">-0.5</float>
+            <float name="LeftParamB">0.5</float>
+            <token name="LeftSurface">0</token>
+            <token name="LeftSurfaceInput">0</token>
+            <bool name="Locked">false</bool>
+            <bool name="Massless">false</bool>
+            <token name="Material">2309</token>
+            <string name="MaterialVariantSerialized"></string>
+            <string name="Name">BaseSphere</string>
+            <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+            <float name="Reflectance">0</float>
+            <float name="RightParamA">-0.5</float>
+            <float name="RightParamB">0.5</float>
+            <token name="RightSurface">0</token>
+            <token name="RightSurfaceInput">0</token>
+            <int name="RootPriority">0</int>
+            <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <float name="TopParamA">-0.5</float>
+            <float name="TopParamB">0.5</float>
+            <token name="TopSurface">0</token>
+            <token name="TopSurfaceInput">0</token>
+            <float name="Transparency">0</float>
+            <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <token name="formFactorRaw">1</token>
+            <token name="shape">1</token>
+            <Vector3 name="size"><X>0.400000006</X><Y>1.89999998</Y><Z>1.8499999</Z></Vector3>
+          </Properties>
+          <Item class="SpecialMesh" referent="RBX35">
+            <Properties>
+              <string name="AttributesSerialize"></string>
+              <bool name="DefinesCapabilities">false</bool>
+              <token name="MeshType">3</token>
+              <string name="Name">Mesh</string>
+              <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+              <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+              <string name="SerializedOverrides"></string>
+              <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Part" referent="RBX36">
+          <Properties>
+            <bool name="Anchored">true</bool>
+            <string name="AttributesSerialize"></string>
+            <bool name="AudioCanCollide">true</bool>
+            <float name="BackParamA">-0.5</float>
+            <float name="BackParamB">0.5</float>
+            <token name="BackSurface">0</token>
+            <token name="BackSurfaceInput">0</token>
+            <float name="BottomParamA">-0.5</float>
+            <float name="BottomParamB">0.5</float>
+            <token name="BottomSurface">0</token>
+            <token name="BottomSurfaceInput">0</token>
+            <CoordinateFrame name="CFrame"><X>19.567276</X><Y>2.10295156</Y><Z>11.032445</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+            <bool name="CanCollide">false</bool>
+            <bool name="CanQuery">true</bool>
+            <bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool>
+            <string name="CollisionGroup">Default</string>
+            <int name="CollisionGroupId">0</int>
+            <Color3uint8 name="Color3uint8">11162880</Color3uint8>
+            <bool name="DefinesCapabilities">false</bool>
+            <bool name="EnableFluidForces">true</bool>
+            <float name="FrontParamA">-0.5</float>
+            <float name="FrontParamB">0.5</float>
+            <token name="FrontSurface">0</token>
+            <token name="FrontSurfaceInput">0</token>
+            <float name="LeftParamA">-0.5</float>
+            <float name="LeftParamB">0.5</float>
+            <token name="LeftSurface">0</token>
+            <token name="LeftSurfaceInput">0</token>
+            <bool name="Locked">false</bool>
+            <bool name="Massless">false</bool>
+            <token name="Material">2309</token>
+            <string name="MaterialVariantSerialized"></string>
+            <string name="Name">BaseSphere</string>
+            <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+            <float name="Reflectance">0</float>
+            <float name="RightParamA">-0.5</float>
+            <float name="RightParamB">0.5</float>
+            <token name="RightSurface">0</token>
+            <token name="RightSurfaceInput">0</token>
+            <int name="RootPriority">0</int>
+            <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <float name="TopParamA">-0.5</float>
+            <float name="TopParamB">0.5</float>
+            <token name="TopSurface">0</token>
+            <token name="TopSurfaceInput">0</token>
+            <float name="Transparency">0</float>
+            <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <token name="formFactorRaw">1</token>
+            <token name="shape">1</token>
+            <Vector3 name="size"><X>0.400000006</X><Y>2.55847073</Y><Z>2.58846951</Z></Vector3>
+          </Properties>
+          <Item class="SpecialMesh" referent="RBX37">
+            <Properties>
+              <string name="AttributesSerialize"></string>
+              <bool name="DefinesCapabilities">false</bool>
+              <token name="MeshType">3</token>
+              <string name="Name">Mesh</string>
+              <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+              <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+              <string name="SerializedOverrides"></string>
+              <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+      <Item class="Model" referent="RBX38">
+        <Properties>
+          <string name="AttributesSerialize"></string>
+          <bool name="DefinesCapabilities">false</bool>
+          <token name="LevelOfDetail">0</token>
+          <CoordinateFrame name="ModelMeshCFrame"><X>24.0851707</X><Y>-5.39999723</Y><Z>21.4002323</Z><R00>-1.00000012</R00><R01>0</R01><R02>3.7252903e-8</R02><R10>0</R10><R11>0.999999642</R11><R12>0</R12><R20>-3.7252903e-8</R20><R21>0</R21><R22>-1.00000012</R22></CoordinateFrame>
+          <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+          <token name="ModelStreamingMode">0</token>
+          <string name="Name">Model</string>
+          <bool name="NeedsPivotMigration">false</bool>
+          <Ref name="PrimaryPart">null</Ref>
+          <float name="ScaleFactor">1</float>
+          <string name="SerializedOverrides"></string>
+        </Properties>
+        <Item class="Part" referent="RBX39">
+          <Properties>
+            <bool name="Anchored">true</bool>
+            <string name="AttributesSerialize"></string>
+            <bool name="AudioCanCollide">true</bool>
+            <float name="BackParamA">-0.5</float>
+            <float name="BackParamB">0.5</float>
+            <token name="BackSurface">0</token>
+            <token name="BackSurfaceInput">0</token>
+            <float name="BottomParamA">-0.5</float>
+            <float name="BottomParamB">0.5</float>
+            <token name="BottomSurface">0</token>
+            <token name="BottomSurfaceInput">0</token>
+            <CoordinateFrame name="CFrame"><X>17.9672737</X><Y>2.07685987</Y><Z>11.055254</Z><R00>-1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>-1</R22></CoordinateFrame>
+            <bool name="CanCollide">false</bool>
+            <bool name="CanQuery">true</bool>
+            <bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool>
+            <string name="CollisionGroup">Default</string>
+            <int name="CollisionGroupId">0</int>
+            <Color3uint8 name="Color3uint8">14320961</Color3uint8>
+            <bool name="DefinesCapabilities">false</bool>
+            <bool name="EnableFluidForces">true</bool>
+            <float name="FrontParamA">-0.5</float>
+            <float name="FrontParamB">0.5</float>
+            <token name="FrontSurface">0</token>
+            <token name="FrontSurfaceInput">0</token>
+            <float name="LeftParamA">-0.5</float>
+            <float name="LeftParamB">0.5</float>
+            <token name="LeftSurface">0</token>
+            <token name="LeftSurfaceInput">0</token>
+            <bool name="Locked">false</bool>
+            <bool name="Massless">false</bool>
+            <token name="Material">2309</token>
+            <string name="MaterialVariantSerialized"></string>
+            <string name="Name">BaseSphere</string>
+            <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+            <float name="Reflectance">0</float>
+            <float name="RightParamA">-0.5</float>
+            <float name="RightParamB">0.5</float>
+            <token name="RightSurface">0</token>
+            <token name="RightSurfaceInput">0</token>
+            <int name="RootPriority">0</int>
+            <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <float name="TopParamA">-0.5</float>
+            <float name="TopParamB">0.5</float>
+            <token name="TopSurface">0</token>
+            <token name="TopSurfaceInput">0</token>
+            <float name="Transparency">0</float>
+            <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <token name="formFactorRaw">1</token>
+            <token name="shape">1</token>
+            <Vector3 name="size"><X>0.400000006</X><Y>1.89999998</Y><Z>1.8499999</Z></Vector3>
+          </Properties>
+          <Item class="SpecialMesh" referent="RBX40">
+            <Properties>
+              <string name="AttributesSerialize"></string>
+              <bool name="DefinesCapabilities">false</bool>
+              <token name="MeshType">3</token>
+              <string name="Name">Mesh</string>
+              <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+              <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+              <string name="SerializedOverrides"></string>
+              <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Part" referent="RBX41">
+          <Properties>
+            <bool name="Anchored">true</bool>
+            <string name="AttributesSerialize"></string>
+            <bool name="AudioCanCollide">true</bool>
+            <float name="BackParamA">-0.5</float>
+            <float name="BackParamB">0.5</float>
+            <token name="BackSurface">0</token>
+            <token name="BackSurfaceInput">0</token>
+            <float name="BottomParamA">-0.5</float>
+            <float name="BottomParamB">0.5</float>
+            <token name="BottomSurface">0</token>
+            <token name="BottomSurfaceInput">0</token>
+            <CoordinateFrame name="CFrame"><X>18.067276</X><Y>2.10452358</Y><Z>11.032445</Z><R00>-1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>-1</R22></CoordinateFrame>
+            <bool name="CanCollide">false</bool>
+            <bool name="CanQuery">true</bool>
+            <bool name="CanTouch">false</bool>
+            <bool name="CastShadow">false</bool>
+            <string name="CollisionGroup">Default</string>
+            <int name="CollisionGroupId">0</int>
+            <Color3uint8 name="Color3uint8">11162880</Color3uint8>
+            <bool name="DefinesCapabilities">false</bool>
+            <bool name="EnableFluidForces">true</bool>
+            <float name="FrontParamA">-0.5</float>
+            <float name="FrontParamB">0.5</float>
+            <token name="FrontSurface">0</token>
+            <token name="FrontSurfaceInput">0</token>
+            <float name="LeftParamA">-0.5</float>
+            <float name="LeftParamB">0.5</float>
+            <token name="LeftSurface">0</token>
+            <token name="LeftSurfaceInput">0</token>
+            <bool name="Locked">false</bool>
+            <bool name="Massless">false</bool>
+            <token name="Material">2309</token>
+            <string name="MaterialVariantSerialized"></string>
+            <string name="Name">BaseSphere</string>
+            <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+            <float name="Reflectance">0</float>
+            <float name="RightParamA">-0.5</float>
+            <float name="RightParamB">0.5</float>
+            <token name="RightSurface">0</token>
+            <token name="RightSurfaceInput">0</token>
+            <int name="RootPriority">0</int>
+            <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <string name="SerializedOverrides"></string>
+            <float name="TopParamA">-0.5</float>
+            <float name="TopParamB">0.5</float>
+            <token name="TopSurface">0</token>
+            <token name="TopSurfaceInput">0</token>
+            <float name="Transparency">0</float>
+            <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+            <token name="formFactorRaw">1</token>
+            <token name="shape">1</token>
+            <Vector3 name="size"><X>0.400000006</X><Y>2.55847073</Y><Z>2.58846951</Z></Vector3>
+          </Properties>
+          <Item class="SpecialMesh" referent="RBX42">
+            <Properties>
+              <string name="AttributesSerialize"></string>
+              <bool name="DefinesCapabilities">false</bool>
+              <token name="MeshType">3</token>
+              <string name="Name">Mesh</string>
+              <Vector3 name="Offset"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+              <Vector3 name="Scale"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+              <string name="SerializedOverrides"></string>
+              <Vector3 name="VertexColor"><X>1</X><Y>1</Y><Z>1</Z></Vector3>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+    </Item>
+    <Item class="Part" referent="RBX43">
+      <Properties>
+        <bool name="Anchored">false</bool>
+        <string name="AttributesSerialize"></string>
+        <bool name="AudioCanCollide">true</bool>
+        <float name="BackParamA">-0.5</float>
+        <float name="BackParamB">0.5</float>
+        <token name="BackSurface">0</token>
+        <token name="BackSurfaceInput">0</token>
+        <float name="BottomParamA">-0.5</float>
+        <float name="BottomParamB">0.5</float>
+        <token name="BottomSurface">0</token>
+        <token name="BottomSurfaceInput">0</token>
+        <CoordinateFrame name="CFrame"><X>18.8127155</X><Y>2.09070746</Y><Z>11.0323238</Z><R00>-1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>0</R11><R12>1</R12><R20>0</R20><R21>1</R21><R22>0</R22></CoordinateFrame>
+        <bool name="CanCollide">true</bool>
+        <bool name="CanQuery">true</bool>
+        <bool name="CanTouch">true</bool>
+        <bool name="CastShadow">true</bool>
+        <string name="CollisionGroup">Default</string>
+        <int name="CollisionGroupId">0</int>
+        <Color3uint8 name="Color3uint8">14320961</Color3uint8>
+        <bool name="DefinesCapabilities">false</bool>
+        <bool name="EnableFluidForces">true</bool>
+        <float name="FrontParamA">-0.5</float>
+        <float name="FrontParamB">0.5</float>
+        <token name="FrontSurface">0</token>
+        <token name="FrontSurfaceInput">0</token>
+        <float name="LeftParamA">-0.5</float>
+        <float name="LeftParamB">0.5</float>
+        <token name="LeftSurface">0</token>
+        <token name="LeftSurfaceInput">0</token>
+        <bool name="Locked">false</bool>
+        <bool name="Massless">false</bool>
+        <token name="Material">2309</token>
+        <string name="MaterialVariantSerialized"></string>
+        <string name="Name">Body</string>
+        <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <float name="Reflectance">0</float>
+        <float name="RightParamA">-0.5</float>
+        <float name="RightParamB">0.5</float>
+        <token name="RightSurface">0</token>
+        <token name="RightSurfaceInput">0</token>
+        <int name="RootPriority">0</int>
+        <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <string name="SerializedOverrides"></string>
+        <float name="TopParamA">-0.5</float>
+        <float name="TopParamB">0.5</float>
+        <token name="TopSurface">0</token>
+        <token name="TopSurfaceInput">0</token>
+        <float name="Transparency">0</float>
+        <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
+        <token name="formFactorRaw">1</token>
+        <token name="shape">2</token>
+        <Vector3 name="size"><X>1.5999999</X><Y>2.5999999</Y><Z>2.79999995</Z></Vector3>
+      </Properties>
     </Item>
   </Item>
 </roblox>
