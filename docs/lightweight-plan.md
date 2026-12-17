@@ -56,6 +56,7 @@ between ticks and `table.clear` them. Same for the per-player `p` in `Bugs.send`
 logic. Do it after 1-3, and only if the profiler still shows garbage collection.
 
 ### 5. Parallel Luau, last
+Status: planned in [parallel-plan.md](parallel-plan.md), its own branch, starting with a measure-and-prototype stage.
 Target scans and the hitbox pass are pure number work, which Parallel Luau handles well. But the data has to
 live inside the Actors or be copied in every tick. Roblox's own guidance is one Actor per entity, which doesn't
 fit 2,500 table-bugs. Only worth it after 1 (bugs as numbers, which can be packed into a `buffer`) and with
