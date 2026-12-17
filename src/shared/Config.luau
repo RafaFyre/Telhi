@@ -53,7 +53,7 @@ return {
 	},
 
 	Field = {
-		size = 20, files = 10, spacing = 2.5, gap = 6,
+		size = 20, files = 10, spacing = 5, gap = 6,
 		filesPerWing = 3, lineGap = 12, shootBack = 10,
 		relief = 0.5, fit = 0.6, engage = 8, contact = 3, leash = 10, formTime = 8,
 		generalBack = 25, generalSafe = 30, generalSpeed = 10,
