@@ -5,36 +5,12 @@
 // the still arm that holds the Pole (BugAnim).
 const fs = require("fs");
 const path = require("path");
-const { read, write, standOnGround } = require("./rbxl-to-rbxmx.js");
+const { read, write, standOnGround, name, mirrorIn } = require("./rbxl-to-rbxmx.js");
 
 const IN = process.argv[2];
 if (!IN) throw new Error("usage: node tools/export-ant.js <place.rbxl>");
 const insts = read(IN);
-const name = (it) => it.props.Name[1];
 
-// CFrames as { pos, R: row-major 3x3 }; same math as export-beetle.js.
-const mul = (a, b) => {
-	const R = [];
-	for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) R.push(a.R[i * 3] * b.R[j] + a.R[i * 3 + 1] * b.R[3 + j] + a.R[i * 3 + 2] * b.R[6 + j]);
-	const pos = [0, 1, 2].map((i) => a.R[i * 3] * b.pos[0] + a.R[i * 3 + 1] * b.pos[1] + a.R[i * 3 + 2] * b.pos[2] + a.pos[i]);
-	return { pos, R };
-};
-const inv = (a) => {
-	const R = [a.R[0], a.R[3], a.R[6], a.R[1], a.R[4], a.R[7], a.R[2], a.R[5], a.R[8]];
-	const pos = [0, 1, 2].map((i) => -(R[i * 3] * a.pos[0] + R[i * 3 + 1] * a.pos[1] + R[i * 3 + 2] * a.pos[2]));
-	return { pos, R };
-};
-const mirrorIn = (frame, cf) => {
-	const l = mul(inv(frame), cf);
-	l.pos[0] = -l.pos[0];
-	for (const i of [1, 2, 3, 6]) l.R[i] = -l.R[i];
-	return mul(frame, l);
-};
-{ // self-check: mirroring twice is the identity
-	const f = { pos: [1, 2, 3], R: [0.6, -0.8, 0, 0.8, 0.6, 0, 0, 0, 1] }, c = { pos: [4, -1, 2], R: [1, 0, 0, 0, 0, -1, 0, 1, 0] };
-	const back = mirrorIn(f, mirrorIn(f, c));
-	if (![...back.pos, ...back.R].every((v, i) => Math.abs(v - [...c.pos, ...c.R][i]) < 1e-9)) throw new Error("mirror self-check failed");
-}
 
 const roots = Object.values(insts).filter((i) => i.className === "Model" && name(i) === "Ant Warrior" && insts[i.parent]?.className === "Workspace");
 if (roots.length !== 1) throw new Error(`expected one Workspace Model named Ant Warrior, found ${roots.length}`);

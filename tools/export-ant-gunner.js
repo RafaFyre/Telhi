@@ -6,15 +6,13 @@
 // Writes src/shared/Models/Bugs/Ant Gunner.rbxmx.
 const fs = require("fs");
 const path = require("path");
-const { read, write, standOnGround } = require("./rbxl-to-rbxmx.js");
+const { read, write, standOnGround, name, isPart } = require("./rbxl-to-rbxmx.js");
 
 const IN = process.argv[2];
 if (!IN) throw new Error("usage: node tools/export-ant-gunner.js <place.rbxl>");
 const insts = read(IN);
-const name = (it) => it.props.Name[1];
 const ws = Object.values(insts).find((i) => i.className === "Workspace");
 const descendants = (it, out = []) => { for (const c of it.children) { out.push(insts[c]); descendants(insts[c], out); } return out; };
-const isPart = (it) => !!(it.props.CFrame && it.props.size);
 const wsModels = (n) => ws.children.map((c) => insts[c]).filter((i) => i.className === "Model" && name(i) === n);
 const one = (list, what) => {
 	if (list.length !== 1) throw new Error(`expected one ${what}, found ${list.length}`);

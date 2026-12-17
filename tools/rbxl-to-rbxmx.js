@@ -144,7 +144,36 @@ function standOnGround(insts, rootRef) {
 	console.log("raised", dy.toFixed(3), "studs to stand on y = 0");
 }
 
-module.exports = { read, write, standOnGround };
+// --- CFrames for the exporters: { pos: [x, y, z], R: row-major 3x3 }
+const mul = (a, b) => {
+	const R = [];
+	for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) R.push(a.R[i * 3] * b.R[j] + a.R[i * 3 + 1] * b.R[3 + j] + a.R[i * 3 + 2] * b.R[6 + j]);
+	const pos = [0, 1, 2].map((i) => a.R[i * 3] * b.pos[0] + a.R[i * 3 + 1] * b.pos[1] + a.R[i * 3 + 2] * b.pos[2] + a.pos[i]);
+	return { pos, R };
+};
+const inv = (a) => {
+	const R = [a.R[0], a.R[3], a.R[6], a.R[1], a.R[4], a.R[7], a.R[2], a.R[5], a.R[8]];
+	const pos = [0, 1, 2].map((i) => -(R[i * 3] * a.pos[0] + R[i * 3 + 1] * a.pos[1] + R[i * 3 + 2] * a.pos[2]));
+	return { pos, R };
+};
+// Reflect across the plane x = 0 of `frame`: position x -> -x, rotation R -> M R M with M = diag(-1, 1, 1).
+const mirrorIn = (frame, cf) => {
+	const l = mul(inv(frame), cf);
+	l.pos[0] = -l.pos[0];
+	for (const i of [1, 2, 3, 6]) l.R[i] = -l.R[i];
+	return mul(frame, l);
+};
+{ // self-check: mirroring twice is the identity, and inv undoes mul
+	const f = { pos: [1, 2, 3], R: [0.6, -0.8, 0, 0.8, 0.6, 0, 0, 0, 1] }, c = { pos: [4, -1, 2], R: [1, 0, 0, 0, 0, -1, 0, 1, 0] };
+	const back = mirrorIn(f, mirrorIn(f, c)), id = mul(inv(f), f);
+	const near = (x, y) => x.every((v, i) => Math.abs(v - y[i]) < 1e-9);
+	if (!near(back.pos, c.pos) || !near(back.R, c.R) || !near(id.R, [1, 0, 0, 0, 1, 0, 0, 0, 1])) throw new Error("CFrame math self-check failed");
+}
+
+const name = (it) => it.props.Name[1];
+const isPart = (it) => !!(it.props.CFrame && it.props.size);
+
+module.exports = { read, write, standOnGround, name, isPart, mul, inv, mirrorIn };
 if (require.main === module) {
 	const [IN, MODEL, OUT, NEW_NAME, ...renameArgs] = process.argv.slice(2);
 	const renames = Object.fromEntries(renameArgs.map((a) => a.split("=")));
