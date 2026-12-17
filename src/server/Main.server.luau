@@ -28,12 +28,7 @@ require(script.Parent.Blocks) -- the band plan's server side: bands, the live ca
 local stashPart = World.build()
 Bugs.stash = { pos = Vector3.new(stashPart.Position.X, 0, stashPart.Position.Z), radius = Config.Stash.radius }
 
-local function remote(name: string): RemoteEvent
-	local r = Instance.new("RemoteEvent")
-	r.Name = name
-	r.Parent = ReplicatedStorage
-	return r
-end
+local remote = require(script.Parent.Remote)
 local strike, order, command = remote("Strike"), remote("Order"), remote("Command")
 local status = Instance.new("StringValue")
 status.Name = "Status"

@@ -50,12 +50,7 @@ end
 
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "CityServers")
 
-local function remote(name: string): RemoteEvent
-	local r = Instance.new("RemoteEvent")
-	r.Name = name
-	r.Parent = ReplicatedStorage
-	return r
-end
+local remote = require(script.Parent.Remote)
 local join, joinResult = remote("JoinCity"), remote("JoinResult")
 
 local function accessCode(cityId: string): string

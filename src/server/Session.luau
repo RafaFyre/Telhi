@@ -15,12 +15,7 @@ if not okStore or game.GameId == 0 then
 	warn("Telhi: progress won't be saved. DataStores need the published game: open it with File > Open from Roblox, not the local .rbxlx.")
 end
 
-local function remote(name: string): RemoteEvent
-	local r = Instance.new("RemoteEvent")
-	r.Name = name
-	r.Parent = ReplicatedStorage
-	return r
-end
+local remote = require(script.Parent.Remote)
 local play, tutorialDone, pickHero, leave = remote("Play"), remote("TutorialDone"), remote("PickHero"), remote("LeaveMode")
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Cities = require(script.Parent.Cities)

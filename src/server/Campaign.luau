@@ -23,12 +23,7 @@ if not okStore then
 	store = nil
 end
 
-local function remote(name: string): RemoteEvent
-	local r = Instance.new("RemoteEvent")
-	r.Name = name
-	r.Parent = ReplicatedStorage
-	return r
-end
+local remote = require(script.Parent.Remote)
 local partyCmd, partyList, partyResult = remote("Party"), remote("PartyList"), remote("PartyResult")
 local campaignCmd = remote("CampaignCmd")
 local stateValue = Instance.new("StringValue")

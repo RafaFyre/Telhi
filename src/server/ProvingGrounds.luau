@@ -12,12 +12,7 @@ local ProvingGrounds = {}
 local CENTER = Vector3.new(3000, 0, 0) -- far beyond any wave's aggro range
 local RESPAWN = 2
 
-local function remote(name: string): RemoteEvent
-	local r = Instance.new("RemoteEvent")
-	r.Name = name
-	r.Parent = ReplicatedStorage
-	return r
-end
+local remote = require(script.Parent.Remote)
 local tryHero = remote("TryHero")
 ProvingGrounds.hitFx = remote("HitFx")
 
