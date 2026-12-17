@@ -1,7 +1,7 @@
 -- Bug and hero animations, played on each client so they cost the server nothing.
 -- Limbs are two sticks: an upper one (Leg, Arm, WeaponArm) that swings from the hip or shoulder, and a lower one
 -- (Shin, Forearm, WeaponForearm) that also bends at the knee or elbow; Weapon parts ride on the weapon arm's lower
--- stick (its upper one if it has none). Walking swings legs and, opposite them, arms; knees lift the foot on the
+-- stick (its upper one if it has none), and a Shield part on the arm it sits beside. Walking swings legs and, opposite them, arms; knees lift the foot on the
 -- forward swing. On each attack the weapon arm chops, straightening at the hit and folding on the follow-through, or
 -- for ranged units (ranged = true in Config.Enemies) kicks up while the elbow folds back with the recoil. A model
 -- with one straight stick per limb still works, without the bend. The FlagArm isn't animated: it holds the pole still.
@@ -16,7 +16,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local SWING_SOUNDS = require(ReplicatedStorage.Shared.Heroes).SWING_SOUNDS
+local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
+local SWING_SOUNDS = Heroes.SWING_SOUNDS
 local BugFace = require(script.Parent.BugFace)
 require(script.Parent.BugView) -- starts drawing the bugs this script animates
 
@@ -78,21 +80,28 @@ end
 
 -- Body motion, as fractions of the Body's height (so a hero at twice a flea's size moves twice as far).
 local BOB = 0.07 -- running: how high the body pops at each stride
-local TWIST, ROLL = 0.12, 0.04 -- running: radians the body turns with the arms and rocks side to side
+local TWIST, ROLL = 0.024, 0.008 -- running: radians the body turns with the arms and rocks side to side (heroes: their sway)
 local BREATH_RATE = 2.2 -- idle: radians a second (about one breath in 3 seconds)
 local BREATH_RISE, BREATH_SWELL = 0.02, 0.03 -- idle: rise, and how much the body's mesh swells, at a full breath
 
 type Stick = { part: BasePart, rest: CFrame }
 -- One limb: swings `swing` about the body's side (X) axis through `pivot`; its lower stick and extras also bend
 -- about `hinge` through `elbow` (all in the body's space).
-type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, pivot: Vector3, elbow: Vector3, hinge: Vector3, phase: number }
+type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, riders: { Stick }, pivot: Vector3, elbow: Vector3, hinge: Vector3, phase: number, back: boolean? }
 -- base: where the Body stands before this script's bob and twist (BugView places a bug's each frame; a hero's
 -- follows its root). rigid: a hero's other parts, placed with the Body (a bug's are welded to it and follow).
 type Anim = {
 	body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number,
 	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
-	breath: number,
+	breath: number, twist: number, roll: number,
+	-- A hero with keyframed attacks (hero.poses, PoseSwing): its timing, each posed part with its pose row, where
+	-- it sat last frame and where it began this swing (Body space), and its Head's row (the face follows the Head).
+	timing: PoseSwing.Timing?, posed: { Posed }, head: Posed?,
+	-- A hero that walks chest first (hero.chest): those parts, the point they turn about (the Core, else the
+	-- Body's centre), and world up and forward in the Body's space, the axes of the swing and the sway.
+	chest: { lean: number, swing: number, sway: number, tempo: number, parts: { [Instance]: boolean }, pivot: Vector3, up: Vector3, fwd: Vector3 }?,
 }
+type Posed = { part: BasePart, row: PoseSwing.Row, last: CFrame, from: CFrame }
 
 -- A stick's two ends along its longest axis, the one nearest `to` first.
 local function ends(s: Stick, to: Vector3): (Vector3, Vector3)
@@ -124,30 +133,50 @@ local function track(m: Instance)
 		body = body, chains = {}, ranged = RANGED[m.Name] == true, last = body.Position, speed = 0, step = 0, swingAt = -math.huge,
 		bodyRest = CFrame.identity, rigid = {}, mesh = mesh, meshScale = if mesh then mesh.Scale else Vector3.one,
 		breath = math.random() * 2 * math.pi, -- so a crowd doesn't breathe in step
+		twist = TWIST, roll = ROLL, posed = {},
 	}
+	local hero = Heroes.byId[m:GetAttribute("Hero")]
+	if hero then
+		a.twist, a.roll, a.timing = hero.sway.twist, hero.sway.roll, hero.poses
+	end
+	local function unweld(p: BasePart)
+		for _, w in p:GetChildren() do
+			if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
+				w:Destroy() -- local only: from here this client places the part
+			end
+		end
+		p.Anchored = true
+	end
 	local byKey: { [string]: Chain } = {}
+	local riderOf: { [Instance]: Chain } = {} -- upper sticks (and their riders), to the limb they belong to
 	for _, part in m:GetDescendants() do
 		local name = part.Name
-		local kind = UPPER[name] or LOWER[name] or (if name == "Weapon" then "weapon" else nil)
-		if part:IsA("BasePart") and part ~= body and kind then
+		local kind = UPPER[name] or LOWER[name]
+			or (if name == "Weapon" then "weapon" elseif name == "Shield" then "arm" elseif name == "Foot" then "leg" else nil)
+		if part:IsA("BasePart") and part ~= body and not kind and riderOf[part.Parent] then
+			-- A part inside an upper stick (the Beetle's Bicep and Tricep) moves with it, as if welded to it.
+			local c = riderOf[part.Parent]
+			table.insert(c.riders, { part = part, rest = body.CFrame:ToObjectSpace(part.CFrame) })
+			riderOf[part] = c
+			unweld(part)
+		elseif part:IsA("BasePart") and part ~= body and kind then
 			local rest = body.CFrame:ToObjectSpace(part.CFrame) -- where the server's weld holds it
-			for _, w in part:GetChildren() do
-				if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
-					w:Destroy() -- local only: from here this client places the part
-				end
-			end
-			part.Anchored = true
-			-- Each side's leg and arm is its own limb; there's one weapon arm.
-			local key = if kind == "weapon" then kind else kind .. (if rest.X < 0 then "L" else "R")
+			unweld(part)
+			-- Each side's leg and arm is its own limb; there's one weapon arm. A limb grouped in its own Model (the
+			-- Beetle's RightFrontLeg, RightBackLeg...) is one limb, so a side can have more than one leg.
+			local group = part.Parent ~= m and part.Parent:IsA("Model") and part.Parent or nil
+			local key = if kind == "weapon" then kind elseif group then group:GetFullName() else kind .. (if rest.X < 0 then "L" else "R")
 			local c = byKey[key]
 			if not c then
-				c = { kind = kind, extras = {}, pivot = Vector3.zero, elbow = Vector3.zero, hinge = Vector3.xAxis, phase = 0 }
+				c = { kind = kind, extras = {}, riders = {}, pivot = Vector3.zero, elbow = Vector3.zero, hinge = Vector3.xAxis, phase = 0 }
+				c.back = if group then group.Name:find("Back") ~= nil else nil
 				byKey[key] = c
 				table.insert(a.chains, c)
 			end
 			local s = { part = part, rest = rest }
 			if UPPER[name] then
 				c.upper = s
+				riderOf[part] = c
 			elseif LOWER[name] then
 				c.lower = s
 			else
@@ -155,7 +184,47 @@ local function track(m: Instance)
 			end
 		end
 	end
+	if hero and hero.chest then
+		local set = {}
+		for _, n in hero.chest.parts do
+			for _, p in m:GetDescendants() do
+				if p:IsA("BasePart") and p.Name == n then
+					set[p] = true
+				end
+			end
+		end
+		local core = m:FindFirstChild("Core", true) :: BasePart?
+		local up = body.CFrame:VectorToObjectSpace(Vector3.yAxis)
+		a.chest = {
+			lean = hero.chest.lean, swing = hero.chest.swing, sway = hero.chest.sway, tempo = hero.chest.tempo or 1, parts = set,
+			pivot = if core then body.CFrame:PointToObjectSpace(core.Position) else Vector3.zero,
+			up = up, fwd = up:Cross(Vector3.xAxis), -- the Body only leans about its side (X) axis
+		}
+	end
 	a.face = BugFace.new(m, body)
+	if a.timing then
+		-- Each part to its pose row: same name, nearest idle place (names repeat). The face's pupils and mouth stay
+		-- BugFace's, moved with the Head below.
+		local rows = PoseSwing.rows(a.timing, m:GetScale())
+		local FACE = { Pupil = true, Mouth = true, MouthLine = true, TalkMouth = true }
+		for _, p in m:GetDescendants() do
+			if p:IsA("BasePart") and not FACE[p.Name] then
+				local rest = body.CFrame:ToObjectSpace(p.CFrame)
+				local best, d = nil, math.huge
+				for _, r in rows do
+					local dd = (r.idle.Position - rest.Position).Magnitude
+					if r.name == p.Name and dd < d then
+						best, d = r, dd
+					end
+				end
+				if best then
+					local e: Posed = { part = p, row = best, last = rest, from = rest }
+					table.insert(a.posed, e)
+					a.head = if p.Name == "Head" then e else a.head
+				end
+			end
+		end
+	end
 	if #a.chains == 0 and not a.face then
 		return
 	end
@@ -164,14 +233,6 @@ local function track(m: Instance)
 	local root = if m.Name == "HeroBody" and m.Parent then m.Parent:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
 	if root then
 		a.root, a.bodyRest = root, root.CFrame:ToObjectSpace(body.CFrame)
-		local function unweld(p: BasePart)
-			for _, w in p:GetChildren() do
-				if w:IsA("JointInstance") or w:IsA("WeldConstraint") then
-					w:Destroy() -- local only, like the limbs
-				end
-			end
-			p.Anchored = true
-		end
 		for _, p in m:GetDescendants() do
 			if p:IsA("BasePart") and p ~= body and (p:FindFirstChildWhichIsA("WeldConstraint") or p:FindFirstChildWhichIsA("JointInstance")) then
 				table.insert(a.rigid, { part = p, rest = body.CFrame:ToObjectSpace(p.CFrame) })
@@ -182,8 +243,13 @@ local function track(m: Instance)
 	end
 	for _, c in a.chains do
 		local upper = c.upper or c.lower
-		if upper then
-			c.pivot = ends(upper, Vector3.zero) -- the hip or shoulder: the end nearest the body
+		if c.upper and c.lower then
+			-- The hip or shoulder: the upper stick's end away from the lower one. (Nearest the Body's centre picked the
+			-- elbow on the Beetle, whose Body sits low.)
+			local _, far = ends(c.upper, c.lower.rest.Position)
+			c.pivot = far
+		elseif upper then
+			c.pivot = ends(upper, Vector3.zero) -- one stick: the end nearest the body
 		else -- weapon parts with no arm swing from the body's edge on their side
 			local side = 0
 			for _, s in c.extras do
@@ -198,8 +264,9 @@ local function track(m: Instance)
 		end
 		local side = if upper then upper.rest.X else c.pivot.X
 		-- Legs alternate left and right (with four legs, diagonal pairs step together); each arm swings with the
-		-- opposite leg.
-		c.phase = if c.kind == "leg" then (if (side > 0) == ((upper :: Stick).rest.Z > 0) then 0 else math.pi)
+		-- opposite leg. A grouped leg is a back leg by its Model's name, as a leaning Body skews the Z of its space.
+		local back = if c.back ~= nil then c.back else (upper :: Stick).rest.Z > 0
+		c.phase = if c.kind == "leg" then (if (side > 0) == back then 0 else math.pi)
 			elseif side > 0 then 0
 			else math.pi
 	end
@@ -207,6 +274,9 @@ local function track(m: Instance)
 	-- Ranged heroes (Gun) shoot instead, so they get none.
 	local otherHero = m.Name == "HeroBody" and m.Parent ~= Players.LocalPlayer.Character and not m:GetAttribute("Gun")
 	body:GetAttributeChangedSignal("Attack"):Connect(function()
+		for _, e in a.posed do
+			e.from = e.last -- a keyframed swing starts from wherever each part is, mid-return included
+		end
 		a.swingAt = os.clock()
 		if otherHero then
 			local s = Instance.new("Sound")
@@ -278,7 +348,7 @@ RunService.PreRender:Connect(function(dt)
 		a.last = pos
 		a.speed += (flat.Magnitude / math.max(dt, 1e-3) - a.speed) * math.min(1, dt * 6)
 		local walk = math.clamp(a.speed / 6, 0, 1)
-		a.step += dt * 14 * walk
+		a.step += dt * 14 * walk * (if a.chest then a.chest.tempo else 1) -- a chest-first hero sets its own pace
 		local t = now - a.swingAt
 		-- The weapon arm eases out of its walking swing for the attack and back into it after.
 		local fade = if t >= 0 and t <= HIT + RECOVER then math.clamp(math.min(t, HIT + RECOVER - t) / 0.1, 0, 1) else 0
@@ -288,15 +358,27 @@ RunService.PreRender:Connect(function(dt)
 		local breath = math.sin(now * BREATH_RATE + a.breath) -- -1 out .. 1 in
 		local h = a.body.Size.Y
 		local lift = h * (BOB * walk * math.abs(math.cos(a.step)) + BREATH_RISE * idle * (breath + 1) / 2)
-		local cf = base * CFrame.new(0, lift, 0) * CFrame.Angles(0, TWIST * walk * math.sin(a.step), ROLL * walk * math.sin(a.step))
+		local cf = base * CFrame.new(0, lift, 0) * CFrame.Angles(0, a.twist * walk * math.sin(a.step), a.roll * walk * math.sin(a.step))
 		if a.mesh then
 			a.mesh.Scale = a.meshScale * (1 + BREATH_SWELL * idle * (breath + 1) / 2)
 		end
+		local first = #parts + 1 -- this model's entries start here
 		table.insert(parts, a.body)
 		table.insert(cframes, cf)
+		-- Chest first: the chest parts lean forward while walking and, all together in step with the legs, swing
+		-- the shoulders back and forth and sway left and right, turning about the Core. The arms ride it (below).
+		local chestCF = cf
+		local chest = a.chest
+		if chest then
+			local s = math.sin(a.step)
+			local rot = CFrame.fromAxisAngle(chest.up, chest.swing * walk * s) -- + brings the right shoulder forward
+				* CFrame.fromAxisAngle(chest.fwd, chest.sway * walk * s)
+				* CFrame.Angles(-chest.lean * walk, 0, 0) -- - about the side axis tips the top forward
+			chestCF = cf * turn(chest.pivot, rot)
+		end
 		for _, s in a.rigid do
 			table.insert(parts, s.part)
-			table.insert(cframes, cf * s.rest)
+			table.insert(cframes, (if chest and chest.parts[s.part] then chestCF else cf) * s.rest)
 		end
 		for _, c in a.chains do
 			local cyc = a.step + c.phase
@@ -307,19 +389,28 @@ RunService.PreRender:Connect(function(dt)
 				bend = walk * (0.25 + 0.9 * math.max(0, math.cos(cyc)))
 			else
 				-- Arms swing whole from the shoulder, opposite the legs, the elbow held nearly still; standing, they drift
-				-- forward and out a little with each breath.
-				swing = math.sin(cyc) * 0.9 * walk + 0.06 * idle * breath
+				-- forward and out a little with each breath. Every arm, weapon arm included, swings the same.
+				swing = math.sin(cyc) * 0.45 * walk + 0.03 * idle * breath
 				bend = walk * (0.1 + 0.12 * math.max(0, math.sin(cyc))) + 0.05 * idle * (breath + 1) / 2
-				if c.kind == "weapon" then
-					swing = swing * 0.5 * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
+				if c.kind == "weapon" and a.timing then
+					-- Keyframed: the arm carries the branch on the back, folded; walking only rocks it a little.
+					-- Its attack is the pose swing below.
+					swing, bend = math.sin(cyc) * 0.1 * walk, 0
+				elseif c.kind == "weapon" then
+					swing = swing * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
 					bend = bend * (1 - fade) + (if a.ranged then recoilBend(t) else swingBend(t))
 				end
 			end
-			local upperCF = (if c.kind == "leg" then base else cf) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
+			-- Arms hang from the chest, so they ride its swing and sway; legs stay on the unmoved frame.
+			local upperCF = (if c.kind == "leg" then base else chestCF) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
 			local lowerCF = if c.upper and c.lower then upperCF * turn(c.elbow, CFrame.fromAxisAngle(c.hinge, bend)) else upperCF
 			if c.upper then
 				table.insert(parts, c.upper.part)
 				table.insert(cframes, upperCF * c.upper.rest)
+			end
+			for _, s in c.riders do
+				table.insert(parts, s.part)
+				table.insert(cframes, upperCF * s.rest)
 			end
 			if c.lower then
 				table.insert(parts, c.lower.part)
@@ -330,8 +421,32 @@ RunService.PreRender:Connect(function(dt)
 				table.insert(cframes, lowerCF * s.rest)
 			end
 		end
+		local faceCF = cf
+		if a.timing then
+			-- The keyframed swing (PoseSwing) takes over each posed part from its walk or idle animation, blending
+			-- back out as it returns to idle. Every part remembers where it was, so a new swing starts from there.
+			local timing = a.timing :: PoseSwing.Timing
+			local index = {}
+			for i = first, #parts do
+				index[parts[i]] = i
+			end
+			local inv = cf:Inverse()
+			for _, e in a.posed do
+				local i = index[e.part]
+				if i then
+					local target, w = PoseSwing.at(e.row, t, timing, e.from)
+					if w > 0 then
+						cframes[i] = cframes[i]:Lerp(cf * target, w)
+					end
+					e.last = inv * cframes[i]
+				end
+			end
+			if a.head then -- pupils and mouth follow the Head wherever the pose takes it
+				faceCF = cf * a.head.last * a.head.row.idle:Inverse()
+			end
+		end
 		if a.face then
-			BugFace.pose(a.face, cf, now, dt, t >= 0 and t < 2, parts, cframes) -- scowls for 2s after each attack
+			BugFace.pose(a.face, faceCF, now, dt, t >= 0 and t < 2, parts, cframes) -- scowls for 2s after each attack
 		end
 	end
 	workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)

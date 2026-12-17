@@ -12,41 +12,57 @@ Heroes.SWING_SOUNDS = {
 }
 
 -- tier: "free" (from first launch), "grind" (earned by playing) or "pass" (Robux game pass), per the design doc.
+-- sway: running, radians the body turns with the arms (twist) and rocks side to side (roll); BugAnim.
 Heroes.list = {
 	{
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
-		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 6, heft = 5,
-		color = Color3.fromRGB(70, 110, 60), -- tints ability effects; the look is Models/Heroes/<id>
+		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 12, heft = 5,
+		model = "Beetle", scale = 1.4, -- about as tall as Ace and Maus
+		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Beetle.luau. The
+		-- branch is the hitbox, from mid to finish; it holds the end until hold and is back in idle by back.
+		poses = { name = "Beetle", windup = 0.22, mid = 0.32, finish = 0.42, hold = 0.55, back = 1.0 },
+		-- Walking chest first (BugAnim): these parts lean forward (radians), and in step with the legs the shoulders
+		-- swing back and forth (swing, about the vertical) and the chest sways left and right (sway). The arms ride it.
+		-- tempo: how fast he steps (legs, chest and arms together), as a fraction of the usual walk.
+		chest = { parts = { "LowerBack", "Back", "LeftShoulder", "RightShoulder" }, lean = 0.12, swing = 0.15, sway = 0.06, tempo = 0.5 },
+		color = Color3.fromRGB(70, 110, 60), -- tints ability effects
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "sira", name = "Sira", title = "Mantis Blade", tier = "free",
 		hp = 110, damage = 32, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 5,
 		color = Color3.fromRGB(140, 200, 80), -- tints ability effects; the look is Models/Heroes/<id>
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "vey", name = "Vey", title = "Firefly Scout", tier = "free",
 		hp = 90, damage = 22, ap = 4, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(60, 50, 40), -- tints ability effects; the look is Models/Heroes/<id>
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "drum", name = "Drum", title = "Dung Roller", tier = "grind",
 		hp = 200, damage = 16, ap = 0, lightArmor = 4, heavyArmor = 2, mass = 8, heft = 6,
 		color = Color3.fromRGB(90, 60, 40), -- tints ability effects; the look is Models/Heroes/<id>
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "nix", name = "Nix", title = "Weevil Sapper", tier = "grind",
 		hp = 120, damage = 26, ap = 6, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 4,
 		color = Color3.fromRGB(110, 100, 130), -- tints ability effects; the look is Models/Heroes/<id>
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "oru", name = "Oru", title = "Stag Warden", tier = "pass",
 		hp = 180, damage = 28, ap = 3, lightArmor = 3, heavyArmor = 2, mass = 7, heft = 8,
 		color = Color3.fromRGB(120, 40, 30), -- tints ability effects; the look is Models/Heroes/<id>
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "lumen", name = "Lumen", title = "Moth Seer", tier = "pass",
 		hp = 100, damage = 30, ap = 5, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(210, 200, 170), -- tints ability effects; the look is Models/Heroes/<id>
+		sway = { twist = 0.024, roll = 0.008 },
 	},
 	-- Ranged heroes: gun replaces the sword. Each click shoots where you point (Abilities.shoot): shell, shellSpeed,
 	-- splash and lob as for bugs (Config.Enemies), out to `range` studs, every `rate` seconds, `clip` shots and
@@ -57,6 +73,7 @@ Heroes.list = {
 		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
 		model = "Ant Warrior", scale = 2,
 		color = Color3.fromRGB(200, 170, 60),
+		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
 	},
 	{
@@ -64,6 +81,7 @@ Heroes.list = {
 		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
 		model = "Ant Warrior", scale = 2.2,
 		color = Color3.fromRGB(110, 90, 70),
+		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 },
 	},
 }
@@ -93,6 +111,7 @@ for _, h in Heroes.list do
 	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
 	local hits = h.ability.kind ~= "summon" and h.ability.kind ~= "barrage"
 	assert(h.mass and (h.heft or h.gun) and (h.ability.heft or not hits), "hero needs mass, heft (or a gun) and an ability heft: " .. h.id)
+	assert(h.sway and h.sway.twist and h.sway.roll, "hero needs sway = { twist, roll }: " .. h.id)
 	if h.gun then
 		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
 	end

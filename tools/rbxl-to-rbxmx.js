@@ -129,24 +129,29 @@ function write(insts, rootRef, newName, renames) {
 	return out.join("\n").replace(/@REF(-?\d+)@/g, (_, r) => (ids.has(Number(r)) ? `RBX${ids.get(Number(r))}` : "null"));
 }
 
-const [IN, MODEL, OUT, NEW_NAME, ...renameArgs] = process.argv.slice(2);
-const renames = Object.fromEntries(renameArgs.map((a) => a.split("=")));
-const insts = read(IN);
-const roots = Object.values(insts).filter((i) => i.className === "Model" && i.props.Name[1] === MODEL);
-if (roots.length !== 1) throw new Error(`expected one Model named ${MODEL}, found ${roots.length}`);
-
 // Stand it on y = 0, as the game expects (README, Models): drop it so its lowest visible part's bottom is at 0.
-const parts = [];
-const collect = (ref) => { const it = insts[ref]; if (it.props.CFrame && it.props.size) parts.push(it); it.children.forEach(collect); };
-collect(roots[0].ref);
-const bottom = (it) => {
-	const { pos, R } = it.props.CFrame[1], s = it.props.size[1];
-	return pos[1] - (Math.abs(R[3]) * s[0] + Math.abs(R[4]) * s[1] + Math.abs(R[5]) * s[2]) / 2;
-};
-const visible = parts.filter((it) => !(it.props.Transparency && it.props.Transparency[1] >= 1));
-const dy = -Math.min(...visible.map(bottom));
-for (const it of parts) it.props.CFrame[1].pos[1] += dy;
-console.log("raised", dy.toFixed(3), "studs to stand on y = 0");
+function standOnGround(insts, rootRef) {
+	const parts = [];
+	const collect = (ref) => { const it = insts[ref]; if (it.props.CFrame && it.props.size) parts.push(it); it.children.forEach(collect); };
+	collect(rootRef);
+	const bottom = (it) => {
+		const { pos, R } = it.props.CFrame[1], s = it.props.size[1];
+		return pos[1] - (Math.abs(R[3]) * s[0] + Math.abs(R[4]) * s[1] + Math.abs(R[5]) * s[2]) / 2;
+	};
+	const visible = parts.filter((it) => !(it.props.Transparency && it.props.Transparency[1] >= 1));
+	const dy = -Math.min(...visible.map(bottom));
+	for (const it of parts) it.props.CFrame[1].pos[1] += dy;
+	console.log("raised", dy.toFixed(3), "studs to stand on y = 0");
+}
 
-fs.writeFileSync(OUT, write(insts, roots[0].ref, NEW_NAME, renames));
-console.log("wrote", OUT);
+module.exports = { read, write, standOnGround };
+if (require.main === module) {
+	const [IN, MODEL, OUT, NEW_NAME, ...renameArgs] = process.argv.slice(2);
+	const renames = Object.fromEntries(renameArgs.map((a) => a.split("=")));
+	const insts = read(IN);
+	const roots = Object.values(insts).filter((i) => i.className === "Model" && i.props.Name[1] === MODEL);
+	if (roots.length !== 1) throw new Error(`expected one Model named ${MODEL}, found ${roots.length}`);
+	standOnGround(insts, roots[0].ref);
+	fs.writeFileSync(OUT, write(insts, roots[0].ref, NEW_NAME, renames));
+	console.log("wrote", OUT);
+}

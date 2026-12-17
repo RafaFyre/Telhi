@@ -9,6 +9,7 @@ local AiHeroes = require(script.Parent.AiHeroes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
 local World = require(script.Parent.World)
 local Bugs = require(script.Parent.Bugs)
 local HeroBody = require(script.Parent.HeroBody)
@@ -58,6 +59,47 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 	HeroBody.swing(root.Parent :: Model)
 	local h = Config.Hero
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds" -- damage numbers only where players test heroes
+	local model = (root.Parent :: Model):FindFirstChild("HeroBody")
+	local weapon = model and model:FindFirstChild("Weapon", true) :: BasePart?
+	if hero.poses and model and weapon then
+		-- Keyframed swing (Kett): the weapon itself is the hitbox. From mid to finish, a few times, it's placed as
+		-- the swing has it (PoseSwing, the same poses every client plays) and hits each bug within reach of its
+		-- length, once a swing.
+		local body = model:FindFirstChild("Body") :: BasePart
+		local row: PoseSwing.Row? = nil
+		for _, r in PoseSwing.rows(hero.poses, model:GetScale()) do
+			if r.name == "Weapon" then
+				row = r
+			end
+		end
+		assert(row, "hero poses have no Weapon part: " .. hero.id)
+		local half, reach = weapon.Size.X / 2, math.min(weapon.Size.Y, weapon.Size.Z) / 2 -- along its length (X); its thickness
+		local struck = {}
+		local SAMPLES = 4
+		for k = 0, SAMPLES - 1 do
+			local at = hero.poses.mid + (hero.poses.finish - hero.poses.mid) * k / (SAMPLES - 1)
+			task.delay(at, function()
+				if not body.Parent then
+					return
+				end
+				local cf = body.CFrame * PoseSwing.at(row, at, hero.poses, row.idle)
+				local a, b = cf * Vector3.new(-half, 0, 0), cf * Vector3.new(half, 0, 0)
+				for _, bug in Bugs.list do
+					if bug.hp > 0 and bug.faction ~= Config.AllyFaction and not struck[bug] then
+						local size = bug.part.Size
+						if PoseSwing.flatDistance(bug.part.Position, a, b) <= reach + math.max(size.X, size.Z) / 2 then
+							struck[bug] = true
+							local dealt = Bugs.hit(bug, hero.damage, hero.ap, root.Position, hero.heft)
+							if showHits then
+								ProvingGrounds.hitFx:FireClient(plr :: Player, bug.part.Position, dealt)
+							end
+						end
+					end
+				end
+			end)
+		end
+		return
+	end
 	local look = root.CFrame.LookVector
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction then

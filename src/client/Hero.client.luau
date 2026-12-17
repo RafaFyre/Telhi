@@ -208,13 +208,8 @@ end
 
 local ACTIONS = { "Strike", "Ability", "Rally", "Follow" }
 
--- Strike feedback, shown at once on this client: a sweeping arc in front of the hero and a swish.
-local function swingFx()
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then
-		return
-	end
+-- The old ghost-sword arc: a neon sweep in front of the hero.
+local function ghostArc(root: BasePart)
 	local arc = Instance.new("Part")
 	arc.Anchored = true
 	arc.CanCollide = false
@@ -230,6 +225,19 @@ local function swingFx()
 	arc.Parent = workspace
 	TweenService:Create(arc, TweenInfo.new(0.14), { CFrame = root.CFrame * CFrame.Angles(0, -1, 0) * offset, Transparency = 1 }):Play()
 	Debris:AddItem(arc, 0.2)
+end
+
+-- Strike feedback, shown at once on this client: a sweeping arc in front of the hero and a swish. A keyframed
+-- hero (Kett) gets no arc: its weapon is the real thing, swung by BugAnim.
+local function swingFx()
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return
+	end
+	if not Heroes.active(player).poses then
+		ghostArc(root)
+	end
 
 	local sound = Instance.new("Sound")
 	sound.SoundId = Heroes.SWING_SOUNDS[math.random(#Heroes.SWING_SOUNDS)]
@@ -290,6 +298,7 @@ end
 local readyAt = 0
 local STRIKE_COOLDOWN = require(ReplicatedStorage.Shared.Config).Hero.cooldown
 local lastSwing = 0
+local strikeQueued = false
 local function useAbility()
 	if os.clock() < readyAt then
 		return
@@ -340,9 +349,25 @@ local function bindAll()
 		if player:GetAttribute("Strategic") then
 			return -- clicks select units in Strategic View
 		end
-		local gun = Heroes.active(player).gun
-		if os.clock() - lastSwing < (if gun then gun.rate else STRIKE_COOLDOWN) then
-			return -- matches the server's cooldown, so the swing you see is a swing that lands
+		local hero = Heroes.active(player)
+		local gun = hero.gun
+		local cooldownLeft = (if gun then gun.rate else STRIKE_COOLDOWN) - (os.clock() - lastSwing)
+		if cooldownLeft > 0 then
+			-- Matches the server's cooldown, so the swing you see is a swing that lands. A keyframed hero (Kett) keeps
+			-- one strike clicked mid-swing and throws it when the cooldown ends, the next swing starting from where
+			-- the last one is (BugAnim). The 0.05 s margin keeps it clear of the server's own cooldown check.
+			if hero.poses and not strikeQueued then
+				strikeQueued = true
+				task.delay(cooldownLeft + 0.05, function()
+					strikeQueued = false
+					if Heroes.active(player) == hero and not player:GetAttribute("Strategic") then
+						lastSwing = os.clock()
+						strike:FireServer()
+						swingFx()
+					end
+				end)
+			end
+			return
 		end
 		lastSwing = os.clock()
 		if gun then
