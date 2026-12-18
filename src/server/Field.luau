@@ -8,10 +8,14 @@
 --   - relieves a front block that has lost half its bugs with a fresh one from its file's queue and merges worn
 --     blocks in the queue, so the line holds,
 --   - stands behind the middle of its line, stepping further back while enemies are near it.
--- Not ported (yet): cavalry and wedges, bait and pincer, terrain, morale, and the charge when a battle stalls.
+-- Terrain: a front block whose step would cross a clump takes that step along the way round it instead (Nav.luau).
+-- Then its tactics on surfaces (Tactics.luau): climbing shooters take roofs, and by an objective a few blocks go up.
+-- Not ported (yet): cavalry and wedges, bait and pincer, morale, and the charge when a battle stalls.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Bugs = require(script.Parent.Bugs)
+local Nav = require(script.Parent.Nav)
+local Tactics = require(script.Parent.Tactics)
 
 local F = Config.Field
 local ALLY = Config.AllyFaction
@@ -277,8 +281,19 @@ local function advance(army, file, front, grids, hostileBlocks)
 	end
 	front.fx, front.fz = sx, sz
 	if step > 0 then
-		front.tx += sx * step
-		front.tz += sz * step
+		local px, pz = front.tx + sx * step, front.tz + sz * step
+		if not Nav.clear(front.tx, front.tz, px, pz) then
+			-- A clump in the way: the same step along the way round it, toward what it's marching on.
+			tx, tz = Nav.free(tx, tz)
+			front.plan = front.plan or {}
+			px, pz = Nav.along(front.plan, front.tx, front.tz, tx, tz, step)
+			local mx, mz = px - front.tx, pz - front.tz
+			local ml = math.sqrt(mx * mx + mz * mz)
+			if ml > 0.01 then
+				front.fx, front.fz = mx / ml, mz / ml
+			end
+		end
+		front.tx, front.tz = px, pz
 	end
 end
 
@@ -583,6 +598,7 @@ function Field.think()
 		end
 	end
 	local now = os.clock()
+	local pusher = Tactics.pusher(Field.armies) -- the army that goes up onto the objective's clump, if any
 	for _, army in Field.armies do
 		if not army.routed then
 			local hostile = {}
@@ -592,6 +608,7 @@ function Field.think()
 				end
 			end
 			command(army, grids, hostile, now)
+			Tactics.army(army, army == pusher) -- shooters onto roofs, and up onto the clump by an objective
 		end
 	end
 end

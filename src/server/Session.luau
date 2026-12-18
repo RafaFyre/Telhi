@@ -25,7 +25,8 @@ local HeroBody = require(script.Parent.HeroBody)
 
 -- A random spot on the battle map's HeroSpawn pad, spread out like Roblox spawns.
 local function padCFrame(): CFrame
-	local pad = assert(workspace:FindFirstChild("HeroSpawn", true), "the map needs a part named HeroSpawn") :: BasePart
+	-- WaitForChild: a city server builds its map only once the first arrival says which city it is
+	local pad = assert(workspace:WaitForChild("Map"):FindFirstChild("HeroSpawn", true), "the map needs a part named HeroSpawn") :: BasePart
 	local x, z = (math.random() - 0.5) * pad.Size.X, (math.random() - 0.5) * pad.Size.Z
 	return pad.CFrame * CFrame.new(x, pad.Size.Y / 2 + HeroBody.ROOT_Y, z)
 end

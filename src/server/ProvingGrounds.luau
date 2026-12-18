@@ -16,9 +16,12 @@ local remote = require(script.Parent.Remote)
 local tryHero = remote("TryHero")
 ProvingGrounds.hitFx = remote("HitFx")
 
--- The arena (Models/Maps/ProvingGrounds) is built around the origin and moved out to CENTER.
+-- The arena (a random one from Models/Maps/ProvingGrounds) is built around the origin and moved out to CENTER.
 local function build()
-	local arena = ReplicatedStorage.Shared.Models.Maps.ProvingGrounds:Clone()
+	local arena = require(script.Parent.World).takeMap("ProvingGrounds")
+	if not arena then
+		return -- warned: the other modes still run, but Proving Grounds has no floor until an arena is back
+	end
 	arena.Name = "ProvingGrounds"
 	arena:TranslateBy(CENTER)
 	arena.Parent = workspace

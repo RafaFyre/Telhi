@@ -1,5 +1,6 @@
 -- Hero roster. shortcut: 7 placeholder heroes with placeholder models; swap in the real 39-hero roster and art once we have them.
 local Config = require(script.Parent.Config)
+local Keywords = require(script.Parent.Keywords)
 
 local Heroes = {}
 
@@ -40,6 +41,7 @@ assert(Heroes.idleDelay(0) == 5 and math.abs(Heroes.idleDelay(4 / 9) - 9) < 1e-9
 Heroes.list = {
 	{
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
+		keywords = { "Insect", "Large", "Armored" },
 		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 12, heft = 5,
 		model = "Beetle",
 		voice = BEETLE_VOICE,
@@ -55,36 +57,42 @@ Heroes.list = {
 	},
 	{
 		id = "sira", name = "Sira", title = "Mantis Blade", tier = "free",
+		keywords = { "Insect", "Medium" },
 		hp = 110, damage = 32, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 5,
 		color = Color3.fromRGB(140, 200, 80), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "vey", name = "Vey", title = "Firefly Scout", tier = "free",
+		keywords = { "Insect", "Small" },
 		hp = 90, damage = 22, ap = 4, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(60, 50, 40), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "drum", name = "Drum", title = "Dung Roller", tier = "grind",
+		keywords = { "Insect", "Large", "Armored" },
 		hp = 200, damage = 16, ap = 0, lightArmor = 4, heavyArmor = 2, mass = 8, heft = 6,
 		color = Color3.fromRGB(90, 60, 40), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "nix", name = "Nix", title = "Weevil Sapper", tier = "grind",
+		keywords = { "Insect", "Medium", "Sieger" },
 		hp = 120, damage = 26, ap = 6, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 4,
 		color = Color3.fromRGB(110, 100, 130), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "oru", name = "Oru", title = "Stag Warden", tier = "pass",
+		keywords = { "Insect", "Large", "Armored" },
 		hp = 180, damage = 28, ap = 3, lightArmor = 3, heavyArmor = 2, mass = 7, heft = 8,
 		color = Color3.fromRGB(120, 40, 30), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "lumen", name = "Lumen", title = "Moth Seer", tier = "pass",
+		keywords = { "Insect", "Medium" },
 		hp = 100, damage = 30, ap = 5, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(210, 200, 170), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
@@ -95,6 +103,7 @@ Heroes.list = {
 	-- model: borrows a bug's model (Models/Bugs), at its own size.
 	{
 		id = "ace", name = "Ace", title = "Ant Gunner", tier = "free",
+		keywords = { "Insect", "Medium", "Gunner" },
 		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
 		model = "Ant Warrior",
 		voice = ANT_VOICE,
@@ -104,12 +113,26 @@ Heroes.list = {
 	},
 	{
 		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
+		keywords = { "Insect", "Medium", "Mortar" },
 		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
 		model = "Ant Warrior",
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(110, 90, 70),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 },
+	},
+	-- A gigantic autocannon. muzzle: shots leave from the hero model's part of that name (the front-most, its top barrel),
+	-- else the root. settle passive (Abilities): it fires only after standing still that many seconds.
+	{
+		id = "pillbug", name = "Pillbug", title = "Pillbug Autocannon", tier = "free",
+		keywords = { "Insect", "Large", "Heavily Armored", "Gunner" },
+		hp = 200, damage = 8, ap = 2, lightArmor = 4, heavyArmor = 2, mass = 10,
+		model = "Pillbug",
+		color = Color3.fromRGB(120, 120, 130),
+		sway = { twist = 0.024, roll = 0.008 },
+		heavyGun = true, -- BugAnim: walking, the gun bobs up and down instead of swinging
+		passives = { { name = "Mobile Turret", settle = 2 } },
+		gun = { shell = 3, shellSpeed = 180, range = 60, rate = 0.25, clip = 120, reload = 6, muzzle = "Top Barrel" },
 	},
 	-- Rides a war snail (the model's Snail group; BugAnim slithers it and sways the shell, the Ant group rides on top).
 	-- poses: his hammer swing, right to left in front of him (as Kett's, PoseSwing); slam: the Smash, the same way
@@ -119,6 +142,7 @@ Heroes.list = {
 	-- instead of stopping at `command`, which still caps the creeps the stash sends him.
 	{
 		id = "captain", name = "Captain", title = "Army Ant Captain", tier = "free",
+		keywords = { "Insect", "Large", "Armored" },
 		hp = 220, damage = 24, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 10, heft = 8,
 		model = "Ant Captain",
 		voice = ANT_VOICE,
@@ -144,6 +168,11 @@ Heroes.list = {
 -- `healFor` seconds each enemy you hit heals creeps within `radius` of you by `heal`.
 -- smash: a shockwave `distance` ahead and `width` wide, travelling `speed` studs a second (played with hero.slam).
 -- barrage: your next `shots` shots skip the clip, so they never wait on a reload.
+-- clip: dump the gun's clip for a full one of special rounds (`tag` on the HUD; `ap`, `splash`, `shell`, `blast` replace the
+-- gun's). Loading another clip loses it; once it's spent the gun reloads its own. blast: bursts at the first enemy in its path (or the ground), with a fireball ring.
+-- roll: walk +`boost` faster for `fast` seconds (not while hunkered).
+-- hunker: toggle. Immobile at once; after `delay` seconds shots fly +`speed` faster and reach +`range` farther.
+-- Toggling off drops the bonus at once and frees you `delay` seconds later.
 local ABILITIES = {
 	kett = { kind = "charge", name = "Horn Charge", cooldown = 6, distance = 18, damage = 30, ap = 2, heft = 12 },
 	sira = { kind = "whirl", name = "Blade Whirl", cooldown = 7, radius = 9, damage = 28, ap = 2, heft = 9 },
@@ -159,6 +188,12 @@ local ABILITIES = {
 		{ kind = "rush", name = "Charge", cooldown = 40, radius = 50, boost = 0.5, fast = 10, drag = 0.5, slow = 15, heal = 8, healFor = 15 },
 		{ kind = "smash", name = "Smash", cooldown = 12, distance = 100, width = 6, speed = 150, damage = 100, ap = 3, heft = 15 },
 	},
+	pillbug = {
+		{ kind = "clip", name = "Load Armor Piercing", cooldown = 45, tag = "AP", ap = 50 },
+		{ kind = "clip", name = "Load High Explosive", cooldown = 45, tag = "HE", splash = 4, shell = 4, blast = true },
+		{ kind = "roll", name = "Reposition", cooldown = 80, boost = 1, fast = 4 },
+		{ kind = "hunker", name = "Hunker Down", cooldown = 3, delay = 3, speed = 0.3, range = 0.3 },
+	},
 	lumen = { kind = "flare", name = "Moonbeam", cooldown = 6, distance = 24, radius = 9, damage = 28, ap = 5, heft = 7 },
 }
 
@@ -172,11 +207,12 @@ for _, h in Heroes.list do
 	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
 	assert(h.mass and (h.heft or h.gun), "hero needs mass and heft (or a gun): " .. h.id)
 	for _, ab in h.abilities do
-		local hits = ab.kind ~= "summon" and ab.kind ~= "barrage" and ab.kind ~= "flag" and ab.kind ~= "rush"
+		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker" }, ab.kind)
 		assert(ab.heft or not hits, "hero ability needs a heft: " .. h.id .. " " .. ab.name)
 	end
 	assert(not h.slam or h.poses, "a slam plays through PoseSwing, so the hero needs poses: " .. h.id)
 	assert(h.sway and h.sway.twist and h.sway.roll, "hero needs sway = { twist, roll }: " .. h.id)
+	Keywords.check(h.id, h.keywords)
 	if h.gun then
 		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
 	end

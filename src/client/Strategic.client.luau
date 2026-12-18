@@ -254,13 +254,21 @@ local function selectArea(a: Vector2, b: Vector2, add: boolean)
 	end
 end
 
--- shortcut: flat ground at y = 0, like Bugs.luau; raycast once the map has elevation.
-local function ground(screen: Vector2): Vector3?
+-- Where a click lands, and the surface's normal there: the map's parts (roofs, walls) and Terrain, not bugs or heroes;
+-- off the map, the flat ground at y = 0.
+local hitParams = RaycastParams.new()
+hitParams.FilterType = Enum.RaycastFilterType.Include
+local function ground(screen: Vector2): (Vector3?, Vector3)
 	local ray = workspace.CurrentCamera:ViewportPointToRay(screen.X, screen.Y)
-	if ray.Direction.Y >= -1e-3 then
-		return nil
+	hitParams.FilterDescendantsInstances = { workspace:FindFirstChild("Map"), workspace.Terrain }
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 5000, hitParams)
+	if hit then
+		return hit.Position, hit.Normal
 	end
-	return ray.Origin + ray.Direction * (-ray.Origin.Y / ray.Direction.Y)
+	if ray.Direction.Y >= -1e-3 then
+		return nil, Vector3.yAxis
+	end
+	return ray.Origin + ray.Direction * (-ray.Origin.Y / ray.Direction.Y), Vector3.yAxis
 end
 
 -- Humanoid:MoveTo gives up after 8 seconds, so keep re-issuing until the hero gets there or gets a new order.
@@ -274,21 +282,39 @@ local function moveHero(hum: Humanoid, pos: Vector3)
 	end)
 end
 
-local function marker(pos: Vector3)
+-- A ring flat on the clicked surface (normal n), and an arrow over it that grows, its tip on the spot.
+local function marker(pos: Vector3, n: Vector3)
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 	p.Shape = Enum.PartType.Cylinder
 	p.Material = Enum.Material.Neon
 	p.Color = Color3.fromRGB(120, 255, 120)
 	p.Size = Vector3.new(0.2, 6, 6)
-	p.CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+	local side = if math.abs(n.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis
+	p.CFrame = CFrame.fromMatrix(pos + n * 0.2, n, n:Cross(side).Unit) -- a cylinder's axis is its X: along the normal
+	local arrow = Instance.new("BillboardGui")
+	arrow.Adornee, arrow.AlwaysOnTop, arrow.LightInfluence = p, true, 0
+	arrow.Size = UDim2.fromScale(1, 1) -- in studs
+	arrow.StudsOffsetWorldSpace = Vector3.new(0, 0.5, 0)
+	local glyph = Instance.new("TextLabel")
+	glyph.BackgroundTransparency, glyph.Size, glyph.TextScaled = 1, UDim2.fromScale(1, 1), true
+	glyph.Text, glyph.Font = "▼", Enum.Font.GothamBold
+	glyph.TextColor3, glyph.TextStrokeTransparency = Color3.fromRGB(120, 255, 120), 0
+	glyph.Parent = arrow
+	arrow.Parent = p
 	p.Parent = workspace
 	TweenService:Create(p, TweenInfo.new(0.5), { Size = Vector3.new(0.2, 1, 1), Transparency = 1 }):Play()
-	Debris:AddItem(p, 0.6)
+	local grow = TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	TweenService:Create(arrow, grow, { Size = UDim2.fromScale(6, 6), StudsOffsetWorldSpace = Vector3.new(0, 3, 0) }):Play()
+	TweenService:Create(glyph, TweenInfo.new(0.4, Enum.EasingStyle.Linear, Enum.EasingDirection.In, 0, false, 0.6), {
+		TextTransparency = 1,
+		TextStrokeTransparency = 1,
+	}):Play()
+	Debris:AddItem(p, 1.1)
 end
 
 local function orderMove(screen: Vector2)
-	local pos = ground(screen)
+	local pos, normal = ground(screen)
 	if not pos or next(selected) == nil then
 		return
 	end
@@ -306,7 +332,7 @@ local function orderMove(screen: Vector2)
 	if #ids > 0 then
 		command:FireServer(ids, pos)
 	end
-	marker(pos)
+	marker(pos, normal)
 end
 
 local function setOn(value: boolean)

@@ -10,6 +10,7 @@ local Bugs = require(script.Parent.Bugs)
 local HeroBody = require(script.Parent.HeroBody)
 local Session = require(script.Parent.Session)
 local Abilities = require(script.Parent.Abilities)
+local Nav = require(script.Parent.Nav)
 
 local ALLY = Config.AllyFaction
 local list = Bugs.aiHeroes
@@ -94,7 +95,26 @@ local function scanEnemies(stash: Vector3)
 end
 
 -- Re-sent anyway every few seconds: Humanoid:MoveTo gives up after 8.
+-- Round clumps by the same grid generals path over (Nav, docs/mobility-plan.md section 9), not Roblox's
+-- PathfindingService: when the straight way is blocked it walks to the next corner of a Nav path to the goal.
+-- shortcut: AI heroes walk round clumps, never climb them (players' climbing heroes do, HeroClimb).
 local function moveTo(ai, hum: Humanoid, goal: Vector3)
+	local root = hum.RootPart
+	if root and not Nav.clear(root.Position.X, root.Position.Z, goal.X, goal.Z) then
+		local pos = root.Position
+		local key = (goal.X // 4) * 100003 + goal.Z // 4
+		if ai.pathKey ~= key or os.clock() - (ai.pathAt or 0) > 2 then
+			-- (to the open ground by it: a goal on a wall is in the wall's cells)
+			ai.path, ai.pathI, ai.pathKey, ai.pathAt = Nav.path(pos.X, pos.Z, Nav.free(goal.X, goal.Z)), 1, key, os.clock()
+		end
+		local p = ai.path
+		while p and ai.pathI * 2 < #p and (p[ai.pathI * 2 - 1] - pos.X) ^ 2 + (p[ai.pathI * 2] - pos.Z) ^ 2 < 9 do
+			ai.pathI += 1 -- reached this corner: on to the next
+		end
+		if p and ai.pathI * 2 <= #p then
+			goal = Vector3.new(p[ai.pathI * 2 - 1], goal.Y, p[ai.pathI * 2])
+		end
+	end
 	local now = os.clock()
 	if not ai.goal or (ai.goal - goal).Magnitude > 2 or now - ai.goalAt > 4 then
 		ai.goal, ai.goalAt = goal, now

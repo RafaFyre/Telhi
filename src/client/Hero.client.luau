@@ -260,7 +260,7 @@ end
 local SHOT = "rbxassetid://120199496780539" -- hero_fly_rifle
 local function shotFx(gun)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-	if not root or player:GetAttribute("Ammo") == "RELOADING" then
+	if not root or player:GetAttribute("Ammo") == "RELOADING" or player:GetAttribute("Settled") == false then
 		return -- the server won't fire it
 	end
 	local sound = Instance.new("Sound")
@@ -348,8 +348,10 @@ local function showHud()
 	statusLabel.Visible = mode ~= nil and mode ~= "ProvingGrounds" and player:GetAttribute("Strategic") == true -- the arena has no waves
 end
 player:GetAttributeChangedSignal("Strategic"):Connect(showHud)
+local held: { [string]: boolean } = {} -- actions whose key or button is down right now
 local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInputType)
 	ContextActionService:BindAction(name, function(_, state)
+		held[name] = state == Enum.UserInputState.Begin
 		if state == Enum.UserInputState.Begin then
 			fn()
 			advance(name)
@@ -359,49 +361,63 @@ local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInp
 	ContextActionService:SetTitle(name, name)
 end
 
-local function bindAll()
-	bind("Strike", function()
-		if player:GetAttribute("Strategic") then
-			return -- clicks select units in Strategic View
+local function strikeNow()
+	if player:GetAttribute("Strategic") then
+		return -- clicks select units in Strategic View
+	end
+	local hero = Heroes.active(player)
+	local gun = hero.gun
+	local cooldownLeft = (if gun then gun.rate else STRIKE_COOLDOWN) - (os.clock() - lastSwing)
+	if cooldownLeft > 0 then
+		-- Matches the server's cooldown, so the swing you see is a swing that lands. A keyframed hero (Kett) keeps
+		-- one strike clicked mid-swing and throws it when the cooldown ends, the next swing starting from where
+		-- the last one is (BugAnim). The 0.05 s margin keeps it clear of the server's own cooldown check.
+		if hero.poses and not strikeQueued then
+			strikeQueued = true
+			task.delay(cooldownLeft + 0.05, function()
+				strikeQueued = false
+				if Heroes.active(player) == hero and not player:GetAttribute("Strategic") then
+					lastSwing = os.clock()
+					strike:FireServer()
+					swingFx()
+				end
+			end)
 		end
+		return
+	end
+	lastSwing = os.clock()
+	if gun then
+		-- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
+		-- Mouse locked: through the raised reticle instead (Heroes.GUN_AIM_Y), out to the sky if nothing's there.
+		local aim = mouse.Hit.Position
+		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+			local cam = workspace.CurrentCamera
+			local ray = cam:ViewportPointToRay(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * Heroes.GUN_AIM_Y)
+			local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
+			aim = if hit then hit.Position else ray.Origin + ray.Direction * 1000
+		end
+		shotFx(gun)
+		strike:FireServer(aim)
+	else
+		strike:FireServer()
+		swingFx()
+	end
+end
+
+-- Holding the strike down keeps attacking, a swing or shot each time the cooldown allows.
+task.spawn(function()
+	while true do
+		task.wait()
 		local hero = Heroes.active(player)
-		local gun = hero.gun
-		local cooldownLeft = (if gun then gun.rate else STRIKE_COOLDOWN) - (os.clock() - lastSwing)
-		if cooldownLeft > 0 then
-			-- Matches the server's cooldown, so the swing you see is a swing that lands. A keyframed hero (Kett) keeps
-			-- one strike clicked mid-swing and throws it when the cooldown ends, the next swing starting from where
-			-- the last one is (BugAnim). The 0.05 s margin keeps it clear of the server's own cooldown check.
-			if hero.poses and not strikeQueued then
-				strikeQueued = true
-				task.delay(cooldownLeft + 0.05, function()
-					strikeQueued = false
-					if Heroes.active(player) == hero and not player:GetAttribute("Strategic") then
-						lastSwing = os.clock()
-						strike:FireServer()
-						swingFx()
-					end
-				end)
-			end
-			return
+		local rate = if hero.gun then hero.gun.rate else STRIKE_COOLDOWN
+		if held.Strike and not strikeQueued and os.clock() - lastSwing >= rate + 0.05 then -- as the queued strike: clear of the server check
+			strikeNow()
 		end
-		lastSwing = os.clock()
-		if gun then
-			-- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
-			-- Mouse locked: through the raised reticle instead (Heroes.GUN_AIM_Y), out to the sky if nothing's there.
-			local aim = mouse.Hit.Position
-			if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-				local cam = workspace.CurrentCamera
-				local ray = cam:ViewportPointToRay(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * Heroes.GUN_AIM_Y)
-				local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
-				aim = if hit then hit.Position else ray.Origin + ray.Direction * 1000
-			end
-			shotFx(gun)
-			strike:FireServer(aim)
-		else
-			strike:FireServer()
-			swingFx()
-		end
-	end, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
+	end
+end)
+
+local function bindAll()
+	bind("Strike", strikeNow, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
 
 	bind("Ability", function()
 		useAbility(1)
@@ -435,6 +451,7 @@ local function onMode()
 	else
 		for _, name in ACTIONS do
 			ContextActionService:UnbindAction(name)
+			held[name] = nil -- a release while unbound never arrives
 		end
 	end
 	showHud()

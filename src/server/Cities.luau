@@ -45,6 +45,9 @@ function Cities.decide(plr: Player)
 		return
 	end
 	local data = Cities.joinData(plr)
+	if data and typeof(data.city) == "string" and WorldMap.byId[data.city] then
+		ReplicatedStorage:SetAttribute("CityId", data.city) -- before ServerKind: World.build waits on that, then reads this
+	end
 	ReplicatedStorage:SetAttribute("ServerKind", if data and data.campaign then "campaign" else "city")
 end
 

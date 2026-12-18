@@ -68,7 +68,7 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 	cross.Position = UDim2.fromScale(0.5, if Heroes.active(player).gun then Heroes.GUN_AIM_Y else 0.5)
 	local look = workspace.CurrentCamera.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude > 1e-3 then
+	if flat.Magnitude > 1e-3 and not (char :: Model):GetAttribute("Climbing") then -- on a wall HeroClimb turns it
 		local r = root :: BasePart
 		r.CFrame = CFrame.lookAt(r.Position, r.Position + flat)
 	end

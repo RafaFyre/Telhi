@@ -1,0 +1,4 @@
+{
+  "name": "ClumpTool",
+  "tree": { "$path": "plugins/ClumpTool" }
+}

@@ -104,6 +104,7 @@ local function endObjective()
 		end
 		war.obj = nil
 	end
+	Bugs.objective = nil
 end
 
 function Director.stop()
@@ -279,6 +280,7 @@ local function stepObjective(now: number, dt: number)
 			local id = KIND_IDS[rng:NextInteger(1, #KIND_IDS)]
 			obj = { i = i, id = id, kind = KINDS[id], ends = now + WAR.objective.kinds[id].last, held = 0 }
 			war.obj = obj
+			Bugs.objective = pois[i].Position -- generals fight over it (Tactics.luau)
 			pois[i].Color, pois[i].Material = POI_LIT, Enum.Material.Neon
 			if obj.kind.start then
 				obj.kind.start(obj)

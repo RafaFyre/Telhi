@@ -11,11 +11,15 @@
 --   volleys   VOLLEY bytes each: "block A shot n shells at block B" (band 4 shooters)
 --   regiments REGIMENT bytes each: a whole wing past band 5
 --   goneR     u16 ids: regiments gone (split back into blocks, routed off the field)
+--   onto      ONTO bytes each: the surface (Surfaces.luau) of a live bug in this packet that isn't on the ground
+--   ontoB     ONTO bytes each: the same for a block in this packet (blocks or moved)
+-- A bug or block with no onto record is on the ground, where its x, z are world x, z; on any other surface they're
+-- its u, v there (docs/mobility-plan.md section 7).
 local Config = require(script.Parent.Config)
 
 local BugNet = {}
 
-BugNet.LIVE, BugNet.BLOCK, BugNet.SHORT, BugNet.VOLLEY, BugNet.REGIMENT = 14, 16, 10, 6, 18
+BugNet.LIVE, BugNet.BLOCK, BugNet.SHORT, BugNet.VOLLEY, BugNet.REGIMENT, BugNet.ONTO = 14, 16, 10, 6, 18, 4
 
 -- Bug kinds by index, the same list on server and client.
 BugNet.kinds = { Config.General, table.unpack(Config.Enemies) }
@@ -37,7 +41,7 @@ end
 
 -- live: { id, kind, owner (BugOwner index, 0 none), ally, x, z, hp (share of max), attacks, h (height), block (id, 0
 -- none), slot (rank in its block) }. Layout: u16 id, u8 kind, u8 owner + 128 if allied, i16 x, i16 z, u8 hp (1-255
--- while alive), u8 attacks (wraps), u8 height (quarter studs), u16 block, u8 slot.
+-- while alive), u8 attacks (wraps), u8 height (half studs, up to 127: a fall off a tall clump), u16 block, u8 slot.
 local function writeLive(buf: buffer, at: number, r)
 	buffer.writeu16(buf, at, r.id)
 	buffer.writeu8(buf, at + 2, r.kind)
@@ -46,7 +50,7 @@ local function writeLive(buf: buffer, at: number, r)
 	buffer.writei16(buf, at + 6, quarter(r.z))
 	buffer.writeu8(buf, at + 8, math.clamp(math.ceil(r.hp * 255), 1, 255))
 	buffer.writeu8(buf, at + 9, r.attacks % 256)
-	buffer.writeu8(buf, at + 10, math.clamp(math.round(r.h * 4), 0, 255))
+	buffer.writeu8(buf, at + 10, math.clamp(math.round(r.h * 2), 0, 255))
 	buffer.writeu16(buf, at + 11, r.block)
 	buffer.writeu8(buf, at + 13, math.clamp(r.slot, 0, 255))
 end
@@ -55,7 +59,7 @@ local function readLive(buf: buffer, at: number)
 	return {
 		id = buffer.readu16(buf, at), kind = buffer.readu8(buf, at + 2), owner = o % 128, ally = o >= 128,
 		x = buffer.readi16(buf, at + 4) / 4, z = buffer.readi16(buf, at + 6) / 4, hp = buffer.readu8(buf, at + 8) / 255,
-		attacks = buffer.readu8(buf, at + 9), h = buffer.readu8(buf, at + 10) / 4,
+		attacks = buffer.readu8(buf, at + 9), h = buffer.readu8(buf, at + 10) / 2,
 		block = buffer.readu16(buf, at + 11), slot = buffer.readu8(buf, at + 13),
 	}
 end
@@ -145,11 +149,21 @@ local function readRegiment(buf: buffer, at: number)
 	}
 end
 
+-- onto: { id, s }. Layout: u16 id (a bug's or a block's), u16 surface.
+local function writeOnto(buf: buffer, at: number, r)
+	buffer.writeu16(buf, at, r.id)
+	buffer.writeu16(buf, at + 2, r.s)
+end
+local function readOnto(buf: buffer, at: number)
+	return { id = buffer.readu16(buf, at), s = buffer.readu16(buf, at + 2) }
+end
+
 local SECTIONS = {
 	{ "dead", 2 }, { "live", BugNet.LIVE, writeLive, readLive }, { "blocks", BugNet.BLOCK, writeBlock, readBlock },
 	{ "moved", BugNet.SHORT, writeShort, readShort },
 	{ "goneB", 2 }, { "volleys", BugNet.VOLLEY, writeVolley, readVolley },
 	{ "regiments", BugNet.REGIMENT, writeRegiment, readRegiment }, { "goneR", 2 },
+	{ "onto", BugNet.ONTO, writeOnto, readOnto }, { "ontoB", BugNet.ONTO, writeOnto, readOnto },
 }
 
 -- p: { time, dead, live, blocks, goneB, volleys, regiments, goneR } (lists; missing ones are empty).
@@ -213,8 +227,11 @@ function BugNet.selfTest()
 		moved = { { id = 9, alive = 13, x = -4.25, z = 7, vx = -1.5, vz = 0 } },
 		regiments = { { id = 3, ally = true, count = 100008, x1 = 0, z1 = 0, x2 = 300, z2 = -5, vx = 0, vz = 2, state = 1 } },
 		goneR = { 5 },
+		onto = { { id = 65000, s = 9887 } },
 	})
-	assert(buffer.len(buf) == 8 + 2 * 8 + 2 * 2 + 14 + 16 + 10 + 6 + 18 + 2, "packet size")
+	assert(buffer.len(buf) == 8 + 2 * 10 + 2 * 2 + 14 + 16 + 10 + 6 + 18 + 2 + 4, "packet size")
+	local o = BugNet.unpack(buf)
+	assert(o.onto[1].id == 65000 and o.onto[1].s == 9887 and #o.ontoB == 0, "onto")
 	local s = BugNet.unpack(buf).moved[1]
 	assert(s.id == 9 and s.alive == 13 and s.x == -4.25 and s.z == 7 and s.vx == -1.5 and s.vz == 0, "short block record")
 	local p = BugNet.unpack(buf)
@@ -222,7 +239,7 @@ function BugNet.selfTest()
 	local l = p.live[1]
 	assert(l.id == 65000 and l.kind == 3 and l.owner == 25 and l.ally and l.block == 4000 and l.slot == 17, "live ids")
 	assert(math.abs(l.x + 1500.3) <= 0.125 and math.abs(l.z - 812.6) <= 0.125, "live position")
-	assert(math.abs(l.hp - 0.5) < 0.01 and l.attacks == 300 % 256 and math.abs(l.h - 3.3) <= 0.125, "live hp, attacks, height")
+	assert(math.abs(l.hp - 0.5) < 0.01 and l.attacks == 300 % 256 and math.abs(l.h - 3.3) <= 0.25, "live hp, attacks, height")
 	local b = p.blocks[1]
 	assert(b.id == 9 and not b.ally and b.alive == 20 and b.kind == 2 and b.state == 2, "block ids")
 	assert(b.x == 10 and b.z == -20 and b.vx == 3.5 and b.vz == -32 and math.abs(b.facing - math.pi) < 0.03, "block motion")

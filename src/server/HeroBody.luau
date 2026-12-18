@@ -1,8 +1,10 @@
 -- Builds a player's character from their hero's model (Models/Heroes): the Roblox avatar is never loaded.
 -- A Humanoid drives an invisible root box, so walking, jumping, controls and camera are Roblox's own; the model is
 -- welded to the box and only rides along, so its shape is free.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 local HeroBody = {}
 
@@ -107,6 +109,51 @@ function HeroBody.spawn(plr: Player, hero, at: CFrame): (Model, Humanoid)
 	end
 	char.HumanoidRootPart:SetNetworkOwner(plr) -- the client moves it, like a normal character
 	return char, hum
+end
+
+-- Falls (docs/mobility-plan.md sections 2 and 9): a hero takes 1 damage for every FALL studs it drops, through any
+-- armor, as bugs do. A player's hero on a wall or wire (its client says which, HeroClimb) isn't falling: the server
+-- believes it while the root is near that surface.
+local FALL = 10
+local surfaceRemote = Instance.new("RemoteEvent")
+surfaceRemote.Name = "HeroSurface"
+surfaceRemote.Parent = ReplicatedStorage
+local surfaceOf = {} :: { [Player]: number }
+surfaceRemote.OnServerEvent:Connect(function(plr, s)
+	if typeof(s) == "number" and s == s and (s == 0 or Surfaces.list[s] ~= nil) then
+		surfaceOf[plr] = s
+	end
+end)
+Players.PlayerRemoving:Connect(function(plr)
+	surfaceOf[plr] = nil
+end)
+
+local tops = setmetatable({}, { __mode = "k" }) :: { [BasePart]: number } -- root -> highest it's been since it left the floor
+local floorRays = RaycastParams.new()
+floorRays.FilterType = Enum.RaycastFilterType.Exclude
+
+-- Once a tick (Main): heroes as Bugs.heroes() gives them.
+function HeroBody.falls(heroes)
+	local chars = {}
+	for _, h in heroes do
+		table.insert(chars, h.root.Parent)
+	end
+	floorRays.FilterDescendantsInstances = chars
+	for _, h in heroes do
+		local root, y = h.root, h.root.Position.Y
+		local s = if typeof(h.owner) == "Instance" then surfaceOf[h.owner] or 0 else 0
+		local on = Surfaces.list[s]
+		local held = on ~= nil and s ~= 0 and math.abs(on.cf:PointToObjectSpace(root.Position).Y) < HeroBody.ROOT_Y + 3
+		if held or workspace:Raycast(root.Position, Vector3.new(0, -(HeroBody.ROOT_Y + 0.6), 0), floorRays) then
+			local top = tops[root]
+			if top and top - y >= FALL and h.hum.Health > 0 then
+				h.hum:TakeDamage((top - y) // FALL)
+			end
+			tops[root] = nil
+		else
+			tops[root] = math.max(tops[root] or y, y)
+		end
+	end
 end
 
 return HeroBody

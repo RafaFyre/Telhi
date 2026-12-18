@@ -8,6 +8,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local Tactics = require(script.Parent.Tactics)
+local Keywords = require(ReplicatedStorage.Shared.Keywords)
 
 local G = Config.General
 local F = Config.Field
@@ -59,8 +61,17 @@ end
 local history = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: { number } }
 local HISTORY = 3 -- seconds (one sample per think)
 local quietCount = -1 -- blocks last guarding with nothing to do; same count and still quiet = nothing to redo
-local forming = nil -- the block its newest creeps gather in, by the stash
+local lastObjective = nil -- a new objective (or none) is something to redo too: shields go to its alley (Tactics)
+-- The blocks its newest creeps gather in, by the stash, one per kind (Tactics sends shields and shooters apart).
+local forming = {} :: { [string]: any }
 local blocks = {} -- its blocks that have taken the field
+
+local function kindOf(b): string
+	if Keywords.has(b.stats, "Armored") or Keywords.has(b.stats, "Heavily Armored") then
+		return "shield"
+	end
+	return if b.stats.ranged then "ranged" else "melee"
+end
 
 function General.think()
 	local stash = Bugs.stash
@@ -102,18 +113,22 @@ function General.think()
 	end
 	-- New creeps fall in by the stash; the block takes the field once full, or after formTime with whoever came.
 	local now = os.clock()
-	forming = forming or Bugs.newBlock(ALLY, stash.pos - Vector3.new(0, 0, stash.radius + 10), 0, -1, true)
 	for _, c in creeps do
 		if not c.block then
-			Bugs.join(forming, c)
+			local kind = kindOf(c)
+			forming[kind] = forming[kind] or Bugs.newBlock(ALLY, stash.pos - Vector3.new(0, 0, stash.radius + 10), 0, -1, true)
+			Bugs.join(forming[kind], c)
 		end
 	end
-	if #forming.members >= F.size or (#forming.members > 0 and now - forming.since > F.formTime) then
-		forming.forming, forming.started = nil, #forming.members
-		table.insert(blocks, forming)
-		forming = Bugs.newBlock(ALLY, Vector3.new(forming.cx, 0, forming.cz), 0, -1, true)
-	elseif #forming.members == 0 then
-		forming.since = now
+	for kind, k in forming do
+		if #k.members >= F.size or (#k.members > 0 and now - k.since > F.formTime) then
+			k.forming, k.started = nil, #k.members
+			k.ranged, k.shield = kind == "ranged", kind == "shield"
+			table.insert(blocks, k)
+			forming[kind] = Bugs.newBlock(ALLY, Vector3.new(k.cx, 0, k.cz), 0, -1, true)
+		elseif #k.members == 0 then
+			k.since = now
+		end
 	end
 	local live = {}
 	for _, k in blocks do
@@ -164,10 +179,12 @@ function General.think()
 		end
 	end
 
-	if #jobs == 0 and #blocks == quietCount then
+	if #jobs == 0 and #blocks == quietCount and Bugs.objective == lastObjective then
+		Tactics.general(blocks)
 		return -- already ringing the stash, no new block to place
 	end
 	quietCount = if #jobs == 0 then #blocks else -1
+	lastObjective = Bugs.objective
 
 	-- Most urgent first; each takes its nearest free blocks (distances worked out once per job, not per comparison),
 	-- side by side across the threat's line, facing it.
@@ -207,6 +224,7 @@ function General.think()
 		local fx, fz = math.cos(a), math.sin(a)
 		send(blk, stash.pos + Vector3.new(fx * r, 0, fz * r), fx, fz)
 	end
+	Tactics.general(blocks) -- shooters onto roofs near their posts, shields to the objective's alley
 end
 
 task.spawn(function()

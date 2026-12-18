@@ -48,7 +48,12 @@ function read(file) {
 		if (name === "END") break;
 		const d = cl === 0 ? raw : raw.readUInt32BE(0) === 0x28b52ffd ? zlib.zstdDecompressSync(raw) : lz4(raw, ul);
 		let q = 0;
-		const str = () => { const l = d.readUInt32LE(q); q += 4; return d.toString("utf8", (q += l) - l, q); };
+		// Text comes back as UTF-8; binary (attributes, tags) byte for byte (latin1), which write() sends out as base64.
+		const str = () => {
+			const l = d.readUInt32LE(q); q += 4;
+			const raw = d.subarray(q, (q += l)), t = raw.toString("utf8");
+			return Buffer.from(t, "utf8").equals(raw) && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(t) ? t : raw.toString("latin1");
+		};
 		if (name === "INST") {
 			const id = d.readUInt32LE(0); q = 4;
 			const className = str(); q += 1;
@@ -110,6 +115,9 @@ function write(insts, rootRef, newName, renames) {
 			if (prop === "Name") {
 				const name = ref === rootRef && newName ? newName : renames[v] || v;
 				out.push(`${p}<string name="Name">${esc(name)}</string>`);
+			} else if (type === "string" && /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v)) {
+				// Binary in a string slot (AttributesSerialize, Tags): XML can't hold it, so base64 as Roblox writes it.
+				out.push(`${p}<BinaryString name="${prop}">${Buffer.from(v, "latin1").toString("base64")}</BinaryString>`);
 			} else if (type === "string") out.push(`${p}<string name="${prop}">${esc(v)}</string>`);
 			else if (type === "bool" || type === "int" || type === "token") out.push(`${p}<${type} name="${prop}">${v}</${type}>`);
 			else if (type === "float") out.push(`${p}<float name="${prop}">${num(v)}</float>`);

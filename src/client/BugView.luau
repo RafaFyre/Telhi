@@ -21,6 +21,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local BugNet = require(ReplicatedStorage.Shared.BugNet)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces) -- filled by SurfaceView once the server's boxes arrive
 
 -- Full models at once: your Nearby detail setting (Settings.client.luau, the bugs the server sends at 10 Hz), but
 -- never more than MAX_RIGS (the user's call, 2026-12-17); the rest of the 10 Hz bugs draw as flipbooks.
@@ -325,6 +326,7 @@ local function rigKey(v): number
 	return v.kind * 2 + (if v.ally then 1 else 0)
 end
 
+local rigFrame -- (v, now) -> CFrame, with the surface helpers below
 local function makeRig(v)
 	local look = looks[v.kind]
 	local m = table.remove(freeRigs[rigKey(v)] or {})
@@ -359,8 +361,7 @@ local function makeRig(v)
 		BugView.select(v.id, true)
 	end
 	-- Stand it where the bug is before BugAnim sees it, so it doesn't read the jump from the origin as walking.
-	local at = CFrame.new(BugView.position(v, os.clock())) * CFrame.Angles(0, v.yaw, 0) * look.tilt
-	m:PivotTo(at * body.CFrame:Inverse() * m:GetPivot())
+	m:PivotTo(rigFrame(v, os.clock()) * body.CFrame:Inverse() * m:GetPivot())
 	m.Parent = folder -- BugAnim picks it up from here
 end
 
@@ -430,22 +431,54 @@ local function blockXZ(b, now: number): (number, number)
 	return b.x + b.vx * t, b.z + b.vz * t
 end
 
--- A slot's place in a block's ranks, as Bugs.place on the server.
-local function placeOf(b, slot: number, now: number): (number, number)
+-- A slot's place in a block's ranks, as Bugs.spot on the server (Surfaces.place: wrapped over edges, single file on a
+-- wire): its surface (0 the ground) and u, v there (world x, z on the ground).
+local function spotOf(b, slot: number, now: number): (number, number, number)
 	local x, z = blockXZ(b, now)
-	local fx, fz = math.sin(b.facing), math.cos(b.facing)
-	local files = F.files
-	local right, back = ((slot - 1) % files - (files - 1) / 2) * F.spacing, (slot - 1) // files * F.spacing
-	return x - fz * right - fx * back, z + fx * right - fz * back
+	return Surfaces.place(b.s or 0, x, z, math.sin(b.facing), math.cos(b.facing), slot, F.files, F.spacing)
+end
+
+-- The same, world x, z.
+local function placeOf(b, slot: number, now: number): (number, number)
+	local s, u, v = spotOf(b, slot, now)
+	if s == 0 then
+		return u, v
+	end
+	local p = Surfaces.frame(s, u, v, 0).Position
+	return p.X, p.Z
+end
+
+-- Where v is on its surface now: x, z (u, v off the ground) and its height off it, between its last two records.
+local function glide(v, now: number): (number, number, number)
+	local a = math.clamp((now - v.t0) / (v.t1 - v.t0), 0, 1)
+	return v.x0 + (v.x1 - v.x0) * a, v.z0 + (v.z1 - v.z0) * a, v.h0 + (v.h1 - v.h0) * a
+end
+
+-- Where v stands, as a CFrame turned to its surface (Surfaces.frame), blending over TURN from the turn it had
+-- when it last crossed onto another surface.
+local TURN = 0.15
+local function surfaceFrame(v, now: number): CFrame
+	local cf
+	if v.layout then
+		local s, x, z = spotOf(v.layout, v.slot, now)
+		cf = Surfaces.frame(s, x, z, looks[v.kind].y)
+	else
+		local x, z, h = glide(v, now)
+		cf = Surfaces.frame(v.s, x, z, looks[v.kind].y + h)
+	end
+	if v.turnAt and now - v.turnAt < TURN then
+		cf = CFrame.new(cf.Position) * v.turn0:Lerp(cf.Rotation, (now - v.turnAt) / TURN)
+	end
+	return cf
 end
 
 function BugView.position(v, now: number): Vector3
-	if v.layout then
-		local x, z = placeOf(v.layout, v.slot, now)
-		return Vector3.new(x, looks[v.kind].y, z)
-	end
-	local a = math.clamp((now - v.t0) / (v.t1 - v.t0), 0, 1)
-	return Vector3.new(v.x0 + (v.x1 - v.x0) * a, looks[v.kind].y + v.h0 + (v.h1 - v.h0) * a, v.z0 + (v.z1 - v.z0) * a)
+	return surfaceFrame(v, now).Position
+end
+
+-- A rig's body: on its surface, turned to its heading there.
+function rigFrame(v, now: number): CFrame
+	return surfaceFrame(v, now) * CFrame.Angles(0, v.yaw, 0) * looks[v.kind].tilt
 end
 
 function BugView.select(id: number, on: boolean)
@@ -519,12 +552,18 @@ local function dropMesh(b)
 	end
 end
 local function meshFrame(b, now: number): (CFrame, Vector3)
-	local ranks = math.max(1, math.ceil(b.alive / F.files))
-	local depth, width = ranks * F.spacing, math.min(b.alive, F.files) * F.spacing
+	local s = Surfaces.list[b.s or 0]
+	local wire = s ~= nil and s.kind == Surfaces.WIRE
+	local ranks = if wire then math.max(1, b.alive) else math.max(1, math.ceil(b.alive / F.files))
+	local depth, width = ranks * F.spacing, if wire then 0.6 else math.min(b.alive, F.files) * F.spacing
 	local x, z = blockXZ(b, now)
 	local fx, fz = math.sin(b.facing), math.cos(b.facing)
 	local cx, cz = x - fx * (depth - F.spacing) / 2, z - fz * (depth - F.spacing) / 2
-	return CFrame.lookAt(Vector3.new(cx, 0.6, cz), Vector3.new(cx + fx, 0.6, cz + fz)), Vector3.new(width, 1.2, depth)
+	local cf = CFrame.lookAt(Vector3.new(cx, 0.6, cz), Vector3.new(cx + fx, 0.6, cz + fz))
+	if s and s.kind ~= Surfaces.GROUND then
+		cf = s.cf * cf -- in its surface's plane (shortcut: a slab doesn't bend over an edge as its members do)
+	end
+	return cf, Vector3.new(width, if wire then 0.6 else 1.2, depth)
 end
 
 local function cardFrame(r, now: number): (CFrame, Vector3)
@@ -634,8 +673,25 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 			attackSound(looks[v.kind] or looks[1], from.x, from.z, false, now)
 		end
 	end
+	local ontoB = {}
+	for _, o in p.ontoB do
+		ontoB[o.id] = o.s
+	end
+	for _, list in { p.blocks, p.moved } do
+		for _, r in list do
+			local b = BugView.blocks[r.id]
+			if b then
+				b.s = ontoB[r.id] or 0
+			end
+		end
+	end
+	local onto = {}
+	for _, o in p.onto do
+		onto[o.id] = o.s
+	end
 	for _, r in p.live do
 		local id, kind, owner, ally, x, z, hp, attacks, h = r.id, r.kind, r.owner, r.ally, r.x, r.z, r.hp, r.attacks, r.h
+		local s = onto[id] or 0
 		local v = BugView.bugs[id]
 		if v and v.kind ~= kind then
 			remove(id) -- the id was reused by a bug of another kind
@@ -644,7 +700,7 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 		-- Glide to the record over about the time the next one should take (10 Hz near, 2 Hz further).
 		local gap = if v then math.clamp(now - v.recvAt, 0.1, 1) else 0.1
 		if not v then
-			v = { id = id, kind = kind, owner = owner, ally = ally, x0 = x, z0 = z, h0 = h, t0 = now, x1 = x, z1 = z, h1 = h, t1 = now + gap, yaw = 0, hp = hp, attacks = attacks, block = r.block, slot = r.slot }
+			v = { id = id, kind = kind, owner = owner, ally = ally, s = s, x0 = x, z0 = z, h0 = h, t0 = now, x1 = x, z1 = z, h1 = h, t1 = now + gap, yaw = 0, hp = hp, attacks = attacks, block = r.block, slot = r.slot }
 			-- Taking over from its layout entry: start where that one stood, facing its block's way.
 			local b = BugView.blocks[r.block]
 			if b then
@@ -654,12 +710,17 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 			claim(v)
 			takeDot(v) -- the next tier pass may promote it
 		else
-			local q = BugView.position(v, now)
-			local mx, mz = x - q.X, z - q.Z
+			local qx, qz, qh = glide(v, now)
+			if s ~= v.s then
+				-- Onto another surface: its u, v don't carry over, so it starts there, rolling over to its new up.
+				v.turn0, v.turnAt = surfaceFrame(v, now).Rotation, now
+				v.s, qx, qz, qh = s, x, z, h
+			end
+			local mx, mz = x - qx, z - qz
 			if mx * mx + mz * mz > 0.01 and h == 0 and v.h1 == 0 then
 				v.yaw = math.atan2(-mx, -mz) -- face where it's walking; models face -Z (not where it's thrown)
 			end
-			v.x0, v.z0, v.h0, v.t0, v.x1, v.z1, v.h1, v.t1 = q.X, q.Z, q.Y - looks[kind].y, now, x, z, h, now + gap
+			v.x0, v.z0, v.h0, v.t0, v.x1, v.z1, v.h1, v.t1 = qx, qz, qh, now, x, z, h, now + gap
 			v.owner = owner
 			if v.block ~= r.block or v.slot ~= r.slot then
 				unclaim(v)
@@ -749,7 +810,7 @@ local function layoutBlocks(now: number)
 			dropBlock(id)
 			continue
 		end
-		local x, z = blockXZ(b, now)
+		local x, z = placeOf(b, 1, now) -- world x, z (a block on a surface has u, v)
 		dist[b] = (x - cam.X) ^ 2 + (z - cam.Z) ^ 2
 		order[#order + 1] = b
 	end
@@ -945,7 +1006,7 @@ RunService.Heartbeat:Connect(function()
 		if v.body then
 			rigs += 1
 			parts[#parts + 1] = v.body
-			cframes[#cframes + 1] = CFrame.new(BugView.position(v, now)) * CFrame.Angles(0, v.yaw, 0) * looks[v.kind].tilt
+			cframes[#cframes + 1] = rigFrame(v, now)
 		elseif v.flip then
 			flips += 1
 			if moveFlips then
@@ -971,7 +1032,7 @@ RunService.Heartbeat:Connect(function()
 		local cam = workspace.CurrentCamera.CFrame.Position
 		for _, b in BugView.blocks do
 			if b.mesh then
-				local x, z = blockXZ(b, now)
+				local x, z = placeOf(b, 1, now)
 				local close = (x - cam.X) ^ 2 + (z - cam.Z) ^ 2 < MESH_NEAR * MESH_NEAR
 				if (close and near) or (not close and far) then
 					local cf, size = meshFrame(b, now)
@@ -1002,13 +1063,13 @@ RunService.Heartbeat:Connect(function()
 	-- heavy hero shoulders through troops. Your share is moved here because your client walks your hero; the bug's
 	-- share, and AI heroes', on the server (Bugs.step). Bugs in the air don't block.
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root then
+	if root and not (player.Character :: Model):GetAttribute("Climbing") then -- on a wall it bumps no one (HeroClimb)
 		local p = root.Position
 		local hit = math.max(root.Size.X, root.Size.Z) / 2
 		local mass = Heroes.active(player).mass
 		local x, z = p.X, p.Z
 		for _, v in bumpable do
-			if BugView.bugs[v.id] == v and v.h1 == 0 then -- still alive, and on the ground
+			if BugView.bugs[v.id] == v and v.h1 == 0 and (v.s or 0) == 0 then -- still alive, and on the ground
 				local b = BugView.position(v, now)
 				local look = looks[v.kind]
 				local sep = hit + look.radius

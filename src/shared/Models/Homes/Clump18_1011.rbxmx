@@ -1,0 +1,423 @@
+<roblox version="4">
+  <Item class="Model" referent="RBX0">
+    <Properties>
+      <string name="Name">Clump18_1011</string>
+    </Properties>
+    <Item class="Part" referent="RBX1">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>0</X><Y>5.75</Y><Z>0</Z><R00>0.9962</R00><R01>0</R01><R02>0.0866</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0866</R20><R21>0</R21><R22>0.9962</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">12886136</Color3uint8>
+        <token name="Material">848</token>
+        <Vector3 name="size"><X>16</X><Y>11.5</Y><Z>13.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX2">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>0.5929</X><Y>2.5</Y><Z>6.8243</Z><R00>0.9962</R00><R01>0</R01><R02>0.0866</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0866</R20><R21>0</R21><R22>0.9962</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX3">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>3.7806</X><Y>15</Y><Z>-4.4503</Z><R00>0.9905</R00><R01>0</R01><R02>-0.1376</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.1376</R20><R21>0</R21><R22>0.9905</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">11175010</Color3uint8>
+        <token name="Material">848</token>
+        <Vector3 name="size"><X>11.5</X><Y>7</Y><Z>10</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX4">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-1.466</X><Y>5</Y><Z>-18.665</Z><R00>0.9967</R00><R01>0</R01><R02>0.0812</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0812</R20><R21>0</R21><R22>0.9967</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">13481100</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>16</X><Y>10</Y><Z>16</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX5">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-2.124</X><Y>2.5</Y><Z>-26.7383</Z><R00>0.9967</R00><R01>0</R01><R02>0.0812</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0812</R20><R21>0</R21><R22>0.9967</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX6">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-0.0493</X><Y>22.25</Y><Z>-6.7524</Z><R00>0.9948</R00><R01>0</R01><R02>0.1016</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.1016</R20><R21>0</R21><R22>0.9948</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7897198</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>8</X><Y>7.5</Y><Z>11</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX7">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>2.6735</X><Y>31.25</Y><Z>-3.2257</Z><R00>0.9952</R00><R01>0</R01><R02>0.0977</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0977</R20><R21>0</R21><R22>0.9952</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">12349524</Color3uint8>
+        <token name="Material">848</token>
+        <Vector3 name="size"><X>14</X><Y>10.5</Y><Z>14.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX8">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>9.2622</X><Y>3.75</Y><Z>15.1653</Z><R00>0.9913</R00><R01>0</R01><R02>0.1316</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.1316</R20><R21>0</R21><R22>0.9913</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7897198</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>10</X><Y>7.5</Y><Z>14.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX9">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>10.2294</X><Y>2.5</Y><Z>22.4514</Z><R00>0.9913</R00><R01>0</R01><R02>0.1316</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.1316</R20><R21>0</R21><R22>0.9913</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX10">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-15.1975</X><Y>5.75</Y><Z>-18.3838</Z><R00>0.998</R00><R01>0</R01><R02>-0.064</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.064</R20><R21>0</R21><R22>0.998</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">10511440</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>9.5</X><Y>11.5</Y><Z>12.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX11">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-14.7911</X><Y>2.5</Y><Z>-24.7208</Z><R00>0.998</R00><R01>0</R01><R02>-0.064</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.064</R20><R21>0</R21><R22>0.998</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX12">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-1.9314</X><Y>41</Y><Z>-7.9652</Z><R00>0.9948</R00><R01>0</R01><R02>-0.1014</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.1014</R20><R21>0</R21><R22>0.9948</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">10511440</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>14.5</X><Y>9</Y><Z>10.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX13">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>6.5072</X><Y>5.5</Y><Z>29.8103</Z><R00>0.9996</R00><R01>0</R01><R02>-0.0274</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.0274</R20><R21>0</R21><R22>0.9996</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">10511440</Color3uint8>
+        <token name="Material">848</token>
+        <Vector3 name="size"><X>10</X><Y>11</Y><Z>13.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX14">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>6.3196</X><Y>2.5</Y><Z>36.6578</Z><R00>0.9996</R00><R01>0</R01><R02>-0.0274</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.0274</R20><R21>0</R21><R22>0.9996</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX15">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-18.2816</X><Y>15.5</Y><Z>-14.4591</Z><R00>0.9993</R00><R01>0</R01><R02>-0.0373</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.0373</R20><R21>0</R21><R22>0.9993</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">13481100</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>9.5</X><Y>8</Y><Z>9.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX16">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-0.9486</X><Y>15.75</Y><Z>-20.3205</Z><R00>0.9914</R00><R01>0</R01><R02>0.1308</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.1308</R20><R21>0</R21><R22>0.9914</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">7897198</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>13.5</X><Y>11.5</Y><Z>8.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX17">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-17.8535</X><Y>24</Y><Z>-17.4133</Z><R00>0.9965</R00><R01>0</R01><R02>0.0836</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0836</R20><R21>0</R21><R22>0.9965</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">12886136</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>11</X><Y>9</Y><Z>15</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX18">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>16.4618</X><Y>5.75</Y><Z>-19.2565</Z><R00>0.9991</R00><R01>0</R01><R02>0.0413</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0413</R20><R21>0</R21><R22>0.9991</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">11175010</Color3uint8>
+        <token name="Material">848</token>
+        <Vector3 name="size"><X>13.5</X><Y>11.5</Y><Z>16</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX19">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>16.127</X><Y>2.5</Y><Z>-27.3496</Z><R00>0.9991</R00><R01>0</R01><R02>0.0413</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0413</R20><R21>0</R21><R22>0.9991</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX20">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-29.4927</X><Y>3.5</Y><Z>-20.9433</Z><R00>0.9919</R00><R01>0</R01><R02>0.1268</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.1268</R20><R21>0</R21><R22>0.9919</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9866365</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>10</X><Y>7</Y><Z>14.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX21">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-34.5516</X><Y>2.5</Y><Z>-20.2968</Z><R00>0.9919</R00><R01>0</R01><R02>0.1268</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.1268</R20><R21>0</R21><R22>0.9919</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>0.4</X><Y>5</Y><Z>3</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX22">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>8.6075</X><Y>4</Y><Z>-33.0338</Z><R00>0.9978</R00><R01>0</R01><R02>-0.0661</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.0661</R20><R21>0</R21><R22>0.9978</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">9866365</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>10</X><Y>8</Y><Z>11</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX23">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>8.9776</X><Y>2.5</Y><Z>-38.6216</Z><R00>0.9978</R00><R01>0</R01><R02>-0.0661</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.0661</R20><R21>0</R21><R22>0.9978</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>3</X><Y>5</Y><Z>0.4</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX24">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-21.5181</X><Y>33.25</Y><Z>-22.1734</Z><R00>0.9941</R00><R01>0</R01><R02>-0.1084</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.1084</R20><R21>0</R21><R22>0.9941</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">12886136</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>13.5</X><Y>9.5</Y><Z>12.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX25">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-28.3277</X><Y>31</Y><Z>-22.9161</Z><R00>0.9941</R00><R01>0</R01><R02>-0.1084</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0.1084</R20><R21>0</R21><R22>0.9941</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>0.4</X><Y>5</Y><Z>3</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX26">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>29.0544</X><Y>4.5</Y><Z>-19.8599</Z><R00>0.9973</R00><R01>0</R01><R02>0.0735</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0735</R20><R21>0</R21><R22>0.9973</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">14075040</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>10.5</X><Y>9</Y><Z>9</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX27">
+      <Properties>
+        <string name="Name">Door</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>34.3899</X><Y>2.5</Y><Z>-20.2532</Z><R00>0.9973</R00><R01>0</R01><R02>0.0735</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0735</R20><R21>0</R21><R22>0.9973</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">3943718</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>0.4</X><Y>5</Y><Z>3</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX28">
+      <Properties>
+        <string name="Name">Home</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>7.8991</X><Y>17</Y><Z>26.9286</Z><R00>0.9981</R00><R01>0</R01><R02>0.0616</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>-0.0616</R20><R21>0</R21><R22>0.9981</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">13481100</Color3uint8>
+        <token name="Material">816</token>
+        <Vector3 name="size"><X>9</X><Y>12</Y><Z>9.5</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX29">
+      <Properties>
+        <string name="Name">Pole</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">true</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-14.1259</X><Y>5</Y><Z>-68.7617</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">4602930</Color3uint8>
+        <token name="Material">528</token>
+        <Vector3 name="size"><X>0.6</X><Y>10</Y><Z>0.6</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX30">
+      <Properties>
+        <string name="Name">Wire</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-8.0287</X><Y>27.6</Y><Z>-38.3635</Z><R00>-0.171</R00><R01>-0.0971</R01><R02>0.9805</R02><R10>-0.4937</R10><R11>0.8696</R11><R12>0</R12><R20>-0.8527</R20><R21>-0.484</R21><R22>-0.1967</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">1973790</Color3uint8>
+        <token name="Material">1088</token>
+        <Vector3 name="size"><X>71.3019</X><Y>0.2</Y><Z>0.2</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX31">
+      <Properties>
+        <string name="Name">FlagPole</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-1.9314</X><Y>49.5</Y><Z>-7.9652</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">5263440</Color3uint8>
+        <token name="Material">1088</token>
+        <Vector3 name="size"><X>0.3</X><Y>8</Y><Z>0.3</Z></Vector3>
+      </Properties>
+    </Item>
+    <Item class="Part" referent="RBX32">
+      <Properties>
+        <string name="Name">Flag</string>
+        <bool name="Anchored">true</bool>
+        <bool name="CanCollide">false</bool>
+        <token name="BottomSurface">0</token>
+        <token name="TopSurface">0</token>
+        <CoordinateFrame name="CFrame"><X>-0.2814</X><Y>52.3</Y><Z>-7.9652</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
+        <Color3uint8 name="Color3uint8">12464680</Color3uint8>
+        <token name="Material">1312</token>
+        <Vector3 name="size"><X>3</X><Y>2</Y><Z>0.1</Z></Vector3>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>

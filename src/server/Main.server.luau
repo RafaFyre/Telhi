@@ -25,7 +25,10 @@ CampaignRules.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
 require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
-local stashPart = World.build()
+if Cities.isReserved then
+	Cities.waitKind() -- a city server plays its own city's maps, so it waits for the first arrival to say which city
+end
+local stashPart = World.build(ReplicatedStorage:GetAttribute("CityId"))
 Bugs.stash = { pos = Vector3.new(stashPart.Position.X, 0, stashPart.Position.Z), radius = Config.Stash.radius }
 
 local remote = require(script.Parent.Remote)
@@ -47,6 +50,7 @@ end
 -- Hero basic attack: a frontal sweep from root, or for a ranged hero a shot at `aim` (straight ahead without one).
 -- owner (a Player or an AI hero) keys a gun's clip. plr (optional) sees damage numbers in Proving Grounds. AI heroes
 -- use it too.
+local REACH_UP = 3 -- studs above or below a hero's weapon (or past its root's height) a bug can still be struck
 local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: Player?)
 	if hero.gun then
 		Abilities.shoot(owner, root, hero, aim or root.Position + root.CFrame.LookVector * hero.gun.range)
@@ -85,7 +89,10 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 				for _, bug in Bugs.list do
 					if bug.hp > 0 and bug.faction ~= Config.AllyFaction and not struck[bug] then
 						local size = bug.size
-						if PoseSwing.flatDistance(Bugs.posOf(bug), a, b) <= reach + math.max(size.X, size.Z) / 2 then
+						local p = Bugs.posOf(bug)
+						-- and within REACH_UP studs of the blade's height: a bug high on a wall is out of reach (mobility plan section 6)
+						local gap = math.max(0, math.min(a.Y, b.Y) - p.Y, p.Y - math.max(a.Y, b.Y))
+						if gap <= REACH_UP and PoseSwing.flatDistance(p, a, b) <= reach + math.max(size.X, size.Z) / 2 then
 							struck[bug] = true
 							hits += 1
 							local dealt = Bugs.hit(bug, hero.damage, hero.ap, root.Position, hero.heft)
@@ -100,13 +107,13 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 		end
 		return
 	end
-	local look = root.CFrame.LookVector
 	local hits = 0
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction then
-			local d = Bugs.posOf(b) - root.Position
+			-- in the hero's own frame, so a hero on a wall sweeps along it; height is reach too (mobility plan section 6)
+			local d = root.CFrame:VectorToObjectSpace(Bugs.posOf(b) - root.Position)
 			local flat = Vector3.new(d.X, 0, d.Z)
-			if flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(look) > 0.3) then
+			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(-Vector3.zAxis) > 0.3) then
 				hits += 1
 				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, hero.heft)
 				if showHits then
@@ -176,7 +183,8 @@ command.OnServerEvent:Connect(function(plr, ids, pos)
 	local side = math.ceil(math.sqrt(#mine))
 	for k, b in mine do
 		local col, row = (k - 1) % side, (k - 1) // side
-		b.rally = Vector3.new(pos.X + (col - (side - 1) / 2) * 3.5, 0, pos.Z + (row - (side - 1) / 2) * 3.5)
+		-- at the clicked height: a climber heads up a wall to a goal on its roof (Climb.step)
+		b.rally = Vector3.new(pos.X + (col - (side - 1) / 2) * 3.5, pos.Y, pos.Z + (row - (side - 1) / 2) * 3.5)
 		b.exact = true
 	end
 end)
@@ -362,5 +370,6 @@ RunService.Heartbeat:Connect(function(dt)
 	local step = acc
 	acc = 0
 	Bugs.step(step, os.clock())
+	HeroBody.falls(Bugs.heroes()) -- fall damage (mobility plan section 9)
 	Director.tick()
 end)

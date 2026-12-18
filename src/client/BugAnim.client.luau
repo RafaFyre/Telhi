@@ -56,6 +56,15 @@ local function recoilAngle(t: number): number
 	return 0.45 * (1 - (t - HIT) / RECOVER)
 end
 
+-- Ranged heroes: a shot leaves the moment the server fires it, so at t = 0 the gun slams straight back (level,
+-- along the hero's facing) by this fraction of the Body's height, and eases forward again over RECOVER.
+local GUN_KICK = 0.3
+local HEAVY_BOB = 0.06 -- a heavy gun's walking dip at each step, as a fraction of the Body's height
+local function gunKick(t: number): number
+	return if t < 0 or t > RECOVER then 0 else GUN_KICK * (1 - t / RECOVER)
+end
+assert(gunKick(0) == GUN_KICK and gunKick(RECOVER) == 0 and gunKick(-1) == 0)
+
 -- Extra elbow bend (+ folds it) t seconds into a melee swing: cocked on the windup, nearly straight as the blade
 -- connects at HIT, then folded on the follow-through, settling by HIT + RECOVER.
 local FOLLOW = RECOVER * 0.4
@@ -101,7 +110,7 @@ type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, ri
 -- base: where the Body stands before this script's bob and twist (BugView places a bug's each frame; a hero's
 -- follows its root). rigid: a hero's other parts, placed with the Body (a bug's are welded to it and follow).
 type Anim = {
-	body: BasePart, chains: { Chain }, ranged: boolean, last: Vector3, speed: number, step: number, swingAt: number,
+	body: BasePart, chains: { Chain }, ranged: boolean, gun: boolean?, heavyGun: boolean?, last: Vector3, speed: number, step: number, swingAt: number,
 	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
 	breath: number, twist: number, roll: number,
 	voice: { attack: { string }?, idle: { string }? }?, nextIdle: number?, -- a hero's voice lines; when it next idles aloud
@@ -185,6 +194,8 @@ local function track(m: Instance)
 	local hero = Heroes.byId[m:GetAttribute("Hero")]
 	if hero then
 		a.twist, a.roll, a.timing, a.voice, a.slam = hero.sway.twist, hero.sway.roll, hero.poses, hero.voice, hero.slam
+		a.gun = hero.gun ~= nil -- shots kick the gun straight back (gunKick), not up
+		a.heavyGun = hero.heavyGun -- walking bobs the gun (HEAVY_BOB) instead of swinging it
 	end
 	-- A snail: the Ant Captain's Snail group, or a War Snail itself (its Shell group sits in the model). The shell
 	-- sways about its lowest point, under its middle.
@@ -235,8 +246,10 @@ local function track(m: Instance)
 			continue -- placed with the snail below
 		end
 		local name = part.Name
-		-- A part inside the Weapon (the Ant Captain's hammer head and grip) is carried with it.
-		local inWeapon = part.Parent and part.Parent.Name == "Weapon" and part.Parent:IsA("BasePart")
+		-- A part inside the Weapon (the Ant Captain's hammer head and grip) is carried with it, and so is any part
+		-- grouped with Weapon parts (the Pillbug's Heavy MG and its Top Barrel).
+		local up = part.Parent
+		local inWeapon = up and (up.Name == "Weapon" and up:IsA("BasePart") or up ~= m and up:IsA("Model") and up:FindFirstChild("Weapon") ~= nil)
 		local kind = UPPER[name] or LOWER[name]
 			or (if name == "Weapon" or inWeapon then "weapon" elseif name == "Shield" then "arm" elseif name == "Foot" then "leg" else nil)
 		if part:IsA("BasePart") and part ~= body and not kind and riderOf[part.Parent] then
@@ -579,6 +592,10 @@ RunService.PreRender:Connect(function(dt)
 					-- Keyframed: the arm carries the branch on the back, folded; walking only rocks it a little.
 					-- Its attack is the pose swing below.
 					swing, bend = math.sin(cyc) * 0.1 * limbWalk, 0
+				elseif c.kind == "weapon" and a.heavyGun then
+					swing, bend = 0, 0 -- held level, walking or firing; it only bobs (below)
+				elseif c.kind == "weapon" and a.gun then
+					swing, bend = swing * (1 - fade), bend * (1 - fade) -- held level while firing; gunKick slides it back
 				elseif c.kind == "weapon" then
 					swing = swing * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
 					bend = bend * (1 - fade) + (if a.ranged then recoilBend(t) else swingBend(t))
@@ -600,9 +617,20 @@ RunService.PreRender:Connect(function(dt)
 				table.insert(parts, c.lower.part)
 				table.insert(cframes, lowerCF * c.lower.rest)
 			end
+			local gunCF = lowerCF
+			if c.kind == "weapon" and a.gun then
+				local look = cf.LookVector
+				local back = Vector3.new(-look.X, 0, -look.Z)
+				if back.Magnitude > 1e-3 then
+					gunCF = lowerCF + back.Unit * gunKick(t) * a.body.Size.Y
+				end
+				if a.heavyGun then
+					gunCF -= Vector3.yAxis * HEAVY_BOB * limbWalk * math.abs(math.sin(a.step)) * a.body.Size.Y -- dips as each foot lands
+				end
+			end
 			for _, s in c.extras do
 				table.insert(parts, s.part)
-				table.insert(cframes, lowerCF * s.rest)
+				table.insert(cframes, gunCF * s.rest)
 			end
 		end
 		local faceCF = cf

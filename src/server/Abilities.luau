@@ -20,6 +20,16 @@ local healing: { [any]: { untilT: number, heal: number, radius: number } } = {} 
 -- Planted flags (We Hold Here): where, until when, and their buff.
 local flags: { { pos: Vector3, radius: number, untilT: number, damage: number, range: number, model: Model } } = {}
 local NORMAL_WALK = 16 -- a Humanoid's default WalkSpeed; HeroBody leaves it there
+-- Hunker Down, by owner: on, and since when (bonus from at + delay; off: free again at at + delay). Gone once free.
+local hunker: { [any]: { on: boolean, at: number, a: any, char: Model } } = {}
+local function hunkerOf(owner, char: Model?)
+	local hk = hunker[owner]
+	if hk and hk.char ~= char then -- died or swapped hero: the new body starts upright
+		hunker[owner], hk = nil, nil
+	end
+	return hk
+end
+local still: { [any]: { since: number } } = {} -- Mobile Turret: when each hero last walked
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -111,12 +121,32 @@ task.spawn(function()
 			end)
 		end
 		for _, h in Bugs.heroes() do
+			if typeof(h.owner) == "Instance" then
+				h.owner:SetAttribute("Settled", nil) -- set again below for a Mobile Turret; a swapped-to hero has none
+			end
 			for _, p in h.hero.passives or {} do
+				if p.settle and still[h.owner] and typeof(h.owner) == "Instance" then -- Hero.client skips the shot sound while unsettled
+					h.owner:SetAttribute("Settled", now - still[h.owner].since >= p.settle)
+				end
 				if p.regen then
 					eachCreepNear(h.root.Position, p.radius, function(b)
 						heal(b, p.regen * TICK)
 					end)
 				end
+			end
+		end
+	end
+end)
+
+-- Mobile Turret, every frame: a hero counts as moving only while it walks (its Humanoid's MoveDirection: the
+-- player's input, an AI's MoveTo), so creeps and heroes shoving it around don't reset the wait.
+game:GetService("RunService").Heartbeat:Connect(function()
+	local now = os.clock()
+	for _, h in Bugs.heroes() do
+		for _, p in h.hero.passives or {} do
+			if p.settle and (not still[h.owner] or (h.hum and h.hum.MoveDirection.Magnitude > 0.05)) then
+				local s = still[h.owner] or {}
+				s.since, still[h.owner] = now, s
 			end
 		end
 	end
@@ -134,7 +164,7 @@ local function gunOf(owner, g)
 		guns[owner] = st
 	end
 	if st.ammo == 0 and os.clock() >= st.reloadAt then
-		st.ammo = g.clip
+		st.ammo, st.load = g.clip, nil -- a spent special clip gives way to the gun's own
 	end
 	st.ammo = math.min(st.ammo, g.clip) -- a hero swapped for one with a smaller clip (Proving Grounds)
 	return st
@@ -143,7 +173,8 @@ end
 -- A player's ammo for their HUD (Hero.client), as text.
 local function showAmmo(owner, g, st)
 	if typeof(owner) == "Instance" then
-		owner:SetAttribute("Ammo", if st.barrage > 0 then `BARRAGE {st.barrage}` elseif st.ammo > 0 then `{st.ammo}/{g.clip}` else "RELOADING")
+		local tag = if st.load then st.load.tag .. " " else ""
+		owner:SetAttribute("Ammo", if st.barrage > 0 then `BARRAGE {st.barrage}` elseif st.ammo > 0 then `{tag}{st.ammo}/{g.clip}` else "RELOADING")
 	end
 end
 
@@ -155,7 +186,35 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 	if st.barrage == 0 and st.ammo == 0 then
 		return false
 	end
-	local from = root.Position + Vector3.new(0, 1, 0)
+	for _, p in hero.passives or {} do
+		local s = still[owner]
+		if p.settle and not (s and os.clock() - s.since >= p.settle) then
+			return false -- Mobile Turret: still setting up
+		end
+	end
+	local hk = hunkerOf(owner, root.Parent :: Model)
+	local braced = hk and hk.on and os.clock() >= hk.at + hk.a.delay
+	if st.load or braced then
+		g = table.clone(g)
+		for _, k in { "ap", "splash", "shell", "blast" } do
+			g[k] = if st.load and st.load[k] then st.load[k] else g[k]
+		end
+		if braced then
+			g.shellSpeed *= 1 + hk.a.speed
+			g.range *= 1 + hk.a.range
+		end
+	end
+	-- The muzzle: the front face of the forward-most part named gun.muzzle (the barrel's tip, not its length).
+	local from, ahead = root.Position + Vector3.new(0, 1, 0), -math.huge
+	for _, p in if g.muzzle then (root.Parent :: Model):GetDescendants() else {} do
+		if p.Name == g.muzzle and p:IsA("BasePart") then
+			local tip = p.Position + root.CFrame.LookVector * p.Size.Z / 2
+			local along = (tip - root.Position):Dot(root.CFrame.LookVector)
+			if along > ahead then
+				from, ahead = tip, along
+			end
+		end
+	end
 	Bugs.awaken(aim.X, aim.Z, 12) -- block members kept as numbers where it's aimed become bugs it can hit
 	local d = flat(aim - from)
 	if d.Magnitude < 0.5 then
@@ -163,6 +222,23 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 	end
 	d = d.Unit * math.min(d.Magnitude, g.range)
 	local spot = Vector3.new(from.X + d.X, 0, from.Z + d.Z)
+	if g.blast then
+		-- Explodes on impact: at the first enemy in its path, else where it meets the ground (the aimed spot).
+		-- shortcut: walks every bug a shot; use a grid if it shows in the profiler.
+		local dir, len, first = d.Unit, d.Magnitude, math.huge
+		for _, b in Bugs.list do
+			if b.hp > 0 and b.faction ~= Config.AllyFaction then
+				local off = Vector3.new(b.x - from.X, 0, b.z - from.Z)
+				local along = off:Dot(dir)
+				if along > 0 and along < math.min(len, first) and (off - dir * along).Magnitude <= b.radius + 0.5 then
+					first = along
+				end
+			end
+		end
+		if first < math.huge then
+			spot = Vector3.new(from.X + dir.X * first, 0, from.Z + dir.Z * first)
+		end
+	end
 	local target = nil
 	if not g.splash then
 		-- shortcut: walks every bug a shot; use a grid if gunners get common.
@@ -221,7 +297,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 	local now = os.clock()
 	local cooldowns = lastUse[owner] or {}
 	lastUse[owner] = cooldowns
-	if now - (cooldowns[slot] or -math.huge) < a.cooldown then
+	if now - (cooldowns[slot] or -math.huge) < a.cooldown or (a.kind == "roll" and hunkerOf(owner, char)) then
 		return false
 	end
 	cooldowns[slot] = now
@@ -363,6 +439,41 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 		st.barrage = a.shots
 		showAmmo(owner, g, st)
 		Fx.ring(root.Position, 4, color)
+	elseif a.kind == "clip" then
+		local g = hero.gun
+		local st = gunOf(owner, g)
+		st.ammo, st.load, st.reloadAt = g.clip, a, 0 -- whatever was loaded is dumped, not kept
+		showAmmo(owner, g, st)
+		Fx.ring(root.Position, 4, color)
+	elseif a.kind == "roll" then
+		local h = hum :: Humanoid
+		setWalk(h, NORMAL_WALK * (1 + a.boost))
+		task.delay(a.fast, function()
+			if not hunker[owner] then -- hunkering mid-roll already stopped it
+				setWalk(h, NORMAL_WALK)
+			end
+		end)
+		Fx.ring(root.Position, 4, color)
+	elseif a.kind == "hunker" then
+		local h = hum :: Humanoid
+		local hk = hunkerOf(owner, char)
+		local SP = game:GetService("StarterPlayer")
+		if hk and hk.on then
+			local off = { on = false, at = now, a = a, char = char :: Model }
+			hunker[owner] = off
+			task.delay(a.delay, function()
+				if hunker[owner] == off then
+					hunker[owner] = nil
+					setWalk(h, NORMAL_WALK)
+					h.JumpPower, h.JumpHeight = SP.CharacterJumpPower, SP.CharacterJumpHeight
+				end
+			end)
+		else
+			hunker[owner] = { on = true, at = now, a = a, char = char :: Model }
+			setWalk(h, 0)
+			h.JumpPower, h.JumpHeight = 0, 0
+		end
+		Fx.ring(root.Position, 4, color)
 	elseif a.kind == "flare" then
 		local center = root.Position + look * a.distance
 		Fx.ring(center, a.radius, color)
@@ -375,7 +486,7 @@ end
 
 -- Forgets an owner's cooldown (players leaving, AI heroes removed).
 function Abilities.forget(owner: any)
-	lastUse[owner], guns[owner], healing[owner] = nil, nil, nil
+	lastUse[owner], guns[owner], healing[owner], hunker[owner], still[owner] = nil, nil, nil, nil, nil
 end
 
 ability.OnServerEvent:Connect(function(plr, index)

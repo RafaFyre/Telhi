@@ -11,6 +11,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 local B = Config.Bands
 local F = Config.Field
@@ -174,6 +175,20 @@ end
 local nextRegimentId = 0
 local function flatDist(ax: number, az: number, bx: number, bz: number): number
 	return math.sqrt((ax - bx) ^ 2 + (az - bz) ^ 2)
+end
+
+-- A block's front rank's world height (docs/mobility-plan.md section 8: a shooting block's high ground is its drop).
+local function frontY(k): number
+	if k.s == 0 then
+		local g = Surfaces.list[1]
+		return if g then g.cf.Y else 0
+	end
+	return Surfaces.frame(k.s, k.u, k.v, 0).Y
+end
+
+local function onWire(k): boolean
+	local s = k.s ~= 0 and Surfaces.list[k.s]
+	return s and s.kind == Surfaces.WIRE or false
 end
 
 local function wingFiles(army, w: number): { any }
@@ -513,6 +528,9 @@ function Blocks.think()
 		end
 		local lead = k.members[1]
 		local reach = if k.ranged then lead.stats.range + F.files * F.spacing / 2 else CONTACT
+		if k.ranged and (k.s ~= 0 or t.s ~= 0) then -- shooting down from a roof reaches further, as for bugs (section 6)
+			reach *= 1 + 0.5 * math.min(1, math.max(0, frontY(k) - frontY(t)) / 20)
+		end
 		k.fighting = flatDist(k.cx, k.cz, t.cx, t.cz) <= reach
 		if k.fight and (not k.fighting or k.band < 5 or (t.band or 2) < 5 or (k.fight.a == k and k.fight.b ~= t)) then
 			endFight(k.fight, now)
@@ -529,6 +547,9 @@ function Blocks.think()
 			-- live bugs, nearer in, deals its damage the same way, onto them as hits.
 			local s, ts = lead.stats, t.members[1].stats
 			local n = #alive(k.members)
+			if onWire(k) then
+				n = math.min(n, 1) -- single file on a wire: only its front member fights (section 8)
+			end
 			if k.ranged then
 				deal(t, Rules.volley(n, s.damage, s.attackCooldown, B.hitShare) * THINK * 2)
 				table.insert(Bugs.volleys, { from = k.id, at = t.id, shells = math.min(n, 12), kind = lead.kind, x = k.cx, z = k.cz })
