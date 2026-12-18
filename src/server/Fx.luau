@@ -1,5 +1,5 @@
--- Short-lived visual effects everyone sees. The server only queues them; once a frame the queue goes to every client
--- in one batch, and each client draws them (src/client/FxView.client.luau). Drawn here, every bolt and shell
+-- Short-lived visual effects everyone sees. The server only queues them; once a frame each client gets the ones near
+-- it in one batch, and draws them (src/client/FxView.client.luau). Drawn here, every bolt and shell
 -- replicated each of its moves to every player.
 local RunService = game:GetService("RunService")
 local remote = require(script.Parent.Remote)
@@ -16,11 +16,42 @@ local queue = {}
 local function send(...)
 	queue[#queue + 1] = { ... } -- no nil arguments: they'd cut the list short on the client
 end
+-- Each player gets only the effects within FAR of their camera focus (Bugs.luau fills Fx.focusOf from BugFocus), so a
+-- battle across the map costs them no bandwidth; FxView culls again from the camera itself. Craters always go: they
+-- last, and the camera may get there. A two-ended effect (tracer, lob, streak) goes if either end is near.
+-- A player whose focus hasn't come in yet gets everything.
+local FAR = 800
+Fx.focusOf = {} :: { [Player]: Vector3 }
+local Players = game:GetService("Players")
 RunService.Heartbeat:Connect(function()
-	if #queue > 0 then
-		batch:FireAllClients(queue)
-		queue = {}
+	if #queue == 0 then
+		return
 	end
+	for _, plr in Players:GetPlayers() do
+		local f = Fx.focusOf[plr]
+		if not f then
+			batch:FireClient(plr, queue)
+			continue
+		end
+		local fx, fz = f.X, f.Z
+		local function near(p): boolean
+			if typeof(p) ~= "Vector3" then
+				return false
+			end
+			local dx, dz = p.X - fx, p.Z - fz
+			return dx * dx + dz * dz <= FAR * FAR
+		end
+		local out = {}
+		for _, e in queue do
+			if e[1] == "crater" or near(e[2]) or near(e[3]) then
+				out[#out + 1] = e
+			end
+		end
+		if #out > 0 then
+			batch:FireClient(plr, out)
+		end
+	end
+	queue = {}
 end)
 
 -- Burst of bits where a bug died.

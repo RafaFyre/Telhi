@@ -92,6 +92,7 @@ local focusRemote = Instance.new("UnreliableRemoteEvent")
 focusRemote.Name = "BugFocus"
 focusRemote.Parent = ReplicatedStorage
 local focusOf = {} :: { [Player]: Vector3 }
+Fx.focusOf = focusOf -- Fx sends each player only the effects near their focus
 -- Heavy shells landing: (position, shell weight) to every client, which shakes its camera if close (ImpactShake).
 local impactRemote = Instance.new("RemoteEvent")
 impactRemote.Name = "Impact"

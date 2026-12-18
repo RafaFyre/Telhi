@@ -164,7 +164,7 @@ end
 
 -- shortcut: a player joining mid-match doesn't see craters made before they came; send the live ones on join if it shows.
 local batchRemote = ReplicatedStorage:WaitForChild("FxBatch") :: RemoteEvent
--- Effects past FAR from the camera aren't drawn (the server sends every effect on the map to everyone). Craters always
+-- Effects past FAR from the camera aren't drawn (the server only culls by our focus, sent twice a second). Craters always
 -- are: they last, and the camera may get there. An effect with two ends (tracer, lob, streak) is drawn if either is near.
 -- shortcut: a long shot between two far ends that passes right by the camera isn't drawn; test the line if it shows.
 local FAR = 700
