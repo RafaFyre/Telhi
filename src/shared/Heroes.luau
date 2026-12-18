@@ -157,7 +157,7 @@ Heroes.list = {
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	-- Fliers, bees and ants. look: a stand-in made from the borrowed model (StandIns.dress). Passives (Abilities and
-	-- HeroFlight.client): flight, hold Jump FLIGHT_HOLD seconds to fly for `time` seconds at `speed`, then glide down;
+	-- HeroFlight.client): flight, double-tap Jump to fly for `time` seconds at `speed`, then glide down;
 	-- burn, while flying, enemies within `radius` burn for `burnFor` seconds at `burn` damage a second; toughness,
 	-- damage taken is multiplied by it; splash, each enemy a basic attack hits also hits those within that many studs;
 	-- escort, keeps up to `max` of that unit with him, one more every `every` seconds; presence, Ant creeps within

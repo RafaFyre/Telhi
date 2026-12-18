@@ -1,4 +1,4 @@
--- Flight (a hero with a flight passive, Heroes.luau: Dalgo, Kleet, Sara, Kaido). Hold Jump HOLD seconds to take off;
+-- Flight (a hero with a flight passive, Heroes.luau: Dalgo, Kleet, Sara, Kaido). Double-tap Jump to take off;
 -- for flight.time seconds you then fly at flight.speed: move keys steer where the camera looks (look up to climb),
 -- Jump rises, Ctrl or C (left stick press on a gamepad) dives. When time's up you glide down slowly; touching down
 -- ends it. While flying the Humanoid stands aside (PlatformStand) and a LinearVelocity and AlignOrientation fly the
@@ -11,6 +11,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 
@@ -18,14 +19,16 @@ local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("HeroFlight") :: RemoteEvent
 local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any):GetControls()
 
-local HOLD = 2 -- seconds Jump is held to take off
+local DOUBLE_TAP = 0.3 -- seconds: two presses of Jump this close together take off
+local LIFT = 0.4 -- seconds a take-off climbs whatever you press: the camera looks a little down, so W would land you at once
 local GLIDE_FALL = 6 -- studs a second down while gliding
 local GLIDE_SPEED = 0.5 -- of flight.speed, across, while gliding
 local CLIMB = 0.6 -- of flight.speed, up or down with Jump or dive
 local DIVE = 160 -- studs a second straight down, Violent Landing
 local LAND = 3 + 0.6 -- HeroBody.ROOT_Y (root centre above the feet), and a little: ground this close lands you
 
-local holdSince: number? = nil
+local lastTap = 0 -- when Jump was last pressed
+local tappedTwice = false -- take off on the next frame, if you can
 local fly = nil -- in the air: { char, hum, start, att, lv, ao }
 
 local params = RaycastParams.new()
@@ -42,6 +45,19 @@ end
 local function endHeld(): boolean
 	return UserInputService:IsKeyDown(Enum.KeyCode.X) or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonR3)
 end
+
+-- Presses come from events, not polling: at a low frame rate a quick tap falls between two frames.
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode ~= Enum.KeyCode.Space and input.KeyCode ~= Enum.KeyCode.ButtonA then
+		return
+	end
+	if UserInputService:GetFocusedTextBox() or GuiService.SelectedObject then
+		return -- typing, or pressing a button with a gamepad
+	end
+	local now = os.clock()
+	tappedTwice = now - lastTap <= DOUBLE_TAP
+	lastTap = if tappedTwice then 0 else now
+end)
 
 local function land()
 	if not fly then
@@ -94,19 +110,15 @@ RunService.Heartbeat:Connect(function()
 	end
 	if not (hum and root and f) or hum.Health <= 0 or player:GetAttribute("Strategic") or not player:GetAttribute("Mode") then
 		land()
-		holdSince = nil
+		tappedTwice = false
 		return
 	end
 	local now = os.clock()
+	local asked = tappedTwice
+	tappedTwice = false -- in the air too, so a double tap there doesn't take off again after landing
 	if not fly then
-		if jumpHeld() then
-			holdSince = holdSince or now
-			if now - (holdSince :: number) >= HOLD then
-				holdSince = nil
-				takeOff(char :: Model, root, hum)
-			end
-		else
-			holdSince = nil
+		if asked then
+			takeOff(char :: Model, root, hum)
 		end
 		return
 	end
@@ -131,6 +143,9 @@ RunService.Heartbeat:Connect(function()
 	else
 		local up = (if jumpHeld() then 1 else 0) - (if diveHeld() then 1 else 0)
 		v = dir * f.speed + Vector3.new(0, up * f.speed * CLIMB, 0)
+		if now - fly.start < LIFT then
+			v = Vector3.new(v.X, math.max(v.Y, f.speed * CLIMB), v.Z)
+		end
 	end
 	fly.lv.VectorVelocity = v
 	local face = Vector3.new(v.X, 0, v.Z)
