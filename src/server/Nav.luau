@@ -248,8 +248,11 @@ function Nav.along(c, x: number, z: number, tx: number, tz: number, dist: number
 	if grid then
 		local gx, gz = cellOf(tx, tz)
 		local key = gz * W + gx
-		if c.key ~= key or (c.failed and os.clock() - c.failed > RETRY) then
-			c.key, c.i, c.failed = key, 1, nil
+		-- A target that has only crept a few cells (a bug or hero walking) keeps the old path: its last leg heads
+		-- straight for the live target anyway. Re-pathing every cell it crossed was most of the server's A* time.
+		local moved = c.key ~= key and not (c.pts and math.abs(gx - c.gx) <= 3 and math.abs(gz - c.gz) <= 3)
+		if moved or (c.failed and os.clock() - c.failed > RETRY) then
+			c.key, c.gx, c.gz, c.i, c.failed = key, gx, gz, 1, nil
 			c.pts = nil
 			if not Nav.clear(x, z, tx, tz) then
 				c.pts = Nav.path(x, z, tx, tz)

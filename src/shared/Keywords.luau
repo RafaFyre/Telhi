@@ -17,6 +17,11 @@ Keywords.ROLES = {
 	"Cavalry",
 	"Shocktroop",
 	"Mortar",
+	-- Kin and rank (the bee and ant heroes, Heroes.luau): Royal Will spares Bee and Royalty; Royal Presence and Royal
+	-- Claim work on Ant.
+	"Bee",
+	"Ant",
+	"Royalty",
 }
 
 local group = {} -- keyword -> "type", "size" or "role"
@@ -29,7 +34,9 @@ end
 local sets = setmetatable({}, { __mode = "k" }) -- a unit's keyword list -> set of its keywords
 
 function Keywords.has(unit, keyword: string): boolean
-	assert(group[keyword], "not a keyword: " .. keyword)
+	if not group[keyword] then -- (not assert: its message would be built on every call, and this runs per bug per tick)
+		error("not a keyword: " .. keyword, 2)
+	end
 	local list = unit.keywords
 	if not list then
 		return false

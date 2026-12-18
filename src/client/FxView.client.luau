@@ -162,6 +162,148 @@ function Fx.streak(from: Vector3, to: Vector3, color: Color3)
 	Debris:AddItem(p, 0.35)
 end
 
+-- Lightning bolt (Kaido, a hero with `bolts`): a jagged white-hot core inside a glow of `color`, with forks. It
+-- re-strikes in a new shape FLICKERS times, a frame-ish apart, then the last shape thins and fades as an afterimage,
+-- with a flash of light at its middle: the thunderclap-dash look.
+local FLICKERS, FLICKER, AFTER = 3, 0.045, 0.3
+local WHITE = Color3.new(1, 1, 1)
+-- Points from a to b, each inner one knocked sideways up to `jag` studs.
+local function jagged(a: Vector3, b: Vector3, jag: number): { Vector3 }
+	local d = b - a
+	local side = d:Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
+	local up = side:Cross(d).Unit
+	local n = math.clamp(math.floor(d.Magnitude / 3), 3, 10)
+	local pts = { a }
+	for i = 1, n - 1 do
+		pts[i + 1] = a + d * (i / n) + (side * (math.random() - 0.5) + up * (math.random() - 0.5)) * 2 * jag
+	end
+	pts[n + 1] = b
+	return pts
+end
+-- Sharp zigzag from a to b, the anime's thunder-dash Z: 3-5 long straight legs swinging far side to side in one plane
+-- (turned at random about the line), so the turns are hard and narrow, not a wiggle.
+local function zigzag(a: Vector3, b: Vector3): { Vector3 }
+	local d = b - a
+	local side = d:Cross(Vector3.yAxis)
+	side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
+	local turn = math.random() * math.pi
+	local swing = side * math.cos(turn) + side:Cross(d).Unit * math.sin(turn)
+	local n = math.random(3, 5)
+	local width = math.clamp(d.Magnitude * 0.35, 2, 15)
+	local pts = { a }
+	for i = 1, n - 1 do
+		pts[i + 1] = a + d * (i / n) + swing * (if i % 2 == 0 then 1 else -1) * width * (0.7 + math.random() * 0.3)
+	end
+	pts[n + 1] = b
+	return pts
+end
+-- glow: how thick the coloured glow is, as a multiple of the white core; seeThrough: its transparency.
+local function drawLine(pts: { Vector3 }, core: number, color: Color3, out: { Part }, glow: number?, seeThrough: number?)
+	for i = 1, #pts - 1 do
+		local a, b = pts[i], pts[i + 1]
+		local cf, len = CFrame.lookAt((a + b) / 2, b), (b - a).Magnitude + core -- + core: segments overlap at the bends
+		out[#out + 1] = fxPart(Vector3.new(core, core, len), cf, WHITE)
+		local g = (glow or 4) * core
+		local p = fxPart(Vector3.new(g, g, len + g - core), cf, color)
+		p.Transparency = seeThrough or 0.6
+		out[#out + 1] = p
+	end
+end
+local function fadeOut(parts: { Part }, time: number)
+	for _, p in parts do
+		TweenService:Create(p, TweenInfo.new(time), { Transparency = 1, Size = p.Size * Vector3.new(0.3, 0.3, 1) }):Play()
+		Debris:AddItem(p, time)
+	end
+end
+local GOLD = Color3.fromRGB(255, 220, 90)
+-- style "sharp": one clean zigzag (grab, Slam) that holds its shape, its glow blinking gold for a frame, then fades.
+-- style "dash": the charge, a white star flash where it starts, a fat white beam in a cyan glow with crackles off it,
+-- and orange speed streaks shooting along it.
+function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
+	local len = (to - from).Magnitude
+	if len < 0.1 then
+		return
+	end
+	local jag = math.clamp(len * 0.12, 0.4, 3)
+	local flash = fxPart(Vector3.one, CFrame.new((from + to) / 2), color)
+	flash.Transparency = 1
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = color, math.clamp(len, 10, 40), if style == "dash" then 8 else 4
+	light.Parent = flash
+	TweenService:Create(light, TweenInfo.new(FLICKERS * FLICKER + AFTER), { Brightness = 0 }):Play()
+	Debris:AddItem(flash, FLICKERS * FLICKER + AFTER)
+	if style == "sharp" then
+		local parts: { Part } = {}
+		drawLine(zigzag(from, to), 0.3, color, parts, 4, 0.35)
+		task.spawn(function()
+			task.wait(FLICKER)
+			for i = 2, #parts, 2 do -- the glows
+				parts[i].Color = GOLD
+			end
+			task.wait(FLICKER)
+			for i = 2, #parts, 2 do
+				parts[i].Color = color
+			end
+			task.wait(FLICKER)
+			fadeOut(parts, AFTER)
+		end)
+		return
+	elseif style == "dash" then
+		local parts: { Part } = {}
+		local dir = (to - from).Unit
+		local side = dir:Cross(Vector3.yAxis)
+		side = if side.Magnitude > 0.01 then side.Unit else Vector3.xAxis
+		local up = side:Cross(dir).Unit
+		-- the star: two long thin bars crossed where he sets off
+		local star: { Part } = {}
+		for _, axis in { side, up } do
+			star[#star + 1] = fxPart(Vector3.new(0.3, 0.3, 14), CFrame.lookAt(from, from + axis), WHITE)
+		end
+		TweenService:Create(star[1], TweenInfo.new(0.2), { Size = Vector3.new(0.05, 0.05, 20), Transparency = 1 }):Play()
+		TweenService:Create(star[2], TweenInfo.new(0.2), { Size = Vector3.new(0.05, 0.05, 20), Transparency = 1 }):Play()
+		Debris:AddItem(star[1], 0.2)
+		Debris:AddItem(star[2], 0.2)
+		drawLine(jagged(from, to, 0.3), 1.4, color, parts, 2.5, 0.3)
+		for _ = 1, 4 do -- crackles off the beam
+			local at = from:Lerp(to, math.random())
+			local tip = at + (side * (math.random() - 0.5) + up * (math.random() - 0.5)).Unit * (3 + math.random() * 4)
+			drawLine(jagged(at, tip, 0.8), 0.12, color, parts)
+		end
+		for _ = 1, 8 do -- speed streaks, shooting on along the dash as they fade
+			local off = (side * (math.random() - 0.5) + up * (math.random() - 0.5)) * 10
+			local at = from:Lerp(to, math.random()) + off
+			local s = fxPart(Vector3.new(0.15, 0.15, 4 + math.random() * 8), CFrame.lookAt(at, at + dir), GOLD)
+			TweenService:Create(s, TweenInfo.new(0.3), { CFrame = s.CFrame + dir * 8, Transparency = 1 }):Play()
+			Debris:AddItem(s, 0.3)
+		end
+		task.delay(FLICKERS * FLICKER, fadeOut, parts, AFTER + 0.1)
+		return
+	end
+	task.spawn(function()
+		local parts: { Part } = {}
+		for _ = 1, FLICKERS do
+			for _, p in parts do
+				p:Destroy()
+			end
+			table.clear(parts)
+			local pts = jagged(from, to, jag)
+			drawLine(pts, 0.25, color, parts)
+			for i = 2, #pts - 1 do
+				if math.random() < 0.3 then -- a fork leaning on along the bolt
+					local tip = pts[i] + ((pts[i + 1] - pts[i - 1]).Unit * 0.5 + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5)) * len * 0.3
+					drawLine(jagged(pts[i], tip, jag * 0.6), 0.12, color, parts)
+				end
+			end
+			task.wait(FLICKER)
+		end
+		for _, p in parts do
+			TweenService:Create(p, TweenInfo.new(AFTER), { Transparency = 1, Size = p.Size * Vector3.new(0.3, 0.3, 1) }):Play()
+			Debris:AddItem(p, AFTER)
+		end
+	end)
+end
+
 -- shortcut: a player joining mid-match doesn't see craters made before they came; send the live ones on join if it shows.
 local batchRemote = ReplicatedStorage:WaitForChild("FxBatch") :: RemoteEvent
 -- Effects past FAR from the camera aren't drawn (the server only culls by our focus, sent twice a second). Craters always

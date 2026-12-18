@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 require(script.Parent.Session) -- first, so CharacterAutoLoads is off before anyone joins
 local General = require(script.Parent.General)
+local Wing = require(script.Parent.Wing)
 local AiHeroes = require(script.Parent.AiHeroes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
@@ -108,6 +109,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 		return
 	end
 	local hits = 0
+	local struck = {}
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction then
 			-- in the hero's own frame, so a hero on a wall sweeps along it; height is reach too (mobility plan section 6)
@@ -115,9 +117,29 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			local flat = Vector3.new(d.X, 0, d.Z)
 			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(-Vector3.zAxis) > 0.3) then
 				hits += 1
+				struck[b] = Bugs.posOf(b)
 				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, hero.heft)
 				if showHits then
 					ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
+				end
+			end
+		end
+	end
+	-- Brawler (Kleet): every enemy struck also hits those within splash studs of it.
+	local splash = 0
+	for _, p in hero.passives or {} do
+		splash = p.splash or splash
+	end
+	if splash > 0 and next(struck) then
+		for _, b in Bugs.list do
+			if b.hp > 0 and b.faction ~= Config.AllyFaction and not struck[b] then
+				local p = Bugs.posOf(b)
+				for _, at in struck do
+					if (p - at).Magnitude <= splash then
+						hits += 1
+						Bugs.hit(b, hero.damage, hero.ap, at, hero.heft)
+						break
+					end
 				end
 			end
 		end
@@ -178,6 +200,7 @@ order.OnServerEvent:Connect(function(plr, kind, pos)
 	end
 	if kind ~= "flag" then
 		Bugs.order(plr, at)
+		Wing.order(plr, at) -- a royal army (the Ant King's): Rally overrides its general, Follow hands it back
 	elseif forming[plr] then
 		for _, m in forming[plr].members do
 			m.rally, m.exact = at, false -- the platoon mustering now goes there too
@@ -384,7 +407,18 @@ task.spawn(function()
 			if not pg then
 				inBattle += 1
 			end
-			spawnCreeps(h.owner, 1, h.hero.command, if pg then h.root.Position else Bugs.stash.pos, rallyOf[h.owner], not pg, not pg)
+			if h.hero.army then
+				-- A royal army (the Ant King's): his creeps join his wing, mustering on the stash's edge toward him.
+				local from = if pg then h.root.Position else Bugs.stash.pos
+				local d = Vector3.new(h.root.Position.X - from.X, 0, h.root.Position.Z - from.Z)
+				local f = if d.Magnitude > 1 then d.Unit else Vector3.new(0, 0, -1)
+				local edge = from + f * (if pg then 6 else Config.Stash.radius + 3)
+				if pg or Director.takeCreep() then
+					Wing.raise(h.owner, h.hero, Rules.pick(allyPool, 1, rng:NextNumber()), edge, edge + f * 10, f.X, f.Z)
+				end
+			else
+				spawnCreeps(h.owner, 1, h.hero.command, if pg then h.root.Position else Bugs.stash.pos, rallyOf[h.owner], not pg, not pg)
+			end
 		end
 		updateCards()
 		if Director.running() then

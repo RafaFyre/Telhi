@@ -83,6 +83,11 @@ box(screen, 131, 29, 420, 75, BROWN)
 text(box(screen, 140, 20, 327, 86, ORANGE), "Armory", 33)
 box(screen, 131, 29, 318, 35, INK)
 box(screen, 131, 69, 318, 75, INK)
+-- Buy?: on the bar's right end while something is selected (the second mockup, scaled back by 1.406 to the first's pixels).
+local buyButton = box(screen, 333, 37, 414, 69, INK, "TextButton") :: TextButton
+local buyLabel = text(buyButton, "Buy?", 20)
+buyLabel.TextColor3, buyLabel.Font = Color3.new(1, 1, 1), Enum.Font.SourceSans
+buyButton.Visible = false
 
 -- The shop: a scroll window of item cards, with its own scroll bar on the left.
 local track = box(screen, 15, 87, 21, 472, BROWN)
@@ -136,6 +141,23 @@ end
 box(screen, 11, 538, 425, 544, INK)
 
 local section, aisle = 1, 1
+local selected: { [string]: boolean } = {} -- item ids ticked for Buy?, kept across aisles and sections
+
+-- One stroke of the check mark: a white bar with round ends from (x0, y0) to (x1, y1), th thick.
+local function stroke(parent: Instance, x0: number, y0: number, x1: number, y1: number, th: number)
+	local dx, dy = x1 - x0, y1 - y0
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = UDim2.fromOffset((x0 + x1) / 2, (y0 + y1) / 2)
+	f.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + th, th)
+	f.Rotation = math.deg(math.atan2(dy, dx))
+	f.BackgroundColor3 = Color3.new(1, 1, 1)
+	f.BorderSizePixel = 0
+	local round = Instance.new("UICorner")
+	round.CornerRadius = UDim.new(0.5, 0)
+	round.Parent = f
+	f.Parent = parent
+end
 
 local function owned(): { [string]: boolean }
 	local set = {}
@@ -156,12 +178,30 @@ local function draw()
 		c:Destroy()
 	end
 	local have, n = owned(), 0
+	for id in selected do
+		if have[id] then
+			selected[id] = nil -- bought
+		end
+	end
+	buyButton.Visible = next(selected) ~= nil
 	for _, item in Catalog.items do
 		if item.section == s.name and item.aisle == s.aisles[aisle] then
 			-- cards at x 107..405, 67 tall, every 77.25 px from y 98 (the mockup's 98, 175, 252, 330, 407)
 			local top = 10 + math.round(77.25 * n)
 			n += 1
-			local card = box(shop, 84, top, 382, top + 66, ORANGE, "TextButton") :: TextButton
+			local card = box(shop, 84, top, 382, top + 66, ORANGE)
+			-- The select box, 63 x 61 at x 33..95, 3 px below the card's top; a check mark when selected or owned.
+			local tick = box(shop, 10, top + 3, 72, top + 63, INK, "TextButton") :: TextButton
+			if selected[item.id] or have[item.id] then
+				stroke(tick, 19.6, 29.2, 30.6, 37, 4.2)
+				stroke(tick, 30.6, 37, 54.1, 16.4, 4.2)
+			end
+			tick.Activated:Connect(function()
+				if not have[item.id] then
+					selected[item.id] = not selected[item.id] or nil
+					draw()
+				end
+			end)
 			text(box(card, 15, 3, 298, 32), item.name, 26, Enum.TextXAlignment.Left)
 			text(box(card, 0, 3, 288, 32), if have[item.id] then "Owned" else item.cost .. " Coin", 26, Enum.TextXAlignment.Right)
 			box(card, 0, 30, 298, 36, INK) -- over the text, as the mockup's rules cut "Armory"'s y
@@ -173,20 +213,29 @@ local function draw()
 					col += 1
 				end
 			end
-			card.Activated:Connect(function()
-				buy:FireServer(item.id)
-			end)
 		end
 	end
 	shop.CanvasSize = UDim2.fromOffset(0, 10 + math.round(77.25 * n))
+end
+
+-- Another aisle: redraw from the top.
+local function showAisle()
+	draw()
 	shop.CanvasPosition = Vector2.zero
 	thumb.Position = UDim2.fromOffset(0, THUMB_TOP)
 end
+buyButton.Activated:Connect(function()
+	local ids = {}
+	for id in selected do
+		table.insert(ids, id)
+	end
+	buy:FireServer(ids)
+end)
 
 local function stepSection(by: number)
 	section = (section - 1 + by) % #Catalog.sections + 1
 	aisle = 1
-	draw()
+	showAisle()
 end
 upButton.Activated:Connect(function()
 	stepSection(-1)
@@ -197,7 +246,7 @@ end)
 for i, t in tabs do
 	t.button.Activated:Connect(function()
 		aisle = i
-		draw()
+		showAisle()
 	end)
 end
 player:GetAttributeChangedSignal("ArmoryOwned"):Connect(draw)

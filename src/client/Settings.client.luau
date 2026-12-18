@@ -76,9 +76,11 @@ distanceButton = button("", 0.73, Ui.WHITE, function()
 end)
 distanceButton.Label.Text = "MODEL DISTANCE: " .. string.upper(player:GetAttribute("ModelDistance"))
 
--- Back to the main menu: lobby modes leave straight away, campaigns quit to the lobby. Hidden where neither applies.
-local mainMenu = button("MAIN MENU", 0.31, Ui.YELLOW, function()
+-- Back to the hub (the main menu with the hub off): lobby modes leave straight away, campaigns quit to the lobby.
+-- Hidden where neither applies. ReturnToHub (local only) tells Menu.client.luau to open the hub, not the menu.
+local mainMenu = button(if Config.Hub.enabled then "RETURN TO HUB" else "MAIN MENU", 0.31, Ui.YELLOW, function()
 	setOpen(false)
+	player:SetAttribute("ReturnToHub", Config.Hub.enabled)
 	if player:GetAttribute("Campaign") then
 		campaignCmd:FireServer("quit")
 	else

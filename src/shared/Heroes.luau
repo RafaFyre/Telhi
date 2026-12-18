@@ -21,7 +21,7 @@ local function ids(...: number): { string }
 	return t
 end
 local BEETLE_VOICE = {
-	attack = ids(104806617441414, 95126814619602, 111432845710623, 81378861694594, 79790180689371, 111170728182110, 111321562633955), -- beetle_voice_attack1-7
+	attack = ids(104806617441414, 95126814619602, 111432845710623, 81378861694594, 79790180689371, 111321562633955), -- beetle_voice_attack1-7 (6 left out: moderated, "not approved")
 	idle = ids(120984719363854, 117775629087804, 119421701673280), -- beetle_voice_select_1-3
 }
 local ANT_VOICE = {
@@ -156,6 +156,129 @@ Heroes.list = {
 		color = Color3.fromRGB(150, 60, 40),
 		sway = { twist = 0.024, roll = 0.008 },
 	},
+	-- Fliers, bees and ants. look: a stand-in made from the borrowed model (StandIns.dress). Passives (Abilities and
+	-- HeroFlight.client): flight, hold Jump FLIGHT_HOLD seconds to fly for `time` seconds at `speed`, then glide down;
+	-- burn, while flying, enemies within `radius` burn for `burnFor` seconds at `burn` damage a second; toughness,
+	-- damage taken is multiplied by it; splash, each enemy a basic attack hits also hits those within that many studs;
+	-- escort, keeps up to `max` of that unit with him, one more every `every` seconds; presence, Ant creeps within
+	-- `radius` deal and move +presence (a fraction) more and mend `mend` HP a second up to +presence of their HP.
+	{
+		id = "dalgo", name = "Dalgo", title = "Fire Moth", tier = "free",
+		keywords = { "Insect", "Medium" },
+		hp = 120, damage = 14, ap = 3, lightArmor = 1, heavyArmor = 0, mass = 4,
+		model = "Ant Warrior", voice = ANT_VOICE,
+		look = { color = Color3.fromRGB(190, 40, 30), wings = Color3.fromRGB(255, 150, 60) },
+		color = Color3.fromRGB(255, 110, 30),
+		sway = { twist = 0.024, roll = 0.008 },
+		passives = { { name = "Flight", flight = { time = 30, speed = 40 } }, { name = "Fierce Wings", burn = 1, radius = 4, burnFor = 4 } },
+		-- A magician: fireballs from his hand, bursting on the first enemy in their path (blast).
+		gun = { shell = 2, shellSpeed = 90, splash = 2.5, blast = true, color = Color3.fromRGB(255, 120, 30), range = 45, rate = 0.45, clip = 10, reload = 1.5 },
+	},
+	{
+		id = "kleet", name = "Kleet", title = "RumbleBee", tier = "free",
+		keywords = { "Insect", "Large", "Bee" },
+		hp = 190, damage = 22, ap = 2, lightArmor = 2, heavyArmor = 1, mass = 9, heft = 9,
+		model = "Beetle", voice = BEETLE_VOICE,
+		look = {
+			color = Color3.fromRGB(240, 200, 40), wings = Color3.fromRGB(220, 230, 255), drop = { "Weapon" }, -- he punches
+			colors = { Head = Color3.fromRGB(25, 25, 25), ["Left Eyelid"] = Color3.fromRGB(25, 25, 25), ["Right Eyelid"] = Color3.fromRGB(25, 25, 25) },
+		},
+		color = Color3.fromRGB(240, 200, 40),
+		sway = { twist = 0.024, roll = 0.008 },
+		passives = { { name = "Flight", flight = { time = 30, speed = 20 } }, { name = "Brawler", toughness = 0.9, splash = 5 } },
+	},
+	-- alt: Weapon Swap flips her between this (sword) and alt's fields laid over it (gun), Heroes.active.
+	{
+		id = "sara", name = "Sara", title = "Bee Captain", tier = "free",
+		keywords = { "Insect", "Large", "Bee" },
+		hp = 200, damage = 22, ap = 2, lightArmor = 0, heavyArmor = 0, mass = 8, heft = 7,
+		model = "Ant Warrior", voice = ANT_VOICE,
+		look = { color = Color3.fromRGB(240, 200, 40), colors = { Head = Color3.fromRGB(25, 25, 25) }, wings = Color3.fromRGB(220, 230, 255), sword = true, gun = true },
+		color = Color3.fromRGB(240, 200, 40),
+		sway = { twist = 0.024, roll = 0.008 },
+		passives = {
+			{ name = "Flight", flight = { time = 30, speed = 40 } },
+			{ name = "Morale Boost", radius = 50, regen = 1 },
+			{ name = "Army of Platoons", platoons = 100 },
+		},
+		alt = { gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 } },
+	},
+	-- Lightning: his abilities are electric blue (color), his dashes and strikes forking bolts (bolts, Abilities).
+	{
+		id = "kaido", name = "Kaido", title = "Bee Prince", tier = "free",
+		keywords = { "Insect", "Large", "Armored", "Bee", "Royalty" },
+		hp = 360, damage = 30, ap = 3, lightArmor = 6, heavyArmor = 4, mass = 12, heft = 10,
+		model = "Beetle", voice = BEETLE_VOICE,
+		look = {
+			scale = 1.5, color = Color3.fromRGB(240, 200, 40), wings = Color3.fromRGB(220, 230, 255), drop = { "Weapon" },
+			colors = { Head = Color3.fromRGB(25, 25, 25), ["Left Eyelid"] = Color3.fromRGB(25, 25, 25), ["Right Eyelid"] = Color3.fromRGB(25, 25, 25) },
+		},
+		color = Color3.fromRGB(120, 200, 255), bolts = true,
+		sway = { twist = 0.024, roll = 0.008 },
+		passives = {
+			{ name = "Intrepid Guards", escort = "Bee Guard", max = 3, every = 15 },
+			{ name = "Flight", flight = { time = 60, speed = 80 } },
+			-- Ending a flight (or running out) he dives straight down instead of gliding, says `line`, and blows up
+			-- where he hits: `damage` within `radius`, thrown out by heft, and a large crater (HeroFlight.client, Abilities).
+			{ name = "Violent Landing", crash = { line = "I don't feel like flying anymore", radius = 20, damage = 80, ap = 4, heft = 30 } },
+		},
+	},
+	{
+		id = "mereum", name = "Mereum", title = "Ant King", tier = "free",
+		keywords = { "Insect", "Large", "Heavily Armored", "Ant", "Royalty" },
+		hp = 420, damage = 34, ap = 3, lightArmor = 8, heavyArmor = 14, mass = 14, heft = 12,
+		model = "Ant Warrior", voice = ANT_VOICE,
+		look = { scale = 1.6, color = Color3.fromRGB(45, 30, 50), sword = true },
+		color = Color3.fromRGB(200, 160, 60),
+		sway = { twist = 0.024, roll = 0.008 },
+		army = 10000, -- his creep cap: all his creeps (escorts aside) are his wing's, run by its own general; his Rally overrides it (Wing.luau)
+		passives = {
+			{ name = "Major Escorts", escort = "Ant Major", max = 5, every = 20 },
+			{ name = "Royal Presence", radius = 100, presence = 0.1, mend = 1 },
+		},
+	},
+	-- Faction heroes (Factions.luau): only members of `faction` may pick them. Each summons its faction's unit.
+	-- shortcut: all borrow the Ant Warrior model and a gun kit; give each its own model and kit with the faction art.
+	{
+		id = "vashka", name = "Vashka", title = "Queensguard Captain", tier = "free", faction = "ant",
+		keywords = { "Insect", "Medium", "Gunner" },
+		hp = 140, damage = 10, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 5,
+		model = "Ant Warrior", voice = ANT_VOICE, color = Color3.fromRGB(60, 50, 60),
+		sway = { twist = 0.024, roll = 0.008 },
+		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
+	},
+	{
+		id = "zell", name = "Zell", title = "Royal Lancer", tier = "free", faction = "bee",
+		keywords = { "Insect", "Medium", "Gunner" },
+		hp = 110, damage = 12, ap = 4, lightArmor = 1, heavyArmor = 0, mass = 3,
+		model = "Ant Warrior", color = Color3.fromRGB(230, 180, 30),
+		sway = { twist = 0.024, roll = 0.008 },
+		gun = { shell = 2, shellSpeed = 200, range = 45, rate = 0.3, clip = 10, reload = 2 },
+	},
+	{
+		id = "nim", name = "Nim", title = "Kaiju Rider", tier = "free", faction = "flea",
+		keywords = { "Insect", "Small", "Gunner" },
+		hp = 100, damage = 8, ap = 1, lightArmor = 0, heavyArmor = 0, mass = 2,
+		model = "Ant Warrior", color = Color3.fromRGB(150, 90, 60),
+		sway = { twist = 0.024, roll = 0.008 },
+		gun = { shell = 1.5, shellSpeed = 140, range = 35, rate = 0.2, clip = 15, reload = 2 },
+	},
+	{
+		id = "silk", name = "Silk", title = "Conclave Puppeteer", tier = "free", faction = "spider",
+		keywords = { "Insect", "Medium", "Gunner" },
+		hp = 115, damage = 11, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4,
+		model = "Ant Warrior", color = Color3.fromRGB(110, 40, 120),
+		sway = { twist = 0.024, roll = 0.008 },
+		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.3, clip = 10, reload = 2 },
+	},
+	{
+		id = "brask", name = "Brask", title = "Republic Engineer", tier = "free", faction = "rodent",
+		keywords = { "Mammal", "Medium", "Gunner" },
+		hp = 130, damage = 12, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
+		model = "Ant Warrior", color = Color3.fromRGB(120, 120, 130),
+		sway = { twist = 0.024, roll = 0.008 },
+		gun = { shell = 2, shellSpeed = 180, range = 45, rate = 0.25, clip = 12, reload = 2.5 },
+	},
 }
 
 -- Abilities: one per hero, or a list (slot 1 on E or 1, the rest on 2, 3, 4; Hero.client). Kinds:
@@ -166,7 +289,8 @@ Heroes.list = {
 -- flag: plant a flag; for `life` seconds creeps within `radius` of it deal +`damage` and reach +`range` (fractions).
 -- rush: you and creeps within `radius` go +`boost` faster for `fast` seconds, then -`drag` slower for `slow` more; for
 -- `healFor` seconds each enemy you hit heals creeps within `radius` of you by `heal`.
--- smash: a shockwave `distance` ahead and `width` wide, travelling `speed` studs a second (played with hero.slam).
+-- smash: a shockwave `distance` ahead and `width` wide, travelling `speed` studs a second (played with hero.slam);
+-- with `bursts`, drawn as a chain of electric blasts that many studs apart instead of one streak.
 -- barrage: your next `shots` shots skip the clip, so they never wait on a reload.
 -- clip: dump the gun's clip for a full one of special rounds (`tag` on the HUD; `ap`, `splash`, `shell`, `blast` replace the
 -- gun's). Loading another clip loses it; once it's spent the gun reloads its own. blast: bursts at the first enemy in its path (or the ground), with a fireball ring.
@@ -195,7 +319,52 @@ local ABILITIES = {
 		{ kind = "hunker", name = "Hunker Down", cooldown = 3, delay = 3, speed = 0.3, range = 0.3 },
 	},
 	lumen = { kind = "flare", name = "Moonbeam", cooldown = 6, distance = 24, radius = 9, damage = 28, ap = 5, heft = 7 },
+	vashka = { kind = "summon", name = "Call the Queensguard", cooldown = 25, unit = "Queensguard", count = 15, life = 30 },
+	zell = { kind = "summon", name = "Drone Flight", cooldown = 25, unit = "Hive Drone", count = 20, life = 30 },
+	nim = { kind = "summon", name = "Shake the Fur", cooldown = 25, unit = "Gnat Swarmer", count = 30, life = 30 },
+	silk = { kind = "summon", name = "Pull the Strings", cooldown = 25, unit = "Thrall", count = 20, life = 30 },
+	brask = { kind = "summon", name = "Muster the Troopers", cooldown = 25, unit = "Rat Trooper", count = 15, life = 30 },
+	-- Abilities that take a spot (bomb, wall, hole, leap) go where the player points, out to `range` (ahead for AI).
+	-- descent: up `height` and slam down, `radius` around, hurting yourself `self`. bomb: lob `shot` (a gun shell, as
+	-- Maus fires). wall: a wall of fire `length` long across your aim for `life` seconds; enemies in it take `damage` a
+	-- second and burn (as Fierce Wings) for `burnFor` more. counter: for `window` seconds the next melee hit on you is
+	-- blocked and struck back at `mul` its damage; shots in that time fly back at their shooters. charge with `speed`:
+	-- travels at that many studs a second instead of at once; `push`: throws everything along the dash. will: stuns
+	-- bugs within `radius` without the Bee or Royalty keyword, allies `ally` seconds and enemies `enemy`. grab: seize
+	-- the nearest enemy within `reach` ahead, throw it up and dash into it `hits` times (the last `slam` damage, back
+	-- down), then crash on it for `finish` within `radius`. swap: flip the hero's weapon (hero.alt). summon `atBase`:
+	-- they come from the stash, `count` of them a few at a time, to your rally (with hero.army: into his wing, Wing.luau). hole: an ant hole for `life` seconds
+	-- sending `per` of `unit` every `every` seconds, `max` standing per hero. leap: jump with your escorts, a
+	-- shockwave where each lands. claim: enemy Ant blocks within `radius` (Majors and captains aside) join you.
+	dalgo = {
+		{ kind = "descent", name = "Descent", cooldown = 10, height = 25, radius = 12, damage = 60, ap = 4, heft = 18, self = 8 },
+		{
+			kind = "bomb", name = "Firebomb", cooldown = 8, range = 50,
+			shot = { shell = 12, shellSpeed = 45, splash = 8, lob = true, damage = 55, ap = 4, blast = true, color = Color3.fromRGB(255, 120, 30) },
+		},
+		{ kind = "wall", name = "Burning Wall", cooldown = 16, range = 40, length = 24, life = 6, damage = 10, burn = 1, burnFor = 4 },
+	},
+	kleet = {
+		{ kind = "flare", name = "Jab", cooldown = 6, distance = 4, radius = 5, damage = 45, ap = 3, heft = 35, blast = true },
+		{ kind = "counter", name = "Counter", cooldown = 10, window = 3, mul = 1.5 },
+		{ kind = "charge", name = "Rumblebee Special", cooldown = 12, distance = 30, speed = 30, damage = 40, ap = 3, heft = 20 },
+	},
+	kaido = {
+		{ kind = "will", name = "Royal Will", cooldown = 30, radius = 40, ally = 5, enemy = 10 },
+		{ kind = "smash", name = "Slam", cooldown = 14, distance = 300, width = 12, speed = 75, damage = 100, ap = 3, heft = 15, bursts = 12 },
+		{ kind = "charge", name = "Royal Lariat", cooldown = 12, distance = 30, speed = 60, push = true, damage = 50, ap = 3, heft = 60 },
+		{ kind = "grab", name = "Flying Thunder God", cooldown = 40, reach = 10, hits = 8, damage = 25, ap = 5, slam = 80, radius = 16, finish = 120, heft = 30 },
+	},
+	mereum = {
+		{ kind = "summon", name = "Comrades", cooldown = 60, unit = "Ant Warrior", count = 100, atBase = true },
+		{ kind = "hole", name = "Ant Hole", cooldown = 15, range = 60, life = 120, every = 4, per = 2, max = 3, unit = "Ant Warrior" },
+		{ kind = "leap", name = "Leap", cooldown = 12, range = 40, radius = 12, damage = 50, ap = 3, heft = 20 },
+		{ kind = "smash", name = "Sovereign Gale", cooldown = 18, distance = 100, width = 30, speed = 60, damage = 40, ap = 2, heft = 25 },
+		{ kind = "claim", name = "Royal Claim", cooldown = 180, radius = 100 },
+	},
 }
+-- The Bee Captain: Weapon Swap, then all of the Ant Captain's.
+ABILITIES.sara = { { kind = "swap", name = "Weapon Swap", cooldown = 1 }, table.unpack(ABILITIES.captain) }
 
 Heroes.byId = {}
 for _, h in Heroes.list do
@@ -203,25 +372,50 @@ for _, h in Heroes.list do
 	h.command = h.command or 100 -- most creeps this hero commands; give a hero its own `command` above to change it
 	local a = assert(ABILITIES[h.id], "hero has no ability: " .. h.id)
 	h.abilities = if a.kind then { a } else a
-	h.ability = h.abilities[1] -- the one on E, and the one AI heroes use
+	h.ability = h.abilities[1] -- the one on E
 	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
 	assert(h.mass and (h.heft or h.gun), "hero needs mass and heft (or a gun): " .. h.id)
 	for _, ab in h.abilities do
-		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker" }, ab.kind)
+		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "swap", "hole", "claim" }, ab.kind)
 		assert(ab.heft or not hits, "hero ability needs a heft: " .. h.id .. " " .. ab.name)
 	end
 	assert(not h.slam or h.poses, "a slam plays through PoseSwing, so the hero needs poses: " .. h.id)
 	assert(h.sway and h.sway.twist and h.sway.roll, "hero needs sway = { twist, roll }: " .. h.id)
 	Keywords.check(h.id, h.keywords)
-	if h.gun then
-		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
+	assert(not h.faction or require(script.Parent.Factions).byId[h.faction], "unknown faction on hero " .. h.id)
+	h.toughness = 1 -- damage taken is multiplied by this (Bugs.luau, HeroBody falls)
+	for _, p in h.passives or {} do
+		h.toughness = p.toughness or h.toughness
+		h.flight = p.flight or h.flight -- HeroFlight.client, HeroBody
+	end
+	for _, p in h.passives or {} do
+		if p.crash then
+			assert(h.flight, "Violent Landing needs a flight passive: " .. h.id)
+			h.flight.crash = p.crash
+		end
+	end
+	assert((h.alt ~= nil) == (h.abilities[1].kind == "swap"), "a swap hero needs an alt, and its swap in slot 1: " .. h.id)
+	if h.alt then
+		-- The other weapon: the same hero with alt's fields over it (alt.gun: she shoots instead of swinging).
+		local other = table.clone(h)
+		for k, v in h.alt do
+			other[k] = v
+		end
+		other.alt = nil
+		h.alt = other
+	end
+	for _, x in { h, h.alt } do
+		if x.gun then
+			x.gun.damage, x.gun.ap = x.damage, x.ap -- a shot carries what Bugs.shoot needs
+		end
 	end
 end
 Heroes.default = "kett"
 
 -- shortcut: only free heroes unlock; earning grind heroes and checking game passes isn't wired up yet.
-function Heroes.unlocked(hero): boolean
-	return hero.tier == "free"
+-- A faction hero also needs plr to be in its faction (the Faction attribute, server/Standing.luau).
+function Heroes.unlocked(hero, plr: Player?): boolean
+	return hero.tier == "free" and (not hero.faction or (plr ~= nil and plr:GetAttribute("Faction") == hero.faction))
 end
 assert(Heroes.byId[Heroes.default] and Heroes.unlocked(Heroes.byId[Heroes.default]), "default hero must exist and be free")
 
@@ -232,7 +426,8 @@ Heroes.GUN_AIM_Y = 0.3
 -- The hero a player is fighting as right now: in Proving Grounds any hero can be tried, locked ones included.
 function Heroes.active(plr: Player)
 	local id = if plr:GetAttribute("Mode") == "ProvingGrounds" then plr:GetAttribute("TrialHero") else nil
-	return Heroes.byId[id or plr:GetAttribute("Hero")] or Heroes.byId[Heroes.default]
+	local h = Heroes.byId[id or plr:GetAttribute("Hero")] or Heroes.byId[Heroes.default]
+	return if h.alt and plr:GetAttribute("AltWeapon") then h.alt else h -- Weapon Swap (Abilities) sets AltWeapon
 end
 
 local templates = script.Parent.Models.Heroes
@@ -248,6 +443,9 @@ end
 -- y = 0, facing -Z, all parts anchored.
 function Heroes.buildModel(hero): Model
 	local m = (template(hero) :: Model):Clone()
+	if hero.look then
+		require(script.Parent.StandIns).dress(m, hero.look)
+	end
 	m.PrimaryPart = m.Body -- hero select spins the model around its pivot
 	if hero.model then
 		-- A bug model isn't saved at the origin (the Ant Warrior's sits at 60, 0, 48): centre its Body there, feet on y = 0.

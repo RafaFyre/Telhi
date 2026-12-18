@@ -3,7 +3,10 @@
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
-      "Shared": { "$path": "src/shared" }
+      "Shared": {
+        "$path": "src/shared",
+        "ClumpGenerator": { "$path": "plugins/ClumpTool/Generator.luau" }
+      }
     },
     "ServerScriptService": {
       "Server": { "$path": "src/server" }

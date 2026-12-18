@@ -1,22 +1,39 @@
 -- Strategic View: press ` in battle for a top-down camera, strategy-game style, and command your creeps and your hero.
--- Left-drag or click to select (Shift adds), right-click the ground to move the selection there, WASD / arrows to pan,
--- mouse wheel to zoom. Press ` again to go back.
+-- Left-drag or click to select (Shift or Ctrl adds), on the ground or across the cards. Right-click the ground to move
+-- the selection there; hold right-click and drag to lay out its front line (Total War style: the line's length sets
+-- how wide the formation is, its direction which way it faces); right-click an enemy to attack it. After a move a
+-- menu offers Hold, Patrol and Attack. R plants a rally flag that new platoons go to. WASD / arrows pan, Q / E turn,
+-- Space / Shift raise and lower, wheel zooms, middle-drag tilts and turns. Press ` again to go back.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 
 local player = Players.LocalPlayer
 local command = ReplicatedStorage:WaitForChild("Command") :: RemoteEvent
+local order = ReplicatedStorage:WaitForChild("Order") :: RemoteEvent
+local Config = require(ReplicatedStorage.Shared.Config)
+local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local BugView = require(script.Parent.BugView)
+local Ui = require(script.Parent.Ui)
+local HeroSelect = require(script.Parent.HeroSelect)
 local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any):GetControls()
+
+local HIGHLIGHT = Color3.fromRGB(120, 255, 120) -- selected units, cards and move markers
+local SP = Config.Platoon.spacing -- between creeps in a formation (the server lays them out the same way)
+
+local shot = Instance.new("Sound")
+shot.SoundId = "rbxassetid://120199496780539" -- hero_fly_rifle: an attack order took
+shot.Parent = script
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "TelhiStrategic"
 gui.ResetOnSpawn = false
 gui.IgnoreGuiInset = true -- frame positions are viewport pixels, same as WorldToViewportPoint
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- children draw over their parent (Global drew the portrait plate over its hero)
 gui.Enabled = false
 gui.Parent = player:WaitForChild("PlayerGui")
 
@@ -40,8 +57,10 @@ help.Font = Enum.Font.GothamBold
 help.TextScaled = true
 help.Parent = gui
 
--- Card track: one card per platoon you have out (the server's Platoons folder under you), empty slots after them.
+-- Card track: your hero's card, then one per platoon you have out (the server's Platoons folder under you), then
+-- empty slots. Left of it, bottom left, your hero in 3D, as on the Onslaught map.
 local CARD_W, CARD_H, SLOTS = 66, 102, 8
+local PORTRAIT_W = 120
 local rail = Instance.new("Frame")
 rail.AnchorPoint = Vector2.new(0.5, 1)
 rail.Position = UDim2.new(0.5, 0, 1, 0)
@@ -50,9 +69,9 @@ rail.BackgroundColor3 = Color3.fromRGB(75, 75, 75)
 rail.BorderSizePixel = 0
 rail.Parent = gui
 local track = Instance.new("ScrollingFrame")
-track.AnchorPoint = Vector2.new(0.5, 1)
-track.Position = UDim2.new(0.5, 0, 1, -18)
-track.Size = UDim2.new(0.85, 0, 0, CARD_H + 8)
+track.AnchorPoint = Vector2.new(0, 1)
+track.Position = UDim2.new(0, PORTRAIT_W + 30, 1, -18)
+track.Size = UDim2.new(1, -(PORTRAIT_W + 60), 0, CARD_H + 8)
 track.BackgroundTransparency = 1
 track.BorderSizePixel = 0
 track.ScrollingDirection = Enum.ScrollingDirection.X
@@ -65,6 +84,17 @@ layout.FillDirection = Enum.FillDirection.Horizontal
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding = UDim.new(0, 12)
 layout.Parent = track
+local trackPad = Instance.new("UIPadding") -- room for the highlight around the cards
+trackPad.PaddingLeft, trackPad.PaddingTop = UDim.new(0, 4), UDim.new(0, 4)
+trackPad.Parent = track
+
+local portrait = Ui.plate(gui, UDim2.fromOffset(PORTRAIT_W, 140), UDim2.new(0, 10, 1, -148), true) :: TextButton
+local stage = Instance.new("Frame")
+stage.BackgroundTransparency = 1
+stage.Size = UDim2.fromScale(1, 0.8)
+stage.Parent = portrait
+local heroName = Ui.text(portrait, "", UDim2.new(1, -8, 0.2, 0), UDim2.new(0, 4, 0.8, 0), Ui.YELLOW)
+heroName.TextXAlignment = Enum.TextXAlignment.Center
 
 local function cardText(parent: Instance, text: string, y: number, h: number, size: number)
 	local t = Instance.new("TextLabel")
@@ -82,14 +112,44 @@ local function cardText(parent: Instance, text: string, y: number, h: number, si
 end
 
 local toggleCard: (data: Instance) -> () -- set below, once selection exists
+local toggleHero: () -> ()
+local cardOf = {} :: { [Instance]: GuiObject } -- platoon -> its card
+local heroCard: GuiObject? = nil
+local platoons: Instance? = nil
 
-local function redrawCards(folder: Instance)
+local function hero()
+	return Heroes.byId[player:GetAttribute("Hero")] or Heroes.byId[Heroes.default]
+end
+
+local function highlight(card: GuiObject)
+	local s = Instance.new("UIStroke")
+	s.Color, s.Thickness, s.Enabled = HIGHLIGHT, 3, false
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- on a TextButton it would outline the (empty) text
+	s.Parent = card
+end
+
+local function redrawCards()
 	for _, c in track:GetChildren() do
-		if c ~= layout then -- ClearAllChildren would Destroy the layout, and a destroyed instance can't be re-parented
+		if c ~= layout and c ~= trackPad then -- ClearAllChildren would Destroy them, and a destroyed instance can't be re-parented
 			c:Destroy()
 		end
 	end
-	local list = folder:GetChildren()
+	table.clear(cardOf)
+	local h = Instance.new("TextButton")
+	h.Size = UDim2.fromOffset(CARD_W, CARD_H)
+	h.BorderSizePixel = 0
+	h.BackgroundColor3 = Color3.fromRGB(190, 230, 255)
+	h.LayoutOrder = -1
+	h.Text, h.AutoButtonColor = "", true
+	h.Activated:Connect(function()
+		toggleHero()
+	end)
+	cardText(h, "<u>" .. string.upper(hero().name) .. "</u>", 2, 28, 12)
+	cardText(h, "HERO", CARD_H - 22, 20, 14)
+	highlight(h)
+	h.Parent = track
+	heroCard = h
+	local list = if platoons then platoons:GetChildren() else {}
 	for i = 1, math.max(SLOTS, #list) do
 		local data = list[i]
 		local card = Instance.new(if data then "TextButton" else "Frame") :: GuiObject
@@ -106,34 +166,54 @@ local function redrawCards(folder: Instance)
 			end)
 			cardText(card, "<u>" .. string.upper(data.Name) .. "</u>", 2, 28, 12)
 			cardText(card, string.format("%d/%d", data:GetAttribute("Alive") or 0, data:GetAttribute("Total") or 0), CARD_H - 22, 20, 14)
+			highlight(card)
+			cardOf[data] = card
 		end
 	end
 end
+redrawCards()
+
+local function showHero()
+	local h = hero()
+	stage:ClearAllChildren()
+	local model = Heroes.buildModel(h)
+	Ui.viewport(stage, model, HeroSelect.fullCamera(model))
+	heroName.Text = h.name
+	redrawCards()
+end
+showHero()
+player:GetAttributeChangedSignal("Hero"):Connect(showHero)
 
 task.spawn(function()
 	local folder = player:WaitForChild("Platoons")
+	platoons = folder
 	local function watch(card: Instance)
-		card.AttributeChanged:Connect(function()
-			redrawCards(folder)
-		end)
-		redrawCards(folder)
+		card.AttributeChanged:Connect(redrawCards)
+		redrawCards()
 	end
 	folder.ChildAdded:Connect(watch)
-	folder.ChildRemoved:Connect(function()
-		redrawCards(folder)
-	end)
+	folder.ChildRemoved:Connect(redrawCards)
 	for _, c in folder:GetChildren() do
 		watch(c)
 	end
-	redrawCards(folder)
+	redrawCards()
 end)
 
 local on = false
 local focus, zoom = Vector3.zero, 90
+local yaw, pitch = 0, math.rad(61) -- the camera's turn about the focus, and how steeply it looks down
+local spinning: Vector2? = nil -- middle mouse held: where the mouse was last frame; moving it turns and tilts the camera
 -- Your hero (its character, with a SelectionBox) and your creeps (BugView ids; BugView draws their highlight).
 local selected: { [any]: SelectionBox | boolean } = {}
 local dragStart: Vector2? = nil
+local dragOnTrack = false -- a box drawn over the cards picks cards
 local heroGoal: Vector3? = nil
+local shape = setmetatable({}, { __mode = "k" }) :: { [Instance]: number } -- platoon -> files across, as last laid out
+
+local function adding(): boolean
+	return UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+		or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+end
 
 local function myHum(): Humanoid?
 	local char = player.Character
@@ -143,8 +223,8 @@ end
 
 -- The hero model's Body, which the hero is drawn and picked by.
 local function heroBody(): BasePart?
-	local hero = player.Character and player.Character:FindFirstChild("HeroBody")
-	return hero and hero:FindFirstChild("Body") :: BasePart?
+	local h = player.Character and player.Character:FindFirstChild("HeroBody")
+	return h and h:FindFirstChild("Body") :: BasePart?
 end
 
 local function clearSelection()
@@ -171,15 +251,25 @@ local function pick(key: any)
 	if body then
 		local sb = Instance.new("SelectionBox")
 		sb.Adornee = body
-		sb.Color3 = Color3.fromRGB(120, 255, 120)
+		sb.Color3 = HIGHLIGHT
 		sb.LineThickness = 0.08
 		sb.Parent = body
 		selected[key] = sb
 	end
 end
 
--- A platoon card: select its living units (replacing the selection unless Shift), or deselect them if all already are.
-toggleCard = function(data: Instance)
+local function unpick(key: any)
+	local sb = selected[key]
+	if typeof(key) == "number" then
+		BugView.select(key, false)
+	elseif sb then
+		(sb :: SelectionBox):Destroy()
+	end
+	selected[key] = nil
+end
+
+-- A platoon's living units, by BugView id.
+local function idsOf(data: Instance): { number }
 	local ids = {}
 	for s in string.gmatch(data:GetAttribute("Ids") or "", "%d+") do
 		local id = tonumber(s) :: number
@@ -187,18 +277,28 @@ toggleCard = function(data: Instance)
 			ids[#ids + 1] = id
 		end
 	end
-	local all = #ids > 0
+	return ids
+end
+
+local function allPicked(ids: { number }): boolean
 	for _, id in ids do
-		all = all and selected[id] == true
+		if not selected[id] then
+			return false
+		end
 	end
-	if all then
+	return #ids > 0
+end
+
+-- A platoon card: select its living units (replacing the selection unless Shift or Ctrl), or deselect them if all already are.
+toggleCard = function(data: Instance)
+	local ids = idsOf(data)
+	if allPicked(ids) then
 		for _, id in ids do
-			BugView.select(id, false)
-			selected[id] = nil
+			unpick(id)
 		end
 		return
 	end
-	if not (UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)) then
+	if not adding() then
 		clearSelection()
 	end
 	for _, id in ids do
@@ -206,9 +306,30 @@ toggleCard = function(data: Instance)
 	end
 end
 
-local function overTrack(p: Vector2): boolean
-	local lo, size = track.AbsolutePosition, track.AbsoluteSize
-	return p.X >= lo.X and p.X <= lo.X + size.X and p.Y >= lo.Y and p.Y <= lo.Y + size.Y
+toggleHero = function()
+	local char = player.Character
+	if not char then
+		return
+	end
+	if selected[char] then
+		unpick(char)
+		return
+	end
+	if not adding() then
+		clearSelection()
+	end
+	pick(char)
+end
+
+local menu: Frame -- the command menu after a move (made below)
+
+local function over(g: GuiObject, p: Vector2): boolean
+	local lo, size = g.AbsolutePosition, g.AbsoluteSize
+	return g.Visible and p.X >= lo.X and p.X <= lo.X + size.X and p.Y >= lo.Y and p.Y <= lo.Y + size.Y
+end
+
+local function overUi(p: Vector2): boolean
+	return over(track, p) or over(portrait, p) or over(menu, p)
 end
 
 -- Your creeps (by BugView id) and your hero (by character), with where each is now.
@@ -254,6 +375,28 @@ local function selectArea(a: Vector2, b: Vector2, add: boolean)
 	end
 end
 
+-- A box drawn over the track: every card it touches.
+local function selectCards(a: Vector2, b: Vector2, add: boolean)
+	if not add then
+		clearSelection()
+	end
+	local lo, hi = a:Min(b), a:Max(b)
+	local function touches(card: GuiObject): boolean
+		local p, s = card.AbsolutePosition, card.AbsoluteSize
+		return p.X <= hi.X and p.X + s.X >= lo.X and p.Y <= hi.Y and p.Y + s.Y >= lo.Y
+	end
+	for data, card in cardOf do
+		if touches(card) then
+			for _, id in idsOf(data) do
+				pick(id)
+			end
+		end
+	end
+	if heroCard and touches(heroCard) and player.Character then
+		pick(player.Character)
+	end
+end
+
 -- Where a click lands, and the surface's normal there: the map's parts (roofs, walls) and Terrain, not bugs or heroes;
 -- off the map, the flat ground at y = 0.
 local hitParams = RaycastParams.new()
@@ -271,6 +414,38 @@ local function ground(screen: Vector2): (Vector3?, Vector3)
 	return ray.Origin + ray.Direction * (-ray.Origin.Y / ray.Direction.Y), Vector3.yAxis
 end
 
+-- Enemies you can see: live bugs, and blocks by their centre (as BugView moves them on between records).
+local function enemies(): { { id: number, block: boolean, pos: Vector3 } }
+	local out = {}
+	local now = os.clock()
+	for id, v in BugView.bugs do
+		if not v.ally then
+			out[#out + 1] = { id = id, block = false, pos = BugView.position(v, now) }
+		end
+	end
+	for id, k in BugView.blocks do
+		if not k.ally and (k.alive or 0) > 0 then
+			local t = math.min(now - k.at, 35)
+			out[#out + 1] = { id = id, block = true, pos = Vector3.new(k.x + k.vx * t, 0, k.z + k.vz * t) } -- shortcut: block centres on the ground
+		end
+	end
+	return out
+end
+
+-- The enemy under the cursor: the nearest bug within 24 pixels, or block within 40.
+local function enemyAt(screen: Vector2)
+	local cam = workspace.CurrentCamera
+	local best, bestDist = nil, math.huge
+	for _, e in enemies() do
+		local sp, visible = cam:WorldToViewportPoint(e.pos)
+		local d = (Vector2.new(sp.X, sp.Y) - screen).Magnitude
+		if visible and d < (if e.block then 40 else 24) and d < bestDist then
+			best, bestDist = e, d
+		end
+	end
+	return best
+end
+
 -- Humanoid:MoveTo gives up after 8 seconds, so keep re-issuing until the hero gets there or gets a new order.
 local function moveHero(hum: Humanoid, pos: Vector3)
 	heroGoal = pos
@@ -283,12 +458,13 @@ local function moveHero(hum: Humanoid, pos: Vector3)
 end
 
 -- A ring flat on the clicked surface (normal n), and an arrow over it that grows, its tip on the spot.
-local function marker(pos: Vector3, n: Vector3)
+local function marker(pos: Vector3, n: Vector3, color: Color3?)
+	color = color or HIGHLIGHT
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 	p.Shape = Enum.PartType.Cylinder
 	p.Material = Enum.Material.Neon
-	p.Color = Color3.fromRGB(120, 255, 120)
+	p.Color = color :: Color3
 	p.Size = Vector3.new(0.2, 6, 6)
 	local side = if math.abs(n.Y) < 0.9 then Vector3.yAxis else Vector3.xAxis
 	p.CFrame = CFrame.fromMatrix(pos + n * 0.2, n, n:Cross(side).Unit) -- a cylinder's axis is its X: along the normal
@@ -299,7 +475,7 @@ local function marker(pos: Vector3, n: Vector3)
 	local glyph = Instance.new("TextLabel")
 	glyph.BackgroundTransparency, glyph.Size, glyph.TextScaled = 1, UDim2.fromScale(1, 1), true
 	glyph.Text, glyph.Font = "▼", Enum.Font.GothamBold
-	glyph.TextColor3, glyph.TextStrokeTransparency = Color3.fromRGB(120, 255, 120), 0
+	glyph.TextColor3, glyph.TextStrokeTransparency = color :: Color3, 0
 	glyph.Parent = arrow
 	arrow.Parent = p
 	p.Parent = workspace
@@ -313,27 +489,242 @@ local function marker(pos: Vector3, n: Vector3)
 	Debris:AddItem(p, 1.1)
 end
 
-local function orderMove(screen: Vector2)
-	local pos, normal = ground(screen)
-	if not pos or next(selected) == nil then
-		return
+-- The selection split by platoon card, each with where it stands now; selected creeps on no card make one more group.
+type Group = { ids: { number }, card: Instance?, at: Vector3, files: number?, front: Vector3? }
+local function groups(): { Group }
+	local out, seen = {} :: { Group }, {}
+	local now = os.clock()
+	local function add(ids: { number }, card: Instance?)
+		local sum = Vector3.zero
+		for _, id in ids do
+			sum += BugView.position(BugView.bugs[id], now)
+		end
+		table.insert(out, { ids = ids, card = card, at = sum / #ids })
 	end
-	local ids = {}
-	for key in selected do
-		if typeof(key) == "number" then
-			table.insert(ids, key)
-		elseif key == player.Character then
-			local hum = myHum()
-			if hum then
-				moveHero(hum, pos)
+	for data in cardOf do
+		local ids = {}
+		for _, id in idsOf(data) do
+			if selected[id] then
+				seen[id] = true
+				ids[#ids + 1] = id
 			end
 		end
+		if #ids > 0 then
+			add(ids, data)
+		end
 	end
-	if #ids > 0 then
-		command:FireServer(ids, pos)
+	local rest = {}
+	for key in selected do
+		if typeof(key) == "number" and not seen[key] and BugView.bugs[key] then
+			rest[#rest + 1] = key
+		end
 	end
-	marker(pos, normal)
+	if #rest > 0 then
+		add(rest)
+	end
+	return out
 end
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+-- Which way a formation sent to pos faces: from where the selection stands now toward it; else away from the camera.
+local function facingTo(pos: Vector3, gs: { Group }): Vector3
+	local sum, n = Vector3.zero, 0
+	for _, g in gs do
+		sum += g.at * #g.ids
+		n += #g.ids
+	end
+	local body = heroBody()
+	if n == 0 and body and selected[player.Character] then
+		sum, n = body.Position, 1
+	end
+	local d = if n > 0 then flat(pos - sum / n) else Vector3.zero
+	if d.Magnitude > 1 then
+		return d.Unit
+	end
+	local look = flat(workspace.CurrentCamera.CFrame.LookVector)
+	return if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
+end
+
+-- Lays groups out on a front line from a to b facing f. One group on a dragged line takes its width from the line
+-- (Total War style: files across, ranks behind as many as it takes). Several groups each keep their own shape and
+-- stand side by side along the line, spread to its length (packed close on a click), in their order along it.
+local function plan(gs: { Group }, a: Vector3, b: Vector3, f: Vector3): { Group }
+	local d = flat(b - a)
+	local len = d.Magnitude
+	local dir = if len > 0.5 then d / len else Vector3.new(-f.Z, 0, f.X)
+	local mid = (a + b) / 2
+	if #gs == 1 and len > 0.5 then
+		local g = gs[1]
+		g.files = math.min(math.floor(len / SP) + 1, #g.ids)
+		g.front = mid
+		if g.card then
+			shape[g.card] = g.files
+		end
+		return gs
+	end
+	table.sort(gs, function(x, y)
+		return x.at:Dot(dir) < y.at:Dot(dir)
+	end)
+	local total = 0
+	for _, g in gs do
+		g.files = math.min(g.card and shape[g.card] or math.ceil(math.sqrt(#g.ids)), #g.ids)
+		total += ((g.files :: number) - 1) * SP
+	end
+	local gap = if #gs > 1 then math.max(SP * 2, (len - total) / (#gs - 1)) else 0
+	total += gap * (#gs - 1)
+	local x = -total / 2
+	for _, g in gs do
+		local w = ((g.files :: number) - 1) * SP
+		g.front = mid + dir * (x + w / 2)
+		x += w + gap
+	end
+	return gs
+end
+
+-- Each creep's place: `files` across a front line centred on front, facing f, ranks behind (as the server places them).
+local function slots(n: number, files: number, front: Vector3, f: Vector3, out: { Vector3 })
+	local right = Vector3.new(-f.Z, 0, f.X)
+	for k = 1, n do
+		out[#out + 1] = front + right * (((k - 1) % files - (files - 1) / 2) * SP) - f * (((k - 1) // files) * SP)
+	end
+end
+
+-- Sends the selection: kind "move", "hold" or "patrol" to the line a -> b facing f, or "attack" at enemy e.
+local lastOrder: { a: Vector3, b: Vector3, f: Vector3 }? = nil
+local function issue(kind: string, a: Vector3, b: Vector3, f: Vector3?, e: { id: number, block: boolean, pos: Vector3 }?)
+	local gs = groups()
+	local face = f or facingTo(a, gs)
+	for _, g in plan(gs, a, b, face) do
+		command:FireServer(g.ids, g.front, {
+			kind = kind, fx = face.X, fz = face.Z, files = g.files,
+			target = e and e.id, block = e and e.block,
+		})
+	end
+	local hum = myHum()
+	if hum and selected[player.Character] then
+		moveHero(hum, (a + b) / 2)
+	end
+	lastOrder = { a = a, b = b, f = face }
+end
+
+local function attack(e: { id: number, block: boolean, pos: Vector3 })
+	if next(selected) == nil then
+		return
+	end
+	issue("attack", e.pos, e.pos, nil, e)
+	SoundService:PlayLocalSound(shot)
+	marker(e.pos, Vector3.yAxis, Color3.fromRGB(255, 80, 60))
+end
+
+-- Command menu: pops up at a move order, for a few seconds. Hold, Patrol and Attack act on that order's spot.
+menu = Instance.new("Frame")
+menu.Size = UDim2.fromOffset(96, 3 * 30 + 8)
+menu.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+menu.BackgroundTransparency = 0.2
+menu.BorderSizePixel = 0
+menu.Visible = false
+menu.ZIndex = 3
+menu.Parent = gui
+local menuList = Instance.new("UIListLayout")
+menuList.Padding = UDim.new(0, 2)
+menuList.Parent = menu
+local menuPad = Instance.new("UIPadding")
+menuPad.PaddingTop, menuPad.PaddingLeft, menuPad.PaddingRight = UDim.new(0, 3), UDim.new(0, 3), UDim.new(0, 3)
+menuPad.Parent = menu
+local menuShown = 0
+local function menuButton(text: string, fn: () -> ())
+	local b = Instance.new("TextButton")
+	b.Size = UDim2.new(1, 0, 0, 28)
+	b.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+	b.BorderSizePixel = 0
+	b.TextColor3 = Color3.new(1, 1, 1)
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = 14
+	b.Text = text
+	b.ZIndex = 4
+	b.Activated:Connect(function()
+		menu.Visible = false
+		fn()
+	end)
+	b.Parent = menu
+end
+menuButton("Hold", function()
+	if lastOrder then
+		issue("hold", lastOrder.a, lastOrder.b, lastOrder.f)
+	end
+end)
+menuButton("Patrol", function()
+	if lastOrder then
+		issue("patrol", lastOrder.a, lastOrder.b, lastOrder.f)
+	end
+end)
+menuButton("Attack", function()
+	if not lastOrder then
+		return
+	end
+	-- the nearest enemy within 30 studs of the spot
+	local spot = (lastOrder.a + lastOrder.b) / 2
+	local best, bestDist = nil, 30
+	for _, e in enemies() do
+		local d = (e.pos - spot).Magnitude
+		if d < bestDist then
+			best, bestDist = e, d
+		end
+	end
+	if best then
+		attack(best)
+	end
+end)
+local function showMenu(at: Vector2)
+	menu.Position = UDim2.fromOffset(at.X + 12, at.Y - 10)
+	menu.Visible = true
+	menuShown = os.clock()
+end
+
+-- Right-click: on an enemy, attack it; else a move, or held and dragged, a front line (previewed by ghosts).
+local rDrag: { screen: Vector2, pos: Vector3, dragging: boolean }? = nil
+local ghostFolder = Instance.new("Folder")
+ghostFolder.Name = "StrategicGhosts"
+ghostFolder.Parent = workspace
+local ghosts = {} :: { BasePart }
+local MAX_GHOSTS = 600
+local function showGhosts(points: { Vector3 })
+	for i = 1, math.min(#points, MAX_GHOSTS) do
+		local g = ghosts[i]
+		if not g then
+			g = Instance.new("Part")
+			g.Anchored, g.CanCollide, g.CanQuery, g.CanTouch = true, false, false, false
+			g.Shape = Enum.PartType.Ball
+			g.Material = Enum.Material.Neon
+			g.Color = HIGHLIGHT
+			g.Size = Vector3.one * 1.2
+			g.Parent = ghostFolder
+			ghosts[i] = g
+		end
+		g.Position = points[i] + Vector3.new(0, 0.6, 0)
+		g.Transparency = 0.35
+	end
+	for i = math.min(#points, MAX_GHOSTS) + 1, #ghosts do
+		ghosts[i].Transparency = 1
+	end
+end
+
+-- The line from where right-click went down to the cursor, and the way a formation on it faces: away from the
+-- camera when dragged left to right (to the line's right-hand side, seen from above).
+local function dragLine(): (Vector3, Vector3, Vector3)
+	local r = rDrag :: any
+	local b = ground(UserInputService:GetMouseLocation()) or r.pos
+	local d = flat(b - r.pos)
+	local f = if d.Magnitude > 0.5 then Vector3.new(d.Z, 0, -d.X).Unit else facingTo(r.pos, groups())
+	return r.pos, b, f
+end
+
+-- Entering, the camera glides from where it was to the strategy camera over GLIDE seconds.
+local GLIDE = 1.5
+local glideFrom: CFrame, glideAt = CFrame.identity, -math.huge
 
 local function setOn(value: boolean)
 	if on == value then
@@ -348,11 +739,13 @@ local function setOn(value: boolean)
 		focus = if root then Vector3.new(root.Position.X, 0, root.Position.Z) else Vector3.zero
 		controls:Disable() -- WASD pans the camera instead of walking
 		cam.CameraType = Enum.CameraType.Scriptable
+		glideFrom, glideAt = cam.CFrame, os.clock()
 	else
 		clearSelection()
-		dragStart = nil
+		dragStart, rDrag, spinning = nil, nil, nil
 		heroGoal = nil -- your own controls take over
-		box.Visible = false
+		box.Visible, menu.Visible = false, false
+		showGhosts({})
 		controls:Enable()
 		cam.CameraType = Enum.CameraType.Custom
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -362,6 +755,14 @@ local function setOn(value: boolean)
 	end
 end
 
+portrait.Activated:Connect(function()
+	toggleHero()
+	local body = heroBody()
+	if body then
+		focus = flat(body.Position)
+	end
+end)
+
 -- Mouse clicks skip the `processed` check: Strike's ContextActionService binding on MouseButton1 can mark them processed.
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.Backquote then
@@ -370,25 +771,76 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	elseif not on then
 		return
+	elseif input.KeyCode == Enum.KeyCode.R then
+		local pos = not processed and ground(UserInputService:GetMouseLocation())
+		if pos then
+			order:FireServer("flag", pos)
+			marker(pos, Vector3.yAxis)
+		end
+	elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
+		spinning = UserInputService:GetMouseLocation()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 		local at = UserInputService:GetMouseLocation()
-		dragStart = if overTrack(at) then nil else at -- a card click isn't a ground click (it would clear the selection)
+		if over(menu, at) or over(portrait, at) then
+			return -- their buttons take it
+		end
+		menu.Visible = false
+		dragStart, dragOnTrack = at, over(track, at)
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-		orderMove(UserInputService:GetMouseLocation())
+		local at = UserInputService:GetMouseLocation()
+		menu.Visible = false
+		if overUi(at) or next(selected) == nil then
+			return
+		end
+		local e = enemyAt(at)
+		if e then
+			attack(e)
+			return
+		end
+		local pos = ground(at)
+		if pos then
+			rDrag = { screen = at, pos = pos, dragging = false }
+		end
 	end
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-	if on and dragStart and input.UserInputType == Enum.UserInputType.MouseButton1 then
-		local shift = UserInputService:IsKeyDown(Enum.KeyCode.LeftShift) or UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
-		selectArea(dragStart, UserInputService:GetMouseLocation(), shift)
+	if input.UserInputType == Enum.UserInputType.MouseButton3 then
+		spinning = nil
+	end
+	if not on then
+		return
+	end
+	if dragStart and input.UserInputType == Enum.UserInputType.MouseButton1 then
+		local now = UserInputService:GetMouseLocation()
+		if not dragOnTrack then
+			selectArea(dragStart, now, adding())
+		elseif (now - dragStart).Magnitude >= 6 then
+			selectCards(dragStart, now, adding())
+		end -- a click on a card is the card's own (Activated)
 		dragStart = nil
 		box.Visible = false
+	elseif rDrag and input.UserInputType == Enum.UserInputType.MouseButton2 then
+		if rDrag.dragging then
+			local a, b, f = dragLine()
+			issue("move", a, b, f)
+			marker((a + b) / 2, Vector3.yAxis)
+		else
+			local _, normal = ground(rDrag.screen)
+			issue("move", rDrag.pos, rDrag.pos)
+			marker(rDrag.pos, normal)
+			showMenu(rDrag.screen)
+		end
+		rDrag = nil
+		showGhosts({})
 	end
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if on and input.UserInputType == Enum.UserInputType.MouseWheel then
+	if not on then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseWheel then
 		zoom = math.clamp(zoom * (1 - input.Position.Z * 0.12), 25, 320)
 	end
 end)
@@ -406,6 +858,12 @@ local PAN = {
 	[Enum.KeyCode.D] = Vector3.new(1, 0, 0), [Enum.KeyCode.Right] = Vector3.new(1, 0, 0),
 }
 
+local function key(k: Enum.KeyCode): number
+	return if UserInputService:IsKeyDown(k) then 1 else 0
+end
+
+local cardsAt, ghostsAt = 0, 0 -- when card highlights and the drag preview last updated
+local helpN = -1 -- the selected count the help line last showed (it's only re-made when that changes)
 -- After the camera scripts, so nothing overrides our camera or frees/locks the mouse after us.
 RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value + 2, function(dt)
 	if not on then
@@ -413,37 +871,74 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 	end
 	local move = Vector3.zero
 	if not UserInputService:GetFocusedTextBox() then
-		for key, dir in PAN do
-			if UserInputService:IsKeyDown(key) then
+		for k, dir in PAN do
+			if UserInputService:IsKeyDown(k) then
 				move += dir
 			end
 		end
+		yaw += (key(Enum.KeyCode.Q) - key(Enum.KeyCode.E)) * 1.8 * dt
+		-- Shift lowers, unless it's adding to a selection being drawn
+		local lower = if dragStart or rDrag then 0 else math.max(key(Enum.KeyCode.LeftShift), key(Enum.KeyCode.RightShift))
+		zoom = math.clamp(zoom * (1 + (key(Enum.KeyCode.Space) - lower) * 1.2 * dt), 25, 320)
 	end
-	focus += move * zoom * 1.2 * dt
+	if spinning then
+		-- polled, not InputChanged's Delta, which can read zero while the mouse is free
+		local at = UserInputService:GetMouseLocation()
+		local d = at - spinning
+		spinning = at
+		yaw -= d.X * 0.006
+		pitch = math.clamp(pitch + d.Y * 0.006, math.rad(20), math.rad(85))
+	end
+	local turn = CFrame.Angles(0, yaw, 0)
+	focus += turn:VectorToWorldSpace(move) * zoom * 1.2 * dt
 	if focus.Magnitude > 1300 then -- the map is 2400 x 2400
 		focus = focus.Unit * 1300
 	end
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Scriptable
-	cam.CFrame = CFrame.lookAt(focus + Vector3.new(0, zoom, zoom * 0.55), focus)
+	local goal = CFrame.lookAt(focus + turn:VectorToWorldSpace(Vector3.new(0, math.sin(pitch), math.cos(pitch))) * zoom * 1.14, focus)
+	local t = (os.clock() - glideAt) / GLIDE
+	cam.CFrame = if t < 1
+		then glideFrom:Lerp(goal, TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut))
+		else goal
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 
 	local n = 0
-	for key, sb in selected do
-		if typeof(key) == "number" then
-			if BugView.bugs[key] then
+	for k, sb in selected do
+		if typeof(k) == "number" then
+			if BugView.bugs[k] then
 				n += 1
 			else
-				selected[key] = nil -- died
+				selected[k] = nil -- died
 			end
-		elseif key == player.Character and myHum() then
+		elseif k == player.Character and myHum() then
 			n += 1
 		else
 			(sb :: SelectionBox):Destroy()
-			selected[key] = nil -- died
+			selected[k] = nil -- died
 		end
 	end
-	help.Text = string.format("STRATEGIC VIEW  |  %d selected  |  drag: select (Shift adds)  |  right-click: move  |  WASD: pan  |  wheel: zoom  |  `: back", n)
+	-- Card highlights parse every platoon's ids: a few times a second is plenty.
+	local clock = os.clock()
+	if clock - cardsAt > 0.2 then
+		cardsAt = clock
+		for data, card in cardOf do
+			(card:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = allPicked(idsOf(data))
+		end
+	end
+	if heroCard then
+		(heroCard:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = player.Character ~= nil and selected[player.Character] ~= nil
+	end
+	if menu.Visible and os.clock() - menuShown > 4 then
+		menu.Visible = false
+	end
+	if n ~= helpN then
+		helpN = n
+		help.Text = string.format(
+			"STRATEGIC VIEW  |  %d selected  |  drag: select (Shift/Ctrl adds)  |  right-click: move, attack  |  right-drag: formation  |  R: rally flag  |  WASD, Q/E, Space/Shift, wheel, middle-drag: camera  |  `: back",
+			n
+		)
+	end
 
 	if dragStart then
 		local now = UserInputService:GetMouseLocation()
@@ -451,5 +946,17 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 		box.Position = UDim2.fromOffset(lo.X, lo.Y)
 		box.Size = UDim2.fromOffset(hi.X - lo.X, hi.Y - lo.Y)
 		box.Visible = (hi - lo).Magnitude > 6
+	end
+	if rDrag then
+		rDrag.dragging = rDrag.dragging or (UserInputService:GetMouseLocation() - rDrag.screen).Magnitude > 8
+		if rDrag.dragging and clock - ghostsAt > 0.1 then -- the preview at 10 Hz, not every frame
+			ghostsAt = clock
+			local a, b, f = dragLine()
+			local points = {}
+			for _, g in plan(groups(), a, b, f) do
+				slots(#g.ids, g.files :: number, g.front :: Vector3, f, points)
+			end
+			showGhosts(points)
+		end
 	end
 end)

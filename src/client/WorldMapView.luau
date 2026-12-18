@@ -11,6 +11,10 @@ local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Ui = require(script.Parent.Ui)
 local HeroSelect = require(script.Parent.HeroSelect)
+local FactionPanel = require(script.Parent.FactionPanel)
+local LoreBook = require(script.Parent.LoreBook)
+local Journey = require(script.Parent.Journey)
+local Factions = require(ReplicatedStorage.Shared.Factions)
 local joinCity = ReplicatedStorage:WaitForChild("JoinCity") :: RemoteEvent
 local joinResult = ReplicatedStorage:WaitForChild("JoinResult") :: RemoteEvent
 
@@ -22,6 +26,80 @@ local TURN_SPEED = math.rad(90) -- per second
 
 local WorldMapView = {}
 
+-- Models/Maps/WorldMap, with each city's toppled skyscrapers (its Tower parts) buried in the core of a hive city: a
+-- Clump Tool superstructure (Generator.stack, no wires) of thousands of homes piled over them into one steep mass,
+-- with single homes scattered round its foot. Done once, on first use, to this client's copy of the template (it
+-- takes a moment); the same seed per city every time, so it always looks the same. Each Hive model's Radius and
+-- Height attributes (map studs) size the ships' flights (WorldMapView.ship).
+local CITY_SIZE = 0.5 -- the whole city, towers too, at this size of the map model's towers (they stay buried)
+local HIVE_SCALE = 0.1 * CITY_SIZE -- map studs per Clump Tool stud: its 8-16 stud homes against towers 3-4 studs wide at full size
+local template = ReplicatedStorage.Shared.Models.Maps.WorldMap
+local coated = false
+function WorldMapView.template(): Model
+	if coated then
+		return template
+	end
+	coated = true
+	local Generator = require(ReplicatedStorage.Shared.ClumpGenerator)
+	for _, poi in WorldMap.list do
+		local model = template.Pois:FindFirstChild(poi.id)
+		local towers = {}
+		for _, p in if poi.kind == "city" and model then model:GetChildren() else {} do
+			if p:IsA("BasePart") and p.Name == "Tower" then
+				table.insert(towers, p)
+			end
+		end
+		if #towers > 0 then
+			local centre = Vector3.zero
+			for _, t in towers do
+				centre += t.Position / #towers
+			end
+			local foot = Vector3.new(centre.X, 0, centre.Z)
+			for _, t in towers do -- shrink toward the city's foot, standing on the ground still
+				local cf = t.CFrame
+				t.Size *= CITY_SIZE
+				t.CFrame = cf.Rotation + foot + (cf.Position - foot) * CITY_SIZE
+			end
+			centre = foot + (centre - foot) * CITY_SIZE
+			local obstacles = {}
+			for _, t in towers do
+				local _, yaw = t.CFrame:ToOrientation()
+				local at = (t.Position - centre) / HIVE_SCALE
+				table.insert(obstacles, { x = at.X, z = at.Z, w = t.Size.X / HIVE_SCALE, d = t.Size.Z / HIVE_SCALE, h = (t.Position.Y + t.Size.Y / 2) / HIVE_SCALE, yaw = yaw }) -- the map's ground is y = 0
+			end
+			local seed = 0
+			for i = 1, #poi.id do
+				seed = seed * 31 + string.byte(poi.id, i)
+			end
+			local range = Generator.TYPES.mega
+			local hive = Generator.build("mega", range[1], range[2], false, seed % 1000003, { wires = false, obstacles = obstacles, stack = true })
+			hive:ScaleTo(HIVE_SCALE)
+			hive:PivotTo(CFrame.new(centre.X, 0, centre.Z))
+			hive.Name = "Hive"
+			local _, size = hive:GetBoundingBox()
+			hive:SetAttribute("Radius", math.max(size.X, size.Z) / 2 / 1.7) -- the core, inside the scatter round its foot
+			hive:SetAttribute("Height", size.Y)
+			hive.Parent = model
+		end
+	end
+	return template
+end
+
+-- Ships flying in and out of a hive city: ship i's place at time t, relative to the city's foot (its Hive pivot),
+-- in map studs, facing the way it flies. Each leaves from a dock in the city's side, flies out along its own bearing
+-- to well past the city, and comes back. Shared by the map and the hub, so both show the same traffic.
+WorldMapView.SHIPS = 10
+WorldMapView.SHIP_SIZE = Vector3.new(0.8, 0.4, 1.8) -- long along z, the way it faces
+function WorldMapView.ship(i: number, t: number, radius: number, height: number): CFrame
+	local bearing = i * 2.39996 -- the golden angle, so the routes spread evenly round the city
+	local w = 0.06 + (i % 4) * 0.015 -- radians per second through the trip
+	local phase = t * w + i * 1.7
+	local out = (1 - math.cos(phase)) / 2 -- 0 at the dock, 1 at the far end
+	local dir = Vector3.new(math.cos(bearing), 0, math.sin(bearing))
+	local pos = dir * radius * (0.6 + out * 2.5) + Vector3.new(0, height * (0.35 + 0.3 * ((i * 0.37) % 1)) + out * height * 0.25, 0)
+	return CFrame.lookAt(pos, pos + dir * (if math.sin(phase) >= 0 then 1 else -1))
+end
+
 -- The 3D map with a clickable label per POI. Shared by Onslaught's map and the campaign map.
 -- onSelect(poi) runs when a label is tapped. Returns the labels by POI id and a destroy function.
 function WorldMapView.scene(onSelect: (any) -> ()): ({ [string]: TextButton }, () -> ())
@@ -31,10 +109,41 @@ function WorldMapView.scene(onSelect: (any) -> ()): ({ [string]: TextButton }, (
 	camera.CFrame = OVERVIEW
 
 	-- Models/Maps/WorldMap is built around the origin: Terrain, plus Pois with one model per POI id.
-	local map = ReplicatedStorage.Shared.Models.Maps.WorldMap:Clone()
+	local map = WorldMapView.template():Clone()
 	map.Name = "WorldMap"
 	map:TranslateBy(ORIGIN)
 	map.Parent = workspace
+
+	-- Each hive city's ships (see WorldMapView.ship).
+	local fleets = {}
+	for _, hive in map.Pois:GetDescendants() do
+		if hive:IsA("Model") and hive.Name == "Hive" then
+			local fleet = { foot = hive:GetPivot(), radius = hive:GetAttribute("Radius"), height = hive:GetAttribute("Height"), parts = {} }
+			for i = 1, WorldMapView.SHIPS do
+				local p = Instance.new("Part")
+				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+				p.Size = WorldMapView.SHIP_SIZE
+				p.Color = Color3.fromRGB(90, 70, 55)
+				p.Parent = map
+				fleet.parts[i] = p
+			end
+			table.insert(fleets, fleet)
+		end
+	end
+	local shipParts: { BasePart } = {}
+	local shipCFrames: { CFrame } = {}
+	RunService:BindToRenderStep("WorldMapShips", Enum.RenderPriority.Last.Value, function()
+		local t = os.clock()
+		table.clear(shipParts)
+		table.clear(shipCFrames)
+		for _, f in fleets do
+			for i, p in f.parts do
+				table.insert(shipParts, p)
+				table.insert(shipCFrames, f.foot * WorldMapView.ship(i, t, f.radius, f.height))
+			end
+		end
+		workspace:BulkMoveTo(shipParts, shipCFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end)
 
 	local labels: { BillboardGui } = {}
 	local buttons: { [string]: TextButton } = {}
@@ -113,6 +222,7 @@ function WorldMapView.scene(onSelect: (any) -> ()): ({ [string]: TextButton }, (
 
 	local function destroy()
 		RunService:UnbindFromRenderStep("WorldMapCamera")
+		RunService:UnbindFromRenderStep("WorldMapShips")
 		for _, l in labels do
 			l:Destroy()
 		end
@@ -123,7 +233,7 @@ end
 
 -- A POI info panel: name, a detail line, blurb, a message line and one action button.
 function WorldMapView.panel(parent: Instance)
-	local panel = Ui.plate(parent, UDim2.fromScale(0.18, 0.19), UDim2.fromScale(0.8, 0.78), false) -- bottom-right corner
+	local panel = Ui.plate(parent, UDim2.fromScale(0.18, 0.19), UDim2.fromScale(0.8, 0.66), false) -- bottom right, above the lore book
 	panel.Visible = false
 	local p = { frame = panel }
 	p.name = Ui.text(panel, "", UDim2.new(1, -24, 0.2, 0), UDim2.new(0, 12, 0.04, 0), Ui.GREEN)
@@ -160,12 +270,42 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		panel.blurb.Text = poi.blurb
 		panel.message.Text = ""
 		panel.frame.Visible = true
+		Journey.goTo(poi.id) -- the turtle sets off for it (after the panel, so the join button shows whatever happens here)
+	end)
+
+	-- The hub's turtle: where you are. A shell and a head, crawling over the ground toward the place you picked.
+	local turtle = Instance.new("Model")
+	turtle.Name = "WorldMapTurtle"
+	local function blob(size: Vector3, at: Vector3, color: Color3): Part
+		local p = Instance.new("Part")
+		p.Anchored, p.CanCollide, p.CanQuery = true, false, false
+		p.Size = size
+		p.Color = color
+		p.CFrame = CFrame.new(at)
+		Instance.new("SpecialMesh").Parent = p -- a sphere mesh by default
+		p.Parent = turtle
+		return p
+	end
+	turtle.PrimaryPart = blob(Vector3.new(5, 2.5, 4), Vector3.zero, Color3.fromRGB(95, 120, 60))
+	blob(Vector3.new(2, 1.5, 1.5), Vector3.new(3, -0.4, 0), Color3.fromRGB(130, 170, 80)) -- head, facing +x
+	turtle.Parent = workspace
+	local ground = RaycastParams.new()
+	ground.FilterType = Enum.RaycastFilterType.Include
+	ground.FilterDescendantsInstances = { (workspace:FindFirstChild("WorldMap") :: Model):FindFirstChild("Terrain") :: Instance } -- the ground, not up the cities
+	RunService:BindToRenderStep("WorldMapTurtle", Enum.RenderPriority.Last.Value, function()
+		local pos, heading = Journey.now()
+		local top = ORIGIN + Vector3.new(pos.X, 100, pos.Y)
+		local hit = workspace:Raycast(top, Vector3.new(0, -200, 0), ground)
+		local at = (if hit then hit.Position else Vector3.new(top.X, ORIGIN.Y, top.Z)) + Vector3.new(0, 1, 0)
+		turtle:PivotTo(CFrame.lookAt(at, at + Vector3.new(heading.X, 0, heading.Y)) * CFrame.Angles(0, math.pi / 2, 0)) -- lookAt faces -z; the head is at +x
 	end)
 
 	local function close(after: (() -> ())?)
 		for _, c in conns do
 			c:Disconnect()
 		end
+		RunService:UnbindFromRenderStep("WorldMapTurtle")
+		turtle:Destroy()
 		destroyScene()
 		gui:Destroy()
 		;(after or onClose)()
@@ -189,33 +329,31 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 	local cardShape = Instance.new("UIAspectRatioConstraint") -- the mockup's shape, so wide screens don't stretch it
 	cardShape.AspectRatio = 2.42
 	cardShape.Parent = card
-	-- shortcut: no faction data or emblem art yet; a drawn crosshair stands in. Swap in an ImageLabel per faction.
-	local emblem = Instance.new("Frame")
+	-- The faction button: your faction's symbol (a "?" in none). Opens the faction panel.
+	local emblem = Instance.new("TextButton")
 	emblem.Size = UDim2.fromScale(0.71 / 2.42, 0.71) -- square: 0.71 of the card's height on each side
 	emblem.Position = UDim2.fromScale(0, 0.24)
 	emblem.BackgroundColor3 = DARK
 	emblem.BorderSizePixel = 0
+	emblem.TextScaled = true
+	emblem.Font = Enum.Font.GothamBold
+	emblem.TextColor3 = Ui.DIM
 	emblem.Parent = card
-	local function piece(w: number, h: number): Frame
-		local f = Instance.new("Frame")
-		f.AnchorPoint = Vector2.new(0.5, 0.5)
-		f.Position = UDim2.fromScale(0.5, 0.5)
-		f.Size = UDim2.fromScale(w, h)
-		f.BackgroundColor3 = Color3.new(1, 1, 1)
-		f.BorderSizePixel = 0
-		f.Parent = emblem
-		return f
+	local function showFaction()
+		local f = Factions.byId[Players.LocalPlayer:GetAttribute("Faction") or ""]
+		emblem.Text = if f then f.symbol else "?"
+		emblem.BackgroundColor3 = if f then f.color else DARK
 	end
-	local ring = piece(0.5, 0.5)
-	ring.BackgroundTransparency = 1
-	local round = Instance.new("UICorner")
-	round.CornerRadius = UDim.new(0.5, 0)
-	round.Parent = ring
-	local ringLine = Instance.new("UIStroke")
-	ringLine.Color, ringLine.Thickness = Color3.new(1, 1, 1), 3
-	ringLine.Parent = ring
-	piece(0.05, 0.8)
-	piece(0.8, 0.05)
+	showFaction()
+	table.insert(conns, Players.LocalPlayer:GetAttributeChangedSignal("Faction"):Connect(showFaction))
+	emblem.Activated:Connect(function()
+		FactionPanel.open(playerGui)
+	end)
+	-- Bottom-right: the lore book.
+	local book = Ui.button(gui, "📖", UDim2.fromScale(0.05, 0.08), UDim2.fromScale(0.93, 0.89), Ui.WHITE, function()
+		LoreBook.open(playerGui)
+	end)
+	Instance.new("UIAspectRatioConstraint").Parent = book
 	local stage = Instance.new("Frame")
 	stage.BackgroundTransparency = 1
 	stage.ClipsDescendants = true

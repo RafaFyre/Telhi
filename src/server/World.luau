@@ -104,6 +104,20 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	-- Ground, ruins, clumps, the food stash and the hero spawn, in world coordinates.
 	local map = assert(World.takeMap("Onslaught", cityId), "no battle map to play (see the warning above)") -- every mode fights on it
 	map.Name = "Map"
+	-- Each map brings its own Terrain: a TerrainRegion named Terrain inside it, pasted at its Corner attribute (in
+	-- cells). A Terrain map has no Ground part (Surfaces.pack takes the ground's heights from Terrain only then).
+	-- To save it, select the map in Studio and run this in the command bar (it takes the Terrain under the map's box):
+	--   local m=game.Selection:Get()[1] local cf,s=m:GetBoundingBox() local lo,hi=(cf.Position-s/2)/4,(cf.Position+s/2)/4
+	--   local c=Vector3int16.new(math.floor(lo.X),-64,math.floor(lo.Z)) local r=workspace.Terrain:CopyRegion(Region3int16.new(c,Vector3int16.new(math.ceil(hi.X),64,math.ceil(hi.Z))))
+	--   local old=m:FindFirstChild("Terrain") if old then old:Destroy() end r.Name="Terrain" r:SetAttribute("Corner",Vector3.new(c.X,c.Y,c.Z)) r.Parent=m
+	local region = map:FindFirstChild("Terrain")
+	if region and region:IsA("TerrainRegion") then
+		local c = region:GetAttribute("Corner") :: Vector3
+		workspace.Terrain:Clear()
+		workspace.Terrain:PasteRegion(region, Vector3int16.new(c.X, c.Y, c.Z), true)
+	elseif map.Parent ~= workspace then -- a stored map without its own Terrain gets none (a map dropped in Studio keeps what's painted)
+		workspace.Terrain:Clear()
+	end
 	-- Bugs walk at y = 0 and waves spawn in a ring around the origin, so a map built anywhere in Studio is moved to put
 	-- its Ground's top at y = 0 and its centre at the origin. The stash stays wherever it is on the map.
 	local ground = map:FindFirstChild("Ground") :: BasePart?
@@ -129,7 +143,7 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	-- A client asks once it sees SurfaceSum, makes the same surfaces and checks they match (SurfaceView.client.luau).
 	local remote = Remote("Surfaces")
 	remote.OnServerEvent:Connect(function(plr)
-		remote:FireClient(plr, packed)
+		remote:FireClient(plr, packed, Surfaces.list[1] and Surfaces.list[1].heights)
 	end)
 	map:SetAttribute("SurfaceSum", Surfaces.sum())
 	local portals, routeMs = Routes.build() -- after Nav (its stash field) and the surfaces

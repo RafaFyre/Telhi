@@ -470,6 +470,7 @@ end
 local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
 RunService.PreRender:Connect(function(dt)
 	local now = os.clock()
+	local p0 = now -- PROF
 	table.clear(parts)
 	table.clear(cframes)
 	-- Off-screen rigs aren't posed: the view cone's half-diagonal plus a margin (for shadows and the camera turning).
@@ -684,4 +685,5 @@ RunService.PreRender:Connect(function(dt)
 		end
 	end
 	workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+	if _G.cprofAdd then _G.cprofAdd("BugAnim", os.clock() - p0) end -- PROF
 end)

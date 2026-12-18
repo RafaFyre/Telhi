@@ -13,6 +13,9 @@ local Rules = require(ReplicatedStorage.Shared.Rules)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Armory = require(script.Parent.Armory)
+local Clash = require(script.Parent.Clash)
+local Missions = require(script.Parent.Missions)
+local Standing = require(script.Parent.Standing)
 
 local Director = {}
 
@@ -33,7 +36,7 @@ horn.Parent = workspace
 local ending = false
 local stashPart: BasePart, stashColor: Color3, status: StringValue
 -- The siege while Onslaught runs, else nil:
--- { phase = "attack" | "retreat" | "break", deployed, spawned, reserve, defMax, supplies, breakEnd, obj }
+-- { phase = "attack" | "retreat" | "break", deployed, spawned, reserve, defMax, supplies, breakEnd, nextObj }
 local war = nil
 local carnage = nil -- the Carnage battle while one runs (see runCarnage)
 local camps, pois = {}, {} -- world positions; POI markers (parts)
@@ -53,7 +56,7 @@ local function marker(name: string, pos: Vector3, size: Vector3, color: Color3, 
 	return p
 end
 
-local POI_GREEN, POI_LIT = Color3.fromRGB(40, 200, 90), Color3.fromRGB(250, 210, 50)
+local POI_GREEN = Color3.fromRGB(40, 200, 90)
 
 -- Clients read these to show the upgrade panel (Hero.client.luau).
 local function syncAttributes()
@@ -97,13 +100,21 @@ function Director.init(part: BasePart, statusValue: StringValue)
 	end)
 end
 
+-- The siege's missions (Missions.luau) as their host; missions: the running ones. folder: made with the wave's first.
+local siege = { folder = nil :: Folder?, camps = camps, pois = pois, used = {}, arrows = {}, champions = {}, missions = {} }
+
+-- Ends every running mission (the wave is called back, or the battle ends): no reward, no penalty.
 local function endObjective()
-	if war and war.obj then
-		pois[war.obj.i].Color, pois[war.obj.i].Material = POI_GREEN, Enum.Material.Plastic
-		if war.obj.part then
-			war.obj.part:Destroy() -- e.g. the food cache
-		end
-		war.obj = nil
+	for _, ms in siege.missions do
+		ms.cleanup()
+	end
+	table.clear(siege.missions)
+	table.clear(siege.used)
+	table.clear(siege.arrows)
+	table.clear(siege.champions)
+	if siege.folder then
+		siege.folder:Destroy() -- arrows and outposts too
+		siege.folder = nil
 	end
 	Bugs.objective = nil
 end
@@ -114,6 +125,7 @@ function Director.stop()
 	endObjective()
 	war = nil
 	carnage = nil
+	Clash.stop()
 	Field.clear()
 	Bugs.front = nil
 	markers.Parent = nil
@@ -181,122 +193,57 @@ local function flatDist2(a: Vector3, b: Vector3): number
 	return dx * dx + dz * dz
 end
 
--- Objectives handed out at the POIs during a wave (Config.War.objective). Each kind: start(obj) (optional) sets it
--- up, step(obj, dt) returns true once it's done, text(obj) for the status line. obj.part, if set, is removed when
--- the objective ends.
-local function dropFood(obj, at: Vector3)
-	local weld = obj.part:FindFirstChild("Carry")
-	if weld then
-		weld:Destroy()
+-- Missions during a wave (Config.War.objective, Missions.luau): at most O.max at once, O.retrieval of them stash
+-- retrievals, the rest of the other kinds. Done pays supplies, failed costs them, out of time does neither.
+local O = WAR.objective
+local OTHER_IDS = {}
+Missions.check(O.kinds, "Config.War.objective.kinds")
+for id in O.kinds do
+	if id ~= "stash" then
+		table.insert(OTHER_IDS, id)
 	end
-	obj.part.Anchored = true
-	obj.part.CFrame = CFrame.new(at.X, 1.5, at.Z)
-	obj.carrier = nil
-end
-
-local KINDS = {
-	food = {
-		start = function(obj)
-			local p = Instance.new("Part")
-			p.Name = "FoodCache"
-			p.Shape = Enum.PartType.Ball
-			p.Size = Vector3.new(3, 3, 3)
-			p.Color = Color3.fromRGB(200, 150, 60)
-			p.Material = Enum.Material.Neon
-			p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-			p.Parent = markers
-			obj.part = p
-			dropFood(obj, pois[obj.i].Position)
-		end,
-		text = function(obj)
-			return if obj.carrier then "Bring the food to the stash" else "Fetch the food cache at the marked point"
-		end,
-		step = function(obj): boolean
-			local heroes = Bugs.heroes() -- living heroes only
-			if obj.carrier then
-				for _, h in heroes do
-					if h.owner == obj.carrier then
-						obj.at = h.root.Position
-						local stash = Bugs.stash :: any
-						return flatDist2(h.root.Position, stash.pos) < (stash.radius + WAR.objective.pickup) ^ 2
-					end
-				end
-				dropFood(obj, obj.at) -- the carrier fell (or left): drop it where they were last seen
-			end
-			for _, h in heroes do
-				if flatDist2(h.root.Position, obj.part.Position) < WAR.objective.pickup ^ 2 then
-					-- Carried over the hero's head, welded so it moves smoothly with them.
-					obj.carrier, obj.at = h.owner, h.root.Position
-					obj.part.Anchored = false
-					obj.part.CFrame = h.root.CFrame * CFrame.new(0, 5, 0)
-					local weld = Instance.new("WeldConstraint")
-					weld.Name = "Carry"
-					weld.Part0, weld.Part1 = h.root, obj.part
-					weld.Parent = obj.part
-					break
-				end
-			end
-			return false
-		end,
-	},
-	hold = {
-		text = function(obj)
-			return string.format("Hold the marked point (%d / %ds)", math.floor(obj.held),WAR.objective.hold)
-		end,
-		-- A hero at the point and no attacker there: the clock runs.
-		step = function(obj, dt): boolean
-			local at, r2 = pois[obj.i].Position, WAR.objective.radius ^ 2
-			local hero = false
-			for _, h in Bugs.heroes() do
-				if flatDist2(h.root.Position, at) < r2 then
-					hero = true
-					break
-				end
-			end
-			if not hero then
-				return false
-			end
-			for _, b in Bugs.list do
-				if b.faction == "Enemy" and b.hp > 0 and flatDist2(Bugs.posOf(b), at) < r2 then
-					return false
-				end
-			end
-			obj.held += dt
-			return obj.held >= WAR.objective.hold
-		end,
-	},
-}
-
-local KIND_IDS = {}
-for id in WAR.objective.kinds do
-	assert(KINDS[id], "Config.War.objective.kinds names an objective Director.luau doesn't have: " .. id)
-	table.insert(KIND_IDS, id)
 end
 
 local function stepObjective(now: number, dt: number)
-	local obj = war.obj
-	if not obj then
-		if now >= war.nextObj then
-			local i = rng:NextInteger(1, #pois)
-			local id = KIND_IDS[rng:NextInteger(1, #KIND_IDS)]
-			obj = { i = i, id = id, kind = KINDS[id], ends = now + WAR.objective.kinds[id].last, held = 0 }
-			war.obj = obj
-			Bugs.objective = pois[i].Position -- generals fight over it (Tactics.luau)
-			pois[i].Color, pois[i].Material = POI_LIT, Enum.Material.Neon
-			if obj.kind.start then
-				obj.kind.start(obj)
+	local stashes = 0
+	for i = #siege.missions, 1, -1 do
+		local ms = siege.missions[i]
+		local result = ms.step(dt)
+		if result or now >= ms.ends then
+			local k = O.kinds[ms.id]
+			if result == "done" then
+				war.supplies += k.reward
+			elseif result == "failed" then
+				war.supplies = math.max(0, war.supplies - (k.penalty or 0))
 			end
+			ms.cleanup()
+			table.remove(siege.missions, i)
+			syncAttributes()
+		elseif ms.id == "stash" then
+			stashes += 1
 		end
-		return
 	end
-	if obj.kind.step(obj, dt) then
-		war.supplies += WAR.objective.kinds[obj.id].reward
-		syncAttributes()
-	elseif now < obj.ends then
-		return
+	local others = #siege.missions - stashes
+	if now >= war.nextObj and #siege.missions < O.max then
+		war.nextObj = now + O.every
+		-- Fill the retrievals first, about half the time, while the other kinds have room too.
+		local roomStash, roomOther = stashes < O.retrieval, others < O.max - O.retrieval and #OTHER_IDS > 0
+		local id = if roomStash and (not roomOther or rng:NextNumber() < 0.5) then "stash"
+			elseif roomOther then OTHER_IDS[rng:NextInteger(1, #OTHER_IDS)]
+			else nil
+		if id and O.kinds[id] then
+			if not siege.folder then
+				siege.folder = Instance.new("Folder")
+				siege.folder.Name = "Missions"
+				siege.folder.Parent = workspace
+			end
+			local ms = Missions.start(id, siege)
+			ms.id, ms.ends = id, now + O.kinds[id].last
+			table.insert(siege.missions, ms)
+		end
 	end
-	endObjective()
-	war.nextObj = now + WAR.objective.every
+	local first = siege.missions[1]
+	Bugs.objective = if first then first.where() else nil -- generals fight over it (Tactics.luau)
 end
 
 -- Each camp's army for this wave: a general behind the camp and a line of WAR.campFiles blocks marching on the stash.
@@ -425,6 +372,7 @@ local function runSiege(myRound: number)
 		if w == WAR.waves then
 			ending = true
 			status.Value = string.format("Victory! You held all %d waves. The siege is broken.", WAR.waves)
+			Standing.win()
 			task.delay(10, function()
 				if round == myRound then
 					Bugs.clear()
@@ -492,6 +440,9 @@ local function endCarnage(loser)
 	status.Value = if loser.faction == ALLY
 		then "Defeat. The Telhi army sounds the retreat. The Swarm holds the field."
 		else "Victory! The Swarm breaks and flees. The field is ours."
+	if loser.faction ~= ALLY then
+		Standing.win()
+	end
 	local o, r = opts, round
 	task.delay(12, function()
 		if round == r then
@@ -581,6 +532,7 @@ function Director.start(o)
 	ending = false
 	opts = o
 	carnage, Bugs.front = nil, nil
+	Clash.stop()
 	Field.clear() -- before newSide raises Carnage's armies
 	endObjective()
 	if o.targetWaves then
@@ -603,6 +555,23 @@ function Director.start(o)
 		-- shortcut: one front for every AI hero (the field's center); give each AI an army to fight with if they bunch up.
 		Bugs.front = (Bugs.stash :: any).pos + Vector3.new(0, 0, (CAR.telhiLine + CAR.swarmLine) / 2)
 		task.spawn(runCarnage, round)
+	elseif battles[battleIndex] == "Clash" then
+		war = nil
+		markers.Parent = workspace -- its camps and POIs (the capture points)
+		local r = round
+		Clash.start({ camps = camps, pois = pois, onEnd = function(won: boolean)
+			ending = true
+			status.Value = if won then "Victory! The Swarm has run out of tickets." else "Defeat. The Telhi have run out of tickets."
+			if won then
+				Standing.win()
+			end
+			task.delay(12, function()
+				if round == r then
+					Bugs.clear()
+					Director.start(o)
+				end
+			end)
+		end })
 	else
 		war = { phase = "break", deployed = 0, spawned = 0, reserve = WAR.defenders, defMax = WAR.defenders, supplies = 0, nextObj = 0 }
 		markers.Parent = workspace
@@ -638,19 +607,29 @@ local function siegeStatus(label: string): string
 	end
 	local left = Bugs.count("Enemy") + war.deployed - war.spawned
 	local line = string.format("%s  |  attackers %d / %d  |  defenders %d  |  %s", head, left, war.deployed, defenders, stash)
-	if war.obj then
-		line ..= string.format("  |  %s, %ds left", war.obj.kind.text(war.obj), math.ceil(war.obj.ends - os.clock()))
+	local n = #siege.missions
+	if n > 0 then
+		-- One line for up to 8 missions: it shows each in turn, 3 seconds apiece.
+		local ms = siege.missions[math.floor(os.clock() / 3) % n + 1]
+		line ..= string.format("  |  %d missions  |  %s, %ds left", n, ms.text(), math.max(0, math.ceil(ms.ends - os.clock())))
 	end
 	return line
 end
 
 -- Called every simulation tick, after Bugs.step.
+local statusAt = 0 -- when Director.tick next rebuilds the status line
 function Director.tick()
 	if not opts then
 		stashPart.Color = stashColor
 		return
 	end
-	if stashHp <= 0 and not ending and carnage then
+	Clash.tick()
+	Missions.tick(siege) -- the siege's arrows
+	if Clash.running() then
+		if stashHp <= 0 then
+			Clash.stashLost() -- the Telhi can't fight on without their food
+		end
+	elseif stashHp <= 0 and not ending and carnage then
 		endCarnage(carnage.sides[1]) -- the Telhi can't fight on without their food
 	elseif stashHp <= 0 and not ending then
 		ending = true
@@ -670,7 +649,9 @@ function Director.tick()
 	end
 	stashPart.Color = stashColor:Lerp(Color3.new(0.2, 0.15, 0.1), 1 - stashHp / stashMax)
 
-	if not ending then
+	-- The status line counts every bug (Bugs.count walks every block's members): twice a second is plenty for text.
+	if not ending and os.clock() >= statusAt then
+		statusAt = os.clock() + 0.5
 		local label = opts.label or ReplicatedStorage:GetAttribute("CityName") or "Outskirts" -- lobby battles have no city
 		if war then
 			status.Value = siegeStatus(label)
@@ -678,6 +659,10 @@ function Director.tick()
 		end
 		if carnage then
 			status.Value = carnageStatus(label)
+			return
+		end
+		if Clash.running() then
+			status.Value = Clash.status(label)
 			return
 		end
 		status.Value = string.format(

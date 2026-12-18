@@ -9,6 +9,7 @@ local MemoryStoreService = game:GetService("MemoryStoreService")
 
 local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Standing = require(script.Parent.Standing)
 
 local Cities = {}
 
@@ -106,18 +107,21 @@ local function teleportToCity(plr: Player, cityId: string)
 end
 
 join.OnServerEvent:Connect(function(plr, cityId)
-	if typeof(cityId) == "string" and WorldMap.byId[cityId] and canTeleport(plr, RunService:IsStudio()) then -- Studio: play the local battle instead
+	local poi = typeof(cityId) == "string" and WorldMap.byId[cityId]
+	if poi and not Standing.canEnter(plr, poi) then
+		joinResult:FireClient(plr, false, poi.name .. " is for members of its faction only.")
+	elseif poi and canTeleport(plr, RunService:IsStudio()) then -- Studio: play the local battle instead
 		teleportToCity(plr, cityId)
 	end
 end)
 
 -- Quick Match: the busiest city with a free slot, so battles fill up and start fast; if no city is running, a random one.
--- loads: { [cityId] = players }. roll in [0, 1).
-function Cities.pickQuickMatch(loads: { [string]: number }, maxPlayers: number, roll: number): string?
+-- loads: { [cityId] = players }. roll in [0, 1). canEnter (optional): skip POIs it says no to (faction homes).
+function Cities.pickQuickMatch(loads: { [string]: number }, maxPlayers: number, roll: number, canEnter: ((any) -> boolean)?): string?
 	local best, bestN = nil, 0
 	for _, poi in WorldMap.list do
 		local n = loads[poi.id] or 0
-		if n > bestN and n < maxPlayers then
+		if n > bestN and n < maxPlayers and (not canEnter or canEnter(poi)) then
 			best, bestN = poi.id, n
 		end
 	end
@@ -126,7 +130,7 @@ function Cities.pickQuickMatch(loads: { [string]: number }, maxPlayers: number, 
 	end
 	local open = {}
 	for _, poi in WorldMap.list do
-		if (loads[poi.id] or 0) < maxPlayers then
+		if (loads[poi.id] or 0) < maxPlayers and (not canEnter or canEnter(poi)) then
 			table.insert(open, poi.id)
 		end
 	end
@@ -142,6 +146,7 @@ do
 		full[poi.id] = 25
 	end
 	assert(Cities.pickQuickMatch(full, 25, 0) == nil, "everything full: nothing")
+	assert(Cities.pickQuickMatch({ [a] = 3, [b] = 10 }, 25, 0, function(poi) return poi.id ~= b end) == a, "skips POIs you can't enter")
 end
 
 -- City servers report their player count every few seconds; entries expire, so dead servers drop out.
@@ -164,7 +169,9 @@ quickMatch.OnServerEvent:Connect(function(plr)
 			end
 		end
 	end
-	local cityId = Cities.pickQuickMatch(loads, Players.MaxPlayers, math.random())
+	local cityId = Cities.pickQuickMatch(loads, Players.MaxPlayers, math.random(), function(poi)
+		return Standing.canEnter(plr, poi)
+	end)
 	if cityId then
 		teleportToCity(plr, cityId)
 	else
@@ -201,7 +208,7 @@ function Cities.arrive(plr: Player)
 		id = data.heroes[tostring(plr.UserId)]
 	end
 	local hero = typeof(id) == "string" and Heroes.byId[id]
-	if hero and Heroes.unlocked(hero) then
+	if hero and Heroes.unlocked(hero, plr) then
 		plr:SetAttribute("Hero", id)
 	end
 end

@@ -448,6 +448,8 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 	local near, nearD2 = nil, reach2
 	local strong, strongest = nil, 0
 	local loose, looseD2 = nil, reach2 -- a loose enemy bug (a hero's creep): only if there's nothing else
+	local pri, priD2 = nil, reach2 -- a priority bug (Clash's engineers): before anything, unless a hero is on the block
+	local heroClose, heroNear2 = false, Config.Clash.heroNear ^ 2
 	local foeHeroes = heroCells and k.faction ~= ALLY
 	local function consider(e, ex: number, ez: number, isHero: boolean)
 		local ox, oz = ex - k.cx, ez - k.cz
@@ -484,6 +486,8 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 					if (load[h] or 0) < h.worth then
 						consider(h, h.x, h.z, true)
 					end
+					local ox, oz = h.x - k.cx, h.z - k.cz
+					heroClose = heroClose or ox * ox + oz * oz < heroNear2
 				end
 			end
 			if looseCells then
@@ -494,10 +498,16 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 						if d2 < looseD2 then
 							loose, looseD2 = e.bug, d2
 						end
+						if e.bug.stats.priority and d2 < priD2 then
+							pri, priD2 = e.bug, d2
+						end
 					end
 				end
 			end
 		end
+	end
+	if pri and not heroClose then
+		return nil, pri -- Field.target: the block goes for it (k.pri)
 	end
 	return strong or inLane or near, loose
 end
@@ -566,6 +576,7 @@ function Field.target()
 			t, bug = pickTarget(k, cells, heroCells, load, looseCells)
 		end
 		k.foe = if t then nil else bug -- Bugs.step: its members go for this loose bug
+		k.pri = if not t and bug and bug.stats.priority then bug else nil -- Field.think marches it there
 		if t and t.root then
 			load[t] = (load[t] or 0) + 1
 			k.target, k.heroT = nil, t.root
@@ -574,6 +585,24 @@ function Field.target()
 		end
 	end
 	for _, b in loose do
+		-- Strategic View orders: patrol turns back at each end of its beat; attack goes for its ordered target.
+		if b.patrol and b.rally then
+			local p = Bugs.posOf(b)
+			local dx, dz = p.X - b.rally.X, p.Z - b.rally.Z
+			if dx * dx + dz * dz < 16 then
+				b.rally, b.patrol = b.patrol, b.rally
+			end
+		end
+		local a = b.attackT
+		if a and (a.gone or (a.members and #a.members == 0) or (a.hp and a.hp <= 0)) then
+			b.attackT, a = nil, nil -- done: it stands where it got to
+			b.rally, b.exact = Bugs.posOf(b), true
+		end
+		if a then
+			b.foe, b.foeHero = a, nil
+			b.rally, b.exact = if a.members then Vector3.new(a.cx, 0, a.cz) else Bugs.posOf(a), false
+			continue
+		end
 		local t = pickLoose(b, cells, looseCells, heroCells)
 		if t and t.root then
 			b.foe, b.foeHero = nil, t.root
@@ -609,6 +638,13 @@ function Field.think()
 			end
 			command(army, grids, hostile, now)
 			Tactics.army(army, army == pusher) -- shooters onto roofs, and up onto the clump by an objective
+		end
+	end
+	-- A block that picked a priority bug (an engineer) leaves its post for it; once it's dead, its file takes it back.
+	for _, k in Bugs.blocks do
+		local p = k.pri
+		if p and p.hp > 0 and k.army and not k.army.routed then
+			k.tx, k.tz = p.x, p.z
 		end
 	end
 end

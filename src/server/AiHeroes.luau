@@ -42,7 +42,6 @@ local function add()
 		hero = Heroes.list[math.random(#Heroes.list)],
 		post = Vector3.new(math.cos(a), 0, math.sin(a)) * 22, -- its guard spot, relative to the stash
 		lastStrike = 0,
-		abilityAt = 0,
 		goal = nil :: Vector3?, -- last MoveTo sent, and when
 		goalAt = 0,
 		Character = nil :: Model?,
@@ -67,24 +66,33 @@ end
 local CELL = 30 -- grid cell size; a hero reads the 5x5 cells around it, which covers SIGHT
 local SIGHT = 60 -- an AI hero goes for enemies this close to it...
 local GUARD = 160 -- ...else for the enemy nearest the stash, if this close to it
+local DISTS = {} -- think's scratch list, reused: heroes think one at a time
 
 local function key(cx: number, cz: number): number
 	return cx * 100003 + cz
 end
 
+-- Each cell is flat triples { b, x, z, b, x, z, ... }: posOf (a Surfaces frame for a bug on a wall) runs once per bug
+-- per tick here, not once per bug per AI hero.
 local function scanEnemies(stash: Vector3)
 	local grid = {}
 	local threat, threatD2 = nil, GUARD * GUARD
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= ALLY and not b.stats.static then
-			local k = key(b.x // CELL, b.z // CELL)
+			local x, z = b.x, b.z -- what posOf gives a live bug on the ground, without the Vector3
+			if not (b.live and b.s == 0) then
+				local p = Bugs.posOf(b)
+				x, z = p.X, p.Z
+			end
+			local k = key(x // CELL, z // CELL)
 			local cell = grid[k]
 			if not cell then
 				cell = {}
 				grid[k] = cell
 			end
-			table.insert(cell, b)
-			local dx, dz = b.x - stash.X, b.z - stash.Z
+			local n = #cell
+			cell[n + 1], cell[n + 2], cell[n + 3] = b, x, z
+			local dx, dz = x - stash.X, z - stash.Z
 			local d2 = dx * dx + dz * dz
 			if d2 < threatD2 then
 				threat, threatD2 = b, d2
@@ -134,25 +142,30 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 	local home = stash + ai.post
 	if hum.Health < hum.MaxHealth * 0.3 then
 		moveTo(ai, hum, home) -- fall back and let the creeps and the General cover
+		for i, a in ai.hero.abilities do
+			if a.kind == "roll" then
+				Abilities.use(ai, char, ai.hero, nil, i) -- Reposition: get out faster
+			end
+		end
 		return
 	end
 	local pos = flat(root.Position)
-	local a = ai.hero.ability
-	local around = 0 -- enemies a whirl would hit
+	local dists = DISTS -- every enemy in the cells around me, for "how many would this hit"
+	table.clear(dists)
 	local best, bestDist = nil, SIGHT -- nearest enemy to me
-	local cx, cz = pos.X // CELL, pos.Z // CELL
+	local px, pz = pos.X, pos.Z
+	local cx, cz = px // CELL, pz // CELL
 	for dx = -2, 2 do
 		for dz = -2, 2 do
 			local cell = grid[key(cx + dx, cz + dz)]
 			if cell then
-				for _, b in cell do
-					local d = (flat(Bugs.posOf(b)) - pos).Magnitude
+				for j = 1, #cell, 3 do
+					local ex, ez = cell[j + 1] - px, cell[j + 2] - pz
+					local d = math.sqrt(ex * ex + ez * ez)
 					if d < bestDist then
-						best, bestDist = b, d
+						best, bestDist = cell[j], d
 					end
-					if a.radius and d <= a.radius then
-						around += 1
-					end
+					dists[#dists + 1] = d
 				end
 			end
 		end
@@ -168,21 +181,47 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		root.CFrame = CFrame.lookAt(root.Position, Vector3.new(target.X, root.Position.Y, target.Z))
 	end
 	local now = os.clock()
-	-- Ability when it would pay off: whirl into a crowd, flare when the target sits in the blast, charge to close a gap.
-	if now >= ai.abilityAt then
-		local worth = (a.kind == "whirl" and around >= 3)
-			or (a.kind == "flare" and math.abs(dist - a.distance) <= a.radius)
-			or (a.kind == "charge" and dist > 8 and dist <= a.distance)
-			or (a.kind == "summon" and dist <= 40)
-			or (a.kind == "barrage" and dist <= ai.hero.gun.range)
+	local gun = ai.hero.gun
+	local function around(r: number): number
+		local n = 0
+		for _, d in dists do
+			n += if d <= r then 1 else 0
+		end
+		return n
+	end
+	-- Each ability when it would pay off; Abilities.use keeps every slot's cooldown, so a slot still cooling is a no-op.
+	-- shortcut: AI never uses swap (only players carry AltWeapon) or hunker (a toggle it would have to undo).
+	ai.waits = ai.waits or {} -- per slot: don't try before this (its cooldown, or a short retry after a dud)
+	for i, a in ai.hero.abilities do
+		local k = a.kind
+		local worth = now >= (ai.waits[i] or 0) and ((k == "whirl" and around(a.radius) >= 3)
+			or (k == "descent" and around(a.radius) >= 3)
+			or (k == "will" and around(a.radius) >= 8) -- stuns our own creeps too: only for a big crowd
+			or (k == "claim" and #dists >= 10)
+			or (k == "flare" and math.abs(dist - a.distance) <= a.radius)
+			or (k == "charge" and dist > 8 and dist <= a.distance)
+			or (k == "leap" and dist > 8 and dist <= a.range)
+			or ((k == "bomb" or k == "wall" or k == "hole") and dist <= a.range)
+			or (k == "smash" and dist <= a.distance)
+			or (k == "grab" and dist <= a.reach)
+			or (k == "counter" and dist <= 6)
+			or ((k == "summon" or k == "flag" or k == "rush") and dist <= 40)
+			or (k == "barrage" and gun and dist <= gun.range)
+			-- one load per clip's cooldown: firing the other clip right after would dump this one
+			or (k == "clip" and gun and dist <= gun.range and now >= (ai.clipAt or 0)))
 		if worth then
 			face()
-			if Abilities.use(ai, char, ai.hero) then
-				ai.abilityAt = now + a.cooldown
+			-- a dud (every hole built, no one to grab) still swings: retry in a few seconds, not every tick
+			ai.waits[i] = now + 3
+			if Abilities.use(ai, char, ai.hero, nil, i, target) then
+				ai.waits[i] = now + a.cooldown
+				if k == "clip" then
+					ai.clipAt = now + a.cooldown
+				end
+				break -- one ability a tick
 			end
 		end
 	end
-	local gun = ai.hero.gun
 	if dist <= (if gun then gun.range else Config.Hero.range) * 0.7 then
 		moveTo(ai, hum, root.Position) -- stand and fight
 		face()
@@ -202,10 +241,12 @@ function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> ())
 		while true do
 			task.wait(0.3)
 			if #list > 0 and Bugs.stash then
+				local p0 = os.clock() -- PROF
 				local grid, threat = scanEnemies(Bugs.front or Bugs.stash.pos)
 				for _, ai in list do
 					think(ai, strike, grid, threat)
 				end
+				if _G.profAdd then _G.profAdd("AiHeroes.think", os.clock() - p0) end -- PROF
 			end
 		end
 	end)

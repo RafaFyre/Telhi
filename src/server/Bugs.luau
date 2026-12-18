@@ -56,6 +56,7 @@ local folder = Instance.new("Folder")
 folder.Name = "Bugs"
 folder.Parent = workspace
 
+require(ReplicatedStorage.Shared.StandIns).makeTemplates() -- the escorts' models, before the check below
 local templates = ReplicatedStorage.Shared.Models.Bugs
 -- Every bug type needs a model (src/shared/Models/Bugs/<name>.rbxmx) with a part named Body.
 for _, stats in BugNet.kinds do
@@ -485,6 +486,30 @@ function Bugs.knock(bug, from: Vector3, dist: number)
 	}
 end
 
+-- A live bug sent straight up (vy > 0) or down (vy < 0) from wherever it is in the air, landing as a knocked bug does
+-- (fall damage from its highest point). Flying Thunder God (Abilities) keeps its target in the air with it.
+function Bugs.lift(bug, vy: number)
+	if not bug.live or bug.stats.static then
+		return
+	end
+	local air = bug.air
+	bug.air = { vx = 0, vz = 0, vy = vy, h = if air then air.h else 0, bowled = if air then air.bowled else {}, top = if air then air.top else 0 }
+end
+
+-- Counter (Kleet, Abilities): by Humanoid, until when the next melee hit is struck back at `mul` its damage. Shots
+-- in that time fly back (impact, below).
+Bugs.counters = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: { untilT: number, mul: number } } -- weak: dead heroes drop out
+function Bugs.countered(target, attacker, dmg: number, s): boolean
+	local c = Bugs.counters[target.hum]
+	if not (c and os.clock() < c.untilT) then
+		return false
+	end
+	Bugs.counters[target.hum] = nil
+	Bugs.hit(attacker, dmg * c.mul, s.ap, target.root.Position, (s.heft or 1) + 10)
+	Fx.ring(target.root.Position, 4, Color3.fromRGB(255, 230, 120))
+	return true
+end
+
 -- A hero stopped in its tracks for t seconds. WalkSpeed set here reaches a player's own client too.
 local function stagger(hum: Humanoid, t: number)
 	if t <= 0 then
@@ -583,7 +608,7 @@ end
 function Bugs.heroes(): { any }
 	local out = {}
 	for _, plr in Players:GetPlayers() do
-		local root = rootOf(plr)
+		local root = if plr:GetAttribute("InHub") then nil else rootOf(plr) -- the hub isn't on the battle map
 		if root then
 			local hum = (root.Parent :: Model):FindFirstChildOfClass("Humanoid")
 			table.insert(out, { owner = plr, root = root, hum = hum, hero = Armory.hero(plr), mode = plr:GetAttribute("Mode") })
@@ -767,7 +792,10 @@ local function land(w)
 	elseif target.hum then
 		if target.hum.Health > 0 then
 			-- Heroes wear armor too.
-			target.hum:TakeDamage(Rules.damage(dmg, s.ap, target.hero.lightArmor, target.hero.heavyArmor))
+			if Bugs.countered(target, b, dmg, s) then
+				return
+			end
+			target.hum:TakeDamage(Rules.damage(dmg, s.ap, target.hero.lightArmor, target.hero.heavyArmor) * target.hero.toughness)
 		end
 	elseif target.stash then
 		Bugs.onStashHit(dmg)
@@ -835,7 +863,7 @@ function Bugs.step(dt: number, now: number)
 		if b.hp > 0 then
 			b.px, b.pz = b.x, b.z
 			-- its feet's world height, for 3D reach (docs/mobility-plan.md section 6)
-			b.py = (if b.s == 0 then groundY else Surfaces.frame(b.s, b.u, b.v, 0).Y) + (if b.air then b.air.h else 0)
+			b.py = (if b.s == 0 then groundY else Surfaces.frame(b.s, b.u, b.v, 0).Y) + (if b.air then b.air.h else b.hover or 0)
 			if b.s == 0 then -- bugs off the ground bump no one yet (Climb.luau)
 				local h = cellIn(hits, hitPool, cellKey(b.x // HIT, b.z // HIT))
 				h[#h + 1] = b
@@ -983,7 +1011,7 @@ function Bugs.step(dt: number, now: number)
 			slot = if ss == 0 then Vector3.new(su, 0, sv) else Surfaces.frame(ss, su, sv, 0).Position
 		end
 		local anchor = slot or b.post or b.rally or (ownerRoot and ownerRoot.Position)
-		local leash = if slot then F.leash else s.leash
+		local leash = if slot then F.leash else s.leash or Config.Creep.leash -- Config.Enemies units (mission engineers) carry none
 
 		-- Nearest hostile, unless a creep has strayed too far from its hero or rally point.
 		local best, bestDist, bestIsBug = nil, s.aggro, false
@@ -1118,14 +1146,14 @@ function Bugs.step(dt: number, now: number)
 			goal = Vector3.new(fx, 0, fz)
 		end
 		if goal and b.s ~= 0 then
-			Climb.step(b, goal, s.speed * Rules.rush(b.rush, now) * dt) -- on a wall, roof, underside or wire
+			Climb.step(b, goal, s.speed * Rules.rush(b.rush, now) * (b.speedMul or 1) * dt) -- on a wall, roof, underside or wire
 		elseif goal and Climb.climbs(s) and Climb.board(b, goal) then
 			-- onto a wire, at the pole's foot its route led it to (Climb.step moves it from next tick)
 		elseif goal then
 			local toX, toZ = goal.X - b.x, goal.Z - b.z
 			local dist = math.sqrt(toX * toX + toZ * toZ)
 			if dist > 1 then
-				local stride = math.min(dist, s.speed * Rules.rush(b.rush, now) * dt) / dist
+				local stride = math.min(dist, s.speed * Rules.rush(b.rush, now) * (b.speedMul or 1) * dt) / dist
 				local nx, nz = b.x + toX * stride, b.z + toZ * stride
 				-- Hitbox: never step inside another bug or a hero, of either side, so forces meet and push rather
 				-- than walk through each other, and crowds don't stack. The two split the overlap by mass: a heavy
@@ -1285,8 +1313,26 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 		end
 	end
 	local function hitHero(hum: Humanoid, hero)
+		local c = Bugs.counters[hum]
+		if c and now < c.untilT and faction ~= ALLY then
+			-- Counter: the shot flies back at whoever stood where it came from, harder.
+			local root = (hum.Parent :: Model).PrimaryPart :: BasePart
+			local back, best = nil, 9
+			for _, o in Bugs.list do
+				if o.hp > 0 and o.live and o.faction == faction then
+					local dx, dz = o.x - from.X, o.z - from.Z
+					if dx * dx + dz * dz < best then
+						back, best = o, dx * dx + dz * dz
+					end
+				end
+			end
+			local r = table.clone(s)
+			r.damage *= c.mul
+			Bugs.shoot(r, ALLY, root.Position, if back then Bugs.posOf(back) else from, back, back ~= nil)
+			return
+		end
 		if hum.Health > 0 then
-			hum:TakeDamage(Rules.damage(s.damage, s.ap, hero.lightArmor, hero.heavyArmor)) -- heroes wear armor too
+			hum:TakeDamage(Rules.damage(s.damage, s.ap, hero.lightArmor, hero.heavyArmor) * hero.toughness) -- heroes wear armor too
 			stagger(hum, Rules.stagger(s.shell, hero.mass))
 		end
 	end
@@ -1344,10 +1390,10 @@ function Bugs.shoot(s, faction: string, from: Vector3, aim: Vector3, target, isB
 	local time = (aim - from).Magnitude / s.shellSpeed
 	if s.lob then
 		local ground = Vector3.new(aim.X, 0.3, aim.Z)
-		Fx.lob(from, ground, time, DIRT)
+		Fx.lob(from, ground, time, s.color or DIRT)
 		Fx.mark(ground, s.splash or 1, time) -- where it'll land, so it can be dodged
 	else
-		Fx.tracer(from, aim, Color3.fromRGB(255, 220, 120), s.shellSpeed)
+		Fx.tracer(from, aim, s.color or Color3.fromRGB(255, 220, 120), s.shellSpeed) -- color: Dalgo's fireballs
 	end
 	task.delay(time, impact, s, faction, from, aim, target, isBug)
 end
@@ -1481,7 +1527,7 @@ function Bugs.send(dead: { number })
 			r = {
 				id = b.id, kind = b.kind, owner = b.ownerIndex, ally = b.faction == ALLY,
 				x = if b.s ~= 0 then b.u else b.x, z = if b.s ~= 0 then b.v else b.z, -- off the ground: u, v (BugNet)
-				hp = b.hp / b.stats.hp, attacks = b.attacks, h = if b.air then b.air.h else 0,
+				hp = b.hp / b.stats.hp, attacks = b.attacks, h = if b.air then b.air.h else b.hover or 0, -- hover: escorts flying with their hero (Abilities)
 				block = if k then k.id else 0, slot = if k then b.rank else 0,
 			}
 			recs[b] = r

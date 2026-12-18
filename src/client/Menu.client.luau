@@ -7,6 +7,8 @@ local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.Ui)
 local WorldMapView = require(script.Parent.WorldMapView)
 local CampaignParty = require(script.Parent.CampaignParty)
+local Hub = require(script.Parent.Hub)
+local Config = require(ReplicatedStorage.Shared.Config)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
@@ -122,7 +124,8 @@ end
 local function openWorldMap()
 	gui.Enabled = false
 	GuiService.SelectedObject = nil
-	WorldMapView.open(showMenu, function()
+	local onslaught = if Config.Hub.enabled then Hub else WorldMapView -- the hub's map table opens the world map
+	onslaught.open(showMenu, function()
 		startMode("QuickMatch") -- the lobby's own Onslaught battle
 	end)
 end
@@ -254,15 +257,24 @@ gui.Parent = playerGui
 showMenu()
 
 -- Leaving a mode (Proving Grounds' Leave) clears Mode on the server, and quitting a Studio test campaign clears Campaign: bring the menu back.
-player:GetAttributeChangedSignal("Mode"):Connect(function()
-	if player:GetAttribute("Mode") == nil then
+-- Settings' RETURN TO HUB sets ReturnToHub first: open the hub instead (once, though both attributes may clear).
+local function back()
+	if player:GetAttribute("ReturnToHub") then
+		player:SetAttribute("ReturnToHub", nil)
+		openWorldMap()
+	else
 		showMenu()
+	end
+end
+player:GetAttributeChangedSignal("Mode"):Connect(function()
+	if player:GetAttribute("Mode") == nil and not player:GetAttribute("Campaign") then
+		back()
 	end
 end)
 player:GetAttributeChangedSignal("Campaign"):Connect(function()
 	if player:GetAttribute("Campaign") then
 		gui.Enabled = false
 	elseif player:GetAttribute("Mode") == nil then
-		showMenu()
+		back()
 	end
 end)

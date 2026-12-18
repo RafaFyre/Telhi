@@ -16,9 +16,9 @@ end
 local remote = ReplicatedStorage:WaitForChild("Surfaces") :: RemoteEvent
 local t0 = os.clock()
 remote:FireServer()
-local packed = remote.OnClientEvent:Wait()
+local packed, heights = remote.OnClientEvent:Wait()
 local wait = (os.clock() - t0) * 1000
-local n, links, ms = Surfaces.fromPacked(packed)
+local n, links, ms = Surfaces.fromPacked(packed, heights)
 local same = Surfaces.sum() == map:GetAttribute("SurfaceSum")
 local say = if same then print else warn
 say(("Telhi: client made %d surfaces, %d links, %.0f ms (boxes came in %.0f ms): %s the server's"):format(n, links, ms, wait, if same then "same as" else "NOT the same as"))

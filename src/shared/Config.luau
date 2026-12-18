@@ -21,7 +21,8 @@ return {
 
 	-- A hero's creeps from the stash form up in a platoon block of `size` by the stash, every other one ranged, then
 	-- go out to the hero together. Each platoon out shows as a card on that player's Strategic View track.
-	Platoon = { name = "Flea Platoon", size = 20, muster = 28 }, -- muster: studs out from the stash's edge it forms at
+	-- muster: studs out from the stash's edge it forms at; spacing: between creeps in a Strategic View formation
+	Platoon = { name = "Flea Platoon", size = 20, muster = 28, spacing = 3.5 },
 
 	-- The stash's General: an allied bug that holds the stash and sends its creeps to intercept threats to the stash
 	-- and to rescue heroes in trouble (General.luau). Uses the Sword Flea model with a gold flag.
@@ -70,7 +71,65 @@ return {
 
 	-- Onslaught (city servers): a match always fields this many heroes; AI heroes take the seats players don't.
 	-- battles: the battle types an Onslaught server takes turns at, in this order, starting over after each one ends.
-	Onslaught = { heroes = 12, battles = { "Siege", "Carnage" } },
+	Onslaught = { heroes = 12, battles = { "Clash", "Siege", "Carnage" } },
+
+	-- The hub (client/Hub.luau): Onslaught's five-room tower on a walking turtle, walked by your hero. enabled = false
+	-- goes straight to the world map, as before. speed: studs per second the scenery scrolls past. origin: where it's
+	-- built (beside the world map at 0, 3000, 0, far from the battle map). spawn: on the lobby floor's top (origin.Y
+	-- + 39: the hub is built at double size), beside the map table, where your hero arrives. mapSpeed: world-map studs
+	-- per second the turtle crawls toward the place you picked on the world map (client/Journey.luau).
+	Hub = { enabled = true, speed = 12, origin = Vector3.new(6000, 3000, 0), spawn = Vector3.new(5984, 3039, 12), mapSpeed = 2 },
+
+	-- Onslaught's Clash (Clash.luau): both sides start with `tickets`; the first to run out loses (or, after maxTime,
+	-- whoever has fewer). Capture points: the siege's POIs. A side alone within `radius` of one (heroes and Telhi creeps
+	-- against Swarm bugs) flips it after `capture` seconds; every `bleedEvery` seconds the side holding fewer points
+	-- loses the difference. The Swarm marches on the points from the siege's 3 camps (left, center, right wing),
+	-- `campFiles` blocks across, at most fieldCap alive. Losing the stash costs the Telhi all their tickets.
+	-- Missions: every `every` seconds, if none is running, one of Config.Missions for its `last` seconds; done, the
+	-- Swarm loses `reward` tickets; failed, the Telhi lose `penalty` (if any).
+	-- The Swarm fields `heroes` enemy heroes of its own (Enemy Hero bugs), back `heroRespawn` seconds after they fall.
+	-- They roam to defend: half to the running mission (its cache, site, engineers, general or champion), the rest
+	-- spread over the capture points. Swarm blocks within reach of an engineer go for it first, unless a hero is within
+	-- `heroNear` of the block (Field.luau).
+	Clash = {
+		tickets = 400, maxTime = 1800, firstDelay = 10,
+		radius = 25, capture = 10, bleedEvery = 5,
+		fieldCap = 2500, burst = 20, spawnEvery = 1, campFiles = 2,
+		every = 30, heroNear = 25,
+		heroes = 12, heroRespawn = 15,
+		tier = 5, -- troops are picked as on this siege wave
+		missions = {
+			stash = { last = 150, reward = 40 },
+			outpost = { last = 300, reward = 60 },
+			sabotage = { last = 300, reward = 50, penalty = 60 },
+			assassinate = { last = 180, reward = 60 },
+			champion = { last = 180, reward = 60 },
+		},
+	},
+
+	-- Missions (Missions.luau), played in Clash and the siege; each mode says how long they last and what they pay.
+	--   stash: a cache of food, coin or scrap waits at a POI; walk over it (within `pickup`) to carry it, bring it to
+	--          the stash. If the carrier falls, it drops where they fell. Coin also pays every player `coin`.
+	--   hold: a hero stands within `radius` of a POI with no Swarm bug there for `time` seconds.
+	--   outpost: `engineers` Engineer Fleas wait by the stash until a player right-clicks the General's dais, then walk
+	--            to a site `near` studs off a POI; there, with no enemy hero within `radius`, they build for `build`
+	--            seconds. All engineers dead or out of time: failed.
+	--   sabotage: Swarm engineers walk from a camp to a site and, with no hero within `radius`, build; kill them all.
+	--             If they finish, the mission fails.
+	--   assassinate: an enemy general and `guards` bugs take the field `out` studs in front of a wing's camp. Its morale
+	--                heals Swarm bugs within `aura` studs `regen` HP a second.
+	--   champion: an enemy hero with `hp` marches on the stash; slay it.
+	-- Generals and champions are marked with a red arrow for `arrow` seconds. `tier`: guards are picked as on this
+	-- siege wave.
+	Missions = {
+		arrow = 20, tier = 5,
+		stash = { pickup = 8, coin = 100 },
+		hold = { radius = 20, time = 15 },
+		outpost = { engineers = 8, build = 30, radius = 20, near = 40 },
+		sabotage = { engineers = 8, build = 40, radius = 20, near = 40 },
+		assassinate = { guards = 60, out = 350, aura = 50, regen = 1 },
+		champion = { hp = 2500 },
+	},
 
 	-- Onslaught's Carnage (Director.luau): two armies of armySize creeps each, the Telhi and the Swarm, meet in the
 	-- field until one side retreats. Each side is 3 armies (one per x in `armies`) of 3 wings, wingGap apart; each
@@ -97,12 +156,10 @@ return {
 	-- bug-count stress test says the server can take more.
 	-- Defenders: `defenders` creeps in all (heroes' and the General's). Every creep that takes the field comes out of
 	-- that pool, and the pool refills to full at the start of each wave.
-	-- Camps and POIs are offsets from the stash (studs). Objectives: during a wave, every `every` seconds one POI is
-	-- handed out, of a random kind, for that kind's `last` seconds, and pays its `reward` in supplies:
-	--   hold: a hero stands within `radius` with no attacker there for `hold` seconds.
-	--   food: a food cache waits at the POI; a hero walks over it (within `pickup`) to carry it and brings it to the
-	--         stash. If the carrier falls, the food drops where they fell.
-	-- Supplies buy upgrades between waves.
+	-- Camps and POIs are offsets from the stash (studs). Objectives: missions (Config.Missions) during a wave, at most
+	-- `max` at once, `retrieval` of them stash retrievals and the rest of the other kinds. Every `every` seconds one more
+	-- starts if there's room; each runs for its kind's `last` seconds and pays `reward` supplies when done, and a failed
+	-- one costs `penalty` supplies. A wave's missions end when it's called back. Supplies buy upgrades between waves.
 	-- Each camp's attackers march in blocks (Config.Field) under their own general (commanderHp), `campFiles` blocks
 	-- across. Kill a camp's general and that camp's attackers fall back; kill all three and the wave is called back.
 	War = {
@@ -117,8 +174,15 @@ return {
 			Vector3.new(860, 0, -560), Vector3.new(570, 0, -330),
 		},
 		objective = {
-			every = 45, radius = 20, hold = 15, pickup = 8,
-			kinds = { hold = { last = 60, reward = 4 }, food = { last = 120, reward = 6 } },
+			every = 15, max = 8, retrieval = 5,
+			kinds = {
+				stash = { last = 120, reward = 3 },
+				hold = { last = 60, reward = 4 },
+				outpost = { last = 240, reward = 8 },
+				sabotage = { last = 240, reward = 6, penalty = 4 },
+				assassinate = { last = 180, reward = 8 },
+				champion = { last = 180, reward = 8 },
+			},
 		},
 		supplyPerWave = 5,
 		upgrades = {
@@ -176,13 +240,13 @@ return {
 		},
 		{
 			-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
-			name = "Ant Warrior", keywords = { "Insect", "Medium" }, minWave = 3, weight = 4, rise = 0.8, ally = true,
+			name = "Ant Warrior", keywords = { "Insect", "Medium", "Ant" }, minWave = 3, weight = 4, rise = 0.8, ally = true,
 			hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
 		},
 		{
 			-- Summoned only (the Ant Captain's Comrades), never in a wave: minWave is never reached. The Ant Warrior
 			-- holding the BasicRifle (tools/export-ant-gunner.js). range * 1.15 (We Hold Here) stays under aggro.
-			name = "Ant Gunner", keywords = { "Insect", "Medium", "Gunner" }, minWave = math.huge, weight = 0, ranged = true,
+			name = "Ant Gunner", keywords = { "Insect", "Medium", "Gunner", "Ant" }, minWave = math.huge, weight = 0, ranged = true,
 			hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
 		},
 		{
@@ -191,6 +255,52 @@ return {
 			name = "Flea Mortar", keywords = { "Insect", "Small", "Mortar" }, model = "Flea Gunner", minWave = 6, weight = 1, rise = 0.3, ranged = true,
 			hp = 18, light = 0, heavy = 0, speed = 9, mass = 1.5, shell = 12, shellSpeed = 40, splash = 6, lob = true,
 			damage = 14, ap = 3, range = 30, aggro = 32, attackCooldown = 5,
+		},
+		{
+			-- Clash's outpost builders (Clash.luau), never in a wave: yellow-flagged Fleas. priority: enemy blocks near
+			-- one go for it first (Field.luau). Low aggro, so they keep walking to their site.
+			name = "Engineer Flea", keywords = { "Insect", "Small" }, model = "Flea", flag = Color3.fromRGB(240, 210, 40),
+			minWave = math.huge, weight = 0, priority = true,
+			hp = 60, light = 1, heavy = 0, speed = 10, mass = 1, heft = 1, damage = 2, ap = 0, range = 3.5, aggro = 6, attackCooldown = 1,
+		},
+		{
+			-- Clash's enemy heroes and its champion (Clash.luau), never in a wave.
+			-- shortcut: a big bug standing in for an enemy hero; make it a real HeroBody once heroes can fight for the Swarm.
+			name = "Enemy Hero", keywords = { "Insect", "Large" }, model = "Ant Warrior", flag = Color3.fromRGB(120, 0, 0),
+			minWave = math.huge, weight = 0,
+			hp = 800, light = 4, heavy = 2, speed = 13, mass = 8, heft = 10, damage = 30, ap = 3, range = 5, aggro = 30, attackCooldown = 1.2, -- a champion has Missions.champion.hp
+		},
+		-- Faction units (Factions.luau), never in a wave: their faction heroes summon them (Heroes.luau).
+		-- shortcut: they borrow existing bug models; give each its own once the faction art exists.
+		{
+			name = "Queensguard", keywords = { "Insect", "Medium", "Armored", "Ant" }, model = "Ant Warrior", minWave = math.huge, weight = 0,
+			hp = 45, light = 3, heavy = 1, speed = 11, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+		},
+		{
+			name = "Hive Drone", keywords = { "Insect", "Small", "Bee" }, model = "Sword Flea", minWave = math.huge, weight = 0,
+			hp = 24, light = 0, heavy = 0, speed = 16, mass = 1, heft = 2, damage = 9, ap = 3, range = 3.5, aggro = 28, attackCooldown = 1,
+		},
+		{
+			name = "Gnat Swarmer", keywords = { "Insect", "Small" }, model = "Flea", minWave = math.huge, weight = 0,
+			hp = 14, light = 0, heavy = 0, speed = 18, mass = 0.5, heft = 1, damage = 4, ap = 1, range = 3.5, aggro = 25, attackCooldown = 0.7,
+		},
+		{
+			name = "Thrall", keywords = { "Insect", "Small" }, model = "Hungry Bug", minWave = math.huge, weight = 0,
+			hp = 30, light = 1, heavy = 0, speed = 12, mass = 1.5, heft = 2, damage = 6, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+		},
+		{
+			name = "Rat Trooper", keywords = { "Mammal", "Medium", "Gunner" }, model = "Ant Gunner", minWave = math.huge, weight = 0, ranged = true,
+			hp = 30, light = 2, heavy = 0, speed = 12, mass = 2, shell = 2, shellSpeed = 160, damage = 8, ap = 3, range = 28, aggro = 32, attackCooldown = 1.2,
+		},
+		-- Escorts (Heroes.luau passives), never in a wave: they keep spawning at their hero. Their models are made at
+		-- start-up (StandIns.luau): a black Beetle holding the Pillbug's autocannon, and a yellow, winged Ant Warrior.
+		{
+			name = "Ant Major", keywords = { "Insect", "Large", "Armored", "Ant", "Gunner" }, minWave = math.huge, weight = 0, ranged = true,
+			hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, shell = 3, shellSpeed = 180, damage = 6, ap = 2, range = 30, aggro = 32, attackCooldown = 0.4,
+		},
+		{
+			name = "Bee Guard", keywords = { "Insect", "Medium", "Armored", "Bee" }, minWave = math.huge, weight = 0,
+			hp = 80, light = 3, heavy = 1, speed = 14, mass = 3, heft = 4, damage = 12, ap = 2, range = 3.5, aggro = 28, attackCooldown = 0.8,
 		},
 	},
 }

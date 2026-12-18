@@ -170,9 +170,9 @@ end
 
 -- boxes: { { cf: CFrame, size: Vector3 } }, the solid parts. ground: the Ground box (its top is the ground surface),
 -- or nil. solidGround: whether that box is a real part (it covers the faces sitting on it). sample(x, z): Terrain's
--- world height there, or nil where it has none, or nil for no Terrain. wires: boxes that are wires and poles (each a
+-- world height there, or nil where it has none, or nil for no Terrain; or the ground's heights buffer ready made. wires: boxes that are wires and poles (each a
 -- line along its longest side), or nil. Fills Surfaces.list.
-function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, number) -> number?)?, wires)
+function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, number) -> number?) | buffer | nil, wires)
 	-- Solids by bucket, for the covered test.
 	local solids = {}
 	local all = table.clone(boxes)
@@ -221,7 +221,9 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 	if ground then
 		local top = ground.cf * CFrame.new(-ground.size.X / 2, ground.size.Y / 2, -ground.size.Z / 2)
 		local g = newSurface(Surfaces.GROUND, top, ground.size.X, ground.size.Z, GROUND_CELL)
-		if sample then
+		if typeof(sample) == "buffer" then
+			g.heights = sample -- the server's heights, as sent to a client
+		elseif sample then
 			g.heights = buffer.create(g.nu * g.nv * 4)
 			for j = 0, g.nv - 1 do
 				for i = 0, g.nu - 1 do
@@ -230,6 +232,8 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 					buffer.writef32(g.heights, (j * g.nu + i) * 4, if y then y - p.Y else 0)
 				end
 			end
+		end
+		if g.heights then
 			-- Slopes steeper than 60 degrees count as walls (cell 2).
 			for j = 0, g.nv - 1 do
 				for i = 0, g.nu - 1 do
@@ -653,8 +657,9 @@ local BOX = 60 -- bytes a box: 12 f32 of CFrame, 3 of size
 
 -- Makes the surfaces from a packed box list (Surfaces.pack): the server's own, or the copy a client got from it.
 -- Clients can't read the parts themselves: Roblox sends turned parts' rotations rounded, so links near the
--- tolerance come out differently. Returns surfaces, links, ms.
-function Surfaces.fromPacked(b: buffer): (number, number, number)
+-- tolerance come out differently. heights: the server's ground heights (Surfaces.list[1].heights), so a client
+-- needn't wait for the Terrain to stream in. Returns surfaces, links, ms.
+function Surfaces.fromPacked(b: buffer, heights: buffer?): (number, number, number)
 	local t0 = os.clock()
 	local flags, n = buffer.readu8(b, 0), buffer.readu32(b, 1)
 	local boxes = {}
@@ -675,7 +680,7 @@ function Surfaces.fromPacked(b: buffer): (number, number, number)
 		end
 		table.insert(wires, { cf = CFrame.new(table.unpack(f, 1, 12)), size = Vector3.new(f[13], f[14], f[15]) })
 	end
-	local links = Surfaces.build(boxes, ground, bit32.btest(flags, 2), terrainSample(), wires)
+	local links = Surfaces.build(boxes, ground, bit32.btest(flags, 2), heights or terrainSample(), wires)
 	return #Surfaces.list, links, (os.clock() - t0) * 1000
 end
 

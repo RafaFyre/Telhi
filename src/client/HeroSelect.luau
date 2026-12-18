@@ -6,6 +6,7 @@ local GuiService = game:GetService("GuiService")
 local UserInputService = game:GetService("UserInputService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Factions = require(ReplicatedStorage.Shared.Factions)
 local Ui = require(script.Parent.Ui)
 local pickHero = ReplicatedStorage:WaitForChild("PickHero") :: RemoteEvent
 
@@ -120,14 +121,15 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string, onConfirm: ((s
 			model:PivotTo(pivot * CFrame.Angles(0, angle, 0))
 		end)
 
-		local unlocked = Heroes.unlocked(hero)
+		local unlocked = Heroes.unlocked(hero, Players.LocalPlayer)
 		nameLabel.Text = hero.name
 		titleLabel.Text = hero.title
 		statsLabel.Text = string.format(
 			"Max HP %d   Damage %d   Armor Piercing %d   Light Armor %d   Heavy Armor %d",
 			hero.hp, hero.damage, hero.ap, hero.lightArmor, hero.heavyArmor
 		)
-		tierLabel.Text = TIER_NOTE[hero.tier] .. (if unlocked then "" else "  (locked)")
+		local faction = hero.faction and Factions.byId[hero.faction]
+		tierLabel.Text = (if faction then faction.name .. " members" else TIER_NOTE[hero.tier]) .. (if unlocked then "" else "  (locked)")
 		confirmLabel.Text = if id == currentId then "SELECTED" elseif unlocked then "CHOOSE" else "LOCKED"
 		confirmLabel.TextColor3 = if unlocked then Ui.GREEN else Ui.DIM
 		confirm.AutoButtonColor = unlocked
@@ -135,7 +137,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string, onConfirm: ((s
 
 	confirm.Activated:Connect(function()
 		local hero = Heroes.byId[selectedId]
-		if not Heroes.unlocked(hero) then
+		if not Heroes.unlocked(hero, Players.LocalPlayer) then
 			return
 		end
 		pickHero:FireServer(selectedId)
@@ -160,7 +162,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string, onConfirm: ((s
 
 		local label = Ui.text(cell, hero.name, UDim2.fromScale(0.9, 0.18), UDim2.fromScale(0.05, 0.8), Ui.WHITE)
 		label.TextXAlignment = Enum.TextXAlignment.Center
-		if not Heroes.unlocked(hero) then
+		if not Heroes.unlocked(hero, Players.LocalPlayer) then
 			vp.ImageColor3 = Color3.fromRGB(90, 90, 90)
 			Ui.text(cell, "🔒", UDim2.fromScale(0.3, 0.25), UDim2.fromScale(0.66, 0.04), Ui.WHITE, Enum.Font.GothamBold)
 		end

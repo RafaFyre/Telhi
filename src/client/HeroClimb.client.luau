@@ -162,7 +162,7 @@ RunService.Stepped:Connect(function(_, dt: number)
 	if not (char and hum and root) or hum.Health <= 0 or #Surfaces.list == 0 then
 		return
 	end
-	if not Keywords.climbs(Heroes.active(player)) or player:GetAttribute("Strategic") then
+	if not Keywords.climbs(Heroes.active(player)) or player:GetAttribute("Strategic") or hum:GetAttribute("Aloft") then -- Aloft: flying (HeroFlight)
 		if st then
 			leave(root, hum)
 		end

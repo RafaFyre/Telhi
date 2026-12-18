@@ -199,7 +199,7 @@ local function advance(action: string)
 	end
 end
 
-local ACTIONS = { "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Rally", "Follow" }
+local ACTIONS = { "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Ability5", "Rally", "Follow" }
 
 -- The old ghost-sword arc: a neon sweep in front of the hero.
 local function ghostArc(root: BasePart)
@@ -306,7 +306,7 @@ local function useAbility(i: number)
 		return
 	end
 	readyAt[i] = os.clock() + a.cooldown
-	abilityRemote:FireServer(i)
+	abilityRemote:FireServer(i, mouse.Hit.Position) -- where it points: Firebomb, Burning Wall, Ant Hole, Leap
 end
 task.spawn(function()
 	while true do
@@ -419,7 +419,7 @@ local function bindAll()
 	end, Enum.KeyCode.E, Enum.KeyCode.One, Enum.KeyCode.ButtonX)
 	ContextActionService:SetTitle("Ability", Heroes.active(player).ability.name)
 	-- No touch buttons for these: on mobile the slots themselves are the buttons.
-	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 } } do
+	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 }, { Enum.KeyCode.Five } } do
 		ContextActionService:BindAction("Ability" .. i + 1, function(_, state)
 			if state == Enum.UserInputState.Begin then
 				useAbility(i + 1)

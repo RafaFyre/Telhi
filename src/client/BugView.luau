@@ -251,8 +251,9 @@ assert(viewOf(0, 0, -10) == 0 and viewOf(0, 0, 10) == 2 and viewOf(0, 10, 0) == 
 assert(viewOf(math.pi / 2, -10, 0) == 0) -- turned to face -X, seen from -X: its front
 
 -- The sheet cell a flipbook shows now: an attack plays once from its start, a moving bug walks, a still one stands.
-local function cellOf(v, now: number): (number, number)
-	local p = BugView.position(v, now)
+-- at: where it is now, if the caller has it already.
+local function cellOf(v, now: number, at: Vector3?): (number, number)
+	local p = at or BugView.position(v, now)
 	local cam = camCF.Position
 	local view = viewOf(v.yaw, cam.X - p.X, cam.Z - p.Z)
 	if v.attackAt and now - v.attackAt < ATTACK_TIME then
@@ -269,8 +270,8 @@ local function cellOf(v, now: number): (number, number)
 	return col, view * 2
 end
 
-local function showCell(v, now: number)
-	local col, row = cellOf(v, now)
+local function showCell(v, now: number, p: Vector3?)
+	local col, row = cellOf(v, now, p)
 	local cell = row * COLS + col
 	if cell ~= v.cell then
 		v.cell = cell
@@ -998,6 +999,9 @@ local MESH_RATE, FAR_RATE = 1 / 15, 1 / 3 -- block meshes in band 4, and past it
 local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
 -- Heartbeat, so bodies are placed before BugAnim poses their limbs in the next frame's PreRender.
 RunService.Heartbeat:Connect(function()
+	if player:GetAttribute("InHub") then
+		return -- the battle is out of sight from the hub: don't place its bugs
+	end
 	local now = os.clock()
 	camCF = workspace.CurrentCamera.CFrame
 	camRot = camCF.Rotation
@@ -1026,9 +1030,10 @@ RunService.Heartbeat:Connect(function()
 		elseif v.flip then
 			flips += 1
 			if moveFlips then
-				showCell(v, now)
+				local p = BugView.position(v, now) -- once, for both its cell and its place
+				showCell(v, now, p)
 				parts[#parts + 1] = v.flip
-				cframes[#cframes + 1] = dotFrame(v, now)
+				cframes[#cframes + 1] = CFrame.new(p) * camRot
 			end
 		elseif moveDots and v.dot then
 			parts[#parts + 1] = v.dot
@@ -1105,6 +1110,7 @@ RunService.Heartbeat:Connect(function()
 			root.CFrame += Vector3.new(x - p.X, 0, z - p.Z)
 		end
 	end
+	if _G.cprofAdd then _G.cprofAdd("BugView", os.clock() - now) end -- PROF
 end)
 
 return BugView

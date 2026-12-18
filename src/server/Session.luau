@@ -17,11 +17,14 @@ end
 
 local remote = require(script.Parent.Remote)
 local play, tutorialDone, pickHero, leave = remote("Play"), remote("TutorialDone"), remote("PickHero"), remote("LeaveMode")
+local hub = remote("Hub")
+local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Cities = require(script.Parent.Cities)
 local Bugs = require(script.Parent.Bugs)
 local ProvingGrounds = require(script.Parent.ProvingGrounds)
 local HeroBody = require(script.Parent.HeroBody)
+local Standing = require(script.Parent.Standing)
 
 -- A random spot on the battle map's HeroSpawn pad, spread out like Roblox spawns.
 local function padCFrame(): CFrame
@@ -60,6 +63,7 @@ local function onPlayer(plr: Player)
 		end
 	end
 	plr:SetAttribute("Hero", Heroes.default) -- before TutorialDone: the menu reads both once TutorialDone arrives
+	Standing.load(plr) -- before Cities.arrive: a faction hero carried over needs the Faction attribute
 	if Cities.isReserved then
 		Cities.arrive(plr)
 	end
@@ -92,11 +96,36 @@ play.OnServerEvent:Connect(function(plr, mode)
 	spawn(plr)
 end)
 
--- Picking happens in the menu; the hero applies on the next spawn.
+-- The hub (client/Hub.luau) is walked by your hero. Its rooms are built only on your client, far from everything,
+-- so the hero gets no Mode (no battle controls or HUD) and InHub keeps the battle code off it (Bugs.heroes).
+-- Hub(true) puts the hero on the lobby floor; Hub(false) takes it away again.
+hub.OnServerEvent:Connect(function(plr, on)
+	if on == true then
+		if Cities.kind() ~= "lobby" or plr:GetAttribute("Mode") or plr:GetAttribute("Campaign") or plr.Character then
+			return
+		end
+		plr:SetAttribute("InHub", true)
+		-- shortcut: the server has no hub floor, so the hero drops until its client (which owns it and has the floor)
+		-- takes over; it arrives 2 studs up for that. Build the floors on the server too if heroes sink in.
+		local at = CFrame.new(Config.Hub.spawn + Vector3.new(0, HeroBody.ROOT_Y + 2, 0))
+		HeroBody.spawn(plr, require(script.Parent.Armory).hero(plr), at)
+	elseif on == false and plr:GetAttribute("InHub") then
+		plr:SetAttribute("InHub", nil)
+		if plr.Character then
+			plr.Character:Destroy()
+			plr.Character = nil
+		end
+	end
+end)
+
+-- Picking happens in the menu or the hub's bunks; the hero applies on the next spawn, or at once in the hub.
 pickHero.OnServerEvent:Connect(function(plr, id)
 	local hero = typeof(id) == "string" and Heroes.byId[id]
-	if hero and Heroes.unlocked(hero) then
+	if hero and Heroes.unlocked(hero, plr) then
 		plr:SetAttribute("Hero", id)
+		if plr:GetAttribute("InHub") and plr.Character then
+			HeroBody.dress(plr.Character, require(script.Parent.Armory).hero(plr))
+		end
 	end
 end)
 

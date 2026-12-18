@@ -128,6 +128,19 @@ Players.PlayerRemoving:Connect(function(plr)
 	surfaceOf[plr] = nil
 end)
 
+-- Flight (hero.flight, HeroFlight.client): the client flies its own hero and says when it's in the air, which the
+-- Humanoid's Flying attribute carries (no fall damage; Fierce Wings burns, Abilities).
+-- shortcut: trusts the client on flight time and height; check them here if fliers start cheating.
+local flightRemote = Instance.new("RemoteEvent")
+flightRemote.Name = "HeroFlight"
+flightRemote.Parent = ReplicatedStorage
+flightRemote.OnServerEvent:Connect(function(plr, on)
+	local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+	if hum and typeof(on) == "boolean" then
+		hum:SetAttribute("Flying", on and Heroes.active(plr).flight ~= nil or nil)
+	end
+end)
+
 local tops = setmetatable({}, { __mode = "k" }) :: { [BasePart]: number } -- root -> highest it's been since it left the floor
 local floorRays = RaycastParams.new()
 floorRays.FilterType = Enum.RaycastFilterType.Exclude
@@ -144,10 +157,12 @@ function HeroBody.falls(heroes)
 		local s = if typeof(h.owner) == "Instance" then surfaceOf[h.owner] or 0 else 0
 		local on = Surfaces.list[s]
 		local held = on ~= nil and s ~= 0 and math.abs(on.cf:PointToObjectSpace(root.Position).Y) < HeroBody.ROOT_Y + 3
-		if held or workspace:Raycast(root.Position, Vector3.new(0, -(HeroBody.ROOT_Y + 0.6), 0), floorRays) then
+		if h.hum:GetAttribute("Flying") then
+			tops[root] = nil -- flying or gliding down: it lands softly
+		elseif held or workspace:Raycast(root.Position, Vector3.new(0, -(HeroBody.ROOT_Y + 0.6), 0), floorRays) then
 			local top = tops[root]
 			if top and top - y >= FALL and h.hum.Health > 0 then
-				h.hum:TakeDamage((top - y) // FALL)
+				h.hum:TakeDamage((top - y) // FALL * h.hero.toughness)
 			end
 			tops[root] = nil
 		else
