@@ -57,6 +57,7 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 	local want = hum ~= nil and root ~= nil and hum.Health > 0
 		and player:GetAttribute("Mode") ~= nil
 		and not player:GetAttribute("MenuOpen")
+		and not player:GetAttribute("ArmoryOpen") -- the armory needs a free cursor
 		and not player:GetAttribute("Strategic") -- Strategic View needs a free cursor
 		and not GuiService.MenuIsOpen
 		and not UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt)

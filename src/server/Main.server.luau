@@ -8,7 +8,6 @@ local General = require(script.Parent.General)
 local AiHeroes = require(script.Parent.AiHeroes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
-local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
 local World = require(script.Parent.World)
 local Bugs = require(script.Parent.Bugs)
@@ -18,6 +17,7 @@ local Director = require(script.Parent.Director)
 local Cities = require(script.Parent.Cities)
 local Campaign = require(script.Parent.Campaign)
 local Abilities = require(script.Parent.Abilities)
+local Armory = require(script.Parent.Armory)
 local CampaignRules = require(ReplicatedStorage.Shared.CampaignRules)
 
 Rules.selfTest()
@@ -129,7 +129,7 @@ end
 local lastStrike: { [Player]: number } = {}
 strike.OnServerEvent:Connect(function(plr, aim)
 	local now = os.clock()
-	local hero = Heroes.active(plr)
+	local hero = Armory.hero(plr)
 	if now - (lastStrike[plr] or 0) < (if hero.gun then hero.gun.rate else Config.Hero.cooldown) then
 		return
 	end
@@ -142,34 +142,74 @@ strike.OnServerEvent:Connect(function(plr, aim)
 	end
 end)
 
--- Creep orders: "rally" sends your creeps to a spot to hold it, "follow" brings them back to you.
+local forming = {} -- owner -> its forming block (Platoons, below); declared here so the orders below see it
+
+-- Strategic View may order anywhere within this of your hero or the stash.
+local function inReach(plr: Player, pos: Vector3): boolean
+	local root = rootAndHum(plr)
+	-- written this way so NaN fails too
+	return (root ~= nil and (pos - root.Position).Magnitude < 900) or (pos - Bugs.stash.pos).Magnitude < 900
+end
+
+-- Creep orders: "rally" sends your creeps to a spot to hold it, "follow" brings them back to you, and "flag"
+-- (Strategic View's R) plants the rally flag that new platoons head to, leaving the creeps already out where they are.
+-- A rally point shows as a flag, like the Ant Captain's.
 local rallyOf: { [Player]: Vector3? } = {}
+local flagOf: { [Player]: Model } = {}
 order.OnServerEvent:Connect(function(plr, kind, pos)
 	if kind == "follow" then
 		rallyOf[plr] = nil
-	elseif kind == "rally" and typeof(pos) == "Vector3" then
+	elseif (kind == "rally" or kind == "flag") and typeof(pos) == "Vector3" then
 		local root = rootAndHum(plr)
-		if not root or not ((pos - root.Position).Magnitude < 300) then -- written this way so NaN fails too
+		if kind == "rally" and not (root and (pos - root.Position).Magnitude < 300) or not inReach(plr, pos) then
 			return
 		end
 		rallyOf[plr] = Vector3.new(pos.X, 0, pos.Z)
 	else
 		return
 	end
-	Bugs.order(plr, rallyOf[plr])
+	if flagOf[plr] then
+		flagOf[plr]:Destroy()
+		flagOf[plr] = nil
+	end
+	local at = rallyOf[plr]
+	if at then
+		flagOf[plr] = Abilities.plantFlag(at, 0)
+	end
+	if kind ~= "flag" then
+		Bugs.order(plr, at)
+	elseif forming[plr] then
+		for _, m in forming[plr].members do
+			m.rally, m.exact = at, false -- the platoon mustering now goes there too
+		end
+	end
 end)
 
--- Strategic View: move the picked creeps (their snapshot ids) to pos, packed in a square formation around it.
--- They hold there until the next rally or follow.
-command.OnServerEvent:Connect(function(plr, ids, pos)
-	if typeof(ids) ~= "table" or typeof(pos) ~= "Vector3" then
+-- Strategic View: move the picked creeps (their snapshot ids) into a formation, `files` across a front line centred
+-- on pos, facing (fx, fz), the ranks behind it (the same slots Strategic.client previews). kind: "move" (default),
+-- "hold" (stand there, never chase), "patrol" (walk between there and where each is now), or "attack" (go for the
+-- enemy block or bug `target`). They keep the order until the next one, rally or follow.
+local SPACING = Config.Platoon.spacing
+command.OnServerEvent:Connect(function(plr, ids, pos, opts)
+	if typeof(ids) ~= "table" or typeof(pos) ~= "Vector3" or not inReach(plr, pos) then
 		return
 	end
-	local root = rootAndHum(plr)
-	local near = (root and (pos - root.Position).Magnitude < 900) or (pos - Bugs.stash.pos).Magnitude < 900
-	if not near then -- also fails for NaN
-		return
+	opts = if typeof(opts) == "table" then opts else {}
+	local kind = opts.kind
+	local foe = nil
+	if kind == "attack" then
+		local id = tonumber(opts.target)
+		foe = id and (if opts.block then Bugs.blockById[id] else Bugs.byId[id])
+		if not foe or foe.faction == Config.AllyFaction or foe.gone or (foe.hp and foe.hp <= 0) then
+			return
+		end
 	end
+	local fx, fz = tonumber(opts.fx) or 0, tonumber(opts.fz) or -1
+	local len = math.sqrt(fx * fx + fz * fz)
+	if not (len > 0.01 and len < 1e6) then -- NaN and infinity fail too
+		fx, fz, len = 0, -1, 1
+	end
+	fx, fz = fx / len, fz / len
 	local mine = {}
 	for k, id in ids do
 		local b = Bugs.byId[id]
@@ -180,16 +220,19 @@ command.OnServerEvent:Connect(function(plr, ids, pos)
 			break
 		end
 	end
-	local side = math.ceil(math.sqrt(#mine))
+	local f = tonumber(opts.files)
+	local files = math.min(if f and f >= 1 and f <= 400 then math.floor(f) else math.ceil(math.sqrt(#mine)), math.max(1, #mine))
 	for k, b in mine do
-		local col, row = (k - 1) % side, (k - 1) // side
+		local right = ((k - 1) % files - (files - 1) / 2) * SPACING
+		local back = ((k - 1) // files) * SPACING
 		-- at the clicked height: a climber heads up a wall to a goal on its roof (Climb.step)
-		b.rally = Vector3.new(pos.X + (col - (side - 1) / 2) * 3.5, pos.Y, pos.Z + (row - (side - 1) / 2) * 3.5)
+		b.rally = Vector3.new(pos.X - fz * right - fx * back, pos.Y, pos.Z + fx * right - fz * back)
 		b.exact = true
+		b.hold = kind == "hold" or nil
+		b.patrol = if kind == "patrol" then Bugs.posOf(b) else nil -- the other end of its beat
+		b.attackT = foe -- Field.target sends it after this
 	end
 end)
-
-local forming = {} -- owner -> its forming block (Platoons, below); declared here so PlayerRemoving sees it
 
 Players.PlayerRemoving:Connect(function(plr)
 	Bugs.removeOwner(plr)
@@ -199,6 +242,10 @@ Players.PlayerRemoving:Connect(function(plr)
 	end
 	lastStrike[plr] = nil
 	rallyOf[plr] = nil
+	if flagOf[plr] then
+		flagOf[plr]:Destroy()
+		flagOf[plr] = nil
+	end
 end)
 
 -- Allied creep waves: every few seconds each living hero gets one more creep, up to what it commands, and the
@@ -355,6 +402,7 @@ task.spawn(function()
 	if kind ~= "campaign" then
 		Director.start({})
 		AiHeroes.run(heroStrike) -- Onslaught (lobby and city): fill the empty hero seats with AI
+		Armory.run(Director.wave, Director.running)
 	end
 end)
 

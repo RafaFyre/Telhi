@@ -12,6 +12,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local Armory = require(script.Parent.Armory)
 
 local Director = {}
 
@@ -572,6 +573,7 @@ end
 -- opts: { label: string?, targetWaves: number?, onEnd: ((won: boolean) -> ())? }
 local battleIndex = 0 -- Onslaught takes turns at Config.Onslaught.battles
 function Director.start(o)
+	Armory.reset() -- a new match: armory upgrades and Coin last one match
 	round += 1
 	wave = 0
 	stashMax = Config.Stash.hp
@@ -607,6 +609,10 @@ function Director.start(o)
 		task.spawn(runSiege, round)
 	end
 	syncAttributes()
+end
+
+function Director.wave(): number
+	return wave
 end
 
 function Director.running(): boolean

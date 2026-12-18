@@ -34,7 +34,7 @@ end
 -- Every hero spawns through here, never LoadCharacter (that would load the Roblox avatar). Respawns after death.
 local function spawn(plr: Player)
 	local at = if plr:GetAttribute("Mode") == "ProvingGrounds" then ProvingGrounds.spawnCFrame(plr) else padCFrame()
-	local char, hum = HeroBody.spawn(plr, Heroes.active(plr), at)
+	local char, hum = HeroBody.spawn(plr, require(script.Parent.Armory).hero(plr), at)
 	hum.Died:Connect(function()
 		task.delay(RESPAWN_DELAY, function()
 			-- Skip if they left the mode meanwhile (Leave clears Character) or already respawned.

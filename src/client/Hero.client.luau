@@ -13,7 +13,6 @@ local abilityRemote = ReplicatedStorage:WaitForChild("Ability") :: RemoteEvent
 local strike = ReplicatedStorage:WaitForChild("Strike") :: RemoteEvent
 local order = ReplicatedStorage:WaitForChild("Order") :: RemoteEvent
 local tutorialDone = ReplicatedStorage:WaitForChild("TutorialDone") :: RemoteEvent
-local status = ReplicatedStorage:WaitForChild("Status") :: StringValue
 local mouse = player:GetMouse()
 
 -- HUD
@@ -32,7 +31,6 @@ local function banner(y: number, color: Color3): TextLabel
 	label.Parent = gui
 	return label
 end
-local statusLabel = banner(0, Color3.new(1, 1, 1))
 local hint = banner(44, Color3.fromRGB(250, 210, 50))
 hint.Visible = false
 -- Battle panel, bottom centre: name tab, health bar, five ability slots. Hidden in Strategic View.
@@ -128,12 +126,6 @@ for i, color in SLOT_COLORS do
 	slots[i] = s
 end
 gui.Parent = player:WaitForChild("PlayerGui")
-
-local function update()
-	statusLabel.Text = status.Value
-end
-status.Changed:Connect(update)
-update()
 
 -- Onslaught's upgrade panel: open between siege waves, one button per Config.War.upgrades entry, paid from the
 -- defenders' shared supplies. The server checks the phase and the cost.
@@ -344,13 +336,16 @@ end
 local function showHud()
 	local mode = player:GetAttribute("Mode")
 	hud.Visible = mode ~= nil and not player:GetAttribute("Strategic")
-	-- The wave/objective banner is Strategic View only: battle mode keeps the top of the screen clear.
-	statusLabel.Visible = mode ~= nil and mode ~= "ProvingGrounds" and player:GetAttribute("Strategic") == true -- the arena has no waves
 end
 player:GetAttributeChangedSignal("Strategic"):Connect(showHud)
 local held: { [string]: boolean } = {} -- actions whose key or button is down right now
+-- Strategic View turns the camera with Q and E and plants its rally flag with R.
+local STRATEGIC_KEYS = { [Enum.KeyCode.Q] = true, [Enum.KeyCode.E] = true, [Enum.KeyCode.R] = true }
 local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInputType)
-	ContextActionService:BindAction(name, function(_, state)
+	ContextActionService:BindAction(name, function(_, state, input)
+		if player:GetAttribute("Strategic") and STRATEGIC_KEYS[input.KeyCode] then
+			return Enum.ContextActionResult.Pass
+		end
 		held[name] = state == Enum.UserInputState.Begin
 		if state == Enum.UserInputState.Begin then
 			fn()

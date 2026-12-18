@@ -98,6 +98,7 @@ local function plantFlag(at: Vector3, yaw: number): Model
 	m.Parent = workspace:FindFirstChild("Fx") or workspace
 	return m
 end
+Abilities.plantFlag = plantFlag -- Strategic View's rally flag (Main)
 
 -- Every half second: planted flags buff the creeps around them (Bugs.step reads dmgMul and rangeMul) and expire;
 -- heroes with a regen passive (the Ant Captain's Morale Boost) heal the creeps around them.
@@ -492,7 +493,7 @@ end
 ability.OnServerEvent:Connect(function(plr, index)
 	if plr:GetAttribute("Mode") then
 		local i = if typeof(index) == "number" and index == index then math.floor(index) else 1 -- index == index: not NaN
-		Abilities.use(plr, plr.Character, Heroes.active(plr), plr, i)
+		Abilities.use(plr, plr.Character, require(script.Parent.Armory).hero(plr), plr, i)
 	end
 end)
 

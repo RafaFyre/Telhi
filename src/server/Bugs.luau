@@ -16,6 +16,7 @@ local Nav = require(script.Parent.Nav)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Climb = require(ReplicatedStorage.Shared.Climb)
 local Routes = require(script.Parent.Routes)
+local Armory = require(script.Parent.Armory)
 local HERO_FEET = require(script.Parent.HeroBody).ROOT_Y -- a hero's root centre above its feet
 
 local ALLY = Config.AllyFaction
@@ -487,6 +488,7 @@ function Bugs.order(owner: any, rally: Vector3?)
 		if b.owner == owner then
 			b.rally = rally
 			b.exact = false
+			b.hold, b.patrol, b.attackT = nil, nil, nil -- Strategic View's orders end
 		end
 	end
 end
@@ -565,7 +567,7 @@ function Bugs.heroes(): { any }
 		local root = rootOf(plr)
 		if root then
 			local hum = (root.Parent :: Model):FindFirstChildOfClass("Humanoid")
-			table.insert(out, { owner = plr, root = root, hum = hum, hero = Heroes.active(plr), mode = plr:GetAttribute("Mode") })
+			table.insert(out, { owner = plr, root = root, hum = hum, hero = Armory.hero(plr), mode = plr:GetAttribute("Mode") })
 		end
 	end
 	for _, ai in Bugs.aiHeroes do
@@ -1070,7 +1072,7 @@ function Bugs.step(dt: number, now: number)
 				swingTail += 1
 				swings[swingTail] = { at = os.clock() + Config.AttackWindup, b = b, s = s, target = best, isBug = bestIsBug, dmg = dmg }
 			end
-		elseif best then
+		elseif best and not b.hold then -- holding (Strategic View): fights from its spot, never chases
 			goal = if bestIsBug then Bugs.posOf(best) else best.pos
 		elseif b.retreat then
 			goal = b.retreat
