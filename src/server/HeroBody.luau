@@ -14,7 +14,7 @@ local HeroBody = {}
 local HIP = 2
 HeroBody.ROOT_Y = HIP + 1 -- root centre above the feet
 local DEATH_SOUNDS = {
-	"rbxassetid://84888629852396", -- hero_death_1
+	"rbxassetid://127196134421547", -- hero_death_1 (the third upload, 84888629852396, no longer loads)
 	"rbxassetid://99922129469106", -- hero_death_2
 }
 

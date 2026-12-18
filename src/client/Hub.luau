@@ -47,6 +47,27 @@ local HORIZON_HAZE = 0.75
 -- the turtle. FOG_RINGS has a bank either side of it.
 local FOREST = 2000 -- times FAR_OUT
 local FOREST_HAZE = 0.6
+-- The sky wall: a half see-through ring the colour of the sky between the forest and the horizon band, so the
+-- mountains look extremely far away. The horizon band is pushed out (and grown to match, so it looks the same size)
+-- until all of it is behind. Each row: its top (height / distance, so 1 is 45 degrees up), the sky's colour there
+-- (averaged from Roblox's default sky; the place has no Sky of its own) and its transparency, fading out at the top.
+-- shortcut: the colours are fixed; take them again if the hub gets another sky.
+local WALL = 2620 -- times FAR_OUT: past the forest's furthest hill
+local WALL_SIDES = 24
+local WALL_GLOW = 0.58 -- Neon shines brighter than its colour: darkened by this it matches the sky (measured in Studio)
+local WALL_ROWS = {
+	{ top = 0.05, color = Color3.fromRGB(155, 203, 222), clear = 0.5 },
+	{ top = 0.12, color = Color3.fromRGB(146, 199, 218), clear = 0.5 },
+	{ top = 0.2, color = Color3.fromRGB(135, 198, 225), clear = 0.5 },
+	{ top = 0.3, color = Color3.fromRGB(125, 194, 227), clear = 0.5 },
+	{ top = 0.4, color = Color3.fromRGB(114, 189, 229), clear = 0.5 },
+	{ top = 0.55, color = Color3.fromRGB(107, 181, 225), clear = 0.5 },
+	{ top = 0.7, color = Color3.fromRGB(102, 173, 220), clear = 0.5 },
+	{ top = 0.85, color = Color3.fromRGB(101, 166, 214), clear = 0.5 },
+	{ top = 1, color = Color3.fromRGB(102, 163, 209), clear = 0.5 },
+	{ top = 1.1, color = Color3.fromRGB(102, 163, 209), clear = 0.67 },
+	{ top = 1.2, color = Color3.fromRGB(102, 163, 209), clear = 0.83 },
+}
 
 local WOOD = Color3.fromRGB(120, 80, 45)
 local DARKWOOD = Color3.fromRGB(80, 52, 30)
@@ -83,11 +104,11 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, 
 end
 
 -- An ellipsoid: a sphere mesh stretched to the part's size.
-local function blob(parent: Instance, size: Vector3, cf: CFrame, color: Color3): Part
+local function blob(parent: Instance, size: Vector3, cf: CFrame, color: Color3, shape: Enum.MeshType?): Part
 	local grow = math.ceil(math.max(size.X, size.Y, size.Z) / 2048) -- past a part's limit the mesh makes up the rest
 	local p = part(parent, size / grow, cf, color)
 	local m = Instance.new("SpecialMesh")
-	m.MeshType = Enum.MeshType.Sphere
+	m.MeshType = shape or Enum.MeshType.Sphere
 	m.Scale = Vector3.one * grow
 	m.Parent = p
 	return p
@@ -328,11 +349,11 @@ local function buildBands(model: Model): () -> ()
 		end
 	end
 
-	-- The horizon: mountains (a stretched blob, half buried, with a snow cap) and a few world trees, round the ring.
+	-- The horizon: jagged mountain ranges (wedges) and a few world trees, round the ring.
 	local horizon = Instance.new("Model")
 	horizon.Name = "Horizon"
 	horizon.Parent = model
-	local ROCK, SNOW, BARK, LEAF = Color3.fromRGB(105, 110, 125), Color3.fromRGB(235, 235, 240), Color3.fromRGB(85, 60, 40), Color3.fromRGB(55, 105, 55)
+	local ROCK, BARK, LEAF = Color3.fromRGB(105, 110, 125), Color3.fromRGB(85, 60, 40), Color3.fromRGB(55, 105, 55)
 	local SLOTS, TREES = 14, { [3] = true, [8] = true, [12] = true }
 	for i = 1, SLOTS do
 		local at = CFrame.new(O) * CFrame.Angles(0, (i + rng:NextNumber(-0.3, 0.3)) / SLOTS * 2 * math.pi, 0) * CFrame.new(HORIZON + rng:NextNumber(-200, 200), 0, 0)
@@ -342,11 +363,33 @@ local function buildBands(model: Model): () -> ()
 			blob(horizon, Vector3.new(1300, 550, 1300), at * CFrame.new(0, h, 0), LEAF:Lerp(HAZE, HORIZON_HAZE))
 			blob(horizon, Vector3.new(800, 400, 800), at * CFrame.new(0, h + 250, 0), LEAF:Lerp(HAZE, HORIZON_HAZE))
 		else
-			local w, h = rng:NextNumber(700, 1300), rng:NextNumber(650, 1000) -- h * 2 stays under the 2048 part limit
-			blob(horizon, Vector3.new(w * 0.8, h * 2, w), at, ROCK:Lerp(HAZE, HORIZON_HAZE)) -- buried to its middle
-			blob(horizon, Vector3.new(w * 0.3, h * 0.6, w * 0.35), at * CFrame.new(0, h * 0.8, 0), SNOW:Lerp(HAZE, HORIZON_HAZE * 0.5))
+			-- A range: a cluster of sharp peaks and one long slope running off to a side. Each peak is two wedges
+			-- back to back with the ridge pointing at the turtle (local x), so from the deck it shows as a triangle.
+			local w, h = rng:NextNumber(700, 1300), rng:NextNumber(650, 1000)
+			local lit, shade = ROCK:Lerp(Color3.new(1, 1, 1), 0.12):Lerp(HAZE, HORIZON_HAZE), ROCK:Lerp(Color3.new(0, 0, 0), 0.12):Lerp(HAZE, HORIZON_HAZE)
+			local side = rng:NextNumber() < 0.5 and 0 or math.pi
+			local slope = at * CFrame.Angles(0, side, 0) -- its high end in the cluster, falling away along the ring
+			local sh = h * rng:NextNumber(0.6, 0.85)
+			blob(horizon, Vector3.new(w, sh, w * 2.5), slope * CFrame.new(0, sh / 2 - 20, -w * 1.25), lit:Lerp(shade, 0.5), Enum.MeshType.Wedge)
+			for k = 1, rng:NextInteger(4, 6) do
+				local ph = k == 1 and h or h * rng:NextNumber(0.4, 0.85)
+				local b = ph * rng:NextNumber(0.6, 0.95) -- half the base: steep, like the sketch's peaks
+				local peak = at * CFrame.new(rng:NextNumber(-0.3, 0.3) * w, ph / 2 - 20, rng:NextNumber(-0.6, 0.6) * w) * CFrame.Angles(0, rng:NextNumber(-0.35, 0.35), 0)
+				blob(horizon, Vector3.new(b * 1.5, ph, b), peak * CFrame.new(0, 0, -b / 2), shade, Enum.MeshType.Wedge)
+				blob(horizon, Vector3.new(b * 1.5, ph, b), peak * CFrame.new(0, 0, b / 2) * CFrame.Angles(0, math.pi, 0), lit, Enum.MeshType.Wedge)
+			end
 		end
 	end
+	-- How far out the horizon must go to clear the sky wall: from its nearest part (its box's nearest point to the turtle).
+	local behind, nearest = {}, math.huge
+	for _, p in horizon:GetChildren() do
+		local b = p :: BasePart
+		behind[b] = true
+		local half = b.Size * (b:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh).Scale / 2
+		local to = b.CFrame:PointToObjectSpace(Vector3.new(O.X, b.Position.Y, O.Z))
+		nearest = math.min(nearest, (to - to:Max(-half):Min(half)).Magnitude)
+	end
+	local push = math.max(1, WALL * 1.02 / nearest) -- 1.02: the wall's corners stick out 1%
 	-- The forest ring: hills half buried, each wooded with clumps of canopy sitting on its curve.
 	for i = 1, 18 do
 		local at = CFrame.new(O) * CFrame.Angles(0, (i + rng:NextNumber(-0.35, 0.35)) / 18 * 2 * math.pi, 0) * CFrame.new(FOREST + rng:NextNumber(-150, 150), 0, 0)
@@ -363,12 +406,25 @@ local function buildBands(model: Model): () -> ()
 		end
 	end
 	for _, p in horizon:GetChildren() do -- out to FAR_OUT times the distance, FAR_OUT times the size
+		local out = if behind[p] then FAR_OUT * push else FAR_OUT
 		local b = p :: BasePart
 		local mesh = b:FindFirstChildOfClass("SpecialMesh") :: SpecialMesh
-		local size = b.Size * mesh.Scale * FAR_OUT
+		local size = b.Size * mesh.Scale * out
 		local cf = b.CFrame
 		b:Destroy()
-		blob(horizon, size, cf.Rotation + O + (cf.Position - O) * FAR_OUT, b.Color).CastShadow = false
+		blob(horizon, size, cf.Rotation + O + (cf.Position - O) * out, b.Color, mesh.MeshType).CastShadow = false
+	end
+	local wallR, bottom = WALL * FAR_OUT, 0
+	for _, row in WALL_ROWS do
+		local size = Vector3.new(10, (row.top - bottom) * wallR, 2 * wallR * math.tan(math.pi / WALL_SIDES))
+		for i = 1, WALL_SIDES do
+			local cf = CFrame.new(O) * CFrame.Angles(0, i / WALL_SIDES * 2 * math.pi, 0) * CFrame.new(wallR, bottom * wallR + size.Y / 2, 0)
+			local pane = blob(model, size, cf, Color3.new():Lerp(row.color, WALL_GLOW), Enum.MeshType.Brick)
+			pane.Material = Enum.Material.Neon -- unlit, like the sky
+			pane.Transparency = row.clear
+			pane.CastShadow = false
+		end
+		bottom = row.top
 	end
 	horizon.WorldPivot = CFrame.new(O) -- PivotTo below turns the ring about the turtle
 	for _, p in horizon:GetChildren() do
@@ -386,6 +442,7 @@ local function buildBands(model: Model): () -> ()
 		if pos == lastPos and heading == lastHeading then
 			return
 		end
+		local turned = not lastHeading or (heading - lastHeading).Magnitude > 1e-3 -- rounding wobbles it on a straight trip
 		lastPos, lastHeading = pos, heading
 		local yaw = CFrame.Angles(0, math.atan2(heading.Y, heading.X), 0) -- turns the heading onto +x
 		table.clear(parts)
@@ -402,7 +459,9 @@ local function buildBands(model: Model): () -> ()
 			end
 		end
 		workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
-		horizon:PivotTo(CFrame.new(O) * yaw)
+		if turned then -- moving parts makes the renderer rebuild them
+			horizon:PivotTo(CFrame.new(O) * yaw)
+		end
 	end
 	return function(dt: number)
 		untilNext -= dt
