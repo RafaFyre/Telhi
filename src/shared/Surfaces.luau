@@ -423,9 +423,10 @@ end
 function Surfaces.clear(a: Vector3, b: Vector3): boolean
 	local d = b - a
 	local len = d.Magnitude
+	local floor = (if Surfaces.list[1] then Surfaces.list[1].cf.Y else 0) + 0.1
 	for t = 0.5, len - 0.5, 1 do
 		local p = a + d * (t / len)
-		if p.Y > (if Surfaces.list[1] then Surfaces.list[1].cf.Y else 0) + 0.1 and Surfaces.solidAt(p) then
+		if p.Y > floor and Surfaces.solidAt(p) then
 			return false
 		end
 	end
@@ -567,8 +568,23 @@ local OPEN_RINGS = 8 -- ground cells (4 studs) Surfaces.open looks out
 local TALL = 4 -- studs: a solid this high over a ground cell shuts it (Nav's CLIMB: lower ones are walked over)
 -- Whether ground cell (i, j) is under a home (or too steep): a covered cell whose cover stands over TALL.
 local function shut(g, i: number, j: number): boolean
-	local c = buffer.readu8(g.cells, j * g.nu + i)
-	return c == 2 or (c == 1 and Surfaces.solidAt(g.cf:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, TALL, (j + 0.5) * g.cv))))
+	local idx = j * g.nu + i
+	local c = buffer.readu8(g.cells, idx)
+	if c ~= 1 then
+		return c == 2
+	end
+	-- the map is fixed once made: remember each covered cell's answer (0 unknown, 1 open, 2 shut)
+	local memo = g.shutMemo
+	if not memo then
+		memo = buffer.create(g.nu * g.nv)
+		g.shutMemo = memo
+	end
+	local m = buffer.readu8(memo, idx)
+	if m == 0 then
+		m = if Surfaces.solidAt(g.cf:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, TALL, (j + 0.5) * g.cv))) then 2 else 1
+		buffer.writeu8(memo, idx, m)
+	end
+	return m == 2
 end
 -- World (x, z) on the ground, moved out of any home standing there: the nearest point of the nearest open ground
 -- cell. A block's rank laid over a home stands its members along the home's side instead of inside it.

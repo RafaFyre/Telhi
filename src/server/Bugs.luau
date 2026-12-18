@@ -205,7 +205,9 @@ end
 
 -- A bug's table without its position, id or place in Bugs.list: what a numbers member is (Bugs.spawnNumber).
 local function newBug(faction: string, stats, owner: any?, slot: number?, rally: Vector3?)
-	assert(BugNet.kindOf[stats.name], "bug isn't General or in Config.Enemies, so snapshots can't name it: " .. stats.name)
+	if not BugNet.kindOf[stats.name] then -- (not assert: it'd build the message for every bug spawned)
+		error("bug isn't General or in Config.Enemies, so snapshots can't name it: " .. stats.name, 2)
+	end
 	local body = templates[stats.model or stats.name].Body :: BasePart
 	return {
 		id = 0,
@@ -301,11 +303,27 @@ end
 
 -- Where a block's rank-th place is (files across from the front rank back, wrapped over edges; Surfaces.place, the
 -- same on every client): its surface (0 the ground) and u, v there (world x, z on the ground).
+-- Cached per block until it moves or turns: every enemy scanning a block asks for the same members' spots each tick.
 function Bugs.spot(k, rank: number): (number, number, number)
-	if k.s == 0 then
-		return Surfaces.place(0, k.cx, k.cz, k.fx, k.fz, rank, F.files, F.spacing)
+	local c = k.spots
+	if not c or c.list ~= Surfaces.list or c.s ~= k.s or c.cx ~= k.cx or c.cz ~= k.cz or c.fx ~= k.fx or c.fz ~= k.fz
+		or c.u ~= k.u or c.v ~= k.v or c.ufx ~= k.ufx or c.ufz ~= k.ufz then
+		c = { list = Surfaces.list, s = k.s, cx = k.cx, cz = k.cz, fx = k.fx, fz = k.fz, u = k.u, v = k.v, ufx = k.ufx, ufz = k.ufz }
+		k.spots = c
 	end
-	return Surfaces.place(k.s, k.u, k.v, k.ufx, k.ufz, rank, F.files, F.spacing)
+	local i = rank * 3
+	local s = c[i - 2]
+	if s == nil then
+		local u, v
+		if k.s == 0 then
+			s, u, v = Surfaces.place(0, k.cx, k.cz, k.fx, k.fz, rank, F.files, F.spacing)
+		else
+			s, u, v = Surfaces.place(k.s, k.u, k.v, k.ufx, k.ufz, rank, F.files, F.spacing)
+		end
+		c[i - 2], c[i - 1], c[i] = s, u, v
+		return s, u, v
+	end
+	return s, c[i - 1], c[i]
 end
 
 -- Where a block's rank-th place is, world x, z.
@@ -1379,16 +1397,24 @@ local function blockState(k): number
 end
 
 -- A block's record (BugNet), plus what's compared to decide whether to send it again.
+-- Its kinds are kept until its members list is replaced or grows (Bugs.step rebuilds it; joins append), not walked
+-- for every record.
 local function blockRecord(k)
-	local kind, kind2 = 0, 0
-	for _, m in k.members do
-		if kind == 0 then
-			kind = m.kind
-		elseif m.kind ~= kind then
-			kind2 = m.kind
-			break
+	local kc = k.kinds
+	if not kc or kc.list ~= k.members or kc.n ~= #k.members then
+		local kind, kind2 = 0, 0
+		for _, m in k.members do
+			if kind == 0 then
+				kind = m.kind
+			elseif m.kind ~= kind then
+				kind2 = m.kind
+				break
+			end
 		end
+		kc = { list = k.members, n = #k.members, kind = kind, kind2 = kind2 }
+		k.kinds = kc
 	end
+	local kind, kind2 = kc.kind, kc.kind2
 	-- off the ground: its spot and facing on its surface, as live bugs' records (BugNet); vx, vz are along it then too
 	local on = k.s ~= 0
 	local facing = (if on then math.atan2(k.ufx, k.ufz) else math.atan2(k.fx, k.fz)) % (2 * math.pi)
@@ -1419,6 +1445,7 @@ end
 -- player's packet), the LIVE_NEAR grid, each bug's order, the loose bugs, one player's near bugs and their squared
 -- distances, and the packet itself (packed into a buffer before the next player's is filled).
 local recs, cells, cellPool, order, loose, near, d2Of = {}, {}, {}, {}, {}, {}, {}
+local brecs = {} -- block -> its record this tick, made once for every player; each player sent it keeps a copy
 local packet = { live = {}, blocks = {}, moved = {}, volleys = {}, regiments = {}, onto = {}, ontoB = {} }
 -- A live record into packet p, with its surface alongside if it's off the ground.
 -- shortcut: the surface goes with every record off the ground, not only on change (plan section 7), so a client never
@@ -1445,6 +1472,7 @@ function Bugs.send(dead: { number })
 	local volleys = Bugs.volleys
 	Bugs.volleys = {}
 	table.clear(recs)
+	table.clear(brecs)
 	local function liveRecord(b)
 		local r = recs[b]
 		if not r then
@@ -1551,7 +1579,11 @@ function Bugs.send(dead: { number })
 				if k.id % 5 ~= bucket or #k.members == 0 or #p.blocks + #p.moved >= BLOCKS_PER_TICK then
 					continue
 				end
-				local r = blockRecord(k)
+				local r = brecs[k]
+				if not r then
+					r = blockRecord(k)
+					brecs[k] = r
+				end
 				local last = st.blocks[k]
 				local send = last == nil
 				if last then
@@ -1566,6 +1598,7 @@ function Bugs.send(dead: { number })
 					end
 				end
 				if send then
+					r = table.clone(r) -- this player's own: its t and full are set below
 					-- Short record if the client already has this block's facing, state and kinds; a full one at
 					-- least every 30 s, so a client that missed one catches up.
 					if last and r.s == last.s and r.qf == last.qf and r.state == last.state and r.kind == last.kind and r.kind2 == last.kind2 and now - last.full < 30 then

@@ -467,9 +467,17 @@ for _, c in workspace:GetChildren() do
 	trackAi(c)
 end
 
+local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
 RunService.PreRender:Connect(function(dt)
 	local now = os.clock()
-	local parts, cframes = {}, {}
+	table.clear(parts)
+	table.clear(cframes)
+	-- Off-screen rigs aren't posed: the view cone's half-diagonal plus a margin (for shadows and the camera turning).
+	local cam = workspace.CurrentCamera
+	local eye, ahead = cam.CFrame.Position, cam.CFrame.LookVector
+	local view = cam.ViewportSize
+	local tanV = math.tan(math.rad(cam.FieldOfView) / 2)
+	local cone = math.cos(math.min(math.atan(tanV * math.sqrt(1 + (view.X / math.max(view.Y, 1)) ^ 2)) + 0.35, math.pi))
 	for m, a in anims do
 		if not a.body.Parent then
 			anims[m] = nil
@@ -477,6 +485,14 @@ RunService.PreRender:Connect(function(dt)
 		end
 		if a.parked then
 			continue
+		end
+		if not a.root then -- (heroes always: they're few, and yours drives the camera)
+			local to = a.body.Position - eye
+			local d = to.Magnitude
+			if d > 12 and to:Dot(ahead) < cone * d then
+				a.last = a.body.Position -- so its speed doesn't jump when it comes back on screen
+				continue
+			end
 		end
 		local base = if a.root then a.root.CFrame * a.bodyRest else a.body.CFrame
 		local pos = base.Position

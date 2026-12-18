@@ -105,6 +105,15 @@ local function alive(list): { any }
 	end
 	return out
 end
+local function aliveCount(list): number -- #alive(list), without making the list
+	local n = 0
+	for _, m in list do
+		if m.hp > 0 then
+			n += 1
+		end
+	end
+	return n
+end
 
 -- `amount` HP of damage on a block's members, front rank first. Live ones are hit as bugs (they die with a puff).
 local function deal(k, amount: number)
@@ -274,7 +283,7 @@ Field.absorb = function(file, k)
 		end
 	end
 	k.members, k.dirty = {}, true
-	r.count = #alive(r.members)
+	r.count = aliveCount(r.members)
 	r.start += added
 end
 
@@ -427,9 +436,11 @@ function Blocks.think()
 		end
 		k.heroD, k.nearHero = d, if h then h.i else 1
 		k.band = if k.owned then 2 else Blocks.band(d, k.band or 6)
-		for _, m in k.members do
-			if m.live then
-				loose -= 1
+		if k.hasLive or k.dirty then -- (all numbers otherwise: no need to walk them; a join or wake sets dirty)
+			for _, m in k.members do
+				if m.live then
+					loose -= 1
+				end
 			end
 		end
 		if k.band <= 3 and not k.retreat then
@@ -443,7 +454,7 @@ function Blocks.think()
 	-- Which members are live: the cap shared out, then woken and put back at most wakeRate a second each way.
 	local shares = {}
 	for i, k in cands do
-		shares[i] = { n = #alive(k.members), hero = k.nearHero }
+		shares[i] = { n = aliveCount(k.members), hero = k.nearHero }
 	end
 	local wants = Blocks.share(shares, math.max(1, #heroes), math.max(0, B.liveCap - loose))
 	local want = {}
@@ -546,7 +557,7 @@ function Blocks.think()
 			-- Block math: a second's worth (each block acts every other pass). A whole block of numbers fighting
 			-- live bugs, nearer in, deals its damage the same way, onto them as hits.
 			local s, ts = lead.stats, t.members[1].stats
-			local n = #alive(k.members)
+			local n = aliveCount(k.members)
 			if onWire(k) then
 				n = math.min(n, 1) -- single file on a wire: only its front member fights (section 8)
 			end

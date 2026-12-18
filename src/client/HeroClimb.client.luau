@@ -30,9 +30,13 @@ local st = nil -- on a surface: { s, u, v, x, z, radius, char, att, ap, ao, look
 
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
+local filtered: any = false -- the Map the filter was last set for (setting it every ray is costly)
 local function rays(): RaycastParams
 	local map = workspace:FindFirstChild("Map")
-	params.FilterDescendantsInstances = if map then { map, workspace.Terrain } else { workspace.Terrain }
+	if map ~= filtered then
+		filtered = map
+		params.FilterDescendantsInstances = if map then { map, workspace.Terrain } else { workspace.Terrain }
+	end
 	return params
 end
 

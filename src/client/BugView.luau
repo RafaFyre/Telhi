@@ -433,9 +433,23 @@ end
 
 -- A slot's place in a block's ranks, as Bugs.spot on the server (Surfaces.place: wrapped over edges, single file on a
 -- wire): its surface (0 the ground) and u, v there (world x, z on the ground).
+-- Cached per block until it moves or turns (a block standing still is placed once, not every frame).
 local function spotOf(b, slot: number, now: number): (number, number, number)
 	local x, z = blockXZ(b, now)
-	return Surfaces.place(b.s or 0, x, z, math.sin(b.facing), math.cos(b.facing), slot, F.files, F.spacing)
+	local c = b.spots
+	if not c or c.list ~= Surfaces.list or c.x ~= x or c.z ~= z or c.facing ~= b.facing or c.s ~= b.s then
+		c = { list = Surfaces.list, x = x, z = z, facing = b.facing, s = b.s }
+		b.spots = c
+	end
+	local i = slot * 3
+	local s = c[i - 2]
+	if s == nil then
+		local u, v
+		s, u, v = Surfaces.place(b.s or 0, x, z, math.sin(b.facing), math.cos(b.facing), slot, F.files, F.spacing)
+		c[i - 2], c[i - 1], c[i] = s, u, v
+		return s, u, v
+	end
+	return s, c[i - 1], c[i]
 end
 
 -- The same, world x, z.
@@ -981,6 +995,7 @@ BugView.rigs, BugView.flips = 0, 0
 local tierAt, dotAt, dotLook, flipAt, flipLook = 0, 0, Vector3.zero, 0, Vector3.zero
 local meshAt, farAt = 0, 0
 local MESH_RATE, FAR_RATE = 1 / 15, 1 / 3 -- block meshes in band 4, and past it (and cards)
+local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
 -- Heartbeat, so bodies are placed before BugAnim poses their limbs in the next frame's PreRender.
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
@@ -991,7 +1006,8 @@ RunService.Heartbeat:Connect(function()
 		layoutBlocks(now)
 		sortTiers()
 	end
-	local parts, cframes = {}, {}
+	table.clear(parts)
+	table.clear(cframes)
 	local look = camCF.LookVector
 	local moveDots = now >= dotAt or look:Dot(dotLook) < 0.999 -- turning the camera re-faces the sprites at once
 	if moveDots then
