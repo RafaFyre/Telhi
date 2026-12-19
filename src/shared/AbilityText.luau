@@ -44,6 +44,9 @@ local KINDS: { [string]: { icon: string, type: string, text: (any) -> string } }
 		)
 	end },
 	smash = { type = "offense", icon = "🔨", text = function(a)
+		if a.torrent then
+			return f("Slash loose a torrent that rolls %d studs, spreading to %d wide, dealing %d damage to every enemy it sweeps over.", a.distance, a.width, a.damage)
+		end
 		return f("Send out a shockwave %d studs long and %d wide for %d damage.", a.distance, a.width, a.damage)
 	end },
 	barrage = { type = "offense", icon = "🎆", text = function(a)

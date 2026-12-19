@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 require(script.Parent.Session) -- first, so CharacterAutoLoads is off before anyone joins
 local General = require(script.Parent.General)
 local Wing = require(script.Parent.Wing)
+local Mass = require(script.Parent.Mass)
 local Turtles = require(script.Parent.Turtles)
 local WarTurtle = require(script.Parent.WarTurtle)
 local AiHeroes = require(script.Parent.AiHeroes)
@@ -29,6 +30,7 @@ local Arrival = require(script.Parent.Arrival)
 local Arrivals = require(ReplicatedStorage.Shared.Arrival)
 local CampaignRules = require(ReplicatedStorage.Shared.CampaignRules)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Mace = require(ReplicatedStorage.Shared.Mace)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 Rules.selfTest()
@@ -121,6 +123,18 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 		end
 		return
 	end
+	local from, air = root.Position, nil
+	if hero.mace and model then
+		-- The hit lands as the mace comes round, and what it strikes is thrown high, off to the side it's swung toward.
+		local _, side = Mace.sweep((model:FindFirstChild("Body") :: BasePart):GetAttribute("Attack"))
+		task.wait(Mace.HIT)
+		local hum = (root.Parent or workspace):FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then
+			return
+		end
+		Bugs.awaken(root.Position.X, root.Position.Z, 30)
+		from, air = (root.CFrame * CFrame.new(side * 5, 0, 0)).Position, Mace.AIR
+	end
 	local hits = 0
 	local struck = {}
 	for _, b in Bugs.list do
@@ -131,7 +145,10 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(-Vector3.zAxis) > 0.3) then
 				hits += 1
 				struck[b] = Bugs.posOf(b)
-				local dealt = Bugs.hit(b, hero.damage, hero.ap, root.Position, hero.heft)
+				local dealt = Bugs.hit(b, hero.damage, hero.ap, from, hero.heft)
+				if air then
+					Bugs.knock(b, from, Rules.knockback(hero.heft, b.stats.mass), air)
+				end
 				if showHits then
 					ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 				end
@@ -225,6 +242,7 @@ end)
 -- on pos, facing (fx, fz), the ranks behind it (the same slots Strategic.client previews). kind: "move" (default),
 -- "hold" (stand there, never chase), "patrol" (walk between there and where each is now), or "attack" (go for the
 -- enemy block or bug `target`). They keep the order until the next one, rally or follow.
+-- unit: instead of creeps by id, one of a king's blocks, big or huge (its card's Unit, Wing.luau), `files` blocks across.
 local SPACING = Config.Platoon.spacing
 command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 	if typeof(ids) ~= "table" or typeof(pos) ~= "Vector3" or not inReach(plr, pos) then
@@ -246,13 +264,17 @@ command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 		fx, fz, len = 0, -1, 1
 	end
 	fx, fz = fx / len, fz / len
+	if opts.unit ~= nil then
+		Wing.command(plr, opts.unit, { pos = Vector3.new(pos.X, 0, pos.Z), fx = fx, fz = fz, foe = foe, patrol = kind == "patrol" }, tonumber(opts.files))
+		return
+	end
 	local mine = {}
 	for k, id in ids do
 		local b = Bugs.byId[id]
 		if b and b.owner == plr and b.hp > 0 then
 			table.insert(mine, b)
 		end
-		if #mine >= 200 or k == 400 then -- k: don't walk a junk-padded list forever
+		if #mine >= Config.Field.huge or k == Config.Field.huge * 2 then -- k: don't walk a junk-padded list forever
 			break
 		end
 	end
@@ -319,8 +341,10 @@ local rng = Random.new()
 
 -- Platoons: a hero's creeps off a turtle form a block by the stash (forming[owner]); once full it deploys to the hero, and
 -- a player gets a card for it (a Configuration in their Platoons folder: Alive, Total, Order) while any are alive.
+-- Platoons near each other consolidate as blocks do (Mass.luau): their cards become one, for 200 creeps, then 2000.
 local PL = Config.Platoon
-local cards = {} -- card -> its members
+local cards = {} -- card -> { card, members, total, tier, n, x, z } (a Mass.gather unit)
+local CARD_NAMES = { PL.name, "Big Platoon", "Huge Platoon" }
 local cardCount = 0
 local function platoonFolder(plr: Player)
 	local f = Instance.new("Folder")
@@ -349,15 +373,13 @@ local function musterBlock(owner)
 	forming[owner] = k
 	return k
 end
--- The living members' bug ids, comma-separated, so clicking the card can select them on the client.
-local function livingIds(members): (number, string)
+-- The members' bug ids, comma-separated, so clicking the card can select them on the client.
+local function idList(members): string
 	local ids = {}
-	for _, m in members do
-		if m.hp > 0 then
-			ids[#ids + 1] = m.id
-		end
+	for i, m in members do
+		ids[i] = m.id
 	end
-	return #ids, table.concat(ids, ",")
+	return table.concat(ids, ",")
 end
 local function deploy(owner, k)
 	forming[owner] = nil
@@ -374,20 +396,46 @@ local function deploy(owner, k)
 		card:SetAttribute("Total", #members)
 		card:SetAttribute("Alive", #members)
 		card:SetAttribute("Order", cardCount)
-		card:SetAttribute("Ids", select(2, livingIds(members)))
+		card:SetAttribute("Ids", idList(members))
 		card.Parent = folder
-		cards[card] = members
+		cards[card] = { card = card, members = members, total = #members, tier = 1 }
 	end
 end
 local function updateCards()
-	for card, members in cards do
-		local alive, ids = livingIds(members)
-		if alive == 0 or not card.Parent then
+	local byFolder = {}
+	for card, e in cards do
+		local alive = {}
+		for _, m in e.members do
+			if m.hp > 0 then
+				table.insert(alive, m)
+			end
+		end
+		if #alive == 0 or not card.Parent then
 			cards[card] = nil
 			card:Destroy()
 		else
-			card:SetAttribute("Alive", alive)
-			card:SetAttribute("Ids", ids)
+			local at = Bugs.posOf(alive[1])
+			e.members, e.n, e.x, e.z = alive, #alive, at.X, at.Z
+			e.order = alive[1].exact or nil -- sent somewhere in Strategic View: it stays its own platoon
+			local list = byFolder[card.Parent] or {}
+			byFolder[card.Parent] = list
+			table.insert(list, e)
+		end
+	end
+	for _, list in byFolder do
+		table.sort(list, function(a, b)
+			return a.card:GetAttribute("Order") < b.card:GetAttribute("Order")
+		end)
+		for _, e in Mass.gather(list, function(into, from)
+			table.move(from.members, 1, #from.members, #into.members + 1, into.members)
+			into.total += from.total
+			cards[from.card] = nil
+			from.card:Destroy()
+		end) do
+			e.card.Name = CARD_NAMES[e.tier]
+			e.card:SetAttribute("Alive", #e.members)
+			e.card:SetAttribute("Total", e.total)
+			e.card:SetAttribute("Ids", idList(e.members))
 		end
 	end
 end
@@ -672,7 +720,9 @@ task.spawn(function()
 	local kind = Cities.waitKind()
 	if kind ~= "campaign" then
 		Director.start({})
-		AiHeroes.run(heroStrike) -- Onslaught (lobby and city): fill the empty hero seats with AI
+		AiHeroes.run(function(...)
+			task.spawn(heroStrike, ...) -- a mace's hit waits for its swing: don't hold up the other heroes
+		end) -- Onslaught (lobby and city): fill the empty hero seats with AI
 		Armory.run(Director.wave, Director.running)
 	end
 end)

@@ -231,10 +231,14 @@ Heroes.list = {
 		id = "mereum", name = "Mereum", title = "Ant King", tier = "free",
 		keywords = { "Insect", "Large", "Heavily Armored", "Ant", "Royalty" },
 		hp = 210, damage = 34, ap = 3, lightArmor = 8, heavyArmor = 12, mass = 14, heft = 12,
-		model = "Ant Warrior", voice = ANT_VOICE,
-		look = { scale = 1.6, color = Color3.fromRGB(45, 30, 50), sword = 2 }, -- a sword twice as long and wide
+		voice = ANT_VOICE, -- his model is built by tools/build-mereum.py
 		color = Color3.fromRGB(200, 160, 60),
-		sway = { twist = 0.024, roll = 0.008 },
+		sway = { twist = 0.1, roll = 0.035 }, -- keyed walk: roll is how far he lists over each foot
+		-- A keyed walk (Walk.luau, BugAnim). reach: how far his legs swing, as a multiple of the walk's own. stride: studs
+		-- he covers in two steps, so a bigger one is a slower, statelier pace. His feet cover about 6 x reach; past that
+		-- they slide a little.
+		walk = { stride = 14, reach = 1.45 },
+		mace = true, -- he swings his scepter as Sauron does his mace (Mace.luau, BugAnim), and what it hits goes flying
 		army = 10000, -- his creep cap: all his creeps (escorts aside) are his wing's, run by its own general; his Rally overrides it (Wing.luau)
 		passives = {
 			{ name = "Major Escorts", escort = "Ant Major", max = 5, every = 20, burrow = true },
@@ -366,6 +370,8 @@ local ABILITIES = {
 		{ kind = "charge", name = "Royal Lariat", cooldown = 12, distance = 30, speed = 60, push = true, damage = 50, ap = 3, heft = 60 },
 		{ kind = "grab", name = "Flying Thunder God", cooldown = 40, reach = 10, hits = 8, damage = 25, ap = 5, slam = 80, radius = 16, finish = 120, heft = 30 },
 	},
+	-- torrent: his slash is a travelling wedge of green spikes, whose widest part stands this many seconds at the end
+	-- while the rest catches up to it (Fx.torrent).
 	mereum = {
 		{ kind = "summon", art = "Royal Comrades", name = "Comrades", cooldown = 60, unit = "Ant Warrior", count = 100, burrow = true },
 		{ kind = "hole", name = "Ant Hole", cooldown = 15, range = 60, life = 120, every = 4, per = 2, max = 3, unit = "Ant Warrior" },
@@ -389,7 +395,7 @@ local ABILITIES = {
 				},
 			},
 		},
-		{ kind = "smash", name = "Sovereign Gale", cooldown = 18, distance = 100, width = 30, speed = 60, damage = 40, ap = 2, heft = 25 },
+		{ kind = "smash", name = "Sovereign Gale", cooldown = 18, distance = 100, width = 30, speed = 120, torrent = 0.5, damage = 40, ap = 2, heft = 25 },
 		{ kind = "claim", name = "Royal Claim", cooldown = 180, radius = 100 },
 	},
 }

@@ -97,4 +97,10 @@ function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 	send("bolt", from, to, color, style or "") -- never nil: send() can't carry nil
 end
 
+-- Torrent (the Ant King's Sovereign Gale): a wedge of green spikes, its front running from `from`, a point, to `to`,
+-- `width` across, at `speed` studs a second, then standing there `lag` seconds as the rest catches up.
+function Fx.torrent(from: Vector3, to: Vector3, width: number, lag: number, speed: number)
+	send("torrent", from, to, width, lag, speed)
+end
+
 return Fx

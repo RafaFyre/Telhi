@@ -1,13 +1,15 @@
 -- The stash's General: an allied bug that holds the stash and, once a second, deploys its creeps like a strategy-game
--- AI. Its creeps form blocks of Config.Field.size by the stash (Bugs.newBlock). Each think it lists jobs (enemy groups
--- closing on the stash, heroes in trouble), ranks them by urgency, sends the nearest free blocks to each in proportion
--- to the danger, side by side facing the threat, and rings the stash with the blocks left, facing out.
+-- AI. Its creeps form blocks of Config.Field.size by the stash (Bugs.newBlock), which consolidate into
+-- units (Mass.luau). Each think it lists jobs (enemy groups closing on the stash, heroes in trouble), ranks them by
+-- urgency, sends the nearest free units to each in proportion to the danger, side by side facing the threat, and rings
+-- the stash with the units left, facing out.
 -- Kept cheap for big matches: one pass over the bugs feeds two count grids, heroes read 9 grid cells instead of
 -- scanning every enemy, at most MAX_JOBS jobs are staffed, and a quiet field with no new creeps costs no reassignment.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local Mass = require(script.Parent.Mass)
 local Tactics = require(script.Parent.Tactics)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 
@@ -28,11 +30,6 @@ end
 
 local function key(x: number, z: number, size: number): number
 	return (x // size) * 100003 + z // size
-end
-
--- Sends a block to stand at pos facing along unit (fx, fz).
-local function send(k, pos: Vector3, fx: number, fz: number)
-	k.tx, k.tz, k.fx, k.fz = pos.X, pos.Z, fx, fz
 end
 
 -- Keeps the General itself alive at the stash. Called on every allied creep wave.
@@ -60,7 +57,7 @@ end
 -- Hero HP a few seconds back, to see who is losing health fast. Weak keys: dead heroes' humanoids drop out.
 local history = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: { number } }
 local HISTORY = 3 -- seconds (one sample per think)
-local quietCount = -1 -- blocks last guarding with nothing to do; same count and still quiet = nothing to redo
+local quietCount = nil :: string? -- units and blocks last guarding with nothing to do; same count and still quiet = nothing to redo
 local lastObjective = nil -- a new objective (or none) is something to redo too: shields go to its alley (Tactics)
 -- The blocks its newest creeps gather in, by the stash, one per kind (Tactics sends shields and shooters apart).
 local forming = {} :: { [string]: any }
@@ -190,53 +187,46 @@ function General.think()
 		end
 	end
 
-	if #jobs == 0 and #blocks == quietCount and Bugs.objective == lastObjective then
+	local units = Mass.units(blocks)
+	local count = `{#units}/{#blocks}`
+	if #jobs == 0 and count == quietCount and Bugs.objective == lastObjective then
 		Tactics.general(blocks)
 		return -- already ringing the stash, no new block to place
 	end
-	quietCount = if #jobs == 0 then #blocks else -1
+	quietCount = if #jobs == 0 then count else nil
 	lastObjective = Bugs.objective
 
-	-- Most urgent first; each takes its nearest free blocks (distances worked out once per job, not per comparison),
-	-- side by side across the threat's line, facing it.
+	-- Most urgent first; each takes its nearest free units, side by side across the threat's line, facing it.
 	table.sort(jobs, function(a, b)
 		return a.urgency > b.urgency
 	end)
-	local free = table.clone(blocks)
+	local free = units
 	for j = 1, math.min(#jobs, MAX_JOBS) do
 		if #free == 0 then
 			break
 		end
 		local job = jobs[j]
-		local take = math.min(math.ceil(job.need / F.size), #free)
-		if take < #free then
-			local dist = {}
-			for _, k in free do
-				local dx, dz = k.cx - job.pos.X, k.cz - job.pos.Z
-				dist[k] = dx * dx + dz * dz
-			end
-			table.sort(free, function(a, b)
-				return dist[a] < dist[b]
-			end)
-		end
 		local out = flat(job.pos - home.pos)
 		local f = if out.Magnitude > 1 then out.Unit else Vector3.new(0, 0, -1)
-		for k = 1, take do
-			local right = (k - (take + 1) / 2) * Field.PITCH
-			free[k].guard = false
-			send(free[k], job.pos + Vector3.new(-f.Z * right, 0, f.X * right), f.X, f.Z)
+		local sent = Mass.take(free, job.pos, job.need)
+		for _, u in sent do
+			for _, k in u.blocks do
+				k.guard = false
+			end
 		end
-		free = table.move(free, take + 1, #free, 1, {})
+		Mass.line(sent, job.pos, f.X, f.Z)
 	end
 
-	-- The blocks left ring the base, facing out, in a ring wide enough to stand them side by side and outside its walls.
-	local r = math.max(home.radius + 10, stash.radius + 10 + #free * Field.PITCH / (2 * math.pi))
-	for k, blk in free do
-		local a = (k - 1) / #free * 2 * math.pi
-		local fx, fz = math.cos(a), math.sin(a)
-		blk.guard = true -- it may man the ramparts (Tactics)
-		send(blk, home.pos + Vector3.new(fx * r, 0, fz * r), fx, fz)
+	-- The units left ring the base, facing out, wide enough to stand them side by side and outside its walls.
+	for _, u in free do
+		for _, k in u.blocks do
+			k.guard = true -- it may man the ramparts (Tactics)
+		end
 	end
+	table.sort(free, function(a, b)
+		return a.id < b.id -- so units keep their places in the ring
+	end)
+	Mass.ring(free, home.pos, math.max(home.radius, stash.radius) + 10)
 	Tactics.general(blocks) -- shooters onto roofs near their posts, shields to the objective's alley
 end
 

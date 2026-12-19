@@ -58,6 +58,7 @@ export type Face = {
 	look: Vector2,
 	lookTo: Vector2,
 	lookAt: number,
+	watch: Vector2?, -- set by BugAnim while the head follows something: the pupils go here instead (yaw, pitch)
 	idle: string,
 	idleUntil: number,
 	hurtAt: number,
@@ -171,7 +172,9 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 	p.slant += (target.slant - p.slant) * k
 
 	-- Pupils dart to a new spot now and then; in a fight they hold straight ahead.
-	if fighting then
+	if f.watch then
+		f.lookTo = Vector2.new(math.clamp(f.watch.X, -LOOK_YAW, LOOK_YAW), math.clamp(f.watch.Y, -LOOK_PITCH, LOOK_PITCH))
+	elseif fighting then
 		f.lookTo = Vector2.zero
 	elseif now > f.lookAt then
 		f.lookTo = Vector2.new((math.random() * 2 - 1) * LOOK_YAW, (math.random() * 2 - 1) * LOOK_PITCH)

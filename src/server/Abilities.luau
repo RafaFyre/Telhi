@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Mace = require(ReplicatedStorage.Shared.Mace)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local RunService = game:GetService("RunService")
@@ -723,12 +724,45 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	elseif a.kind == "smash" then
 		-- The shockwave leaves when the hammer lands (hero.slam's mid) and rolls out ahead, hitting each enemy in its
 		-- path as it passes, throwing it back (heft, away from the hero).
-		task.delay(if hero.slam then hero.slam.mid else 0, function()
+		task.delay(if hero.slam then hero.slam.mid elseif hero.mace then Mace.HIT elseif a.torrent then Config.AttackWindup else 0, function()
 			if not root.Parent then
 				return
 			end
 			local from = root.Position
 			local dir = flat(root.CFrame.LookVector).Unit
+			if a.torrent then
+				-- The Ant King's: a wave that takes whoever it meets on its way, once each, so what walks into it is hit too.
+				-- A wedge, as it's drawn: a point at him, a.width across at its far end, where it stands a.torrent
+				-- seconds while its tail closes up.
+				Fx.torrent(from, from + dir * a.distance, a.width, a.torrent, a.speed)
+				local t0, hit, steps, run, landed = os.clock(), {}, 0, a.distance / a.speed, false
+				repeat
+					local age = os.clock() - t0
+					local front = math.min(a.distance, age * a.speed)
+					local tail = a.distance * math.min(0.7, math.max(0, (age - run) / a.torrent) ^ 2) -- 0.7: the part that stands (FxView's WIDEST)
+					local at = from + dir * front
+					Bugs.awaken(at.X, at.Z, a.width / 2 + 5)
+					if age >= run and not landed then
+						landed = true
+						impact:FireAllClients(at, 12) -- the jolt as it stops dead
+					elseif age < run and steps % 3 == 0 then
+						impact:FireAllClients(at, 5)
+					end
+					steps += 1
+					for _, b in Bugs.list do
+						if b.hp > 0 and b.faction ~= Config.AllyFaction and not hit[b] then
+							local d = flat(Bugs.posOf(b) - from)
+							local along = d:Dot(dir)
+							if along >= tail and along <= front + b.radius and (d - dir * along).Magnitude <= math.max(4, a.width / 2 * along / a.distance) + b.radius then
+								hit[b] = true
+								strike(b, a.damage, from, a.heft)
+							end
+						end
+					end
+					task.wait(0.1)
+				until os.clock() - t0 >= run + a.torrent
+				return
+			end
 			if a.bursts then
 				-- Kaido's Slam: a chain of electric blasts rolling out with the wave, one every `bursts` studs, each a
 				-- crackle of short bolts and a flash.

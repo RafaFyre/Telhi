@@ -26,6 +26,8 @@ local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("Play
 
 local HIGHLIGHT = Color3.fromRGB(120, 255, 120) -- selected units, cards and move markers
 local SP = Config.Platoon.spacing -- between creeps in a formation (the server lays them out the same way)
+local F = Config.Field
+local COL, ROW = F.files * F.spacing, F.size / F.files * F.spacing -- a block's width and depth in a king's units (Mass.luau)
 
 local shot = Instance.new("Sound")
 shot.SoundId = "rbxassetid://120199496780539" -- hero_fly_rifle: an attack order took
@@ -60,7 +62,9 @@ help.TextScaled = true
 help.Parent = gui
 
 -- Card track: your hero's card, then one per platoon you have out (the server's Platoons folder under you), then
--- empty slots. Left of it, bottom left, your hero in 3D, as on the Onslaught map.
+-- empty slots. A king's army (Mereum's) has a card per unit instead: a block, big block or huge block (attribute Unit,
+-- and Blocks, its blocks' ids; Wing.luau), picked and commanded whole.
+-- Left of the track, bottom left, your hero in 3D, as on the Onslaught map.
 local CARD_W, CARD_H, SLOTS = 66, 102, 8
 local PORTRAIT_W = 120
 local rail = Instance.new("Frame")
@@ -213,6 +217,7 @@ local yaw, pitch = 0, math.rad(61) -- the camera's turn about the focus, and how
 local spinning: Vector2? = nil -- middle mouse held: where the mouse was last frame; moving it turns and tilts the camera
 -- Your hero (its character, with a SelectionBox) and your creeps (BugView ids; BugView draws their highlight).
 local selected: { [any]: SelectionBox | boolean } = {}
+local picked = {} :: { [Instance]: { number } } -- selected units of a king's army, by card -> their blocks' ids
 local dragStart: Vector2? = nil
 local dragOnTrack = false -- a box drawn over the cards picks cards
 local heroGoal: Vector3? = nil
@@ -235,7 +240,51 @@ local function heroBody(): BasePart?
 	return h and h:FindFirstChild("Body") :: BasePart?
 end
 
+-- A unit card's blocks, by BugView id.
+local function blocksOf(data: Instance): { number }
+	local ids = {}
+	for s in string.gmatch(data:GetAttribute("Blocks") or "", "%d+") do
+		ids[#ids + 1] = tonumber(s) :: number
+	end
+	return ids
+end
+
+local function nonePicked(): boolean
+	return next(selected) == nil and next(picked) == nil
+end
+
+-- The ground under every block of the picked units, in green.
+local marks = {} :: { BasePart }
+local markFolder = Instance.new("Folder")
+markFolder.Name = "StrategicUnits"
+markFolder.Parent = workspace
+local function showMarks()
+	local n, now = 0, os.clock()
+	for _, ids in picked do
+		for _, id in ids do
+			local b = BugView.blocks[id]
+			if b and (b.alive or 0) > 0 then
+				n += 1
+				local p = marks[n]
+				if not p then
+					p = Instance.new("Part")
+					p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+					p.Material, p.Color, p.Transparency = Enum.Material.Neon, HIGHLIGHT, 0.65
+					marks[n] = p
+				end
+				local cf, size = BugView.blockFrame(b, now)
+				p.Size, p.CFrame = Vector3.new(size.X, 0.2, size.Z), cf * CFrame.new(0, -0.4, 0)
+				p.Parent = markFolder
+			end
+		end
+	end
+	for i = n + 1, #marks do
+		marks[i].Parent = nil
+	end
+end
+
 local function clearSelection()
+	table.clear(picked)
 	for key, sb in selected do
 		if typeof(key) == "number" then
 			BugView.select(key, false)
@@ -299,6 +348,14 @@ end
 
 -- A platoon card: select its living units (replacing the selection unless Shift or Ctrl), or deselect them if all already are.
 toggleCard = function(data: Instance)
+	if data:GetAttribute("Unit") then
+		local was = picked[data] ~= nil
+		if not was and not adding() then
+			clearSelection()
+		end
+		picked[data] = if was then nil else blocksOf(data)
+		return
+	end
 	local ids = idsOf(data)
 	if allPicked(ids) then
 		for _, id in ids do
@@ -356,6 +413,39 @@ local function myUnits(): { { key: any, pos: Vector3 } }
 	return out
 end
 
+local ground: (screen: Vector2) -> (Vector3?, Vector3) -- where a click lands (below)
+
+-- The units of your army (a king's) with a block whose middle is in the box on screen, or, for a click, under it.
+local function pickUnits(lo: Vector2, hi: Vector2, click: boolean)
+	local cam, now = workspace.CurrentCamera, os.clock()
+	local at = click and ground(lo)
+	for data in cardOf do
+		if not data:GetAttribute("Unit") then
+			continue
+		end
+		local ids = blocksOf(data)
+		for _, id in ids do
+			local b = BugView.blocks[id]
+			if not b or (b.alive or 0) == 0 then
+				continue
+			end
+			local cf, size = BugView.blockFrame(b, now)
+			local hit
+			if click then
+				local l = at and cf:PointToObjectSpace(at)
+				hit = l and math.abs(l.X) <= size.X / 2 + 2 and math.abs(l.Z) <= size.Z / 2 + 2
+			else
+				local sp, visible = cam:WorldToViewportPoint(cf.Position)
+				hit = visible and sp.X >= lo.X and sp.X <= hi.X and sp.Y >= lo.Y and sp.Y <= hi.Y
+			end
+			if hit then
+				picked[data] = ids
+				break
+			end
+		end
+	end
+end
+
 local function selectArea(a: Vector2, b: Vector2, add: boolean)
 	if not add then
 		clearSelection()
@@ -380,6 +470,8 @@ local function selectArea(a: Vector2, b: Vector2, add: boolean)
 	end
 	if best then
 		pick(best)
+	else
+		pickUnits(lo, hi, click)
 	end
 end
 
@@ -395,6 +487,9 @@ local function selectCards(a: Vector2, b: Vector2, add: boolean)
 	end
 	for data, card in cardOf do
 		if touches(card) then
+			if data:GetAttribute("Unit") then
+				picked[data] = blocksOf(data)
+			end
 			for _, id in idsOf(data) do
 				pick(id)
 			end
@@ -410,7 +505,7 @@ end
 local hitParams = RaycastParams.new()
 hitParams.FilterType = Enum.RaycastFilterType.Include
 local filtered: any = false -- the Map the filter was last set for (setting it every ray is costly, as in HeroClimb)
-local function ground(screen: Vector2): (Vector3?, Vector3)
+ground = function(screen: Vector2): (Vector3?, Vector3)
 	local ray = workspace.CurrentCamera:ViewportPointToRay(screen.X, screen.Y)
 	local map = workspace:FindFirstChild("Map")
 	if map ~= filtered then
@@ -504,7 +599,8 @@ local function marker(pos: Vector3, n: Vector3, color: Color3?)
 end
 
 -- The selection split by platoon card, each with where it stands now; selected creeps on no card make one more group.
-type Group = { ids: { number }, card: Instance?, at: Vector3, files: number?, front: Vector3? }
+-- A king's unit is a group of its blocks: `files` and n count blocks, not creeps.
+type Group = { ids: { number }, unit: number?, n: number, card: Instance?, at: Vector3, files: number?, front: Vector3? }
 local function groups(): { Group }
 	local out, seen = {} :: { Group }, {}
 	local now = os.clock()
@@ -513,7 +609,20 @@ local function groups(): { Group }
 		for _, id in ids do
 			sum += BugView.position(BugView.bugs[id], now)
 		end
-		table.insert(out, { ids = ids, card = card, at = sum / #ids })
+		table.insert(out, { ids = ids, n = #ids, card = card, at = sum / #ids })
+	end
+	for data in picked do
+		local sum, n = Vector3.zero, 0
+		for _, id in blocksOf(data) do
+			local b = BugView.blocks[id]
+			if b then
+				sum += BugView.blockFrame(b, now).Position
+				n += 1
+			end
+		end
+		if n > 0 then
+			table.insert(out, { ids = {}, unit = data:GetAttribute("Unit"), n = n, card = data, at = sum / n })
+		end
 	end
 	for data in cardOf do
 		local ids = {}
@@ -547,8 +656,8 @@ end
 local function facingTo(pos: Vector3, gs: { Group }): Vector3
 	local sum, n = Vector3.zero, 0
 	for _, g in gs do
-		sum += g.at * #g.ids
-		n += #g.ids
+		sum += g.at * g.n
+		n += g.n
 	end
 	local body = heroBody()
 	if n == 0 and body and selected[player.Character] then
@@ -562,6 +671,10 @@ local function facingTo(pos: Vector3, gs: { Group }): Vector3
 	return if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
 end
 
+local function widthOf(g: Group): number
+	return if g.unit then (g.files :: number) * COL else ((g.files :: number) - 1) * SP
+end
+
 -- Lays groups out on a front line from a to b facing f. One group on a dragged line takes its width from the line
 -- (Total War style: files across, ranks behind as many as it takes). Several groups each keep their own shape and
 -- stand side by side along the line, spread to its length (packed close on a click), in their order along it.
@@ -572,9 +685,9 @@ local function plan(gs: { Group }, a: Vector3, b: Vector3, f: Vector3): { Group 
 	local mid = Surfaces.over((a + b) / 2, a)
 	if #gs == 1 and len > 0.5 then
 		local g = gs[1]
-		g.files = math.min(math.floor(len / SP) + 1, #g.ids)
+		g.files = math.clamp(if g.unit then math.round(len / COL) else math.floor(len / SP) + 1, 1, g.n)
 		g.front = mid
-		if g.card then
+		if g.card and not g.unit then
 			shape[g.card] = g.files
 		end
 		return gs
@@ -584,25 +697,28 @@ local function plan(gs: { Group }, a: Vector3, b: Vector3, f: Vector3): { Group 
 	end)
 	local total = 0
 	for _, g in gs do
-		g.files = math.min(g.card and shape[g.card] or math.ceil(math.sqrt(#g.ids)), #g.ids)
-		total += ((g.files :: number) - 1) * SP
+		local card = g.card
+		local files = if g.unit and card then card:GetAttribute("Across") or 1 else card and shape[card] or math.ceil(math.sqrt(g.n))
+		g.files = math.min(files, g.n)
+		total += widthOf(g)
 	end
 	local gap = if #gs > 1 then math.max(SP * 2, (len - total) / (#gs - 1)) else 0
 	total += gap * (#gs - 1)
 	local x = -total / 2
 	for _, g in gs do
-		local w = ((g.files :: number) - 1) * SP
+		local w = widthOf(g)
 		g.front = Surfaces.over(mid + dir * (x + w / 2), a)
 		x += w + gap
 	end
 	return gs
 end
 
--- Each creep's place: `files` across a front line centred on front, facing f, ranks behind (as the server places them).
-local function slots(n: number, files: number, front: Vector3, f: Vector3, out: { Vector3 })
+-- Each creep's place (or a unit's blocks'): `files` across a front line centred on front, facing f, ranks behind (as the
+-- server places them), `col` apart across it and `row` back.
+local function slots(n: number, files: number, front: Vector3, f: Vector3, out: { Vector3 }, col: number, row: number)
 	local right = Vector3.new(-f.Z, 0, f.X)
 	for k = 1, n do
-		out[#out + 1] = Surfaces.over(front + right * (((k - 1) % files - (files - 1) / 2) * SP) - f * (((k - 1) // files) * SP), front)
+		out[#out + 1] = Surfaces.over(front + right * (((k - 1) % files - (files - 1) / 2) * col) - f * (((k - 1) // files) * row), front)
 	end
 end
 
@@ -614,7 +730,7 @@ local function issue(kind: string, a: Vector3, b: Vector3, f: Vector3?, e: { id:
 	for _, g in plan(gs, a, b, face) do
 		command:FireServer(g.ids, g.front, {
 			kind = kind, fx = face.X, fz = face.Z, files = g.files,
-			target = e and e.id, block = e and e.block,
+			target = e and e.id, block = e and e.block, unit = g.unit,
 		})
 	end
 	local hum = myHum()
@@ -625,7 +741,7 @@ local function issue(kind: string, a: Vector3, b: Vector3, f: Vector3?, e: { id:
 end
 
 local function attack(e: { id: number, block: boolean, pos: Vector3 })
-	if next(selected) == nil then
+	if nonePicked() then
 		return
 	end
 	issue("attack", e.pos, e.pos, nil, e)
@@ -756,6 +872,7 @@ local function setOn(value: boolean)
 		glideFrom, glideAt = cam.CFrame, os.clock()
 	else
 		clearSelection()
+		showMarks()
 		dragStart, rDrag, spinning = nil, nil, nil
 		heroGoal = nil -- your own controls take over
 		box.Visible, menu.Visible = false, false
@@ -805,7 +922,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
 		local at = UserInputService:GetMouseLocation()
 		menu.Visible = false
-		if overUi(at) or next(selected) == nil then
+		if overUi(at) or nonePicked() then
 			return
 		end
 		local e = enemyAt(at)
@@ -883,7 +1000,8 @@ local function key(k: Enum.KeyCode): number
 	return if UserInputService:IsKeyDown(k) then 1 else 0
 end
 
-local cardsAt, ghostsAt = 0, 0 -- when card highlights and the drag preview last updated
+local cardsAt, ghostsAt, marksAt = 0, 0, 0 -- when card highlights and the drag preview last updated
+local moved = {} :: { [Instance]: { number } } -- units to pick in place of those merged into them
 local helpN = -1 -- the selected count the help line last showed (it's only re-made when that changes)
 -- After the camera scripts, so nothing overrides our camera or frees/locks the mouse after us.
 RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value + 2, function(dt)
@@ -943,13 +1061,41 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 	if cardsStale then
 		redrawCards()
 	end
+	for data, ids in picked do
+		if cardOf[data] then
+			n += data:GetAttribute("Alive") or 0
+			continue
+		end
+		picked[data] = nil -- fallen, or merged into another unit: that one is picked instead
+		for other in cardOf do
+			if not picked[other] and other:GetAttribute("Unit") then
+				for _, id in blocksOf(other) do
+					if table.find(ids, id) then
+						moved[other] = blocksOf(other)
+						break
+					end
+				end
+			end
+		end
+	end
+	for data, ids in moved do
+		picked[data] = ids
+	end
+	table.clear(moved)
 	-- Card highlights parse every platoon's ids: a few times a second is plenty.
 	local clock = os.clock()
 	if clock - cardsAt > 0.2 then
 		cardsAt = clock
 		for data, card in cardOf do
-			(card:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = n > 0 and allPicked(idsOf(data))
+			if picked[data] then
+				picked[data] = blocksOf(data) -- it loses and gains blocks
+			end
+			(card:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = picked[data] ~= nil or (n > 0 and allPicked(idsOf(data)))
 		end
+	end
+	if clock - marksAt > 1 / 15 then
+		marksAt = clock
+		showMarks()
 	end
 	if heroCard then
 		(heroCard:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = player.Character ~= nil and selected[player.Character] ~= nil
@@ -979,7 +1125,7 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 			local a, b, f = dragLine()
 			local points = {}
 			for _, g in plan(groups(), a, b, f) do
-				slots(#g.ids, g.files :: number, g.front :: Vector3, f, points)
+				slots(g.n, g.files :: number, g.front :: Vector3, f, points, if g.unit then COL else SP, if g.unit then ROW else SP)
 			end
 			showGhosts(points)
 		end

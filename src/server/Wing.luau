@@ -3,6 +3,8 @@
 -- that sent it, out from the stash for the rest), and once a second this general places the blocks that have taken
 -- the field: first guarding its king (meeting enemies that come within GUARD_R of him, the rest ringing him), and
 -- once OFFENSIVE are in his army, keeping only a guard and sending the rest against the enemy groups nearest him.
+-- As they gather, his blocks consolidate into big and huge ones (Mass.luau), each with a card in Strategic View: one he
+-- gives an order there (Wing.command) keeps it, and the general places only the rest.
 -- His Rally overrides it (Wing.order): every block goes to the rally point until Follow hands them back. With its
 -- king dead the wing holds by the stash. The army table owns its creeps, as General.owner owns the General's: no
 -- Character and not a hero's, so its blocks can sleep as numbers away from heroes (docs/band-plan.md).
@@ -11,23 +13,25 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local Mass = require(script.Parent.Mass)
 
 local F = Config.Field
 local ALLY = Config.AllyFaction
 local OFFENSIVE = 1000 -- troops before the wing goes on the attack
-local GUARD_SHARE = 0.25 -- of his blocks kept round him on the attack, at least GUARD_MIN
+local GUARD_SHARE = 0.25 -- of his troops kept round him on the attack, at least GUARD_MIN blocks' worth
 local GUARD_MIN = 2
 local GUARD_R = 60 -- studs: enemy groups this near him are the guard's to meet
 local CLUSTER = 30 -- studs per cell when grouping enemies
+local BEAT = 15 -- studs from the end of its beat a patrolling unit turns back
 local STALE = 30 -- seconds an empty muster point stays (an ant hole that's gone)
 
 local Wing = {}
-Wing.armies = {} :: { [any]: any } -- by king: { Name, king, count, at, musters, blocks }
+Wing.armies = {} :: { [any]: any } -- by king: { Name, king, count, at, musters, blocks, cards }
 
 function Wing.armyOf(king)
 	local a = Wing.armies[king]
 	if not a then
-		a = { Name = "Royal Army", king = king, count = 0, at = nil :: Vector3?, musters = {}, blocks = {} }
+		a = { Name = "Royal Army", king = king, count = 0, at = nil :: Vector3?, musters = {}, blocks = {}, cards = {} }
 		Wing.armies[king] = a
 	end
 	return a
@@ -38,6 +42,11 @@ function Wing.order(king, at: Vector3?)
 	local a = Wing.armies[king]
 	if a then
 		a.at = at
+		for _, k in a.blocks do
+			if k.unit then
+				k.unit.order = nil -- his orders to single units in Strategic View too
+			end
+		end
 	end
 end
 
@@ -66,6 +75,10 @@ function Wing.muster(a, bug, muster: Vector3, fx: number, fz: number)
 	local kind = kindOf(bug.stats)
 	local id = `{kind}@{muster.X // 4},{muster.Z // 4}`
 	local k = a.musters[id]
+	if k and #k.members >= F.size then -- full, and off on the next think: the rest of a big summons start another
+		a.musters[`{id}#{k.id}`] = k
+		k = nil
+	end
 	if not k then
 		k = Bugs.newBlock(ALLY, muster, fx, fz, true)
 		k.kind = kind
@@ -84,64 +97,138 @@ function Wing.adopt(king, k)
 	table.insert(a.blocks, k)
 end
 
-local function send(k, pos: Vector3, fx: number, fz: number)
-	k.tx, k.tz, k.fx, k.fz = pos.X, pos.Z, fx, fz
-end
-
 local function flatUnit(v: Vector3): Vector3
 	local f = Vector3.new(v.X, 0, v.Z)
 	return if f.Magnitude > 1 then f.Unit else Vector3.new(0, 0, -1)
 end
 
--- Blocks side by side across the way from `from` to `at`, ten to a row, facing that way.
+-- Units (Mass.luau) side by side across the way from `from` to `at`, facing that way.
 local function line(list, at: Vector3, from: Vector3)
 	local f = flatUnit(at - from)
-	local across = math.min(#list, 10)
-	for i, k in list do
-		local right = ((i - 1) % 10 - (across - 1) / 2) * Field.PITCH
-		send(k, at + Vector3.new(-f.Z * right, 0, f.X * right) - f * ((i - 1) // 10) * Field.PITCH, f.X, f.Z)
-	end
+	Mass.line(list, at, f.X, f.Z)
 end
 
--- Takes blocks from the front of `free` for each target in turn (enough for its weight), placing them on the side
--- facing `home`. Returns the blocks left over.
+-- Sends each target in turn the units of `free` nearest it (enough for its weight), on the side facing `home`. Those
+-- left over stay in `free`.
 local function staff(free, targets, home: Vector3)
-	local i = 1 -- the next free block
 	for _, t in targets do
-		if i > #free then
+		if #free == 0 then
 			break
 		end
-		local take = math.min(math.ceil(t.weight * 1.2 / F.size), #free - i + 1)
-		line(table.move(free, i, i + take - 1, 1, {}), t.pos + flatUnit(home - t.pos) * 8, home)
-		i += take
+		line(Mass.take(free, t.pos, t.weight * 1.2), t.pos + flatUnit(home - t.pos) * 8, home)
 	end
-	return table.move(free, i, #free, 1, {})
 end
 
-local function place(a, king: Vector3?, clusters)
-	local blocks = a.blocks
-	if #blocks == 0 then
-		return
+-- A unit its king ordered in Strategic View (Wing.command): stands where it was sent, walks its beat, or goes for its foe.
+local function obey(u)
+	local o = u.order
+	if o.foe then
+		local foe = o.foe
+		if foe.gone or (foe.members and #foe.members == 0) or (foe.hp and foe.hp <= 0) then
+			o.foe = nil -- done: it stands where that fell
+		else
+			local at = if foe.members then Vector3.new(foe.cx, 0, foe.cz) else Bugs.posOf(foe)
+			local f = flatUnit(at - Vector3.new(u.x, 0, u.z))
+			o.pos, o.fx, o.fz = at - f * F.contact, f.X, f.Z
+		end
+	elseif o.from then
+		local back = (Mass.depth(u) - F.spacing) / 2 -- its front rank to its middle
+		if (u.x - (o.pos.X - o.fx * back)) ^ 2 + (u.z - (o.pos.Z - o.fz * back)) ^ 2 < BEAT * BEAT then
+			local f = flatUnit(o.from - o.pos)
+			o.pos, o.from, o.fx, o.fz = o.from, o.pos, f.X, f.Z
+		end
+	end
+	Mass.place(u, o.pos, o.fx, o.fz)
+end
+
+-- The king's order to one of his units (its card's Unit id): order = { pos, fx, fz, foe?, patrol? }, `across` blocks
+-- wide (nil: as it is). It keeps it, and its shape, until his next one, Rally or Follow.
+function Wing.command(king, id: number, order, across: number?)
+	local a = Wing.armies[king]
+	for _, k in if a then a.blocks else {} do
+		local u = k.unit
+		if u and u.id == id then
+			if order.patrol then
+				local lead = u.blocks[1]
+				order.from = Vector3.new(lead.cx, 0, lead.cz) -- the other end of its beat
+			end
+			if across and across >= 1 and across <= 1000 then -- (NaN fails too)
+				u.across = math.min(math.floor(across), #u.blocks)
+			end
+			u.order, u.fx = order, nil -- (no fx: it turns exactly as told)
+			obey(u)
+			return
+		end
+	end
+end
+
+-- A card per unit in the king's Platoons folder, as platoons have (Main), for Strategic View to select and command it by.
+local NAMES = { "Block", "Big Block", "Huge Block" }
+local function showCards(king, a, units)
+	local folder = typeof(king) == "Instance" and king:FindFirstChild("Platoons")
+	local cards = {}
+	if folder then
+		for _, u in units do
+			local card = a.cards[u] or Instance.new("Configuration")
+			cards[u] = card
+			u.total = math.max(u.total or 0, u.n)
+			local ids = {}
+			for i, k in u.blocks do
+				ids[i] = k.id
+			end
+			card.Name = NAMES[u.tier]
+			card:SetAttribute("Unit", u.id)
+			card:SetAttribute("Alive", u.n)
+			card:SetAttribute("Total", u.total)
+			card:SetAttribute("Across", math.min(u.across, #u.blocks))
+			card:SetAttribute("Blocks", table.concat(ids, ","))
+			card:SetAttribute("Order", (3 - u.tier) * 1000000 + u.id) -- the biggest first
+			card.Parent = folder
+		end
+	end
+	for u, card in a.cards do
+		if not cards[u] then
+			card:Destroy()
+		end
+	end
+	a.cards = cards
+end
+
+local function place(a, king: Vector3?, clusters, units)
+	local free = {}
+	for _, u in units do
+		if u.order then
+			obey(u)
+		else
+			table.insert(free, u)
+		end
 	end
 	local home = king or (Bugs.stash and Bugs.stash.pos)
-	if a.at then
-		line(blocks, a.at, home or a.at)
-		return
-	end
-	if not home then
+	if #free == 0 or not home then
 		return
 	end
 	local h = home :: Vector3
-	local dist = {}
-	for _, k in blocks do
-		dist[k] = (k.cx - h.X) ^ 2 + (k.cz - h.Z) ^ 2
+	if a.at then
+		line(free, a.at, h)
+		return
 	end
-	table.sort(blocks, function(x, y)
+	-- The guard: the units nearest him, up to its share of his troops; one already guarding stays unless far outdone.
+	local dist = {}
+	local troops = 0
+	for _, u in free do
+		dist[u] = ((u.x - h.X) ^ 2 + (u.z - h.Z) ^ 2) * (if u.guard then 0.25 else 1)
+		troops += u.n
+	end
+	table.sort(free, function(x, y)
 		return dist[x] < dist[y]
 	end)
-	local guardN = if a.count >= OFFENSIVE then math.min(#blocks, math.max(GUARD_MIN, math.ceil(#blocks * GUARD_SHARE))) else #blocks
-	local guard = table.move(blocks, 1, guardN, 1, {})
-	local strike = table.move(blocks, guardN + 1, #blocks, 1, {})
+	local want = if a.count >= OFFENSIVE then math.max(GUARD_MIN * F.size, troops * GUARD_SHARE) else math.huge
+	local guard, strike, n = {}, {}, 0
+	for _, u in free do
+		u.guard = n < want
+		n += u.n
+		table.insert(if u.guard then guard else strike, u)
+	end
 	-- Nearest enemies first, for both: the guard takes those within GUARD_R, the strike force any.
 	local near = {}
 	for _, c in clusters do
@@ -156,16 +243,14 @@ local function place(a, king: Vector3?, clusters)
 	table.sort(near, function(x, y)
 		return x.weight > y.weight
 	end)
-	-- The guard's rest ring him, facing out, wide enough to stand side by side.
-	local ring = staff(guard, near, h)
-	local r = 12 + #ring * Field.PITCH / (2 * math.pi)
-	for i, k in ring do
-		local ang = (i - 1) / #ring * 2 * math.pi
-		send(k, h + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), math.cos(ang), math.sin(ang))
-	end
-	local left = staff(strike, clusters, h)
-	if #left > 0 and clusters[1] then
-		line(left, clusters[1].pos + flatUnit(h - clusters[1].pos) * 8, h) -- more than enough: all on the nearest
+	staff(guard, near, h)
+	table.sort(guard, function(x, y)
+		return x.id < y.id -- so units keep their places in the ring
+	end)
+	Mass.ring(guard, h, 12)
+	staff(strike, clusters, h)
+	if #strike > 0 and clusters[1] then
+		line(strike, clusters[1].pos + flatUnit(h - clusters[1].pos) * 8, h) -- more than enough: all on the nearest
 	end
 end
 
@@ -223,7 +308,7 @@ function Wing.think()
 	end
 	for king, a in Wing.armies do
 		if typeof(king) == "Instance" and not king.Parent then
-			a.at = nil -- its king left: the wing's general keeps it for good
+			Wing.order(king, nil) -- its king left: the wing's general keeps it for good
 		end
 		a.count = 0 -- every creep of his joins a block when raised, so his blocks hold them all (the dead drop next tick)
 		for id, k in a.musters do
@@ -247,7 +332,9 @@ function Wing.think()
 			end
 		end
 		a.blocks = live
-		place(a, roots[king], clusters) -- (place sorts clusters and stamps each with its distance: fine to share)
+		local units = Mass.units(live)
+		showCards(king, a, units)
+		place(a, roots[king], clusters, units) -- (place sorts clusters and stamps each with its distance: fine to share)
 	end
 end
 

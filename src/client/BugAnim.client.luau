@@ -21,9 +21,11 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
+local Walk = require(ReplicatedStorage.Shared.Walk)
+local Mace = require(ReplicatedStorage.Shared.Mace)
 local SWING_SOUNDS = Heroes.SWING_SOUNDS
 local BugFace = require(script.Parent.BugFace)
-require(script.Parent.BugView) -- starts drawing the bugs this script animates
+local BugView = require(script.Parent.BugView) -- also starts drawing the bugs this script animates
 
 local UPPER = { Leg = "leg", Arm = "arm", WeaponArm = "weapon" }
 local LOWER = { Shin = "leg", Forearm = "arm", WeaponForearm = "weapon" }
@@ -103,10 +105,85 @@ local SHELL_ROLL, SHELL_PITCH = 0.04, 0.015 -- snails: radians the shell rocks s
 local LOOKS = { { -0.6, 0 }, { 0.6, 0 }, { -0.6, 0.6, 0 }, {} }
 local TURN, HOLD = 0.5, 0.9
 
+-- A hero with a keyed walk (hero.walk, Walk.luau): radians his back leans back, how far his wings trail behind him (it
+-- keeps their tips off the ground as his hips drop) and flutter with each step; his second pair of arms swings this much
+-- as far as the first, this far behind it (of a cycle); the scepter arm's swing, and how far forward it's held to clear
+-- the ground; and the fastest he steps for (studs a second), so a leap doesn't spin his legs.
+local WALK = { lean = 0.035, trail = 0.2, flutter = 0.03, lowArms = 0.6, lowLag = 0.06, staff = 0.2, staffUp = 0.2, top = 24 }
+
+local MACE_POLE = Vector3.new(0.6, -0.6, 0.5).Unit -- which way the elbow points through a mace swing: out, down and back
+
+-- A keyed-walk hero's gaze (the user's, 2026-12-18): his head turns to the enemy he's fighting, the nearest within
+-- `near` studs, those ahead of him first; standing with none near, he watches the battle: a bug or block within `far`,
+-- mostly ones that are attacking, a few seconds each. yaw, up, down: how far his neck turns (radians); behind: past
+-- this he doesn't look at it at all. His eyes get there first and cover what the neck can't.
+local GAZE = { near = 35, far = 200, yaw = 1.2, up = 0.35, down = 0.28, behind = 1.8, rescan = 0.25 }
+type Gaze = { yaw: number, pitch: number, bug: number?, block: number?, glance: number, fighting: boolean, nextAt: number, watchTill: number }
+
+-- The turn (+ left) and tilt (+ up) that point a head looking down -Z at `to`, as seen from it.
+local function aim(to: Vector3): (number, number)
+	return math.atan2(-to.X, -to.Z), math.atan2(to.Y, math.sqrt(to.X ^ 2 + to.Z ^ 2))
+end
+do
+	local yaw, pitch = aim(Vector3.new(-3, 2, -4))
+	assert((CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)).LookVector:Dot(Vector3.new(-3, 2, -4).Unit) > 0.9999, "aim points the head at it")
+end
+
+-- Picks what to look at, every GAZE.rescan seconds. `eye`: his head's place, facing the way he does.
+local function pickGaze(g: Gaze, eye: CFrame, now: number, standing: boolean)
+	local near, nearScore = nil, math.huge
+	local bug, block, total = nil, nil, 0 -- the battle: one picked at random by weight, in one pass
+	for id, v in BugView.bugs do
+		local to = eye:PointToObjectSpace(BugView.position(v, now))
+		local d = to.Magnitude
+		if d < GAZE.far then
+			local yaw = math.abs((aim(to)))
+			if yaw < GAZE.behind then
+				if not v.ally and d < GAZE.near then
+					local score = d * (1 + yaw) * (if id == g.bug then 0.7 else 1) -- he sticks with the one he has
+					if score < nearScore then
+						near, nearScore = id, score
+					end
+				end
+				local weight = if v.attackAt and now - v.attackAt < 2 then 8 else 1
+				total += weight
+				if math.random() * total < weight then
+					bug = id
+				end
+			end
+		end
+	end
+	g.nextAt = now + GAZE.rescan
+	g.fighting = near ~= nil
+	if near or not standing then -- on the move with no one near: eyes front
+		g.bug, g.block, g.glance, g.watchTill = near, nil, 0, 0
+		return
+	end
+	if now < g.watchTill and (not g.bug or BugView.bugs[g.bug]) and (not g.block or BugView.blocks[g.block]) then
+		return -- still watching the last one
+	end
+	for id, b in BugView.blocks do
+		if (b.alive or 0) > 0 then
+			local to = eye:PointToObjectSpace(BugView.blockFrame(b, now).Position)
+			if to.Magnitude < GAZE.far and math.abs((aim(to))) < GAZE.behind then
+				total += 8
+				if math.random() * total < 8 then
+					bug, block = nil, id
+				end
+			end
+		end
+	end
+	g.bug, g.block, g.watchTill = bug, block, now + 1.5 + math.random() * 2.5
+	g.glance = if bug or block then 0 else (math.random() * 2 - 1) * 0.7 -- nothing to watch: he just glances about
+end
+
 type Stick = { part: BasePart, rest: CFrame }
 -- One limb: swings `swing` about the body's side (X) axis through `pivot`; its lower stick and extras also bend
 -- about `hinge` through `elbow` (all in the body's space).
-type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, riders: { Stick }, pivot: Vector3, elbow: Vector3, hinge: Vector3, phase: number, back: boolean? }
+type Chain = { kind: string, upper: Stick?, lower: Stick?, extras: { Stick }, riders: { Stick }, pivot: Vector3, elbow: Vector3, hinge: Vector3, phase: number, back: boolean?,
+	low: boolean?, ankle: Vector3?, heel: Vector3?, toe: Vector3?, -- a keyed walk's: a lower arm; where a foot turns, and its sole's ends
+	thigh: CFrame?, shin: CFrame?, foot: CFrame?, -- and this frame's leg, in the Body's space
+}
 -- base: where the Body stands before this script's bob and twist (BugView places a bug's each frame; a hero's
 -- follows its root). rigid: a hero's other parts, placed with the Body (a bug's are welded to it and follow).
 type Anim = {
@@ -121,8 +198,13 @@ type Anim = {
 	-- Body's centre), and world up and forward in the Body's space, the axes of the swing and the sway.
 	chest: { lean: number, swing: number, sway: number, tempo: number, parts: { [Instance]: boolean }, pivot: Vector3, up: Vector3, fwd: Vector3 }?,
 	snail: Snail?, snailFace: BugFace.Face?, look: Look?,
+	-- A keyed walk: studs a full cycle covers, how far his legs swing (1: as in Walk.luau), where his back leans from, his head's parts and the neck they turn about,
+	-- and his wings' parts and the height and depth they hang from (Body space).
+	walk: { stride: number, reach: number, hips: Vector3, ground: number, head: { [Instance]: boolean }, neck: Vector3, wings: { [Instance]: boolean }, wingRoot: Vector3, eye: Vector3, gaze: Gaze }?,
 	slam: PoseSwing.Timing?, move: PoseSwing.Timing?, -- the hero's slam, and the keyframed move playing (nil: its swing)
 	overhead: boolean?, -- its swing is the slow overhead blow of a hero without slam poses (Kingswrath)
+	-- Keyed mace swings (hero.mace, Mace.luau): the one playing, the pose it's in (nil at rest), and the one it began from.
+	mace: { move: typeof(Mace.forehand), now: Mace.Pose?, from: Mace.Pose? }?,
 	parked: boolean?, -- a rig BugView took out of workspace.Bugs to reuse: kept, not animated
 }
 type Posed = { part: BasePart, row: PoseSwing.Row, last: CFrame, from: CFrame }
@@ -196,6 +278,7 @@ local function track(m: Instance)
 	if hero then
 		a.twist, a.roll, a.timing, a.voice, a.slam = hero.sway.twist, hero.sway.roll, hero.poses, hero.voice, hero.slam
 		a.gun = hero.gun ~= nil -- shots kick the gun straight back (gunKick), not up
+		a.mace = if hero.mace then { move = Mace.forehand } else nil
 		a.heavyGun = hero.heavyGun -- walking bobs the gun (HEAVY_BOB) instead of swinging it
 	end
 	-- A snail: the Ant Captain's Snail group, or a War Snail itself (its Shell group sits in the model). The shell
@@ -242,6 +325,7 @@ local function track(m: Instance)
 	end
 	local byKey: { [string]: Chain } = {}
 	local riderOf: { [Instance]: Chain } = {} -- upper sticks (and their riders), to the limb they belong to
+	local heldOf: { [Instance]: Chain } = {} -- the same for lower sticks (Mereum's hands and cuffs)
 	for _, part in m:GetDescendants() do
 		if snail and snail.all[part] then
 			continue -- placed with the snail below
@@ -259,6 +343,11 @@ local function track(m: Instance)
 			table.insert(c.riders, { part = part, rest = body.CFrame:ToObjectSpace(part.CFrame) })
 			riderOf[part] = c
 			unweld(part)
+		elseif part:IsA("BasePart") and part ~= body and not kind and heldOf[part.Parent] then
+			local c = heldOf[part.Parent]
+			table.insert(c.extras, { part = part, rest = body.CFrame:ToObjectSpace(part.CFrame) })
+			heldOf[part] = c
+			unweld(part)
 		elseif part:IsA("BasePart") and part ~= body and kind then
 			local rest = body.CFrame:ToObjectSpace(part.CFrame) -- where the server's weld holds it
 			unweld(part)
@@ -270,6 +359,7 @@ local function track(m: Instance)
 			if not c then
 				c = { kind = kind, extras = {}, riders = {}, pivot = Vector3.zero, elbow = Vector3.zero, hinge = Vector3.xAxis, phase = 0 }
 				c.back = if group then group.Name:find("Back") ~= nil else nil
+				c.low = group ~= nil and group.Name:find("LowerArm") ~= nil
 				byKey[key] = c
 				table.insert(a.chains, c)
 			end
@@ -279,6 +369,7 @@ local function track(m: Instance)
 				riderOf[part] = c
 			elseif LOWER[name] then
 				c.lower = s
+				heldOf[part] = c
 			else
 				table.insert(c.extras, s)
 			end
@@ -393,6 +484,45 @@ local function track(m: Instance)
 			elseif side > 0 then 0
 			else math.pi
 	end
+	if hero and hero.walk then
+		-- The knees and elbows fold straight back and forward, as in the walk it's read from. (His Body stands upright,
+		-- so its axes are his own.)
+		local hips, n, ground = Vector3.zero, 0, 0
+		for _, c in a.chains do
+			if c.kind == "arm" then
+				c.hinge = Vector3.xAxis
+			elseif c.kind == "leg" and c.lower then
+				c.hinge = -Vector3.xAxis
+				hips, n = hips + c.pivot, n + 1
+				local _, ankle = ends(c.lower, c.elbow)
+				local sole, front, rear = math.huge, math.huge, -math.huge
+				for _, s in c.extras do
+					local at, z = s.rest.Position, s.part.Size / 2
+					sole, front, rear = math.min(sole, at.Y - z.Y), math.min(front, at.Z - z.Z), math.max(rear, at.Z + z.Z)
+				end
+				ground = sole
+				-- The feet are rounded, so they touch the ground a little short of their ends.
+				c.ankle, c.toe, c.heel = ankle, Vector3.new(ankle.X, sole, front * 0.8), Vector3.new(ankle.X, sole, rear * 0.8)
+			end
+		end
+		local head, headSet, wingSet = m:FindFirstChild("Head", true) :: BasePart, {}, {}
+		headSet[head] = true
+		for _, p in head:GetDescendants() do
+			headSet[p] = true
+		end
+		for _, name in { "LeftWing", "RightWing" } do
+			for _, p in m[name]:GetChildren() do
+				wingSet[p] = true
+			end
+		end
+		a.walk = {
+			stride = hero.walk.stride, reach = hero.walk.reach, hips = hips / n, ground = ground,
+			head = headSet, neck = body.CFrame:PointToObjectSpace(head.Position) - Vector3.yAxis * head.Size.Y * 0.45,
+			wings = wingSet, wingRoot = body.CFrame:PointToObjectSpace(m.LeftWing.WingRoot.Position),
+			eye = body.CFrame:PointToObjectSpace(head.Position),
+			gaze = { yaw = 0, pitch = 0, glance = 0, fighting = false, nextAt = 0, watchTill = 0 },
+		}
+	end
 	-- Other heroes' swings get the sword sound here; your own plays at once from Hero.client's strike instead.
 	-- Ranged heroes (Gun) shoot instead, so they get none.
 	local otherHero = m.Name == "HeroBody" and m.Parent ~= Players.LocalPlayer.Character and not m:GetAttribute("Gun")
@@ -412,10 +542,16 @@ local function track(m: Instance)
 	end
 	body:GetAttributeChangedSignal("Attack"):Connect(function()
 		a.overhead = nil
+		if a.mace then
+			a.mace.move, a.mace.from = Mace.sweep(body:GetAttribute("Attack")), a.mace.now
+		end
 		start(nil)
 	end)
 	body:GetAttributeChangedSignal("Slam"):Connect(function()
 		a.overhead = a.slam == nil
+		if a.mace then
+			a.mace.move, a.mace.from = Mace.overhead, a.mace.now
+		end
 		start(a.slam)
 	end)
 	anims[m] = a
@@ -507,7 +643,9 @@ RunService.PreRender:Connect(function(dt)
 		a.speed += (flat.Magnitude / math.max(dt, 1e-3) - a.speed) * math.min(1, dt * 6)
 		local walk = math.clamp(a.speed / 6, 0, 1)
 		local snail = a.snail
-		a.step += dt * 14 * walk * (if a.chest then a.chest.tempo elseif snail then 0.5 else 1) -- chest-first heroes, snails: their own pace
+		local keyed = a.walk
+		a.step += if keyed then dt * 2 * math.pi * math.min(a.speed, WALK.top) / keyed.stride
+			else dt * 14 * walk * (if a.chest then a.chest.tempo elseif snail then 0.5 else 1) -- chest-first heroes, snails: their own pace
 		local limbWalk = if snail then 0 else walk -- a rider sits still on its snail
 		local t = (now - a.swingAt) * (if a.overhead then HIT / Config.OverheadWindup else 1)
 		-- Standing still, a hero with idle lines says one every Heroes.idleDelay seconds; walking restarts the wait.
@@ -539,6 +677,68 @@ RunService.PreRender:Connect(function(dt)
 		end
 		local cf = if snail and not snail.rider then ride -- a War Snail's Body is its shell
 			else ride * CFrame.new(0, lift, 0) * CFrame.Angles(0, a.twist * walk * math.sin(a.step), a.roll * walk * math.sin(a.step))
+		local legs, headCF, wingCF = ride, cf, cf
+		-- A mace swing: the torso's part of it here, the arm's with the limbs below.
+		local mace, blow, cocked = a.mace, nil :: Mace.Pose?, 1
+		if mace then
+			local at = now - a.swingAt
+			if at >= 0 and at < mace.move.time then
+				blow, cocked = Mace.at(mace.move, at), smooth(at / mace.move.cock)
+			else
+				mace.now, mace.from = nil, nil
+			end
+		end
+		if keyed then
+			-- The legs first: his hips ride at whatever height puts the lower foot on the ground. His back leans and his
+			-- shoulders turn with the arms from there, his head staying level and facing front. He lists over the foot that
+			-- carries him: all of him from the ground, and his back as much again from the hips.
+			local sink = math.huge
+			for _, c in a.chains do
+				if c.ankle then
+					local p = (a.step + c.phase) / (2 * math.pi)
+					local thigh, knee, foot = Walk.at(Walk.leg, 2, p) * keyed.reach * walk, Walk.at(Walk.leg, 3, p) * walk, Walk.at(Walk.leg, 4, p) * walk
+					c.thigh = turn(c.pivot, CFrame.Angles(thigh, 0, 0))
+					c.shin = c.thigh * turn(c.elbow, CFrame.Angles(-knee, 0, 0))
+					c.foot = c.shin * turn(c.ankle, CFrame.Angles(foot - thigh + knee, 0, 0))
+					sink = math.min(sink, (c.foot * c.heel).Y - c.heel.Y, (c.foot * c.toe).Y - c.toe.Y)
+				end
+			end
+			local list = CFrame.Angles(0, 0, a.roll * walk * math.sin(a.step)) -- + to his left, the left foot's turn
+			legs = ride * CFrame.new(0, -sink, 0) * turn(Vector3.new(keyed.hips.X, keyed.ground, keyed.hips.Z), list)
+			local yaw, lean = a.twist * walk * math.cos(a.step), WALK.lean * walk -- + brings the right shoulder forward
+			if blow then
+				local from = mace.from
+				if from then
+					blow.yaw, blow.lean = from.yaw + (blow.yaw - from.yaw) * cocked, from.lean + (blow.lean - from.lean) * cocked
+				end
+				yaw += blow.yaw
+				lean += blow.lean
+			end
+			cf = legs * CFrame.new(0, h * BREATH_RISE * idle * (breath + 1) / 2, 0) * turn(keyed.hips, list * CFrame.Angles(lean, 0, 0) * CFrame.Angles(0, yaw, 0))
+			headCF = cf * turn(keyed.neck, CFrame.Angles(0, -yaw, 0) * CFrame.Angles(-lean, 0, 0) * list:Inverse() * list:Inverse())
+			-- Then his gaze, from that level head.
+			local g = keyed.gaze
+			local eye = headCF * CFrame.new(keyed.eye)
+			if now >= g.nextAt then
+				pickGaze(g, eye, now, walk < 0.1)
+			end
+			local bug, block = g.bug and BugView.bugs[g.bug], g.block and BugView.blocks[g.block]
+			local toYaw, toPitch = g.glance, 0
+			if bug or block then
+				toYaw, toPitch = aim(eye:PointToObjectSpace(if bug then BugView.position(bug, now) else BugView.blockFrame(block, now).Position))
+				if math.abs(toYaw) > GAZE.behind then -- it went round behind him
+					g.bug, g.block, g.watchTill, bug, block, toYaw, toPitch = nil, nil, 0, nil, nil, 0, 0
+				end
+			end
+			local k = math.min(1, dt * (if g.fighting then 5 else 2.5)) -- how fast his head turns
+			g.yaw += (math.clamp(toYaw, -GAZE.yaw, GAZE.yaw) - g.yaw) * k
+			g.pitch += (math.clamp(toPitch, -GAZE.down, GAZE.up) - g.pitch) * k
+			headCF *= turn(keyed.neck, CFrame.Angles(0, g.yaw, 0) * CFrame.Angles(g.pitch, 0, 0))
+			if a.face then
+				a.face.watch = if bug or block then Vector2.new(toYaw - g.yaw, toPitch - g.pitch) else nil
+			end
+			wingCF = cf * turn(keyed.wingRoot, CFrame.Angles(-walk * (WALK.trail + WALK.flutter * math.cos(2 * a.step)), 0, 0))
+		end
 		if a.mesh then
 			a.mesh.Scale = a.meshScale * (1 + BREATH_SWELL * idle * (breath + 1) / 2)
 		end
@@ -559,7 +759,6 @@ RunService.PreRender:Connect(function(dt)
 		-- Looking around (standing, not fighting): runs through one of LOOKS now and then, the head turning about
 		-- the neck; walking or fighting it eases back to the front.
 		local look = a.look
-		local headCF = cf
 		if look then
 			if walk > 0.1 or (t >= 0 and t < 1.5) then
 				look.seq = nil
@@ -594,7 +793,8 @@ RunService.PreRender:Connect(function(dt)
 			local p = s.part
 			local at = if snail and snail.slime[p] then base * slither(s.rest.Position:Dot(snail.fwd), a.step, walk)
 				elseif snail and snail.shell[p] then ride
-				elseif look and look.parts[p] then headCF
+				elseif look and look.parts[p] or keyed and keyed.head[p] then headCF
+				elseif keyed and keyed.wings[p] then wingCF
 				elseif chest and chest.parts[p] then chestCF
 				else cf
 			table.insert(parts, p)
@@ -612,6 +812,15 @@ RunService.PreRender:Connect(function(dt)
 				-- forward and out a little with each breath. Every arm, weapon arm included, swings the same.
 				swing = math.sin(cyc) * 0.45 * limbWalk + 0.03 * idle * breath
 				bend = limbWalk * (0.1 + 0.12 * math.max(0, math.sin(cyc))) + 0.05 * idle * (breath + 1) / 2
+				if keyed then
+					local p = cyc / (2 * math.pi) - (if c.low then WALK.lowLag else 0)
+					local far = if c.low then WALK.lowArms else 1
+					swing = Walk.at(Walk.arm, 2, p) * far * walk + 0.03 * idle * breath
+					bend = Walk.at(Walk.arm, 3, p) * far * walk + 0.05 * idle * (breath + 1) / 2
+					if c.kind == "weapon" then -- the scepter stays near upright, carried clear of the ground
+						swing, bend = swing * WALK.staff + WALK.staffUp * walk, 0
+					end
+				end
 				if c.kind == "weapon" and a.timing then
 					-- Keyframed: the arm carries the branch on the back, folded; walking only rocks it a little.
 					-- Its attack is the pose swing below.
@@ -620,7 +829,7 @@ RunService.PreRender:Connect(function(dt)
 					swing, bend = 0, 0 -- held level, walking or firing; it only bobs (below)
 				elseif c.kind == "weapon" and a.gun then
 					swing, bend = swing * (1 - fade), bend * (1 - fade) -- held level while firing; gunKick slides it back
-				elseif c.kind == "weapon" then
+				elseif c.kind == "weapon" and not mace then
 					swing = swing * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
 					if a.overhead and swing > 0 then
 						swing *= 3 -- raised right up over his head
@@ -632,6 +841,34 @@ RunService.PreRender:Connect(function(dt)
 			-- the swaying shell).
 			local upperCF = (if c.kind == "leg" then ride else chestCF) * turn(c.pivot, CFrame.Angles(swing, 0, 0))
 			local lowerCF = if c.upper and c.lower then upperCF * turn(c.elbow, CFrame.fromAxisAngle(c.hinge, bend)) else upperCF
+			if c.ankle then
+				upperCF, lowerCF = legs * c.thigh, legs * c.shin
+			end
+			local maceCF, slide = nil, Vector3.zero
+			if blow and c.kind == "weapon" and c.upper and c.lower then
+				-- The hand goes where the swing has it and the elbow follows; the mace turns in his grip. All in the Body's
+				-- space, out of the walk's pose (or the last swing's) and back into it.
+				local _, grip = ends(c.lower, c.elbow)
+				local inv = cf:Inverse()
+				local upper0, lower0 = inv * upperCF, inv * lowerCF
+				local rest: Mace.Pose = { yaw = 0, lean = 0, hand = lower0 * grip - c.pivot, dir = lower0.YVector, slide = 0 }
+				local settle = smooth((now - a.swingAt - mace.move.back) / (mace.move.time - mace.move.back))
+				local p = Mace.mix(Mace.mix(mace.from or rest, blow, cocked), rest, settle)
+				p.yaw, p.lean = blow.yaw, blow.lean -- (the torso's, blended above)
+				mace.now = p
+				local held = (if mace.from then 1 else cocked) * (1 - settle)
+				local pole = (upper0 * c.elbow - c.pivot).Unit:Lerp(MACE_POLE, held)
+				local elbow, hand = Mace.elbow(p.hand, (c.elbow - c.pivot).Magnitude, (grip - c.elbow).Magnitude, pole)
+				local function along(from: Vector3, to: Vector3): CFrame
+					return CFrame.fromRotationBetweenVectors(from.Unit, to.Unit)
+				end
+				local fore = along(grip - c.elbow, hand - elbow)
+				local wrist = along(fore * Vector3.yAxis, p.dir) * fore
+				upperCF = cf * (CFrame.new(c.pivot) * along(c.elbow - c.pivot, elbow) * CFrame.new(-c.pivot))
+				lowerCF = cf * (CFrame.new(c.pivot + elbow) * fore * CFrame.new(-c.elbow))
+				maceCF = cf * (CFrame.new(c.pivot + hand) * wrist * CFrame.new(-grip))
+				slide = Vector3.yAxis * p.slide
+			end
 			if c.upper then
 				table.insert(parts, c.upper.part)
 				table.insert(cframes, upperCF * c.upper.rest)
@@ -644,7 +881,7 @@ RunService.PreRender:Connect(function(dt)
 				table.insert(parts, c.lower.part)
 				table.insert(cframes, lowerCF * c.lower.rest)
 			end
-			local gunCF = lowerCF
+			local gunCF = if c.ankle then legs * c.foot else lowerCF
 			if c.kind == "weapon" and a.gun then
 				local look = cf.LookVector
 				local back = Vector3.new(-look.X, 0, -look.Z)
@@ -657,10 +894,15 @@ RunService.PreRender:Connect(function(dt)
 			end
 			for _, s in c.extras do
 				table.insert(parts, s.part)
-				table.insert(cframes, gunCF * s.rest)
+				if maceCF and s.part.Name ~= "Cuff" then -- the cuff stays on the forearm; the hand doesn't slide with the shaft
+					local gripping = s.part.Name == "Hand" or s.part.Name == "Finger"
+					table.insert(cframes, if gripping then maceCF * s.rest else maceCF * (s.rest + slide))
+				else
+					table.insert(cframes, gunCF * s.rest)
+				end
 			end
 		end
-		local faceCF = cf
+		local faceCF = if keyed then headCF else cf
 		if a.timing then
 			-- The keyframed swing (PoseSwing) takes over each posed part from its walk or idle animation, blending
 			-- back out as it returns to idle. Every part remembers where it was, so a new swing starts from there.

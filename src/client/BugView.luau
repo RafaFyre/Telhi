@@ -585,6 +585,8 @@ local function meshFrame(b, now: number): (CFrame, Vector3)
 	return cf, Vector3.new(width, if wire then 0.6 else 1.2, depth)
 end
 
+BugView.blockFrame = meshFrame -- (block, now) -> the CFrame and size it covers: Strategic View picks and marks a king's blocks by it
+
 local function cardFrame(r, now: number): (CFrame, Vector3)
 	local t = math.min(now - r.at, STALE_BLOCK)
 	local x1, z1, x2, z2 = r.x1 + r.vx * t, r.z1 + r.vz * t, r.x2 + r.vx * t, r.z2 + r.vz * t

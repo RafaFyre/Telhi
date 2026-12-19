@@ -7,6 +7,8 @@
 --     it's beside or behind, and closes to contact once an enemy is within reach,
 --   - relieves a front block that has lost half its bugs with a fresh one from its file's queue and merges worn
 --     blocks in the queue, so the line holds,
+--   - as its troops gather, masses them (Config.Field.big and huge): a wing's files march in pairs, edge to edge, then
+--     the whole army as one block, led by the file nearest the enemy,
 --   - stands behind the middle of its line, stepping further back while enemies are near it.
 -- Terrain: a front block whose step would cross a clump takes that step along the way round it instead (Nav.luau).
 -- Then its tactics on surfaces (Tactics.luau): climbing shooters take roofs, and by an objective a few blocks go up.
@@ -27,6 +29,7 @@ for _, e in Config.Enemies do
 	GIRTH = math.max(GIRTH, e.girth or 0)
 end
 local ARRIVED = 4 -- a block this close to where it was sent is in place
+local ROW = F.size / F.files * F.spacing -- a block's depth: how far apart a mass's blocks queue
 local PITCH = (F.files - 1) * F.spacing + F.gap -- from one file's centre to the next
 
 local EMPTY = {}
@@ -256,7 +259,9 @@ end
 -- One front block's march: toward the nearest enemy it sees, else the nearest enemy block, else its wing's goal; a
 -- hero nearer than that draws it instead, at most its `worth` of blocks (heroes: Field.heroes points, `left` to go).
 -- Straight ahead, keeping the line, while that is ahead of the army; once it's beside or behind, toward it.
-local function advance(army, file, front, grids, hostileBlocks, heroes)
+-- pace (optional): the front leads a mass (march, below) at this speed, so it doesn't turn to square up to one enemy or
+-- round a clump: the whole mass would wheel with it.
+local function advance(army, file, front, grids, hostileBlocks, heroes, pace: number?)
 	if front.retreat then
 		return -- called back: marching to camp (Bugs.step)
 	end
@@ -300,12 +305,18 @@ local function advance(army, file, front, grids, hostileBlocks, heroes)
 	if ox * army.fx + oz * army.fz < math.abs(ox * army.fz - oz * army.fx) then
 		sx, sz = ox / len, oz / len
 	end
-	local step = front.speed * THINK
+	local hx, hz = sx, sz -- which way it faces
+	local step = (pace or front.speed) * THINK
 	if seen and d <= F.engage then
-		sx, sz = ox / len, oz / len -- squares up to the enemy it's fighting
+		sx, sz = ox / len, oz / len
+		if pace then
+			hx, hz = front.fx, front.fz
+		else
+			hx, hz = sx, sz -- squares up to the enemy it's fighting
+		end
 		step = math.min(step, d - F.contact)
 	end
-	front.fx, front.fz = sx, sz
+	front.fx, front.fz = hx, hz
 	if step > 0 then
 		local px, pz = front.tx + sx * step, front.tz + sz * step
 		if not Nav.clear(front.tx, front.tz, px, pz) then
@@ -315,7 +326,7 @@ local function advance(army, file, front, grids, hostileBlocks, heroes)
 			px, pz = Nav.along(front.plan, front.tx, front.tz, tx, tz, step)
 			local mx, mz = px - front.tx, pz - front.tz
 			local ml = math.sqrt(mx * mx + mz * mz)
-			if ml > 0.01 then
+			if ml > 0.01 and not pace then
 				front.fx, front.fz = mx / ml, mz / ml
 			end
 		end
@@ -330,6 +341,101 @@ local function place(k, front, back: number)
 	end
 	k.tx, k.tz = front.tx - front.fx * back, front.tz - front.fz * back
 	k.fx, k.fz = front.fx, front.fz
+end
+
+-- How massed a body of n troops is, having been `was`: 1 files on their own, 2 big blocks, 3 huge ones. It breaks up
+-- only once worn to half the size that massed it.
+local function massed(n: number, was: number): number
+	local now = if n >= F.huge then 3 elseif n >= F.big then 2 else 1
+	if was == 3 and n >= F.huge / 2 then
+		return 3
+	end
+	return if was >= 2 and n >= F.big / 2 then math.max(now, 2) else now
+end
+
+-- The army's files in the masses they march in, each left to right: pairs in a wing that's massed, all of them once the
+-- army is, else each on its own. Made again only when that changes, so a wheeling mass keeps its order.
+local function masses(army)
+	local all, byWing = 0, {}
+	for _, file in army.files do
+		local n = 0
+		if not file.regiment then
+			n = if file.front then #file.front.members else 0
+			for _, list in { file.queue, file.shooters } do
+				for _, k in list do
+					n += #k.members
+				end
+			end
+		end
+		all += n
+		byWing[file.wing] = (byWing[file.wing] or 0) + n
+	end
+	local now = { if massed(all, if army.massed then army.massed[1] else 1) == 3 then 3 else 1 }
+	for w in army.wings do
+		now[w + 1] = if now[1] == 3 then 3 else math.min(2, massed(byWing[w] or 0, if army.massed then army.massed[w + 1] else 1))
+	end
+	local same = army.massed ~= nil
+	for i, m in now do
+		same = same and army.massed[i] == m
+	end
+	if same then
+		return army.masses
+	end
+	army.massed, army.masses = now, {}
+	if now[1] == 3 then
+		local files, along = table.clone(army.files), {}
+		for i, file in files do
+			along[file] = file.z * army.fx - file.x * army.fz + i * 1e-3 -- (i: files on the same spot keep their order)
+		end
+		table.sort(files, function(a, b)
+			return along[a] < along[b]
+		end)
+		army.masses[1] = files
+		return army.masses
+	end
+	local last, lastWing = nil, nil
+	for _, file in army.files do
+		if last and #last == 1 and lastWing == file.wing and now[file.wing + 1] == 2 then
+			table.insert(last, file)
+		else
+			last, lastWing = { file }, file.wing
+			table.insert(army.masses, last)
+		end
+	end
+	return army.masses
+end
+
+-- A mass's march: the front nearest an enemy leads (the middle one while none sees any), at a pace the slowest can catch
+-- up with, and the others keep their places beside it.
+local function march(army, files, grids, hostileBlocks, heroes)
+	local lead, leadD, leadOff, slowest = nil, math.huge, math.huge, math.huge
+	for i, file in files do
+		local k = file.front
+		if k and not file.regiment and not k.retreat then
+			slowest = math.min(slowest, k.speed)
+			-- (one off after a priority bug, Field.think, leads only if nobody else can)
+			local d = if #files == 1 then 0 elseif k.pri then 1e9 else math.min(1e6, (nearest(grids, army.faction, k.tx, k.tz)))
+			local off = math.abs(i - (#files + 1) / 2)
+			if d < leadD or (d == leadD and off < leadOff) then
+				lead, leadD, leadOff = i, d, off
+			end
+		end
+	end
+	if not lead then
+		return
+	end
+	local front = files[lead].front
+	advance(army, files[lead], front, grids, hostileBlocks, heroes, if #files > 1 then slowest * 0.8 else nil)
+	for i, file in files do
+		if i ~= lead then
+			local k, right = file.front, (i - lead) * PITCH
+			-- (one with no front keeps its place too: its next one steps up there, not where the last one fell)
+			file.x, file.z = front.tx - front.fz * right, front.tz + front.fx * right
+			if k and not file.regiment and not k.retreat then
+				k.tx, k.tz, k.fx, k.fz = file.x, file.z, front.fx, front.fz
+			end
+		end
+	end
 end
 
 local function command(army, grids, hostileBlocks, heroes, now: number)
@@ -355,11 +461,18 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 				file.front.tx, file.front.tz = file.x, file.z
 			end
 		end
-		local front = file.front
-		if front then
+		if file.front then
 			relieve(file)
-			front = file.front
-			advance(army, file, front, grids, hostileBlocks, heroes)
+		end
+	end
+	local groups = masses(army)
+	for _, files in groups do
+		march(army, files, grids, hostileBlocks, heroes)
+	end
+	for _, file in army.files do
+		local front = file.front
+		if front and not file.regiment then
+			local close = army.massed[file.wing + 1] > 1 -- its queue closes up, edge to edge
 			file.x, file.z = front.tx, front.tz
 			cx, cz, n = cx + front.tx, cz + front.tz, n + 1
 			local back = 0
@@ -368,7 +481,7 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 				place(k, front, back)
 			end
 			for _, k in file.queue do
-				back += F.lineGap
+				back += if close then ROW else F.lineGap
 				place(k, front, back)
 			end
 		end
@@ -746,6 +859,22 @@ do
 	assert(file.front == fresh and file.queue[2] == worn, "Field: a worn front block should swap with a fit one")
 	local merged = prune({ fake(6, 20), fake(8, 20) })
 	assert(#merged == 1 and #merged[1].members == 14, "Field: two worn blocks should merge")
+
+	-- Masses: a wing of 3 files pairs up at `big`, stays so until half that, and the army closes up whole at `huge`.
+	local army = { fx = 0, fz = 1, wings = { {}, {} }, files = {} }
+	for i = 1, 6 do
+		army.files[i] = { wing = (i + 2) // 3, x = -i, z = 0, queue = {}, shooters = {} }
+	end
+	army.files[1].front = fake(F.big, F.big)
+	local m = masses(army)
+	assert(#m == 5 and #m[1] == 2 and m[1][2] == army.files[2], "Field: a big wing's files march in pairs")
+	army.files[1].front = fake(F.big / 2, F.big)
+	assert(masses(army) == m, "Field: worn, but not to half")
+	army.files[6].front = fake(F.huge, F.huge)
+	m = masses(army)
+	assert(#m == 1 and m[1][1] == army.files[1] and m[1][6] == army.files[6], "Field: a huge army is one mass, left to right")
+	army.files[6].front = nil
+	assert(#masses(army) == 5, "Field: worn below half, it breaks up")
 
 	-- Targets: the block in my lane beats a nearer one beside it; with none ahead, the nearest within reach.
 	local function at(faction: string, x: number, z: number)

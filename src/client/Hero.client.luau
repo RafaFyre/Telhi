@@ -225,14 +225,14 @@ local function ghostArc(root: BasePart)
 end
 
 -- Strike feedback, shown at once on this client: a sweeping arc in front of the hero and a swish. A keyframed
--- hero (Kett) gets no arc: its weapon is the real thing, swung by BugAnim.
+-- hero (Kett) or a mace (Mereum) gets no arc: its weapon is the real thing, swung by BugAnim.
 local function swingFx()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		return
 	end
-	if not Heroes.active(player).poses then
+	if not Heroes.active(player).poses and not Heroes.active(player).mace then
 		ghostArc(root)
 	end
 

@@ -1,0 +1,286 @@
+-- Consolidation: as a battle goes on and troops gather, blocks of Config.Field.size (20) near each other close up into
+-- big blocks (Field.big, 200), and big blocks into huge ones (Field.huge, 2000). A big or huge block (a unit) is a list
+-- of ordinary blocks standing edge to edge and marching as one, so everything that works on blocks of 20 (targets, live
+-- bugs, block math, snapshots) is unchanged. The General and the royal armies' generals (Wing) give orders to units;
+-- Field's armies mass their files instead (Field.luau), and Main merges players' platoon cards with Mass.gather.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage.Shared.Config)
+
+local F = Config.Field
+local SIZES = { F.big, F.huge } -- troops that make a unit of tier 2 and 3; tier 1 is a block on its own
+local COL = F.files * F.spacing -- one block's width in a unit, and its depth
+local ROW = F.size / F.files * F.spacing
+local TURN = math.cos(math.rad(30)) -- a unit keeps its facing until it's asked to turn further than this
+
+local Mass = {}
+
+-- Merges units ({ tier, n (troops), x, z, order? }) where enough of a tier stand within F.join of one of them: join(into,
+-- from) moves the troops over. One worn below half its tier's size drops a tier, so it's gathered up again. Units under a
+-- player's order stay as they are. Returns the units left.
+function Mass.gather(units, join: (any, any) -> ())
+	for _, u in units do
+		while u.tier > 1 and u.n < SIZES[u.tier - 1] / 2 do
+			u.tier -= 1
+		end
+	end
+	local merged = {}
+	for tier, size in SIZES do
+		for i, seed in units do
+			if merged[seed] or seed.tier ~= tier or seed.order then
+				continue
+			end
+			local set, n = {}, seed.n
+			for j = i + 1, #units do
+				if n >= size then
+					break
+				end
+				local o = units[j]
+				if not merged[o] and o.tier == tier and not o.order and (o.x - seed.x) ^ 2 + (o.z - seed.z) ^ 2 < F.join * F.join then
+					table.insert(set, o)
+					n += o.n
+				end
+			end
+			if n >= size then
+				for _, o in set do
+					merged[o] = true
+					join(seed, o)
+				end
+				seed.tier, seed.n = tier + 1, n
+			end
+		end
+	end
+	local left = {}
+	for _, u in units do
+		if not merged[u] then
+			table.insert(left, u)
+		end
+	end
+	return left
+end
+
+local function alive(k): boolean
+	return not k.gone and #k.members > 0
+end
+
+local function kindRank(k): number -- shields in front, shooters at the back
+	return if k.shield then 1 elseif k.ranged then 3 else 2
+end
+
+-- Worn blocks of a kind become one where they fit (the troops behind join the one in front).
+local function refill(blocks)
+	local last = {}
+	for _, k in blocks do
+		if alive(k) then
+			local rank = kindRank(k)
+			local to = last[rank]
+			if to and #to.members + #k.members <= F.size then
+				local members = k.members
+				k.members, k.dirty = {}, true -- Bugs.step drops the emptied block
+				for _, m in members do
+					if m.hp > 0 then
+						Mass.move(to, m)
+					end
+				end
+				to.started = math.max(to.started, #to.members)
+			else
+				last[rank] = k
+			end
+		end
+	end
+end
+
+-- Takes the fallen blocks out: those behind step up, and the last block fills the hole left at the back.
+local function closeUp(blocks, across: number)
+	local i = 1
+	while i <= #blocks do
+		if alive(blocks[i]) then
+			i += 1
+		else
+			local hole = i
+			while hole + across <= #blocks do
+				blocks[hole] = blocks[hole + across]
+				hole += across
+			end
+			local last = table.remove(blocks)
+			if hole <= #blocks then
+				blocks[hole] = last
+			end
+		end
+	end
+end
+
+local function usual(n: number): number -- blocks across: 10 stand 2 wide and 5 deep, 100 stand 5 wide and 20 deep
+	return math.ceil(math.sqrt(n) / 2)
+end
+
+local nextId = 0
+-- The units of an army's living blocks, each block on its own to begin with, consolidated. A unit: { id, tier, blocks
+-- (front rank first), across, n, x, z (its middle), fx, fz (as last placed), order? }; every block keeps its `unit`.
+function Mass.units(blocks): { any }
+	local units, seen = {}, {}
+	for _, k in blocks do
+		local u = k.unit
+		if not u then
+			nextId += 1
+			u = { id = nextId, tier = 1, blocks = { k }, across = 1 }
+			k.unit = u
+		end
+		if not seen[u] then
+			seen[u] = true
+			refill(u.blocks)
+			closeUp(u.blocks, u.across)
+			if #u.blocks > 0 then
+				u.n, u.x, u.z = 0, 0, 0
+				for _, b in u.blocks do
+					u.n += #b.members
+					u.x += b.cx / #u.blocks
+					u.z += b.cz / #u.blocks
+				end
+				table.insert(units, u)
+			end
+		end
+	end
+	local grown = {}
+	units = Mass.gather(units, function(into, from)
+		grown[into], grown[from] = true, nil
+		for _, k in from.blocks do
+			k.unit = into
+			table.insert(into.blocks, k)
+		end
+	end)
+	for u in grown do
+		refill(u.blocks)
+		closeUp(u.blocks, 1)
+		table.sort(u.blocks, function(a, b)
+			local ra, rb = kindRank(a), kindRank(b)
+			return if ra ~= rb then ra < rb else a.id < b.id
+		end)
+		u.across = usual(#u.blocks)
+	end
+	return units
+end
+
+function Mass.width(u): number
+	return math.min(u.across, #u.blocks) * COL
+end
+
+function Mass.depth(u): number
+	return math.ceil(#u.blocks / u.across) * ROW
+end
+
+-- Sends a unit to stand with its front rank centred on `at`, facing along unit (fx, fz).
+function Mass.place(u, at: Vector3, fx: number, fz: number)
+	if #u.blocks > 1 and u.fx and fx * u.fx + fz * u.fz > TURN then
+		fx, fz = u.fx, u.fz -- a deep block doesn't wheel for every small shift of the enemy
+	end
+	u.fx, u.fz = fx, fz
+	local across = math.min(u.across, #u.blocks)
+	for i, k in u.blocks do
+		local right, back = ((i - 1) % u.across - (across - 1) / 2) * COL, (i - 1) // u.across * ROW
+		k.tx, k.tz, k.fx, k.fz = at.X - fz * right - fx * back, at.Z + fx * right - fz * back, fx, fz
+	end
+end
+
+-- Units side by side on a front centred on `at`, facing (fx, fz), up to ten blocks' width to a row.
+function Mass.line(list, at: Vector3, fx: number, fz: number)
+	local i, back = 1, 0
+	while i <= #list do
+		local j, width, depth = i, 0, 0
+		while list[j] and (j == i or width + Mass.width(list[j]) <= 10 * COL) do
+			width += Mass.width(list[j]) + F.gap
+			depth = math.max(depth, Mass.depth(list[j]))
+			j += 1
+		end
+		local x = -width / 2
+		for n = i, j - 1 do
+			local w = Mass.width(list[n]) + F.gap
+			local right = x + w / 2
+			Mass.place(list[n], at + Vector3.new(-fz * right - fx * back, 0, fx * right - fz * back), fx, fz)
+			x += w
+		end
+		back += depth + F.lineGap
+		i = j
+	end
+end
+
+-- Units in a ring round `at`, facing out, wide enough to stand side by side and to keep their rear ranks `clear` of it.
+function Mass.ring(list, at: Vector3, clear: number)
+	local round, deep = 0, 0
+	for _, u in list do
+		round += Mass.width(u) + F.gap
+		deep = math.max(deep, Mass.depth(u))
+	end
+	local r, done = clear + math.max(round / (2 * math.pi), deep - ROW), 0
+	for _, u in list do
+		local w = Mass.width(u) + F.gap
+		local a = (done + w / 2) / round * 2 * math.pi
+		done += w
+		Mass.place(u, at + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r), math.cos(a), math.sin(a))
+	end
+end
+
+-- Takes the units of `free` nearest `at` until they number `need` troops, out of `free`. One at least, if there is one.
+function Mass.take(free, at: Vector3, need: number): { any }
+	local dist = {}
+	for _, u in free do
+		dist[u] = (u.x - at.X) ^ 2 + (u.z - at.Z) ^ 2
+	end
+	table.sort(free, function(a, b)
+		return dist[a] > dist[b] -- nearest last, to take them off the end
+	end)
+	local out, n = {}, 0
+	while #free > 0 and (n < need or #out == 0) do
+		local u = table.remove(free)
+		n += u.n
+		table.insert(out, u)
+	end
+	return out
+end
+
+-- Moves a bug into a block (Bugs.join; a stand-in during the self-check).
+function Mass.move(k, m)
+	table.insert(k.members, m)
+end
+
+-- Self-check (runs on server start).
+do
+	local function block(id: number, n: number, x: number, ranged: boolean?)
+		local k = { id = id, members = {}, started = n, cx = x, cz = 0, ranged = ranged }
+		for _ = 1, n do
+			table.insert(k.members, { hp = 1 })
+		end
+		return k
+	end
+	local blocks = {}
+	for i = 1, 9 do
+		blocks[i] = block(i, 20, 0, i == 1)
+	end
+	assert(#Mass.units(blocks) == 9, "Mass: 180 troops stay in blocks of 20")
+	blocks[10] = block(10, 20, F.join * 2)
+	assert(#Mass.units(blocks) == 10, "Mass: a block far off isn't counted in")
+	blocks[10].cx = 0
+	local units = Mass.units(blocks)
+	local big = units[1]
+	assert(#units == 1 and big.tier == 2 and big.n == 200 and big.across == 2, "Mass: ten blocks of 20 make a big one")
+	assert(big.blocks[10] == blocks[1], "Mass: shooters at the back")
+	Mass.place(big, Vector3.zero, 0, 1)
+	assert(big.blocks[1].tx == COL / 2 and big.blocks[2].tx == -COL / 2 and big.blocks[3].tz == -ROW, "Mass: 2 across, edge to edge")
+	local third = big.blocks[3]
+	big.blocks[1].members = {}
+	Mass.units(blocks)
+	assert(#big.blocks == 9 and big.blocks[1] == third, "Mass: the block behind steps up")
+	for i = 11, 110 do
+		blocks[i] = block(i, 20, 0)
+	end
+	units = Mass.units(blocks)
+	assert(units[1].tier == 3 and units[1].n >= F.huge, "Mass: big blocks make a huge one")
+	local two = { { tier = 2, n = 90, x = 0, z = 0 }, { tier = 1, n = 120, x = 0, z = 0 } }
+	two = Mass.gather(two, function() end)
+	assert(#two == 1 and two[1].tier == 2 and two[1].n == 210, "Mass: a worn big block is gathered up again")
+	two = Mass.gather({ { tier = 1, n = 120, x = 0, z = 0, order = {} }, { tier = 1, n = 120, x = 0, z = 0 } }, function() end)
+	assert(#two == 2, "Mass: units under orders aren't merged")
+end
+
+Mass.move = require(script.Parent.Bugs).join
+
+return Mass

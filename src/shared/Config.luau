@@ -94,6 +94,9 @@ return {
 	-- close to `contact`. A bug in a block leaves its place only for enemies it reaches within `leash` of it. New bugs
 	-- gather at their wing's muster point; a block marches off once full or after `formTime` seconds. Generals stand
 	-- `generalBack` behind the middle of their line, further back while an enemy is within `generalSafe`.
+	-- As a battle goes on, blocks of one army within `join` studs of each other consolidate into big blocks of `big` bugs,
+	-- and those into huge ones of `huge` (Mass.luau; Field.luau for armies in wings: a wing's files pair up at `big`, the
+	-- whole army marches as one at `huge`). One worn below half its size breaks up and is gathered again.
 	-- hitboxPad: on top of their Body sizes, how far apart enemy bugs keep (Bugs.step), so lines can't walk through.
 	-- The band plan (docs/band-plan.md): a block's band from its distance to the nearest hero (the server) or to your
 	-- camera (your client). edges: { enter, leave } studs for bands 2-5; past band 5's leave is band 6 (regiments).
@@ -111,7 +114,7 @@ return {
 	},
 
 	Field = {
-		size = 20, files = 10, spacing = 5, gap = 6,
+		size = 20, files = 10, spacing = 5, gap = 6, big = 200, huge = 2000, join = 300,
 		filesPerWing = 3, lineGap = 12, shootBack = 10,
 		relief = 0.5, fit = 0.6, engage = 8, contact = 3, leash = 10, formTime = 8,
 		generalBack = 25, generalSafe = 30, generalSpeed = 10,

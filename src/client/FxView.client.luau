@@ -317,6 +317,171 @@ function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 	end)
 end
 
+-- Torrent (the Ant King's Sovereign Gale): a wedge of energy tearing along the ground from `from`, where it's a
+-- point, to `to`, where it's `width` across, at `speed` studs a second. There its widest part
+-- stops dead for `lag` seconds, an impact frame, while the rest rushes on into it; then it all sinks. Rows of pyramid spikes shoot up as the front passes, swept back and fanned out,
+-- roll on after it, spreading; the middle leads. Each spike is a fat
+-- pale one with a thin green one through it that stands out at the tip. Rocks are torn up along it, in a green haze.
+-- Only CFrames change after a spike is made (it rises out of the ground), so all of it moves in one BulkMoveTo.
+local PALE, GREEN, ROCK = Color3.fromRGB(130, 255, 150), Color3.fromRGB(10, 220, 50), Color3.fromRGB(12, 62, 44)
+-- Its roar (Sounds/mereum_torrent.ogg, 2.9 seconds), "rbxassetid://..." once it's uploaded; "" is silent.
+local TORRENT_SOUND = ""
+local ROW, RISE, SINK = 6, 0.2, 0.35 -- studs between rows; seconds a spike takes to come up and to go down
+local WIDEST = 0.7 -- how far along the spikes that stand still at the end begin
+local DRIFT = 0.25 -- a spike rolls on at this share of the front's speed
+local spikes, rocks = {}, {}
+local freeQuarters: { BasePart }, freeRocks: { BasePart } = {}, {}
+
+-- A pyramid's four CornerWedgeParts, put round its base's middle: their tall corner is +X, -Z.
+local function pyramid(base: number, height: number, color: Color3, out)
+	for i = 0, 3 do
+		local p = table.remove(freeQuarters)
+		if not p then
+			p = Instance.new("CornerWedgePart")
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+			p.Material = Enum.Material.Neon
+		end
+		p.Size, p.Color = Vector3.new(base / 2, height, base / 2), color
+		table.insert(out, { p = p, at = CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(-base / 4, height / 2, base / 4) })
+	end
+end
+
+function Fx.torrent(from: Vector3, to: Vector3, width: number, lag: number, speed: number)
+	local dir = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local len = dir.Magnitude
+	if len < 1 then
+		return
+	end
+	dir = dir.Unit
+	local right = Vector3.new(-dir.Z, 0, dir.X)
+	local now, high, run = os.clock(), width * 0.8, len / speed
+	local stop = run + RISE -- when the last row is fully up
+	for row = 0, len // ROW do
+		local k = math.min(1, row * ROW / len) -- how far the wedge has opened here
+		local big = math.max(0.35, k) -- its spikes grow with it
+		for lane = -1, 1 do
+			local h = high * big * (if lane == 0 then 0.8 + math.random() * 0.3 else 0.45 + math.random() * 0.25)
+			if lane == 0 and row % 3 == 2 then
+				h *= 1.4 -- the great spikes standing out of it
+			end
+			local parts = {}
+			pyramid(width * 0.45 * big, h, PALE, parts)
+			pyramid(width * 0.2 * big, h * 1.3, GREEN, parts)
+			table.insert(spikes, {
+				parts = parts, h = h * 1.3, from = from, side = right * ((lane * 0.3 + (math.random() - 0.5) * 0.15) * width), dir = dir, len = len, speed = speed * DRIFT,
+				along = row * ROW, t0 = now + row * ROW / speed + math.abs(lane) * 0.04, stop = now + stop, lag = lag, phase = math.random() * 6,
+				lean = CFrame.Angles(0.45 + math.random() * 0.25, 0, -lane * (0.25 + math.random() * 0.2) + (math.random() - 0.5) * 0.4) * CFrame.Angles(0, math.random() - 0.5, 0),
+			})
+		end
+		for _ = 1, 3 do
+			local side = if math.random() < 0.5 then -1 else 1
+			table.insert(rocks, {
+				at = from + dir * (row * ROW) + right * (side * width * k * (0.35 + math.random() * 0.2)), t0 = now + row * ROW / speed,
+				v = dir * speed * 0.35 + right * (side * math.random() * 10) + Vector3.new(0, 25 + math.random() * 25, 0),
+				size = Vector3.new(1 + math.random() * 2, 1 + math.random() * 3, 1 + math.random() * 2), spin = math.random() * 8 - 4,
+			})
+		end
+	end
+	-- The haze, the light and the roar run with the front.
+	local y = Vector3.new(0, high * 0.3, 0)
+	local function over(p: Vector3): CFrame
+		return CFrame.lookAt(Surfaces.frame(0, p.X, p.Z, 0).Position + y, Surfaces.frame(0, p.X, p.Z, 0).Position + y + dir)
+	end
+	local head = fxPart(Vector3.new(4, high * 0.5, 4), over(from), GREEN)
+	head.Transparency = 1
+	local light = Instance.new("PointLight")
+	light.Color, light.Range, light.Brightness = GREEN, 60, 6
+	light.Parent = head
+	local haze = Instance.new("ParticleEmitter")
+	haze.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	haze.Color, haze.LightEmission, haze.LightInfluence = ColorSequence.new(GREEN), 1, 0
+	haze.Size, haze.Transparency = NumberSequence.new(width * 0.3, width * 0.6), NumberSequence.new(0.7, 1)
+	haze.Lifetime, haze.Speed, haze.Rate = NumberRange.new(0.5, 0.9), NumberRange.new(2, 8), 60
+	haze.Parent = head
+	if TORRENT_SOUND ~= "" then
+		local roar = Instance.new("Sound")
+		roar.SoundId, roar.Volume = TORRENT_SOUND, 1
+		roar.RollOffMode = Enum.RollOffMode.InverseTapered
+		roar.RollOffMinDistance, roar.RollOffMaxDistance = 40, 400
+		roar.Parent = head
+		roar:Play()
+	end
+	TweenService:Create(head, TweenInfo.new(run, Enum.EasingStyle.Linear), { CFrame = over(from + dir * len), Size = Vector3.new(width, high * 0.5, 4) }):Play()
+	task.delay(stop, function()
+		light.Brightness = 14 -- flares as it stops
+	end)
+	task.delay(stop + lag, function()
+		haze.Enabled = false
+		TweenService:Create(light, TweenInfo.new(SINK), { Brightness = 0 }):Play()
+	end)
+	Debris:AddItem(head, math.max(3, stop + lag + 1)) -- 3: the roar plays out after the wave is gone
+end
+
+local torrentParts, torrentFrames = {}, {} -- reused each frame
+RunService.Heartbeat:Connect(function()
+	if #spikes == 0 and #rocks == 0 then
+		return
+	end
+	local now = os.clock()
+	table.clear(torrentParts)
+	table.clear(torrentFrames)
+	for i = #spikes, 1, -1 do
+		local s = spikes[i]
+		local age = now - s.t0
+		local left = s.stop + s.lag + SINK - now
+		if left <= 0 then
+			for _, q in s.parts do
+				q.p.Parent = nil
+				table.insert(freeQuarters, q.p)
+			end
+			spikes[i] = spikes[#spikes]
+			spikes[#spikes] = nil
+		elseif age > 0 then
+			local up = 1 - (1 - math.min(1, age / RISE)) ^ 2 -- bursts out, then churns
+			local t = math.min(now, s.stop) -- it all freezes at the stop, but for the rush
+			up = math.min(up, left / SINK) - 0.05 + math.sin(t * 22 + s.phase) * 0.05
+			local d = math.min(s.len, s.along + s.speed * (t - s.t0))
+			if now > s.stop and s.along < s.len * WIDEST then
+				d += (s.len - d) * math.min(1, (now - s.stop) / s.lag) ^ 2
+			end
+			local p = s.from + s.dir * d + s.side * (d / s.len)
+			local at = Surfaces.frame(0, p.X, p.Z, 0).Position
+			local cf = CFrame.lookAt(at, at + s.dir) * s.lean * CFrame.new(0, (up - 1) * s.h - 1, 0) -- (- 1: no gap under it on a slope)
+			for _, q in s.parts do
+				if not q.p.Parent then
+					q.p.Parent = folder
+				end
+				table.insert(torrentParts, q.p)
+				table.insert(torrentFrames, cf * q.at)
+			end
+		end
+	end
+	for i = #rocks, 1, -1 do
+		local r = rocks[i]
+		local age = now - r.t0
+		if age > 0 then
+			local p = r.at + r.v * age - Vector3.new(0, 40 * age * age, 0)
+			local ground = Surfaces.ground(p.X, p.Z)
+			if not r.p then
+				r.y0 = Surfaces.ground(r.at.X, r.at.Z) - r.at.Y
+				r.p = table.remove(freeRocks) or fxPart(r.size, CFrame.new(), ROCK)
+				r.p.Material, r.p.Size, r.p.Parent = Enum.Material.Slate, r.size, folder
+			end
+			p += Vector3.new(0, r.y0, 0)
+			if p.Y < ground - 2 then
+				r.p.Parent = nil
+				table.insert(freeRocks, r.p)
+				rocks[i] = rocks[#rocks]
+				rocks[#rocks] = nil
+			else
+				table.insert(torrentParts, r.p)
+				table.insert(torrentFrames, CFrame.new(p) * CFrame.Angles(age * r.spin, age * r.spin * 1.3, age * 2))
+			end
+		end
+	end
+	workspace:BulkMoveTo(torrentParts, torrentFrames, Enum.BulkMoveMode.FireCFrameChanged)
+end)
+
 -- shortcut: a player joining mid-match doesn't see craters made before they came; send the live ones on join if it shows.
 local batchRemote = ReplicatedStorage:WaitForChild("FxBatch") :: RemoteEvent
 -- Effects past FAR from the camera aren't drawn (the server only culls by our focus, sent twice a second). Craters always
