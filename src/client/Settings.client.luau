@@ -123,16 +123,6 @@ end, false, Enum.KeyCode.Tab, Enum.KeyCode.ButtonSelect)
 game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
 -- ` normally toggles Roblox's backpack; hide it so ` is the strategic view's.
 game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
--- Clear Roblox's top bar: chat off, and the bar itself hidden (the Roblox button always stays; Roblox doesn't allow hiding it).
-game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.Chat, false)
-task.spawn(function()
-	for _ = 1, 20 do -- SetCore errors until the core scripts have registered it
-		if pcall(game:GetService("StarterGui").SetCore, game:GetService("StarterGui"), "TopbarEnabled", false) then
-			return
-		end
-		task.wait(0.5)
-	end
-end)
 -- Roblox's menu opening over ours (Esc) closes ours, so the two never stack.
 GuiService.MenuOpened:Connect(function()
 	setOpen(false)

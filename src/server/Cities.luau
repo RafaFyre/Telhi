@@ -93,6 +93,7 @@ local function teleportToCity(plr: Player, cityId: string)
 	local city = WorldMap.byId[cityId]
 	joining[plr] = true
 	joinResult:FireClient(plr, true, "Marching to " .. city.name .. "...")
+	Standing.flush(plr)
 	local ok, err = pcall(function()
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerAccessCode = accessCode(cityId)

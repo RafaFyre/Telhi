@@ -2,15 +2,18 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local CampaignRules = require(ReplicatedStorage.Shared.CampaignRules)
 local Config = require(ReplicatedStorage.Shared.Config)
+local Hills = require(ReplicatedStorage.Shared.Hills)
 local Nav = require(script.Parent.Nav)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local Remote = require(script.Parent.Remote)
 local Routes = require(script.Parent.Routes)
 
 local World = {}
 
--- Each ClumpNode part (placed with the Clump Tool plugin) becomes a random saved clump of its Type attribute,
+-- Each ClumpNode part (placed with the Clump Tool plugin) becomes a random saved clump (or rock, flower, grass) of its Type attribute,
 -- from Models/Clumps (the saved file) and ServerStorage.Clumps (saved in this place, not yet in a file), at a random
 -- turn. Hand-placed clumps are left as they are.
 function World.fillClumpNodes()
@@ -102,9 +105,22 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	end
 
 	-- Ground, ruins, clumps, the food stash and the hero spawn, in world coordinates.
-	local map = assert(World.takeMap("Onslaught", cityId), "no battle map to play (see the warning above)") -- every mode fights on it
+	-- Studio can't teleport to a city and makes its one map before you pick one, so there it's the start city's.
+	local from = cityId or (if RunService:IsStudio() then CampaignRules.START else nil)
+	local map = assert(World.takeMap("Onslaught", from), "no battle map to play (see the warning above)") -- every mode fights on it
+	if not cityId then
+		-- Studio can't teleport to a city, so a city's own map played there makes this that city's server: its battle
+		-- types (WorldMap.battles), name and landmark.
+		for _, city in WorldMap.list do
+			local own = ReplicatedStorage.Shared.Models.Maps.Onslaught:FindFirstChild(city.id)
+			if own and own:FindFirstChild(map.Name) then
+				ReplicatedStorage:SetAttribute("CityId", city.id)
+				ReplicatedStorage:SetAttribute("CityName", city.name)
+			end
+		end
+	end
 	map.Name = "Map"
-	-- Each map brings its own Terrain: a TerrainRegion named Terrain inside it, pasted at its Corner attribute (in
+	-- A map with Hills (Shared/Hills.luau) has them painted below. Else each map brings its own Terrain: a TerrainRegion named Terrain inside it, pasted at its Corner attribute (in
 	-- cells). A Terrain map has no Ground part (Surfaces.pack takes the ground's heights from Terrain only then).
 	-- To save it, select the map in Studio and run this in the command bar (it takes the Terrain under the map's box):
 	--   local m=game.Selection:Get()[1] local cf,s=m:GetBoundingBox() local lo,hi=(cf.Position-s/2)/4,(cf.Position+s/2)/4
@@ -124,26 +140,39 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	if ground then
 		map:PivotTo(map:GetPivot() - (ground.Position + Vector3.new(0, ground.Size.Y / 2, 0)))
 	end
-	map.Parent = workspace
-	World.fillClumpNodes()
 	-- The map is scenery: bugs are data, not physics. A part left unanchored (GlassView's fortress and towers) would be
-	-- a wall to Nav but no surface (Surfaces.pack skips loose parts), so nothing could climb it. Same thread as the
-	-- parenting above, so physics never steps it loose.
-	for _, p in map:GetDescendants() do
-		if p:IsA("BasePart") then
-			p.Anchored = true
+	-- a wall to Nav but no surface (Surfaces.pack skips loose parts), so nothing could climb it. Before the map is in
+	-- the world and before painting, which waits: physics must never step it loose.
+	local function anchor()
+		for _, p in map:GetDescendants() do
+			if p:IsA("BasePart") then
+				p.Anchored = true
+			end
 		end
 	end
+	anchor()
+	if Hills.of(map) then
+		local t = os.clock()
+		local over, worst, missed = Hills.paint(map)
+		print(("Telhi: hills painted, %.0f ms, %.2f studs too high on average, %.2f at worst"):format((os.clock() - t) * 1000, over, worst))
+		if missed > 0 then
+			warn("Telhi: couldn't measure the hills at", missed, "spots, so things may stand in the ground there")
+		end
+	end
+	map.Parent = workspace
+	World.fillClumpNodes()
+	anchor() -- the clumps just put in
 	local stash = map:FindFirstChild("FoodStash") :: BasePart?
 	Nav.fromMap(map, stash and stash.Position) -- after the clumps are in: they're the walls
 	-- Surfaces are made from the packed boxes here too, so the server and clients start from the same numbers.
 	local packed = Surfaces.pack(map)
-	local n, links, ms = Surfaces.fromPacked(packed)
+	local hills = map:FindFirstChild("Hills") :: StringValue?
+	local n, links, ms = Surfaces.fromPacked(packed, hills and hills.Value)
 	print(("Telhi: %d surfaces, %d links, %.0f ms, from %d boxes (%d KB)"):format(n, links, ms, buffer.readu32(packed, 1), buffer.len(packed) // 1024))
 	-- A client asks once it sees SurfaceSum, makes the same surfaces and checks they match (SurfaceView.client.luau).
 	local remote = Remote("Surfaces")
 	remote.OnServerEvent:Connect(function(plr)
-		remote:FireClient(plr, packed, Surfaces.list[1] and Surfaces.list[1].heights)
+		remote:FireClient(plr, packed, if hills then hills.Value else Surfaces.list[1] and Surfaces.list[1].heights)
 	end)
 	map:SetAttribute("SurfaceSum", Surfaces.sum())
 	local portals, routeMs = Routes.build() -- after Nav (its stash field) and the surfaces

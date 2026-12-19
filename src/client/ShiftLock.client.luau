@@ -59,6 +59,7 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 		and not player:GetAttribute("MenuOpen")
 		and not player:GetAttribute("ArmoryOpen") -- the armory needs a free cursor
 		and not player:GetAttribute("Strategic") -- Strategic View needs a free cursor
+		and not player:GetAttribute("Arriving") -- the arrival turns your hero and the camera
 		and not GuiService.MenuIsOpen
 		and not UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt)
 	setLocked(hum, want)

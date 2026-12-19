@@ -140,7 +140,7 @@ local function tryEnter(char: Model, root: BasePart, hum: Humanoid, dir: Vector3
 	for _, c in Surfaces.linksNear(t, u, v, 1.5) do
 		local w = Surfaces.list[c[1][5]]
 		if w.kind == Surfaces.WIRE then
-			local p = t.cf:PointToWorldSpace(Vector3.new(c[3], 0, c[4]))
+			local p = Surfaces.point(t, c[3], c[4])
 			local into = w.cf:PointToWorldSpace(Vector3.new(w.w / 2, 0, w.d / 2)) - p
 			local level = Vector3.new(into.X, 0, into.Z)
 			-- along the wire's way (a pole goes straight up: any step at its foot gets on)

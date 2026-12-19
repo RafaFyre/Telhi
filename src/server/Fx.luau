@@ -91,7 +91,8 @@ function Fx.streak(from: Vector3, to: Vector3, color: Color3)
 end
 
 -- Forking, flickering lightning bolt from `from` to `to`: a white-hot core in a glow of `color`. style "sharp": one
--- clean hard-angled zigzag instead; "dash": a fat beam with a star flash and speed streaks (FxView).
+-- clean hard-angled zigzag instead; "dash": a fat beam with a star flash and speed streaks; "dark": a
+-- black core in place of the white one (FxView).
 function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 	send("bolt", from, to, color, style or "") -- never nil: send() can't carry nil
 end

@@ -1,4 +1,4 @@
--- Main menu over the live map: title plate, a column of mode buttons, Settings and Credits underneath.
+-- Main menu over the live map: title plate, a centred column of mode buttons, Settings and Credits underneath.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
@@ -51,6 +51,11 @@ canvas.Parent = bg
 local aspect = Instance.new("UIAspectRatioConstraint")
 aspect.AspectRatio = 795 / 522
 aspect.Parent = canvas
+-- The same canvas centred on the screen, for the buttons; the title plate stays on the left one.
+local middle = canvas:Clone()
+middle.AnchorPoint = Vector2.new(0.5, 0)
+middle.Position = UDim2.fromScale(0.5, 0)
+middle.Parent = bg
 
 -- Flat menu: light title plate, yellow mode buttons, orange small buttons, dark lettering with an underline bar.
 local INK = Color3.fromRGB(30, 30, 30)
@@ -87,14 +92,14 @@ bar(titlePlate, 0.04, 0.58, 0.94, 0.08)
 label(titlePlate, "EMPIRES BIG & SMALL", UDim2.fromScale(0.9, 0.24), UDim2.fromScale(0.05, 0.71))
 
 -- One line for Quick Match progress and errors.
-local message = Ui.text(bg, "", UDim2.fromScale(0.5, 0.05), UDim2.fromScale(0.47, 0.9), Ui.WHITE, Enum.Font.GothamBold)
+local message = Ui.text(bg, "", UDim2.fromScale(0.32, 0.05), UDim2.fromScale(0.65, 0.9), Ui.WHITE, Enum.Font.GothamBold)
 message.TextXAlignment = Enum.TextXAlignment.Right
 
 local column = Instance.new("Frame")
 column.BackgroundTransparency = 1
 column.Size = UDim2.fromScale(0.3, 0.615)
-column.Position = UDim2.fromScale(0.01, 0.239)
-column.Parent = canvas
+column.Position = UDim2.fromScale(0.35, 0.239)
+column.Parent = middle
 local layout = Instance.new("UIListLayout")
 layout.Padding = UDim.new(0.044, 0)
 layout.SortOrder = Enum.SortOrder.LayoutOrder
@@ -230,15 +235,15 @@ local function smallButton(text: string, x: number, onClick: () -> ())
 	b.Text = ""
 	label(b, text, UDim2.fromScale(0.8, 0.42), UDim2.fromScale(0.1, 0.29))
 	b.Activated:Connect(onClick)
-	b.Parent = canvas
+	b.Parent = middle
 end
-smallButton("SETTINGS", 0.01, function()
+smallButton("SETTINGS", 0.3675, function()
 	(playerGui:WaitForChild("TelhiSettings"):WaitForChild("Open") :: BindableEvent):Fire()
 end)
 -- shortcut: placeholder credits card; fill in the real names.
 local credits = Instance.new("TextButton")
 credits.Size = UDim2.fromScale(0.3, 0.2)
-credits.Position = UDim2.fromScale(0.35, 0.4)
+credits.Position = UDim2.fromScale(0.69, 0.4) -- right of the column
 credits.BackgroundColor3 = Color3.fromRGB(232, 232, 232)
 credits.BorderSizePixel = 0
 credits.Text = ""
@@ -247,8 +252,8 @@ label(credits, "TELHI\nCredits coming soon", UDim2.fromScale(0.9, 0.8), UDim2.fr
 credits.Activated:Connect(function()
 	credits.Visible = false
 end)
-credits.Parent = canvas
-smallButton("CREDITS", 0.149, function()
+credits.Parent = middle
+smallButton("CREDITS", 0.5065, function()
 	credits.Visible = not credits.Visible
 end)
 

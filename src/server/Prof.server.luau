@@ -42,11 +42,12 @@ wrap(require(S.HeroBody), "HeroBody", "falls")
 wrap(require(S.Abilities), "Abilities", "use")
 wrap(require(S.Abilities), "Abilities", "shoot")
 wrap(require(S.Missions), "Missions", "tick")
--- What Bugs.step calls into (nested calls count in both)
+-- What Bugs.step calls into (nested calls count in both). Off unless ReplicatedStorage has the attribute ProfDeep when
+-- Play starts: these run tens of thousands of times a second, so timing each one costs more than most of them do.
 local Shared = game:GetService("ReplicatedStorage").Shared
 for name, mod in { Nav = require(S.Nav), Routes = require(S.Routes), Blocks = require(S.Blocks), Climb = require(Shared.Climb), Surfaces = require(Shared.Surfaces) } do
 	for k, v in mod do
-		if type(v) == "function" then
+		if type(v) == "function" and Shared.Parent:GetAttribute("ProfDeep") then
 			wrap(mod, name, k)
 		end
 	end

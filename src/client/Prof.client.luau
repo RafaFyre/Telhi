@@ -12,7 +12,8 @@ end)
 while true do
 	task.wait(5)
 	local rows = {}
-	for _, c in workspace:GetChildren() do
+	-- Counting walks every instance in the workspace, a hitch of its own: only with the attribute ProfDeep (server Prof).
+	for _, c in if game:GetService("ReplicatedStorage"):GetAttribute("ProfDeep") then workspace:GetChildren() else {} do
 		local n = #c:GetDescendants()
 		if n > 200 then
 			table.insert(rows, { c.Name, n })

@@ -7,14 +7,13 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Catalog = require(ReplicatedStorage.Shared.Armory)
+local ArmoryUi = require(script.Parent.ArmoryUi)
 
 local player = Players.LocalPlayer
 local buy = ReplicatedStorage:WaitForChild("ArmoryBuy") :: RemoteEvent
 
-local ORANGE = Color3.fromRGB(254, 159, 77)
-local BROWN = Color3.fromRGB(155, 74, 8)
-local INK = Color3.fromRGB(26, 26, 26)
-local FONT = Enum.Font.SourceSansBold
+local ORANGE, BROWN, INK, FONT = ArmoryUi.ORANGE, ArmoryUi.BROWN, ArmoryUi.INK, ArmoryUi.FONT
+local box, text = ArmoryUi.box, ArmoryUi.text
 local BATTLE = { Onslaught = true, QuickMatch = true }
 local SCREEN = 3 -- the mockup's screen starts 3 px in (its own border)
 
@@ -23,35 +22,6 @@ gui.Name = "Armory"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 5 -- over the HUD
 gui.Parent = player:WaitForChild("PlayerGui")
-
--- A flat box at mockup pixels x0..x1, y0..y1 (inclusive). Children of a box use coordinates relative to it.
-local function box(parent: Instance, x0: number, y0: number, x1: number, y1: number, color: Color3?, class: string?): GuiObject
-	local f = Instance.new(class or "Frame") :: GuiObject
-	f.Position = UDim2.fromOffset(x0, y0)
-	f.Size = UDim2.fromOffset(x1 - x0 + 1, y1 - y0 + 1)
-	f.BackgroundColor3 = color or ORANGE
-	f.BackgroundTransparency = if color == nil and class == nil then 1 else 0
-	f.BorderSizePixel = 0
-	if f:IsA("TextButton") then
-		f.Text = ""
-		f.AutoButtonColor = false
-	end
-	f.Parent = parent
-	return f
-end
-
-local function text(parent: Instance, value: string, size: number, align: Enum.TextXAlignment?): TextLabel
-	local t = Instance.new("TextLabel")
-	t.BackgroundTransparency = 1
-	t.Size = UDim2.fromScale(1, 1)
-	t.Text = value
-	t.TextColor3 = INK
-	t.Font = FONT
-	t.TextSize = size
-	t.TextXAlignment = align or Enum.TextXAlignment.Center
-	t.Parent = parent
-	return t
-end
 
 -- A triangle of 1 px rows, centred in its box: widths 2 to 14 over 10 rows, apex up or down (the mockup's arrows).
 local function arrow(parent: GuiObject, up: boolean)
@@ -131,8 +101,9 @@ end)
 
 -- Aisle tabs and the rule under them.
 local TABS = { { 11, 121 }, { 131, 269 }, { 280, 417 } }
+local TABS4 = { { 11, 104 }, { 115, 208 }, { 219, 312 }, { 323, 417 } } -- a section with four aisles (Base)
 local tabs = {}
-for i, span in TABS do
+for i, span in TABS4 do
 	local b = box(screen, span[1], 486, span[2], 532, ORANGE, "TextButton") :: TextButton
 	b.BorderColor3 = INK
 	b.BorderMode = Enum.BorderMode.Inset
@@ -142,22 +113,6 @@ box(screen, 11, 538, 425, 544, INK)
 
 local section, aisle = 1, 1
 local selected: { [string]: boolean } = {} -- item ids ticked for Buy?, kept across aisles and sections
-
--- One stroke of the check mark: a white bar with round ends from (x0, y0) to (x1, y1), th thick.
-local function stroke(parent: Instance, x0: number, y0: number, x1: number, y1: number, th: number)
-	local dx, dy = x1 - x0, y1 - y0
-	local f = Instance.new("Frame")
-	f.AnchorPoint = Vector2.new(0.5, 0.5)
-	f.Position = UDim2.fromOffset((x0 + x1) / 2, (y0 + y1) / 2)
-	f.Size = UDim2.fromOffset(math.sqrt(dx * dx + dy * dy) + th, th)
-	f.Rotation = math.deg(math.atan2(dy, dx))
-	f.BackgroundColor3 = Color3.new(1, 1, 1)
-	f.BorderSizePixel = 0
-	local round = Instance.new("UICorner")
-	round.CornerRadius = UDim.new(0.5, 0)
-	round.Parent = f
-	f.Parent = parent
-end
 
 local function owned(): { [string]: boolean }
 	local set = {}
@@ -171,7 +126,14 @@ local function draw()
 	local s = Catalog.sections[section]
 	sectionLabel.Text = s.name
 	for i, t in tabs do
-		t.label.Text = s.aisles[i]
+		local span = (if #s.aisles == 4 then TABS4 else TABS)[i]
+		t.button.Visible = span ~= nil
+		if span then
+			t.button.Position = UDim2.fromOffset(span[1], 486)
+			t.button.Size = UDim2.fromOffset(span[2] - span[1] + 1, 47)
+		end
+		t.label.TextSize = if #s.aisles == 4 then 22 else 24
+		t.label.Text = s.aisles[i] or ""
 		t.button.BorderSizePixel = if i == aisle then 2 else 0
 	end
 	for _, c in shop:GetChildren() do
@@ -193,8 +155,7 @@ local function draw()
 			-- The select box, 63 x 61 at x 33..95, 3 px below the card's top; a check mark when selected or owned.
 			local tick = box(shop, 10, top + 3, 72, top + 63, INK, "TextButton") :: TextButton
 			if selected[item.id] or have[item.id] then
-				stroke(tick, 19.6, 29.2, 30.6, 37, 4.2)
-				stroke(tick, 30.6, 37, 54.1, 16.4, 4.2)
+				ArmoryUi.check(tick, 1)
 			end
 			tick.Activated:Connect(function()
 				if not have[item.id] then
@@ -205,6 +166,9 @@ local function draw()
 			text(box(card, 15, 3, 298, 32), item.name, 26, Enum.TextXAlignment.Left)
 			text(box(card, 0, 3, 288, 32), if have[item.id] then "Owned" else item.cost .. " Coin", 26, Enum.TextXAlignment.Right)
 			box(card, 0, 30, 298, 36, INK) -- over the text, as the mockup's rules cut "Armory"'s y
+			if item.blurb then
+				text(box(card, 16, 33, 290, 62), item.blurb, 19, Enum.TextXAlignment.Left)
+			end
 			local col = 0
 			for _, k in Catalog.statOrder do
 				local v = item.stats[k]

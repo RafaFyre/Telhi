@@ -13,6 +13,7 @@
 -- Not ported (yet): cavalry and wedges, bait and pincer, morale, and the charge when a battle stalls.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
+local Rules = require(ReplicatedStorage.Shared.Rules)
 local Bugs = require(script.Parent.Bugs)
 local Nav = require(script.Parent.Nav)
 local Tactics = require(script.Parent.Tactics)
@@ -21,8 +22,14 @@ local F = Config.Field
 local ALLY = Config.AllyFaction
 local THINK = 1 -- seconds between a general's orders
 local SIGHT = 40 -- studs per cell of the enemy grid; a front block sees enemies in its 3x3 cells
+local GIRTH = 0 -- the widest unit's (the War Turtle's): how much further off its middle can be than its edge
+for _, e in Config.Enemies do
+	GIRTH = math.max(GIRTH, e.girth or 0)
+end
 local ARRIVED = 4 -- a block this close to where it was sent is in place
 local PITCH = (F.files - 1) * F.spacing + F.gap -- from one file's centre to the next
+
+local EMPTY = {}
 
 local Field = {}
 Field.armies = {} :: { any }
@@ -205,7 +212,7 @@ local function enemyGrid()
 	return grids
 end
 
--- The nearest enemy of `faction` to (x, z) within about SIGHT (the stash counts, edge not centre): distance, x, z.
+-- The nearest enemy of `faction` to (x, z) within about SIGHT (the stash and the fortress count, edge not centre): distance, x, z.
 local function nearest(grids, faction: string, x: number, z: number): (number, number?, number?)
 	local best2, bx, bz = math.huge, nil, nil
 	local cx, cz = x // SIGHT, z // SIGHT
@@ -237,12 +244,19 @@ local function nearest(grids, faction: string, x: number, z: number): (number, n
 			best, bx, bz = math.max(0, d), stash.pos.X, stash.pos.Z
 		end
 	end
+	if faction ~= ALLY then
+		local d, at = Bugs.nearFort(x, 0, z, math.min(best, SIGHT * 1.5))
+		if at then
+			best, bx, bz = d, at.X, at.Z -- blocks close up to its walls and stand there
+		end
+	end
 	return best, bx, bz
 end
 
--- One front block's march: toward the nearest enemy it sees, else the nearest enemy block, else its wing's goal.
+-- One front block's march: toward the nearest enemy it sees, else the nearest enemy block, else its wing's goal; a
+-- hero nearer than that draws it instead, at most its `worth` of blocks (heroes: Field.heroes points, `left` to go).
 -- Straight ahead, keeping the line, while that is ahead of the army; once it's beside or behind, toward it.
-local function advance(army, file, front, grids, hostileBlocks)
+local function advance(army, file, front, grids, hostileBlocks, heroes)
 	if front.retreat then
 		return -- called back: marching to camp (Bugs.step)
 	end
@@ -263,6 +277,18 @@ local function advance(army, file, front, grids, hostileBlocks)
 		if not tx then
 			local goal = army.wings[file.wing].goal
 			tx, tz = goal.X, goal.Z
+			best2 = (tx - front.tx) ^ 2 + (tz - front.tz) ^ 2
+		end
+		local hero = nil
+		for _, h in heroes do
+			local d2 = (h.x - front.tx) ^ 2 + (h.z - front.tz) ^ 2
+			if h.left > 0 and d2 < best2 then
+				best2, hero = d2, h
+			end
+		end
+		if hero then
+			hero.left -= 1
+			tx, tz = hero.x, hero.z
 		end
 	end
 	local ox, oz = tx - front.tx, tz - front.tz
@@ -306,7 +332,7 @@ local function place(k, front, back: number)
 	k.fx, k.fz = front.fx, front.fz
 end
 
-local function command(army, grids, hostileBlocks, now: number)
+local function command(army, grids, hostileBlocks, heroes, now: number)
 	for w, wing in army.wings do
 		for kind, k in wing.forming do
 			if #k.members > 0 and now - k.since > F.formTime then
@@ -333,7 +359,7 @@ local function command(army, grids, hostileBlocks, now: number)
 		if front then
 			relieve(file)
 			front = file.front
-			advance(army, file, front, grids, hostileBlocks)
+			advance(army, file, front, grids, hostileBlocks, heroes)
 			file.x, file.z = front.tx, front.tz
 			cx, cz, n = cx + front.tx, cz + front.tz, n + 1
 			local back = 0
@@ -361,18 +387,38 @@ local function command(army, grids, hostileBlocks, now: number)
 	end
 end
 
--- Heroes as points for grids: { x, z, root, worth, i }. worth: how many blocks may go for it at once (hp / 20,
+-- What a hero's attack is worth a second, on the scale of a block's strength.
+local function heroStrength(damage: number, cooldown: number): number
+	return damage / cooldown * F.heroHits
+end
+
+-- Heroes as points for grids: { x, z, root, worth, strength, i }. worth: how many blocks may go for it at once (hp / 20,
 -- docs/band-plan.md section 5). skipProving: leave out heroes in the Proving Grounds.
 function Field.heroes(skipProving: boolean?): { any }
 	local list = {}
 	for _, h in Bugs.heroes() do
 		if not (skipProving and h.mode == "ProvingGrounds") then
 			local p = h.root.Position
-			local hp = h.hero and h.hero.hp or 100
-			list[#list + 1] = { x = p.X, z = p.Z, root = h.root, worth = math.ceil(hp / 20), i = #list + 1 }
+			local hero = h.hero
+			local hp = hero and hero.hp or 100
+			local strength = if hero then heroStrength(hero.damage, if hero.gun then hero.gun.rate else Config.Hero.cooldown) else 0
+			list[#list + 1] = { x = p.X, z = p.Z, root = h.root, worth = math.ceil(hp / 20), strength = strength, i = #list + 1 }
 		end
 	end
 	return list
+end
+
+-- Creeps' worth of Telhi heroes (Bugs.heroes) already at a threat at `at`, so a general sends that many fewer.
+local COVER = 30 -- studs from it a hero counts
+function Field.heroCover(heroes, at: Vector3): number
+	local cover = 0
+	for _, h in heroes do
+		local p = h.root.Position
+		if h.hum and h.mode ~= "ProvingGrounds" and (p.X - at.X) ^ 2 + (p.Z - at.Z) ^ 2 < COVER * COVER then
+			cover += Config.General.heroWorth * h.hum.Health / h.hum.MaxHealth
+		end
+	end
+	return cover
 end
 
 -- Points ({ x, z, ... }) in cells of `size` studs. Anything within `size` of a point finds it in its own 3x3 cells,
@@ -415,11 +461,11 @@ end
 
 -- Targets (docs/band-plan.md section 5): generals pick what every block and loose bug fights, once a second, so no bug
 -- scans the area. A block gets the nearest enemy block or hero ahead in its own lane (PITCH wide, straight ahead),
--- else the nearest within REACH; a block of shooters the strongest (alive x damage) within its range, else the
--- nearest hero in range. A hero takes at most its `worth` of blocks, so a few go for it, not the whole line.
+-- else the nearest within REACH; a block of shooters the strongest block (alive x damage) or hero (heroStrength) within
+-- its range. The Swarm's own heroes (stats.hero) count as heroes too. A hero takes at most its `worth` of blocks,
+-- so a few go for it, not the whole line.
 -- Read by Bugs.step: a block's bugs choose among its target's 20 members, or go for its hero.
 local REACH = 80
-local EMPTY = {}
 local function cellsOf(blocks)
 	local cells = {}
 	for _, k in blocks do
@@ -451,16 +497,12 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 	local pri, priD2 = nil, reach2 -- a priority bug (Clash's engineers): before anything, unless a hero is on the block
 	local heroClose, heroNear2 = false, Config.Clash.heroNear ^ 2
 	local foeHeroes = heroCells and k.faction ~= ALLY
-	local function consider(e, ex: number, ez: number, isHero: boolean)
+	local function consider(e, ex: number, ez: number, str: number)
 		local ox, oz = ex - k.cx, ez - k.cz
 		local d2 = ox * ox + oz * oz
 		if range then
-			if isHero then
-				if d2 < nearD2 then
-					near, nearD2 = e, d2
-				end
-			elseif d2 < reach2 and strength(e) > strongest then
-				strong, strongest = e, strength(e)
+			if d2 < reach2 and str > strongest then
+				strong, strongest = e, str
 			end
 		else
 			local ahead = ox * k.fx + oz * k.fz
@@ -478,13 +520,13 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 			local key = gx * 100003 + gz
 			for _, e in cells[key] or EMPTY do
 				if e.faction ~= k.faction and not e.gone and #e.members > 0 then
-					consider(e, e.cx, e.cz, false)
+					consider(e, e.cx, e.cz, if range then strength(e) else 0)
 				end
 			end
 			if foeHeroes then
 				for _, h in heroCells[key] or EMPTY do
 					if (load[h] or 0) < h.worth then
-						consider(h, h.x, h.z, true)
+						consider(h, h.x, h.z, h.strength)
 					end
 					local ox, oz = h.x - k.cx, h.z - k.cz
 					heroClose = heroClose or ox * ox + oz * oz < heroNear2
@@ -494,11 +536,16 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 				for _, e in looseCells[key] or EMPTY do
 					if e.bug.faction ~= k.faction then
 						local ox, oz = e.x - k.cx, e.z - k.cz
-						local d2 = ox * ox + oz * oz
+						local d2 = Rules.edge2(ox * ox + oz * oz, e.bug.stats)
 						if d2 < looseD2 then
 							loose, looseD2 = e.bug, d2
 						end
-						if e.bug.stats.priority and d2 < priD2 then
+						-- (only a block with live bugs: numbers fight blocks, never a lone bug, Blocks.luau)
+						local s = e.bug.stats
+						if s.hero and k.hasLive and (load[e.bug] or 0) < math.ceil(s.hp / 20) then
+							consider(e.bug, e.x, e.z, heroStrength(s.damage, s.attackCooldown))
+						end
+						if s.priority and d2 < priD2 then
 							pri, priD2 = e.bug, d2
 						end
 					end
@@ -509,7 +556,11 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 	if pri and not heroClose then
 		return nil, pri -- Field.target: the block goes for it (k.pri)
 	end
-	return strong or inLane or near, loose
+	local best = strong or inLane or near
+	if best and best.stats then
+		return nil, best -- an enemy hero: a loose bug
+	end
+	return best, loose
 end
 
 -- A loose bug's target (a hero's creep, a stash-runner, a general): the nearest enemy block, loose bug or hero within
@@ -522,11 +573,14 @@ local function pickLoose(b, cells, looseCells, heroCells)
 	local function consider(e, ex: number, ez: number)
 		local dx, dz = ex - px, ez - pz
 		local d2 = dx * dx + dz * dz
+		if e.stats then
+			d2 = Rules.edge2(d2, e.stats)
+		end
 		if d2 < bestD2 then
 			best, bestD2 = e, d2
 		end
 	end
-	local cx, cz, span = px // SIGHT, pz // SIGHT, math.ceil(r / SIGHT)
+	local cx, cz, span = px // SIGHT, pz // SIGHT, math.ceil((r + GIRTH) / SIGHT)
 	for gx = cx - span, cx + span do
 		for gz = cz - span, cz + span do
 			local key = gx * 100003 + gz
@@ -557,7 +611,6 @@ function Field.target()
 			fielded[#fielded + 1] = k
 		end
 	end
-	local cells = cellsOf(fielded)
 	local heroCells = Field.grid(Field.heroes(), SIGHT)
 	local loose, points = {}, {}
 	for _, b in Bugs.list do
@@ -568,14 +621,38 @@ function Field.target()
 			end
 		end
 	end
-	local looseCells = Field.grid(points, SIGHT)
-	local load = {} -- hero point -> blocks sent at it
+	-- Per faction, only what isn't its own, so a bug deep in its own crowd doesn't read through every friend there.
+	local foesOf = {}
+	local function foes(faction: string)
+		local f = foesOf[faction]
+		if not f then
+			local ks, ps = {}, {}
+			for _, k in fielded do
+				if k.faction ~= faction then
+					ks[#ks + 1] = k
+				end
+			end
+			for _, p in points do
+				if p.bug.faction ~= faction then
+					ps[#ps + 1] = p
+				end
+			end
+			f = { cells = cellsOf(ks), loose = Field.grid(ps, SIGHT) }
+			foesOf[faction] = f
+		end
+		return f
+	end
+	local load = {} -- hero point, or enemy hero's bug -> blocks sent at it
 	for _, k in fielded do
 		local t, bug = nil, nil
 		if not (k.retreat or k.forming) then
-			t, bug = pickTarget(k, cells, heroCells, load, looseCells)
+			local f = foes(k.faction)
+			t, bug = pickTarget(k, f.cells, heroCells, load, f.loose)
 		end
 		k.foe = if t then nil else bug -- Bugs.step: its members go for this loose bug
+		if k.foe and k.foe.stats.hero then
+			load[k.foe] = (load[k.foe] or 0) + 1
+		end
 		k.pri = if not t and bug and bug.stats.priority then bug else nil -- Field.think marches it there
 		if t and t.root then
 			load[t] = (load[t] or 0) + 1
@@ -603,7 +680,8 @@ function Field.target()
 			b.rally, b.exact = if a.members then Vector3.new(a.cx, 0, a.cz) else Bugs.posOf(a), false
 			continue
 		end
-		local t = pickLoose(b, cells, looseCells, heroCells)
+		local f = foes(b.faction)
+		local t = pickLoose(b, f.cells, f.loose, heroCells)
 		if t and t.root then
 			b.foe, b.foeHero = nil, t.root
 		else
@@ -627,6 +705,10 @@ function Field.think()
 		end
 	end
 	local now = os.clock()
+	local heroes = Field.heroes(true)
+	for _, h in heroes do
+		h.left = h.worth
+	end
 	local pusher = Tactics.pusher(Field.armies) -- the army that goes up onto the objective's clump, if any
 	for _, army in Field.armies do
 		if not army.routed then
@@ -636,7 +718,7 @@ function Field.think()
 					table.move(list, 1, #list, #hostile + 1, hostile)
 				end
 			end
-			command(army, grids, hostile, now)
+			command(army, grids, hostile, if army.faction == ALLY then EMPTY else heroes, now)
 			Tactics.army(army, army == pusher) -- shooters onto roofs, and up onto the clump by an objective
 		end
 	end
@@ -684,6 +766,21 @@ do
 	local hc = Field.grid({ hero }, SIGHT)
 	assert(pickTarget(me, cellsOf({ me, ahead }), hc, {}) == hero, "Field: a hero in the lane")
 	assert(pickTarget(me, cellsOf({ me, ahead }), hc, { [hero] = 1 }) == ahead, "Field: a hero takes only its worth")
+	-- Shooters weigh a hero against a block by strength, and blocks weigh the Swarm's heroes the same way.
+	local guns = at("A", 0, 0)
+	guns.ranged, guns.members[1].stats = true, { damage = 4, attackCooldown = 1, range = 30 }
+	hero.strength = 100
+	assert(pickTarget(guns, cellsOf({ ahead }), hc, {}) == hero, "Field: shooters take a hero stronger than the block")
+	hero.strength = 10
+	assert(pickTarget(guns, cellsOf({ ahead }), hc, {}) == ahead, "Field: shooters take a block stronger than the hero")
+	local foe = { faction = "B", stats = { hero = true, hp = 20, damage = 30, attackCooldown = 1 } }
+	local lc = Field.grid({ { x = 0, z = 10, bug = foe } }, SIGHT)
+	me.hasLive = true
+	assert(select(2, pickTarget(me, cellsOf({ me, ahead }), nil, {}, lc)) == foe, "Field: an enemy hero in the lane")
+	assert(pickTarget(me, cellsOf({ me, ahead }), nil, { [foe] = 1 }, lc) == ahead, "Field: an enemy hero takes only its worth")
+	local halfHurt = { root = { Position = Vector3.new(10, 0, 0) }, hum = { Health = 50, MaxHealth = 100 } }
+	assert(Field.heroCover({ halfHurt }, Vector3.zero) == Config.General.heroWorth / 2, "Field: a half-hurt hero covers half")
+	assert(Field.heroCover({ halfHurt }, Vector3.new(90, 0, 0)) == 0, "Field: a hero far off covers nothing")
 	assert(Field.nearestIn(Field.grid({ hero }, 300), 300, 250, 10) == hero, "hero grid: found from the next cell")
 	assert(select(2, Field.nearestIn(Field.grid({ hero }, 300), 300, 900, 10)) == math.huge, "hero grid: none far off")
 end

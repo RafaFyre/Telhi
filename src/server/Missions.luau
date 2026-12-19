@@ -1,4 +1,4 @@
--- Missions (Config.Missions): objectives the Telhi play for, in Clash and the siege. Missions.start(id, host) sets one
+-- Missions (Config.Missions): objectives the Telhi play for, in Clash and the Onslaught match. Missions.start(id, host) sets one
 -- up and returns { text(), where() (what enemy heroes defend), step(dt) -> "done" | "failed" | nil, cleanup() }; the
 -- mode decides when to start them, how long they last and what they pay.
 -- host (the mode's table): { folder (where its parts go), camps: { Vector3 }, pois: { BasePart }, used: { [number]:
@@ -10,6 +10,8 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local Sides = require(ReplicatedStorage.Shared.Sides)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Nav = require(script.Parent.Nav)
@@ -20,12 +22,8 @@ local ALLY = Config.AllyFaction
 local rng = Random.new()
 
 local UNIT = {}
-local POOL = {} -- the Swarm's troops: everything but stash-runners, as in Carnage
 for _, e in Config.Enemies do
 	UNIT[e.name] = e
-	if not e.stashOnly then
-		table.insert(POOL, e)
-	end
 end
 local ENGINEER, HERO = assert(UNIT["Engineer Flea"]), assert(UNIT["Enemy Hero"])
 local CHAMPION = table.clone(HERO)
@@ -40,7 +38,6 @@ local TELHI, SWARM = Config.Flags.ally, Config.Flags.enemy
 
 local Missions = {}
 Missions.HERO = HERO
-Missions.POOL = POOL
 
 local function flatDist2(a: Vector3, b: Vector3): number
 	local dx, dz = a.X - b.X, a.Z - b.Z
@@ -53,7 +50,7 @@ local function part(host, name: string, pos: Vector3, size: Vector3, color: Colo
 	p.Name = name
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 	p.Size, p.Color, p.Material = size, color, Enum.Material.Neon
-	p.Position = pos + Vector3.new(0, size.Y / 2, 0)
+	p.Position = Vector3.new(pos.X, math.max(pos.Y, Surfaces.ground(pos.X, pos.Z)) + size.Y / 2, pos.Z)
 	p.Parent = host.folder
 	return p
 end
@@ -182,7 +179,7 @@ local function drop(cache, at: Vector3)
 		weld:Destroy()
 	end
 	cache.part.Anchored = true
-	cache.part.CFrame = CFrame.new(at.X, 1.5, at.Z)
+	cache.part.CFrame = CFrame.new(at.X, Surfaces.ground(at.X, at.Z) + 1.5, at.Z)
 	cache.carrier = nil
 end
 
@@ -208,7 +205,7 @@ function KINDS.stash(host)
 			return p.Position
 		end,
 		step = function()
-			mark.Position = Vector3.new(p.Position.X, mark.Size.Y / 2, p.Position.Z)
+			mark.Position = Vector3.new(p.Position.X, Surfaces.ground(p.Position.X, p.Position.Z) + mark.Size.Y / 2, p.Position.Z)
 			local heroes = Bugs.heroes() -- living heroes only
 			if cache.carrier then
 				for _, h in heroes do
@@ -419,7 +416,7 @@ function KINDS.assassinate(host)
 	local army = Field.army("Enemy", general, f.X, f.Z, { { at = pos + f * 20, goal = pos + f * 20, files = 1 } })
 	for _ = 1, m.guards do
 		local a, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 15)
-		Field.enlist(army, 1, Bugs.spawn("Enemy", Rules.pick(POOL, MS.tier, rng:NextNumber()), pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)))
+		Field.enlist(army, 1, Bugs.spawn("Enemy", Rules.pick(Sides.theirs.line, MS.tier, rng:NextNumber()), pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)))
 	end
 	arrow(host, general)
 	local aura2 = m.aura * m.aura

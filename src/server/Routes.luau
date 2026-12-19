@@ -31,6 +31,7 @@ local BUCKET = 16
 local nodes = {} -- { p (world), a, b (its two surfaces' ids), cost (to the stash), via, inside = { [surface id] = Vector3 } }
 local onSurface = {} -- surface id -> the portals on it, except the ground's
 local grounded = {} -- bucket -> the portals touching the ground
+local NONE = {}
 
 local function isGround(id: number): boolean
 	return Surfaces.list[id].kind == Surfaces.GROUND
@@ -84,9 +85,14 @@ local function hpop(heap)
 end
 
 -- Makes the portals and their costs, after Surfaces and Nav (with its stash) are made. Returns portals, ms.
-function Routes.build(): (number, number)
+-- from (optional): only those of surfaces `from` on, structures built during the match (Surfaces.add); they stand apart
+-- on the ground, so the other portals keep theirs.
+-- shortcut: the map's own portals keep costs from before the structure, off by the way round it; build again if they mislead.
+function Routes.build(from: number?): (number, number)
 	local t0 = os.clock()
-	nodes, onSurface, grounded = {}, {}, {}
+	if not from then
+		nodes, onSurface, grounded = {}, {}, {}
+	end
 	local heap = {}
 	local function push(c: number, n)
 		hpush(heap, c, n)
@@ -96,7 +102,10 @@ function Routes.build(): (number, number)
 	end
 	for _, s in Surfaces.list do
 		for _, l in s.links do
-			local p = s.cf:PointToWorldSpace(Vector3.new((l[1] + l[3]) / 2, 0, (l[2] + l[4]) / 2))
+			if from and s.id < from and l[5] < from then
+				continue
+			end
+			local p = Surfaces.point(s, (l[1] + l[3]) / 2, (l[2] + l[4]) / 2)
 			local n = { p = p, a = s.id, b = l[5], cost = math.huge }
 			n.inside = {}
 			table.insert(nodes, n)
@@ -145,6 +154,28 @@ function Routes.build(): (number, number)
 	return #nodes, (os.clock() - t0) * 1000
 end
 
+-- Forgets the portals of surfaces past the first `keep`: their structures are gone (Surfaces.trim).
+function Routes.trim(keep: number)
+	local function kept(list)
+		local out = {}
+		for _, n in list do
+			if n.a <= keep and n.b <= keep then
+				table.insert(out, n)
+			end
+		end
+		return out
+	end
+	nodes = kept(nodes)
+	for k, list in grounded do
+		grounded[k] = kept(list)
+	end
+	for id in onSurface do
+		if id > keep then
+			onSurface[id] = nil
+		end
+	end
+end
+
 -- Studs to the stash for a ground bug at (x, z) walking round: from the open ground nearest it.
 local function walk(x: number, z: number): number
 	local fx, fz = Nav.free(x, z)
@@ -162,7 +193,7 @@ function Routes.toStash(b): Vector3?
 		local here = Surfaces.frame(b.s, b.u, b.v, 0).Position
 		local sp = speedOf(b.s)
 		local best, bestC = nil, math.huge
-		for _, n in onSurface[b.s] or {} do
+		for _, n in onSurface[b.s] or NONE do
 			-- not a portal whose way on comes back across this surface (it only ties the one it leads to); back
 			-- down to the ground must save MARGIN, as climbing had to
 			local c = (n.p - here).Magnitude / sp + n.cost + (if n.ground then MARGIN else 0)
@@ -189,7 +220,7 @@ function Routes.toStash(b): Vector3?
 		local best = walk(b.x, b.z) - MARGIN
 		for bx = (b.x - REACH) // BUCKET, (b.x + REACH) // BUCKET do
 			for bz = (b.z - REACH) // BUCKET, (b.z + REACH) // BUCKET do
-				for _, n in grounded[bx * 65536 + bz] or {} do
+				for _, n in grounded[bx * 65536 + bz] or NONE do
 					local d = math.sqrt((n.p.X - b.x) ^ 2 + (n.p.Z - b.z) ^ 2)
 					-- in a clear line on the ground, not a wall's far side measured through it
 					if d < REACH and d + n.cost < best and Nav.clear(b.x, b.z, n.fx, n.fz) then
@@ -212,11 +243,6 @@ local SPACING = Config.Field.spacing
 
 function Routes.tick()
 	budget = BUDGET
-end
-
-local function groundY(): number
-	local g = Surfaces.list[1]
-	return if g and g.kind == Surfaces.GROUND then g.cf.Y else 0
 end
 
 local function touches(n, s: number): boolean
@@ -251,7 +277,7 @@ function Routes.route(from, goal: Vector3, gs: number, members: number): ({ any 
 	else
 		for bx = (from.x - ROUTE_NEAR) // BUCKET, (from.x + ROUTE_NEAR) // BUCKET do
 			for bz = (from.z - ROUTE_NEAR) // BUCKET, (from.z + ROUTE_NEAR) // BUCKET do
-				for _, n in grounded[bx * 65536 + bz] or {} do
+				for _, n in grounded[bx * 65536 + bz] or NONE do
 					local d = math.sqrt((n.fx - from.x) ^ 2 + (n.fz - from.z) ^ 2)
 					if d < ROUTE_NEAR and Nav.clear(from.x, from.z, n.fx, n.fz) then
 						reach(n, d, false)
@@ -287,7 +313,7 @@ function Routes.route(from, goal: Vector3, gs: number, members: number): ({ any 
 			reach(GOAL, c + d * (if Nav.clear(n.fx, n.fz, goal.X, goal.Z) then 1 else WALK_ROUND), n)
 		end
 		for _, x in { n.a, n.b } do
-			for _, m in onSurface[x] or {} do
+			for _, m in onSurface[x] or NONE do
 				if not closed[m] then
 					reach(m, c + legCost(x, (m.p - n.p).Magnitude), n)
 				end
@@ -326,7 +352,7 @@ function Routes.steer(k, dist: number, dt: number): boolean?
 		local l = s.cf:PointToObjectSpace(Vector3.new(k.tx, s.cf.Y, k.tz))
 		goal = s.cf:PointToWorldSpace(Vector3.new(math.clamp(l.X, 0.5, math.max(0.5, s.w - 0.5)), 0, math.clamp(l.Z, 0.5, math.max(0.5, s.d - 0.5))))
 	else
-		goal = Vector3.new(k.tx, groundY(), k.tz)
+		goal = Vector3.new(k.tx, Surfaces.ground(k.tx, k.tz), k.tz)
 	end
 	if k.s == 0 and (k.cx - goal.X) ^ 2 + (k.cz - goal.Z) ^ 2 > ROUTE_NEAR * ROUTE_NEAR then
 		k.route = nil

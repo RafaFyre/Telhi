@@ -1,14 +1,19 @@
 -- Faction standing and Onslaught saves (rules in Factions.luau). Each player has Factions.SAVES save slots, each with
--- its own standing with every faction and its own membership; loading another save swaps both. Saved in the
--- "Factions" DataStore. Clients read the attributes Save (slot number), Faction (id or nil) and Standing_<id>.
+-- its own standing with every faction, its own membership, its own warband (Shared/Warband.luau) and its own
+-- place on the world map (Shared/Travel.luau); loading another save swaps them all. Saved in the "Factions" DataStore. Clients read the attributes Save (slot number), Faction (id
+-- or nil), Standing_<id>, Warband and Trip (both JSON).
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 
 local Factions = require(ReplicatedStorage.Shared.Factions)
 local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Warband = require(ReplicatedStorage.Shared.Warband)
+local Progress = require(script.Parent.Progress)
+local Travel = require(ReplicatedStorage.Shared.Travel)
 
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Factions")
 if not okStore or game.GameId == 0 then
@@ -17,7 +22,7 @@ end
 
 local Standing = {}
 
--- plr -> { slot, slots, loaded }. loaded = false after a failed load: never save over data we couldn't read.
+-- plr -> { slot, slots, loaded, unsaved }. loaded = false after a failed load: never save over data we couldn't read.
 local profiles: { [Player]: any } = {}
 
 local function current(plr: Player)
@@ -29,6 +34,8 @@ local function sync(plr: Player)
 	local p, slot = profiles[plr], current(plr)
 	plr:SetAttribute("Save", p.slot)
 	plr:SetAttribute("Faction", slot.faction)
+	plr:SetAttribute("Warband", HttpService:JSONEncode(slot.warband))
+	plr:SetAttribute("Trip", HttpService:JSONEncode(slot.trip))
 	for _, f in Factions.list do
 		plr:SetAttribute("Standing_" .. f.id, slot.standing[f.id])
 	end
@@ -41,6 +48,7 @@ end
 local function save(plr: Player)
 	local p = profiles[plr]
 	if store and p and p.loaded then
+		p.unsaved = nil
 		local ok, err = pcall(store.SetAsync, store, "f_" .. plr.UserId, { slot = p.slot, slots = p.slots })
 		if not ok then
 			warn("Telhi: couldn't save " .. plr.Name .. "'s factions: " .. tostring(err))
@@ -50,7 +58,9 @@ end
 
 -- A saved slot, checked field by field; anything missing or wrong starts fresh.
 local function clean(saved): any
-	local slot = Factions.newSlot()
+	local slot: any = Factions.newSlot()
+	slot.warband = Warband.clean(typeof(saved) == "table" and saved.warband)
+	slot.trip = Travel.clean(typeof(saved) == "table" and saved.trip)
 	if typeof(saved) == "table" and typeof(saved.standing) == "table" then
 		for _, f in Factions.list do
 			local n = saved.standing[f.id]
@@ -87,13 +97,56 @@ function Standing.load(plr: Player)
 	end
 end
 
+-- The save slot plr is playing, nil until it's loaded. After changing it, commit.
+Standing.slot = current
+
+function Standing.commit(plr: Player)
+	sync(plr)
+	save(plr)
+end
+
+-- The same for changes that come in bursts (equipping creeps, picks on the world map): shown at once, saved together SAVE_AFTER seconds later.
+local SAVE_AFTER = 2
+function Standing.commitSoon(plr: Player)
+	sync(plr)
+	local p = profiles[plr]
+	if not p.unsaved then
+		p.unsaved = true
+		task.delay(SAVE_AFTER, function()
+			if profiles[plr] == p and p.unsaved then
+				save(plr)
+			end
+		end)
+	end
+end
+
+-- Saves now what commitSoon is still holding, so the server plr is off to doesn't load the old save. Yields.
+function Standing.flush(plr: Player)
+	if profiles[plr] and profiles[plr].unsaved then
+		save(plr)
+	end
+end
+
+-- A mission of this kind (Config.Missions) done on this server: it counts toward hiring for everyone in the battle.
+local BATTLE = { Onslaught = true, QuickMatch = true }
+function Standing.mission(kind: string)
+	for _, plr in Players:GetPlayers() do
+		local slot = current(plr)
+		if slot and BATTLE[plr:GetAttribute("Mode")] then
+			slot.warband.missions[kind] = (slot.warband.missions[kind] or 0) + 1
+			task.spawn(Standing.commit, plr)
+		end
+	end
+end
+
 -- May plr fight at this POI? A faction's home is members only.
 function Standing.canEnter(plr: Player, poi): boolean
 	return not poi.faction or plr:GetAttribute("Faction") == poi.faction
 end
 
--- A battle won on this server: everyone fighting it aids the faction whose home this city is, if any.
+-- A battle won on this server: it counts as battle experience (Progress), and everyone fighting it aids the faction whose home this city is, if any.
 function Standing.win()
+	Progress.win()
 	local poi = WorldMap.byId[ReplicatedStorage:GetAttribute("CityId") or ""]
 	if not poi or not poi.faction then
 		return
@@ -129,6 +182,7 @@ cmd.OnServerEvent:Connect(function(plr, action, arg)
 end)
 
 Players.PlayerRemoving:Connect(function(plr)
+	Standing.flush(plr)
 	profiles[plr] = nil
 end)
 

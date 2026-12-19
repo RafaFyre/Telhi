@@ -1,7 +1,8 @@
 -- Generals' tactics on surfaces (docs/mobility-plan.md step 8), once a second, after each general's own orders:
---   rooftop shooters: a block of climbing shooters takes the nearest free roof near where its general put it and
+--   rooftop shooters: a block of climbing shooters takes the nearest free roof near where its general put it (the
+--     General's guards man the fortress's ramparts from anywhere in their ring; never a roof with a turret on it) and
 --     holds it, shooting down with the high-ground reach (Bugs.step, Blocks),
---   shields to the alley: during a siege objective the stash's General sends its shield blocks to the narrowest
+--   shields to the alley: during an Onslaught objective the stash's General sends its shield blocks to the narrowest
 --     point on the ground way from the nearest enemy block to the objective, facing that enemy,
 --   up the wires: the attacking army nearest the objective sends a few queued melee blocks onto the roof of the clump
 --     next to it (Routes.route takes the wires when they're the quick way up).
@@ -19,6 +20,9 @@ local F = Config.Field
 local ALLY = Config.AllyFaction
 local ROOF_NEAR = 30 -- studs from where a shooter block would stand that it takes a roof
 local ROOF_KEEP = 45 -- studs it may drift from it before it gives the roof up
+local FORT_NEAR = 150 -- both, for a rampart of the fortress and a block guarding it (k.guard, General.luau)
+local ROOF_TOP = 30 -- studs over the ground: a shooter higher than this can't reach it (Config range x 1.5)
+local LEDGE = 20 -- studs: a roof this long with something standing on its middle still has ledges worth holding
 local ROOF_MIN = 6 -- studs a side a roof needs to hold a block
 local ROOF_HIGH = 4 -- studs over the ground a roof must stand to be high ground
 local OBJ_ROOF = 40 -- studs from an objective a clump's roof counts as next to it
@@ -30,17 +34,43 @@ local SIDE = 20 -- studs looked out to each side for the alley's walls
 local Tactics = {}
 
 local roofs, roofsOf = {}, nil
--- Roofs big and high enough to hold a block: { s, c (its centre, world) }, made again when the map is.
+-- Roofs big and high enough to hold a block: { s, c (where the block stands, world), key, high, fort }, made again when
+-- the map is. A big roof built on in the middle (the fortress's tiers) counts once for each side with an open ledge.
 local function roofList()
 	if roofsOf ~= Surfaces.list then
 		roofsOf, roofs = Surfaces.list, {}
-		local g = Surfaces.list[1]
-		local gy = if g and g.kind == Surfaces.GROUND then g.cf.Y else 0
+		local fort = Bugs.fort
+		local function add(s, side: number, u: number, v: number)
+			local c = s.cf:PointToWorldSpace(Vector3.new(u, 0, v))
+			local gy = Surfaces.ground(c.X, c.Z)
+			if c.Y - gy >= ROOF_HIGH then
+				table.insert(roofs, {
+					s = s, c = c, key = s.id * 8 + side, high = c.Y - gy,
+					fort = fort ~= nil and c.X >= fort.x0 and c.X <= fort.x1 and c.Z >= fort.z0 and c.Z <= fort.z1,
+				})
+			end
+		end
+		local function ledge(s, u: number, v: number): boolean -- ROOF_MIN square of open roof round (u, v)
+			for du = -2, 2, 2 do
+				for dv = -2, 2, 2 do
+					if Surfaces.at(s, u + du, v + dv) ~= 0 then
+						return false
+					end
+				end
+			end
+			return true
+		end
 		for _, s in Surfaces.list do
-			if s.kind == Surfaces.ROOF and s.w >= ROOF_MIN and s.d >= ROOF_MIN and Surfaces.at(s, s.w / 2, s.d / 2) == 0 then
-				local c = s.cf:PointToWorldSpace(Vector3.new(s.w / 2, 0, s.d / 2))
-				if c.Y - gy >= ROOF_HIGH then
-					table.insert(roofs, { s = s, c = c })
+			if s.kind == Surfaces.ROOF and s.w >= ROOF_MIN and s.d >= ROOF_MIN and not s.turret then
+				if Surfaces.at(s, s.w / 2, s.d / 2) == 0 then
+					add(s, 0, s.w / 2, s.d / 2)
+				elseif math.max(s.w, s.d) >= LEDGE then
+					local e = ROOF_MIN / 2
+					for side, p in { { s.w / 2, e }, { s.w / 2, s.d - e }, { e, s.d / 2 }, { s.w - e, s.d / 2 } } do
+						if ledge(s, p[1], p[2]) then
+							add(s, side, p[1], p[2])
+						end
+					end
 				end
 			end
 		end
@@ -52,12 +82,14 @@ local function flat2(a: Vector3, x: number, z: number): number
 	return (a.X - x) ^ 2 + (a.Z - z) ^ 2
 end
 
--- The roof nearest (x, z) within r that no one in `taken` holds.
-local function nearestRoof(x: number, z: number, r: number, taken)
-	local best, bestD2 = nil, r * r
+-- The roof nearest (x, z) within r (a rampart, for a `guard`, within FORT_NEAR) that shooters can fire from and no one in
+-- `taken` holds.
+local function nearestRoof(x: number, z: number, r: number, taken, guard: boolean?)
+	local best, bestD2 = nil, math.huge
 	for _, roof in roofList() do
 		local d2 = flat2(roof.c, x, z)
-		if d2 < bestD2 and not taken[roof.s.id] then
+		local reach = if guard and roof.fort then FORT_NEAR else r
+		if d2 < bestD2 and d2 < reach * reach and roof.high <= ROOF_TOP and not taken[roof.key] then
 			best, bestD2 = roof, d2
 		end
 	end
@@ -69,31 +101,31 @@ local function onto(k, roof, off: number, fx: number?, fz: number?)
 	local s = roof.s
 	local along = if s.w >= s.d then s.cf.XVector else s.cf.ZVector
 	local p = roof.c + along * off
-	k.ts, k.tx, k.tz = s.id, p.X, p.Z
+	k.ts, k.tx, k.tz, k.roof = s.id, p.X, p.Z, roof.key
 	if fx then
 		k.fx, k.fz = fx, fz
 	end
 end
 
 -- Shooter blocks (k.ranged, all climbers): onto the nearest free roof by where their general put them (k.tx, k.tz),
--- keeping the one they hold while it's still near. Others lose any roof. taken: roof id -> true, shared this pass.
+-- keeping the one they hold while it's still near. Others lose any roof. taken: roof key -> true, shared this pass.
 local function rooftops(blocks, taken)
 	for _, k in blocks do
 		if k.gone or k.retreat or k.forming or not (k.ranged and k.climbs) then
 			continue
 		end
-		local held = k.ts and Surfaces.list[k.ts]
 		local keep = nil
-		if held and not taken[k.ts] then
+		if k.ts and not taken[k.roof] then
 			for _, roof in roofList() do
-				if roof.s == held and flat2(roof.c, k.tx, k.tz) < ROOF_KEEP * ROOF_KEEP then
+				local far = if k.guard and roof.fort then FORT_NEAR else ROOF_KEEP
+				if roof.key == k.roof and flat2(roof.c, k.tx, k.tz) < far * far then
 					keep = roof
 				end
 			end
 		end
-		local roof = keep or nearestRoof(k.tx, k.tz, ROOF_NEAR, taken)
+		local roof = keep or nearestRoof(k.tx, k.tz, ROOF_NEAR, taken, k.guard)
 		if roof then
-			taken[roof.s.id] = true
+			taken[roof.key] = true
 			onto(k, roof, 0)
 		else
 			k.ts = nil
@@ -277,7 +309,13 @@ do
 	Surfaces.build({ { cf = CFrame.new(10, 5, 0), size = Vector3.new(8, 10, 8) } }, { cf = CFrame.new(0, -0.5, 0), size = Vector3.new(80, 1, 80) }, true, nil)
 	local roof = objectiveRoof(Vector3.new(0, 0, 0))
 	assert(roof and roof.s.kind == Surfaces.ROOF and math.abs(roof.c.Y - 10) < 0.01, "the clump's roof by the objective")
-	assert(nearestRoof(10, 0, ROOF_NEAR, { [roof.s.id] = true }) == nil, "a held roof isn't free")
+	assert(nearestRoof(10, 0, ROOF_NEAR, { [roof.key] = true }) == nil, "a held roof isn't free")
+	-- A 40 by 30 keep with a smaller tier on it: its middle is built on, so its ledges are the places to stand.
+	Surfaces.build({
+		{ cf = CFrame.new(0, 5, 0), size = Vector3.new(40, 10, 30) }, { cf = CFrame.new(0, 14, 3), size = Vector3.new(40, 8, 14) },
+	}, { cf = CFrame.new(0, -0.5, 0), size = Vector3.new(80, 1, 80) }, true, nil)
+	local front = nearestRoof(0, -20, ROOF_NEAR, {})
+	assert(front and math.abs(front.c.Z + 12) < 0.01 and math.abs(front.c.Y - 10) < 0.01, "the keep's front ledge")
 	Surfaces.list = saved
 end
 

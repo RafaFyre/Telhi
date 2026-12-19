@@ -122,6 +122,7 @@ type Anim = {
 	chest: { lean: number, swing: number, sway: number, tempo: number, parts: { [Instance]: boolean }, pivot: Vector3, up: Vector3, fwd: Vector3 }?,
 	snail: Snail?, snailFace: BugFace.Face?, look: Look?,
 	slam: PoseSwing.Timing?, move: PoseSwing.Timing?, -- the hero's slam, and the keyframed move playing (nil: its swing)
+	overhead: boolean?, -- its swing is the slow overhead blow of a hero without slam poses (Kingswrath)
 	parked: boolean?, -- a rig BugView took out of workspace.Bugs to reuse: kept, not animated
 }
 type Posed = { part: BasePart, row: PoseSwing.Row, last: CFrame, from: CFrame }
@@ -145,7 +146,7 @@ end
 
 -- A rotation about an axis through a point.
 local function turn(point: Vector3, rot: CFrame): CFrame
-	return CFrame.new(point) * rot * CFrame.new(-point)
+	return rot + (point - rot * point) -- rot is a pure rotation: one product, not two
 end
 
 -- A snail's slither at `along` studs forward of its Body, `walk` of the full sway, `step` into the stride.
@@ -410,9 +411,11 @@ local function track(m: Instance)
 		end
 	end
 	body:GetAttributeChangedSignal("Attack"):Connect(function()
+		a.overhead = nil
 		start(nil)
 	end)
 	body:GetAttributeChangedSignal("Slam"):Connect(function()
+		a.overhead = a.slam == nil
 		start(a.slam)
 	end)
 	anims[m] = a
@@ -468,6 +471,7 @@ for _, c in workspace:GetChildren() do
 end
 
 local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
+local index = {} -- part -> its entry, for the model being posed; reused too
 RunService.PreRender:Connect(function(dt)
 	local now = os.clock()
 	local p0 = now -- PROF
@@ -487,13 +491,13 @@ RunService.PreRender:Connect(function(dt)
 		if a.parked then
 			continue
 		end
-		if not a.root then -- (heroes always: they're few, and yours drives the camera)
-			local to = a.body.Position - eye
-			local d = to.Magnitude
-			if d > 12 and to:Dot(ahead) < cone * d then
-				a.last = a.body.Position -- so its speed doesn't jump when it comes back on screen
-				continue
-			end
+		-- (A hero's Body is placed here, so its root says where it is. Yours is always posed: it drives the camera.)
+		local to = (a.root or a.body).Position - eye
+		local d = to.Magnitude
+		local hidden = d > 12 and to:Dot(ahead) < cone * d
+		if hidden and not a.root then
+			a.last = a.body.Position -- so its speed doesn't jump when it comes back on screen
+			continue
 		end
 		local base = if a.root then a.root.CFrame * a.bodyRest else a.body.CFrame
 		local pos = base.Position
@@ -505,7 +509,7 @@ RunService.PreRender:Connect(function(dt)
 		local snail = a.snail
 		a.step += dt * 14 * walk * (if a.chest then a.chest.tempo elseif snail then 0.5 else 1) -- chest-first heroes, snails: their own pace
 		local limbWalk = if snail then 0 else walk -- a rider sits still on its snail
-		local t = now - a.swingAt
+		local t = (now - a.swingAt) * (if a.overhead then HIT / Config.OverheadWindup else 1)
 		-- Standing still, a hero with idle lines says one every Heroes.idleDelay seconds; walking restarts the wait.
 		if a.voice and a.voice.idle then
 			if walk > 0.1 then
@@ -516,6 +520,9 @@ RunService.PreRender:Connect(function(dt)
 				a.nextIdle = nil
 				playAt(a.body, a.voice.idle, 0.8)
 			end
+		end
+		if hidden and (a.root :: BasePart).Parent ~= Players.LocalPlayer.Character then
+			continue -- another hero off screen: it still walks and talks above, only its pose is skipped
 		end
 		-- The weapon arm eases out of its walking swing for the attack and back into it after.
 		local fade = if t >= 0 and t <= HIT + RECOVER then math.clamp(math.min(t, HIT + RECOVER - t) / 0.1, 0, 1) else 0
@@ -615,6 +622,9 @@ RunService.PreRender:Connect(function(dt)
 					swing, bend = swing * (1 - fade), bend * (1 - fade) -- held level while firing; gunKick slides it back
 				elseif c.kind == "weapon" then
 					swing = swing * (1 - fade) + (if a.ranged then recoilAngle(t) else swingAngle(t))
+					if a.overhead and swing > 0 then
+						swing *= 3 -- raised right up over his head
+					end
 					bend = bend * (1 - fade) + (if a.ranged then recoilBend(t) else swingBend(t))
 				end
 			end
@@ -655,7 +665,7 @@ RunService.PreRender:Connect(function(dt)
 			-- The keyframed swing (PoseSwing) takes over each posed part from its walk or idle animation, blending
 			-- back out as it returns to idle. Every part remembers where it was, so a new swing starts from there.
 			local timing = (a.move or a.timing) :: PoseSwing.Timing
-			local index = {}
+			table.clear(index)
 			for i = first, #parts do
 				index[parts[i]] = i
 			end

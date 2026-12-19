@@ -48,6 +48,9 @@ export type Face = {
 	mouth: CFrame?,
 	mouthW: number,
 	segs: { BasePart },
+	segAt: { CFrame }, -- the sticks' places off the Body, for the curve and slant they were last worked out at
+	segCurve: number,
+	segSlant: number,
 	talk: BasePart?,
 	talkMesh: SpecialMesh?,
 	talking: boolean,
@@ -95,7 +98,7 @@ function BugFace.new(m: Instance, body: BasePart, skip: Instance?): Face?
 		return best
 	end
 	local f: Face = {
-		body = body, pupils = {}, mouth = nil, mouthW = 0, segs = {}, talking = false,
+		body = body, pupils = {}, mouth = nil, mouthW = 0, segs = {}, segAt = {}, segCurve = math.huge, segSlant = math.huge, talking = false,
 		pose = table.clone(FACES.neutral), look = Vector2.zero, lookTo = Vector2.zero, lookAt = 0,
 		idle = "neutral", idleUntil = 0, hurtAt = -math.huge, seed = math.random() * 100,
 	}
@@ -163,10 +166,9 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 	end
 	local target = FACES[name :: string]
 	local k = math.min(1, dt * 12)
-	for _, key in KEYS do
-		(f.pose :: any)[key] += ((target :: any)[key] - (f.pose :: any)[key]) * k
-	end
 	local p = f.pose
+	p.curve += (target.curve - p.curve) * k -- only the mouth's: nothing draws the lids' (close, tilt, flat) yet
+	p.slant += (target.slant - p.slant) * k
 
 	-- Pupils dart to a new spot now and then; in a fight they hold straight ahead.
 	if fighting then
@@ -184,7 +186,8 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 
 	local mouth = f.mouth
 	if mouth and f.talk and f.talkMesh then
-		local talking = (f.body:GetAttribute("TalkUntil") or 0) > workspace:GetServerTimeNow()
+		local till = f.body:GetAttribute("TalkUntil")
+		local talking = till ~= nil and till > workspace:GetServerTimeNow()
 		if talking ~= f.talking then
 			f.talking = talking
 			f.talk.Transparency = if talking then 0 else 1
@@ -199,13 +202,19 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 			table.insert(parts, f.talk)
 			table.insert(cframes, cf * mouth)
 		else
-			local half, amp = f.mouthW / 2, f.mouthW * 0.3
+			if math.abs(p.curve - f.segCurve) + math.abs(p.slant - f.segSlant) > 0.01 then -- a settled mouth keeps its shape
+				f.segCurve, f.segSlant = p.curve, p.slant
+				local half, amp = f.mouthW / 2, f.mouthW * 0.3
+				for i = 1, SEGS do
+					local x0, x1 = -1 + 2 * (i - 1) / SEGS, -1 + 2 * i / SEGS
+					local y0, y1 = mouthY(p, x0) * amp, mouthY(p, x1) * amp
+					local mx, my = (x0 + x1) / 2 * half, (y0 + y1) / 2
+					f.segAt[i] = mouth * CFrame.new(mx, my, 0) * CFrame.Angles(0, 0, math.atan2(y1 - y0, (x1 - x0) * half))
+				end
+			end
 			for i, s in f.segs do
-				local x0, x1 = -1 + 2 * (i - 1) / SEGS, -1 + 2 * i / SEGS
-				local y0, y1 = mouthY(p, x0) * amp, mouthY(p, x1) * amp
-				local mx, my = (x0 + x1) / 2 * half, (y0 + y1) / 2
 				table.insert(parts, s)
-				table.insert(cframes, cf * mouth * CFrame.new(mx, my, 0) * CFrame.Angles(0, 0, math.atan2(y1 - y0, (x1 - x0) * half)))
+				table.insert(cframes, cf * f.segAt[i])
 			end
 		end
 	end

@@ -109,7 +109,7 @@ local lastShot, shoutReady = 0, 0
 
 local function playAt(id: string, x: number, z: number, volume: number, reach: number)
 	local a = Instance.new("Attachment")
-	a.Position = Vector3.new(x, 2, z) -- Terrain sits at the origin, so this is world space
+	a.Position = Vector3.new(x, Surfaces.ground(x, z) + 2, z) -- Terrain sits at the origin, so this is world space
 	local s = Instance.new("Sound")
 	s.SoundId, s.Volume = id, volume
 	s.RollOffMode = Enum.RollOffMode.InverseTapered
@@ -439,7 +439,9 @@ local function spotOf(b, slot: number, now: number): (number, number, number)
 	local x, z = blockXZ(b, now)
 	local c = b.spots
 	if not c or c.list ~= Surfaces.list or c.x ~= x or c.z ~= z or c.facing ~= b.facing or c.s ~= b.s then
-		c = { list = Surfaces.list, x = x, z = z, facing = b.facing, s = b.s }
+		c = c or {}
+		table.clear(c) -- a marching block comes here every move: the same table again, not a new one
+		c.list, c.x, c.z, c.facing, c.s = Surfaces.list, x, z, b.facing, b.s
 		b.spots = c
 	end
 	local i = slot * 3
@@ -577,6 +579,8 @@ local function meshFrame(b, now: number): (CFrame, Vector3)
 	local cf = CFrame.lookAt(Vector3.new(cx, 0.6, cz), Vector3.new(cx + fx, 0.6, cz + fz))
 	if s and s.kind ~= Surfaces.GROUND then
 		cf = s.cf * cf -- in its surface's plane (shortcut: a slab doesn't bend over an edge as its members do)
+	else -- on the ground, leaning as its slope does
+		cf = Surfaces.frame(0, cx, cz, 0) * CFrame.new(-cx, 0, -cz) * cf
 	end
 	return cf, Vector3.new(width, if wire then 0.6 else 1.2, depth)
 end
@@ -587,7 +591,7 @@ local function cardFrame(r, now: number): (CFrame, Vector3)
 	local mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
 	local len = math.max(4, math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2))
 	local along = if len > 4 then Vector3.new(x2 - x1, 0, z2 - z1).Unit else Vector3.xAxis
-	local at = Vector3.new(mx, 2.5, mz)
+	local at = Vector3.new(mx, Surfaces.ground(mx, mz) + 2.5, mz)
 	-- shortcut: stands along its front line, not turned to the camera as the plan has it.
 	return CFrame.fromMatrix(at, along, Vector3.yAxis), Vector3.new(len, 5, 0.2)
 end
@@ -683,7 +687,7 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 				volleysLeft -= 1
 				local ax, az = placeOf(from, math.random(1, math.max(1, from.alive)), now)
 				local bx, bz = placeOf(at, math.random(1, math.max(1, at.alive)), now)
-				tracer(Vector3.new(ax, 2, az), Vector3.new(bx, 1.5, bz))
+				tracer(Vector3.new(ax, Surfaces.ground(ax, az) + 2, az), Vector3.new(bx, Surfaces.ground(bx, bz) + 1.5, bz))
 			end
 			attackSound(looks[v.kind] or looks[1], from.x, from.z, false, now)
 		end
@@ -723,7 +727,9 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 			end
 			BugView.bugs[id] = v
 			claim(v)
-			takeDot(v) -- the next tier pass may promote it
+			if not looks[kind].stats.girth then
+				takeDot(v) -- the next tier pass may promote it
+			end
 		else
 			local qx, qz, qh = glide(v, now)
 			if s ~= v.s then
@@ -944,7 +950,7 @@ local function sortTiers()
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hx, hz = if root then root.Position.X else math.huge, if root then root.Position.Z else math.huge
 	local now = os.clock()
-	local order, dist = {}, {}
+	local live, laid, dist = {}, {}, {} -- live bugs, and layout entries: those rank after every live one, never a rig
 	table.clear(bumpable)
 	for id, v in BugView.bugs do
 		local p = BugView.position(v, now)
@@ -961,27 +967,35 @@ local function sortTiers()
 				continue
 			end
 		end
+		if looks[v.kind].stats.girth then
+			continue -- a War Turtle: WarTurtles.client draws it, and it's solid
+		end
 		local d = p - cam
 		-- A rig holds against flipbooks and a flipbook against dots by KEEP (squared distances, so rigs' KEEP^2).
 		dist[v] = d:Dot(d) * (if v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
 		-- Off-screen bugs rank after every visible one, so they can't take the rig and flipbook slots.
-		if not onScreen(cf, tanY, aspect, p) then
+		v.off = not onScreen(cf, tanY, aspect, p) -- its card isn't moved meanwhile (Heartbeat below)
+		if v.off then
 			dist[v] += 1e12
 		end
-		if v.layout then
-			dist[v] += 1e13 -- after every live bug: never a rig
-		end
-		order[#order + 1] = v
+		local list = if v.layout then laid else live
+		list[#list + 1] = v
 		local bx, bz = p.X - hx, p.Z - hz
 		if bx * bx + bz * bz < BUMP_NEAR * BUMP_NEAR then
 			bumpable[#bumpable + 1] = v
 		end
 	end
-	if #order > RIGS then
-		table.sort(order, function(a, b)
-			return dist[a] < dist[b]
-		end)
+	local function nearer(a, b)
+		return dist[a] < dist[b]
 	end
+	-- Each list is sorted only if a tier's cut falls inside it.
+	if #live > RIGS then
+		table.sort(live, nearer)
+	end
+	if #live < RIGS + FLIPS and #live + #laid > RIGS + FLIPS then
+		table.sort(laid, nearer)
+	end
+	local order = table.move(laid, 1, #laid, #live + 1, live)
 	for rank, v in order do
 		local want = if rank <= RIGS and not v.layout then "rig" elseif rank <= RIGS + FLIPS and looks[v.kind].frames then "flip" else "dot"
 		local have = if v.model then "rig" elseif v.flip then "flip" else "dot"
@@ -1013,11 +1027,14 @@ RunService.Heartbeat:Connect(function()
 	table.clear(parts)
 	table.clear(cframes)
 	local look = camCF.LookVector
-	local moveDots = now >= dotAt or look:Dot(dotLook) < 0.999 -- turning the camera re-faces the sprites at once
+	-- Turning the camera re-faces the sprites at once, off-screen ones too; else those wait until they're on screen.
+	local turnDots = look:Dot(dotLook) < 0.999
+	local moveDots = now >= dotAt or turnDots
 	if moveDots then
 		dotAt, dotLook = now + DOT_RATE, look
 	end
-	local moveFlips = now >= flipAt or look:Dot(flipLook) < 0.999
+	local turnFlips = look:Dot(flipLook) < 0.999
+	local moveFlips = now >= flipAt or turnFlips
 	if moveFlips then
 		flipAt, flipLook = now + FLIP_RATE, look
 	end
@@ -1029,13 +1046,13 @@ RunService.Heartbeat:Connect(function()
 			cframes[#cframes + 1] = rigFrame(v, now)
 		elseif v.flip then
 			flips += 1
-			if moveFlips then
+			if moveFlips and (turnFlips or not v.off) then
 				local p = BugView.position(v, now) -- once, for both its cell and its place
 				showCell(v, now, p)
 				parts[#parts + 1] = v.flip
 				cframes[#cframes + 1] = CFrame.new(p) * camRot
 			end
-		elseif moveDots and v.dot then
+		elseif moveDots and v.dot and (turnDots or not v.off) then
 			parts[#parts + 1] = v.dot
 			cframes[#cframes + 1] = dotFrame(v, now)
 		end

@@ -50,7 +50,7 @@ local function writeLive(buf: buffer, at: number, r)
 	buffer.writei16(buf, at + 6, quarter(r.z))
 	buffer.writeu8(buf, at + 8, math.clamp(math.ceil(r.hp * 255), 1, 255))
 	buffer.writeu8(buf, at + 9, r.attacks % 256)
-	buffer.writeu8(buf, at + 10, math.clamp(math.round(r.h * 2), 0, 255))
+	buffer.writeu8(buf, at + 10, math.clamp(math.round((r.h + 8) * 2), 0, 255))
 	buffer.writeu16(buf, at + 11, r.block)
 	buffer.writeu8(buf, at + 13, math.clamp(r.slot, 0, 255))
 end
@@ -59,7 +59,8 @@ local function readLive(buf: buffer, at: number)
 	return {
 		id = buffer.readu16(buf, at), kind = buffer.readu8(buf, at + 2), owner = o % 128, ally = o >= 128,
 		x = buffer.readi16(buf, at + 4) / 4, z = buffer.readi16(buf, at + 6) / 4, hp = buffer.readu8(buf, at + 8) / 255,
-		attacks = buffer.readu8(buf, at + 9), h = buffer.readu8(buf, at + 10) / 2,
+		attacks = buffer.readu8(buf, at + 9), h = buffer.readu8(buf, at + 10) / 2 - 8, -- from 8 studs underground (burrowing) to 119 up
+	
 		block = buffer.readu16(buf, at + 11), slot = buffer.readu8(buf, at + 13),
 	}
 end

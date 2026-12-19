@@ -86,6 +86,11 @@ function Rules.lanchesterHalf(A0: number, B0: number, a: number, b: number, cap:
 	return hi
 end
 
+-- Squared distance to a unit's edge from that to its middle: only the War Turtle's `girth` makes a difference.
+function Rules.edge2(d2: number, stats): number
+	return if stats.girth then math.max(0, math.sqrt(d2) - stats.girth) ^ 2 else d2
+end
+
 -- Onslaught: the attacking army for wave w (Config.War).
 function Rules.attackers(wave: number, war): number
 	return war.attackers + war.attackersPerWave * (wave - 1)
@@ -128,6 +133,7 @@ function Rules.rush(r, now: number): number
 end
 
 function Rules.selfTest()
+	assert(Rules.edge2(400, {}) == 400 and Rules.edge2(400, { girth = 15 }) == 25 and Rules.edge2(9, { girth = 15 }) == 0, "edge")
 	assert(Rules.damage(25, 0, 0, 0) == 25, "no armor")
 	assert(Rules.damage(6, 0, 4, 0) == 2, "light armor soaks damage")
 	assert(Rules.damage(6, 4, 4, 0) == 6, "armor piercing cancels light armor")

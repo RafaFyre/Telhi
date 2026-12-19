@@ -21,7 +21,7 @@ moves to a closer band at the edge's distance and back out only past edge + marg
 
 ## 1. Blocks are the truth
 
-Every bug belongs to a block, always: enemy armies, Carnage, siege camps, the General's creeps and each hero's
+Every bug belongs to a block, always: enemy armies, Carnage, Onslaught camps, the General's creeps and each hero's
 creeps. Comrades makes platoons, and the stash's creep waves fill platoons. A bug outside a block (a hero's loose
 creep today) becomes a block of one.
 
@@ -144,7 +144,8 @@ Bugs stop searching for targets on their own. Generals do it for their blocks.
 - **Assigning targets.** A front block gets the nearest enemy block in its own file's lane (a lane is `Field.PITCH`
   wide, straight ahead). If its lane is empty, it gets the nearest enemy within 80 studs. A hero inside a lane counts
   as a target worth `hero hp / 20` blocks, so a few blocks go for a hero, not the whole line. Shooters take the
-  strongest enemy block in range.
+  strongest enemy block or hero in range. The Swarm's own heroes are targets the same way, and a line that sees no
+  enemy marches on a hero nearer than any block or its goal.
 - **What's left in `Bugs.step`.** Only live bugs, choosing among 20 members. Its 3×3 grid scan for the nearest enemy
   goes; the hitbox grid stays.
 
@@ -241,7 +242,7 @@ Every look is drawn from pools of parts made once and reused (no `Instance.new` 
 | `src/shared/Rules.luau` | Lanchester solve and the block melee and volley formulas, with self-checks |
 | `src/server/Bugs.luau` | live bugs only; going live and back; targets from orders; hits on block members |
 | `src/server/Field.luau`, `General.luau` | attack orders and lane targeting; heroes as targets |
-| `src/server/Director.luau` | spawns blocks, not bugs; Carnage and sieges spawn whole armies as blocks (no `fieldCap` needed) |
+| `src/server/Director.luau` | spawns blocks, not bugs; Carnage and Onslaught matches spawn whole armies as blocks (no `fieldCap` needed) |
 | `src/server/Abilities.luau`, `Main.server.luau` | hits and abilities reach block members; Comrades and creep waves fill platoons |
 | `src/shared/BugNet.luau` | the four record types |
 | `src/client/BugView.luau` | bands, pools, bug meshes, block meshes, cards, dead reckoning |
@@ -324,7 +325,7 @@ Shortcuts taken (each has a `shortcut:` comment in the code):
 - The hero grid is in (`Field.grid`: 300-stud cells for bands 2-4, 1,100 for 5-6 and regiment splits), but the
   `id % 5` spread for bands is skipped: every block checks its 3x3 cells twice a second.
 - Regiments still look at every block to see if an enemy is within 60 studs.
-- Siege and Carnage still spawn their reinforcements live (Blocks puts far ones to sleep at once); `fieldCap` raised,
+- Onslaught matches and Carnage still spawn their reinforcements live (Blocks puts far ones to sleep at once); `fieldCap` raised,
   not removed.
 
 ## Open questions

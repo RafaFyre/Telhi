@@ -7,6 +7,8 @@ local Debris = game:GetService("Debris")
 local UserInputService = game:GetService("UserInputService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local AbilityText = require(ReplicatedStorage.Shared.AbilityText)
+local Ui = require(script.Parent.Ui)
 
 local player = Players.LocalPlayer
 local abilityRemote = ReplicatedStorage:WaitForChild("Ability") :: RemoteEvent
@@ -94,15 +96,16 @@ barText.Font = Enum.Font.SourceSans
 barText.TextSize = 19
 barText.Parent = barBack
 -- Slot i is the hero's ability i (Heroes.luau): 1 on E or 1, 2-4 on 2-4. A slot past the hero's kit does nothing.
-local SLOT_COLORS = { Color3.fromRGB(190, 10, 10), Color3.fromRGB(100, 160, 240), Color3.fromRGB(100, 40, 220), Color3.fromRGB(255, 220, 80), Color3.fromRGB(250, 160, 70) }
+-- Its background is the ability's type color (AbilityText); an empty slot is grey.
+local EMPTY_SLOT = Color3.fromRGB(80, 80, 80)
 local slots = {}
-for i, color in SLOT_COLORS do
+for i = 1, 5 do
 	local s = Instance.new("TextButton")
 	s.Text = ""
 	s.AutoButtonColor = true
 	s.Position = UDim2.new(0, 6 + (i - 1) * (SLOT + GAP), 0, 34)
 	s.Size = UDim2.new(0, SLOT, 0, SLOT)
-	s.BackgroundColor3 = color
+	s.BackgroundColor3 = EMPTY_SLOT
 	s.BorderSizePixel = 0
 	local rim = Instance.new("UIStroke")
 	rim.Color = Color3.fromRGB(80, 80, 80)
@@ -111,6 +114,7 @@ for i, color in SLOT_COLORS do
 	rim.Parent = s
 	local shade = Instance.new("TextLabel") -- cooldown: dark cover shrinking from the top, seconds left on it
 	shade.Name = "Shade"
+	shade.ZIndex = 2 -- over the icon
 	shade.AnchorPoint = Vector2.new(0, 1)
 	shade.Position = UDim2.fromScale(0, 1)
 	shade.Size = UDim2.fromScale(1, 0)
@@ -127,7 +131,7 @@ for i, color in SLOT_COLORS do
 end
 gui.Parent = player:WaitForChild("PlayerGui")
 
--- Onslaught's upgrade panel: open between siege waves, one button per Config.War.upgrades entry, paid from the
+-- Onslaught's upgrade panel: open between Onslaught waves, one button per Config.War.upgrades entry, paid from the
 -- defenders' shared supplies. The server checks the phase and the cost.
 local upgradeRemote = ReplicatedStorage:WaitForChild("Upgrade") :: RemoteEvent
 local upgradePanel = Instance.new("Frame")
@@ -297,46 +301,108 @@ end
 
 -- Ability: the server owns the real cooldown; this copy only drives the HUD and skips pointless requests.
 local readyAt: { [number]: number } = {} -- by slot
+local waitOf: { [number]: number } = {} -- by slot: how long the cooldown running is
 local STRIKE_COOLDOWN = require(ReplicatedStorage.Shared.Config).Hero.cooldown
 local lastSwing = 0
 local strikeQueued = false
-local function useAbility(i: number)
+local function useAbility(i: number, level: number?)
 	local a = Heroes.active(player).abilities[i]
-	if not a or os.clock() < (readyAt[i] or 0) then
+	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) then
 		return
 	end
-	readyAt[i] = os.clock() + a.cooldown
-	abilityRemote:FireServer(i, mouse.Hit.Position) -- where it points: Firebomb, Burning Wall, Ant Hole, Leap
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if level and (not hum or hum.Health <= 0 or hum:GetAttribute("Flying")) then
+		return -- the server won't: dead, or in mid leap
+	end
+	waitOf[i] = if level then a.levels[level].cooldown else a.cooldown
+	readyAt[i] = os.clock() + waitOf[i]
+	abilityRemote:FireServer(i, mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
 end
+-- A charged ability (a.levels: Kingswrath) builds up while its key or slot is held and goes when it's let go.
+local charging: { i: number, a: any, at: number }? = nil
+local function press(i: number)
+	local a = Heroes.active(player).abilities[i]
+	if not (a and a.levels) then
+		useAbility(i)
+	elseif os.clock() >= (readyAt[i] or 0) and not player:GetAttribute("Arriving") then
+		charging = { i = i, a = a, at = os.clock() }
+	end
+end
+local function release(i: number)
+	local c = charging
+	if c and c.i == i then
+		charging = nil
+		if Heroes.active(player).abilities[i] == c.a then
+			useAbility(i, Heroes.chargeLevel(c.a, os.clock() - c.at))
+		end
+	end
+end
+player.CharacterAdded:Connect(function()
+	charging = nil
+end)
+local shown: { [number]: any } = {} -- by slot: the ability its icon is for
 task.spawn(function()
 	while true do
 		task.wait(0.1)
 		if hud.Visible then
 			local hero = Heroes.active(player)
-			tab.Text = string.upper(hero.name .. "  \\  " .. hero.title)
+			local name = string.upper(hero.name .. "  \\  " .. hero.title)
 			if hero.gun then -- ranged heroes: what's in the clip (the server keeps the count)
-				tab.Text ..= "   " .. (player:GetAttribute("Ammo") or `{hero.gun.clip}/{hero.gun.clip}`)
+				name ..= "   " .. (player:GetAttribute("Ammo") or `{hero.gun.clip}/{hero.gun.clip}`)
 			end
+			tab.Text = name -- set once: each change lays the text out again
 			for i, s in slots do
 				local a = hero.abilities[i]
+				if a ~= shown[i] then
+					shown[i] = a
+					if a then
+						Ui.abilityIcon(s, (AbilityText.ability(a)))
+					else
+						s.BackgroundColor3 = EMPTY_SLOT
+						local old = s:FindFirstChild("Icon")
+						if old then
+							old:Destroy()
+						end
+					end
+				end
 				local left = if a then (readyAt[i] or 0) - os.clock() else 0
 				local shade = s.Shade :: TextLabel
-				shade.Size = UDim2.fromScale(1, if a then math.clamp(left / a.cooldown, 0, 1) else 0)
-				shade.Text = if left > 0 then string.format("%.1f", left) else ""
+				shade.Size = UDim2.fromScale(1, if a then math.clamp(left / (waitOf[i] or a.cooldown), 0, 1) else 0)
+				shade.Text = if charging and charging.i == i then string.rep("I", Heroes.chargeLevel(charging.a, os.clock() - charging.at))
+					elseif left > 0 then string.format("%.1f", left)
+					else ""
 			end
 		end
 	end
 end)
 for i, s in slots do
+	local function charged(input: InputObject): boolean
+		local a = Heroes.active(player).abilities[i]
+		return a ~= nil and a.levels ~= nil and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1)
+	end
+	s.InputBegan:Connect(function(input)
+		if charged(input) then
+			press(i)
+		end
+	end)
+	s.InputEnded:Connect(function(input)
+		if charged(input) then
+			release(i)
+		end
+	end)
 	s.Activated:Connect(function()
-		useAbility(i)
+		local a = Heroes.active(player).abilities[i]
+		if not (a and a.levels) then -- (a charged one went when it was let go)
+			useAbility(i)
+		end
 		advance("Ability")
 	end)
 end
 local function showHud()
 	local mode = player:GetAttribute("Mode")
-	hud.Visible = mode ~= nil and not player:GetAttribute("Strategic")
+	hud.Visible = mode ~= nil and not player:GetAttribute("Strategic") and not player:GetAttribute("Talking") -- the general's dialogue box is there (DialogueBox)
 end
+player:GetAttributeChangedSignal("Talking"):Connect(showHud)
 player:GetAttributeChangedSignal("Strategic"):Connect(showHud)
 local held: { [string]: boolean } = {} -- actions whose key or button is down right now
 -- Strategic View turns the camera with Q and E and plants its rally flag with R.
@@ -357,8 +423,8 @@ local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInp
 end
 
 local function strikeNow()
-	if player:GetAttribute("Strategic") then
-		return -- clicks select units in Strategic View
+	if player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
+		return -- clicks select units in Strategic View; you can't act yet while you arrive
 	end
 	local hero = Heroes.active(player)
 	local gun = hero.gun
@@ -403,10 +469,12 @@ end
 task.spawn(function()
 	while true do
 		task.wait()
-		local hero = Heroes.active(player)
-		local rate = if hero.gun then hero.gun.rate else STRIKE_COOLDOWN
-		if held.Strike and not strikeQueued and os.clock() - lastSwing >= rate + 0.05 then -- as the queued strike: clear of the server check
-			strikeNow()
+		if held.Strike and not strikeQueued then
+			local hero = Heroes.active(player)
+			local rate = if hero.gun then hero.gun.rate else STRIKE_COOLDOWN
+			if os.clock() - lastSwing >= rate + 0.05 then -- as the queued strike: clear of the server check
+				strikeNow()
+			end
 		end
 	end
 end)
@@ -422,7 +490,11 @@ local function bindAll()
 	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 }, { Enum.KeyCode.Five } } do
 		ContextActionService:BindAction("Ability" .. i + 1, function(_, state)
 			if state == Enum.UserInputState.Begin then
-				useAbility(i + 1)
+				press(i + 1)
+			elseif state == Enum.UserInputState.End then
+				release(i + 1)
+			elseif charging and charging.i == i + 1 then
+				charging = nil -- unbound while held: you left the battle
 			end
 			return Enum.ContextActionResult.Pass
 		end, false, table.unpack(keys))

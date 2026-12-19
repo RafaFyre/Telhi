@@ -1,4 +1,4 @@
--- Telhi Onslaught prototype: heroes and their creeps defend the food stash from a 10-wave siege.
+-- Telhi Onslaught prototype: heroes and their creeps defend the food stash from a 10-wave onslaught.
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6,11 +6,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 require(script.Parent.Session) -- first, so CharacterAutoLoads is off before anyone joins
 local General = require(script.Parent.General)
 local Wing = require(script.Parent.Wing)
+local Turtles = require(script.Parent.Turtles)
+local WarTurtle = require(script.Parent.WarTurtle)
 local AiHeroes = require(script.Parent.AiHeroes)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local Sides = require(ReplicatedStorage.Shared.Sides)
 local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
 local World = require(script.Parent.World)
+local Structures = require(script.Parent.Structures)
+local Nav = require(script.Parent.Nav)
 local Bugs = require(script.Parent.Bugs)
 local HeroBody = require(script.Parent.HeroBody)
 local ProvingGrounds = require(script.Parent.ProvingGrounds)
@@ -19,10 +24,17 @@ local Cities = require(script.Parent.Cities)
 local Campaign = require(script.Parent.Campaign)
 local Abilities = require(script.Parent.Abilities)
 local Armory = require(script.Parent.Armory)
+local Warband = require(script.Parent.Warband)
+local Arrival = require(script.Parent.Arrival)
+local Arrivals = require(ReplicatedStorage.Shared.Arrival)
 local CampaignRules = require(ReplicatedStorage.Shared.CampaignRules)
+local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 Rules.selfTest()
 CampaignRules.selfTest()
+local TurtleRun = require(ReplicatedStorage.Shared.TurtleRun)
+TurtleRun.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
 require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
@@ -31,6 +43,7 @@ if Cities.isReserved then
 end
 local stashPart = World.build(ReplicatedStorage:GetAttribute("CityId"))
 Bugs.stash = { pos = Vector3.new(stashPart.Position.X, 0, stashPart.Position.Z), radius = Config.Stash.radius }
+Structures.init(workspace:WaitForChild("Map")) -- the fortress, turrets, and what players build
 
 local remote = require(script.Parent.Remote)
 local strike, order, command = remote("Strike"), remote("Order"), remote("Command")
@@ -249,7 +262,7 @@ command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 		local right = ((k - 1) % files - (files - 1) / 2) * SPACING
 		local back = ((k - 1) // files) * SPACING
 		-- at the clicked height: a climber heads up a wall to a goal on its roof (Climb.step)
-		b.rally = Vector3.new(pos.X - fz * right - fx * back, pos.Y, pos.Z + fx * right - fz * back)
+		b.rally = Surfaces.over(Vector3.new(pos.X - fz * right - fx * back, 0, pos.Z + fx * right - fz * back), pos)
 		b.exact = true
 		b.hold = kind == "hold" or nil
 		b.patrol = if kind == "patrol" then Bugs.posOf(b) else nil -- the other end of its beat
@@ -271,25 +284,40 @@ Players.PlayerRemoving:Connect(function(plr)
 	end
 end)
 
--- Allied creep waves: every few seconds each living hero gets one more creep, up to what it commands, and the
--- stash's General gets max(2, ceil(heroes / 2)). Each is a random unit from the ally = true part of the enemy
--- roster, moving at creep speed so it keeps up with its hero.
-local allyPool = {}
+-- Creeps: war turtles (Turtles.luau) bring them for the heroes, up to what each commands, and for the stash's General.
+-- Each is a random unit of the defending faction's (Sides.luau), moving at creep speed so it keeps up with its
+-- hero. A player's equipped warband (Warband.luau) takes the place of as many of theirs.
+-- all: the whole faction's; melee, ranged: its two halves; baby: the General's, once the armory's baby war turtles are
+-- bought: all and the Baby War Turtle, last.
+local babyTurtle = nil
 for _, e in Config.Enemies do
-	if e.ally then
-		local s = table.clone(e)
-		s.minWave, s.speed, s.leash = 1, Config.Creep.speed, Config.Creep.leash
-		table.insert(allyPool, s)
+	if e.name == "Baby War Turtle" then
+		babyTurtle = table.clone(e)
+		babyTurtle.minWave = 1
 	end
 end
-assert(#allyPool > 0, "Config.Enemies needs at least one ally = true unit for creeps")
-local meleePool, rangedPool = {}, {}
-for _, s in allyPool do
-	table.insert(if s.ranged then rangedPool else meleePool, s)
+assert(babyTurtle, "Config.Enemies needs a Baby War Turtle")
+local poolsOf = {} -- faction id -> its pools
+local function creepPools()
+	local id = Sides.ours.id
+	local p = poolsOf[id]
+	if not p then
+		p = { all = {}, melee = {}, ranged = {}, baby = {} }
+		for _, e in Sides.ours.line do
+			local s = table.clone(e)
+			s.minWave, s.speed, s.leash = 1, Config.Creep.speed, Config.Creep.leash
+			table.insert(p.all, s)
+			table.insert(p.baby, s)
+			table.insert(if s.ranged then p.ranged else p.melee, s)
+		end
+		table.insert(p.baby, babyTurtle)
+		poolsOf[id] = p
+	end
+	return p
 end
 local rng = Random.new()
 
--- Platoons: a hero's stash creeps form a block by the stash (forming[owner]); once full it deploys to the hero, and
+-- Platoons: a hero's creeps off a turtle form a block by the stash (forming[owner]); once full it deploys to the hero, and
 -- a player gets a card for it (a Configuration in their Platoons folder: Alive, Total, Order) while any are alive.
 local PL = Config.Platoon
 local cards = {} -- card -> its members
@@ -308,9 +336,16 @@ local function musterBlock(owner)
 	if k and not k.gone then
 		return k
 	end
-	local a = rng:NextNumber(0, 2 * math.pi)
-	local f = Vector3.new(math.cos(a), 0, math.sin(a))
-	k = Bugs.newBlock(Config.AllyFaction, Bugs.stash.pos + f * (Config.Stash.radius + PL.muster), f.X, f.Z, true)
+	local s, f, at = Bugs.stash.pos, nil, nil
+	for _ = 1, 8 do -- any side of the stash but through a wall (the fortress's)
+		local a = rng:NextNumber(0, 2 * math.pi)
+		f = Vector3.new(math.cos(a), 0, math.sin(a))
+		at = s + f * (Config.Stash.radius + PL.muster)
+		if Nav.clear(s.X, s.Z, at.X, at.Z) then
+			break
+		end
+	end
+	k = Bugs.newBlock(Config.AllyFaction, at, f.X, f.Z, true)
 	forming[owner] = k
 	return k
 end
@@ -357,41 +392,242 @@ local function updateCards()
 	end
 end
 
--- limited: in a siege each creep comes out of the defenders' pool (Director.takeCreep).
--- platoon: muster them in the owner's platoon block instead of sending them straight out.
-local function spawnCreeps(owner, n: number, cap: number, from: Vector3, rally: Vector3?, limited: boolean, platoon: boolean?)
-	local used = Bugs.usedSlots(owner)
-	local slot = 1
-	for _ = 1, n do
-		while used[slot] do
-			slot += 1
+-- Turtles land hundreds of creeps a second at a battle's start, and finding the used slots walks every live bug: one walk
+-- serves an owner for SLOTS_FOR seconds. (A hero's summons meanwhile may share a slot: they just stand closer.)
+local SLOTS_FOR = 0.5
+local slotsOf = setmetatable({}, { __mode = "k" }) -- owner -> { used, at (when they were found), slot (the last given) }
+local function freeSlot(owner): number
+	local c, now = slotsOf[owner], os.clock()
+	if not c or now - c.at > SLOTS_FOR then
+		c = { used = Bugs.usedSlots(owner), at = now, slot = 1 }
+		slotsOf[owner] = c
+	end
+	while c.used[c.slot] do
+		c.slot += 1
+	end
+	c.used[c.slot] = true
+	return c.slot
+end
+
+-- The first Baby War Turtle after it's bought is certain: the first creep off the next delivery. Later ones are luck.
+local babyCame = false
+local function babyOwed(): boolean
+	local bought = Armory.hasBase("BaseBabyWarTurtle")
+	babyCame = babyCame and bought -- a new match takes the purchase back
+	return bought and not babyCame
+end
+
+local broughtTo: { [Player]: number } = {} -- the battle (Director.round) each player's warband last came to
+local function inBattle(plr: Player): boolean
+	return plr.Parent ~= nil and plr:GetAttribute("Mode") ~= nil and broughtTo[plr] == Director.round()
+end
+
+-- Which way a royal army musters from the stash: toward its king (at).
+local function faceTo(at: Vector3): Vector3
+	local d = Vector3.new(at.X - Bugs.stash.pos.X, 0, at.Z - Bugs.stash.pos.Z)
+	return if d.Magnitude > 1 then d.Unit else Vector3.new(0, 0, -1)
+end
+
+-- A royal army (the Ant King's) doesn't come by turtle: its creeps burrow up out of the ground, in groups of 1 to 3, each
+-- size as likely, scattered round `muster`, where they fall in facing `face`. next(): the stats of the next one, or nil
+-- if there's none left; came (optional) gets each as it spawns.
+local function burrow(h, muster: Vector3, face: Vector3, next: () -> any?, came: ((any, any) -> ())?)
+	local group = {}
+	for _ = 1, rng:NextInteger(1, 3) do
+		local stats = if Wing.armyOf(h.owner).count < h.hero.army then next() else nil
+		if not stats then
+			break
 		end
-		if slot > cap or (limited and not Director.takeCreep()) then
-			local k = platoon and forming[owner]
-			if k and #k.members > 0 then
-				deploy(owner, k) -- it can't fill up, so send out what it has
+		local a, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 6)
+		local at = muster + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local b = Wing.raise(h.owner, h.hero, stats, at, muster, face.X, face.Z)
+		table.insert(group, b)
+		if came then
+			came(b, stats)
+		end
+	end
+	Abilities.digUp(group)
+end
+
+-- The stats of plr's next warband troop still to come, or nil if they're all out: with a royal army they burrow up too,
+-- slot by slot (Warband.board), rather than riding a Warband Turtle.
+local digging = setmetatable({}, { __mode = "k" }) -- player -> the slot coming up now
+local function warbandTroop(plr: Player): any?
+	local e = digging[plr] or Warband.board(1, function(p)
+		return p == plr
+	end)[1]
+	local stats = e and Warband.unload(plr, e.due)
+	digging[plr] = if stats and e.due.n > 0 then e else nil
+	return stats
+end
+
+-- The next group of a king's army, by the stash on his side.
+local function reinforce(h)
+	local king, face = h.owner, faceTo(h.root.Position)
+	local isPlr, fromBand = typeof(king) == "Instance", false
+	burrow(h, Bugs.stash.pos + face * (Config.Stash.radius + 13), face, function()
+		local stats = isPlr and inBattle(king) and warbandTroop(king) -- the player's own, so not out of the defenders' pool
+		if not stats then
+			if not Director.takeCreep() then
+				return nil
 			end
-			return
+			stats = isPlr and Warband.next(king, h.hero.army)
 		end
-		used[slot] = true
-		local a = rng:NextNumber(0, 2 * math.pi)
-		local edge = from + Vector3.new(math.cos(a), 0, math.sin(a)) * (Config.Stash.radius + 3)
-		if not platoon then
-			Bugs.spawn(Config.AllyFaction, Rules.pick(allyPool, 1, rng:NextNumber()), edge, owner, slot, rally)
-			continue
+		fromBand = stats and true or false
+		return stats or Rules.pick(creepPools().all, 1, rng:NextNumber())
+	end, function(b)
+		if fromBand then
+			Warband.add(king, b)
 		end
-		local k = musterBlock(owner)
-		local pool = if #k.members % 2 == 1 and #rangedPool > 0 then rangedPool else meleePool -- half melee, half ranged
-		Bugs.join(k, Bugs.spawn(Config.AllyFaction, Rules.pick(pool, 1, rng:NextNumber()), edge, owner, slot, rally))
-		if #k.members >= PL.size then
-			deploy(owner, k)
+	end)
+end
+
+-- Everyone in battle a turtle brings creeps for: { owner, n (creeps they have), weight (their share), room }; not a
+-- royal army (burrow, above). The General is last.
+local function takers()
+	local counts = Bugs.countOwned()
+	local list = {}
+	local function add(owner, cap: number, weight: number)
+		local n = counts[owner] or 0
+		table.insert(list, { owner = owner, n = n, weight = weight, room = math.max(0, cap - n) })
+	end
+	for _, h in Bugs.heroes() do
+		if h.mode ~= "ProvingGrounds" and not h.hero.army then
+			add(h.owner, Warband.cap(h.owner, h.hero.command) - Warband.pending(h.owner), 1)
+		end
+	end
+	add(General.owner, Config.General.cap, math.max(2, math.ceil(#list / 2)) + Structures.creeps)
+	return list
+end
+
+-- A turtle's troops for the warband slots boarding it (Warband.board, Warband.muster): an entry each.
+local function troopsOf(slots): { any }
+	local out = {}
+	for _, b in slots do
+		local e = { owner = b.plr, band = b }
+		for _ = 1, b.due.n do
+			table.insert(out, e)
+		end
+	end
+	return out
+end
+
+task.spawn(Turtles.run, {
+	fortress = function(): boolean -- a War Turtle's slot is empty
+		return Director.running() and WarTurtle.count("War Turtle") < Armory.warTurtles()
+	end,
+	enter = WarTurtle.enter,
+	board = function(n: number)
+		return if Director.running() then troopsOf(Warband.board(n, function(plr)
+			return inBattle(plr) and not Heroes.active(plr).army -- a king's burrow up
+		end)) else {}
+	end,
+	wanted = function(): number
+		if not Director.running() or Director.reserve() <= 0 then
+			return 0
+		end
+		local room = 0
+		for _, e in takers() do
+			room += e.room
+		end
+		if babyOwed() then
+			room += 1 -- a delivery comes for it even when everyone is full
+		end
+		return math.min(room, Director.reserve())
+	end,
+	allot = function(n: number)
+		local list = takers()
+		local out = TurtleRun.allot(list, n, PL.size)
+		if babyOwed() then
+			out[1] = list[#list] -- the General's
+		end
+		return out
+	end,
+	raise = function(e, i: number, at: Vector3)
+		local owner = e.owner
+		if e.band then -- a warband's, off its turtle or the player's: the player's own, so not out of the defenders' pool
+			local plr = e.band.plr
+			local stats = Director.running() and inBattle(plr) and Warband.unload(plr, e.band.due)
+			if not stats then
+				return nil
+			end
+			local b = Bugs.spawn(Config.AllyFaction, stats, at, owner, freeSlot(owner), rallyOf[owner])
+			Warband.add(plr, b)
+			return b
+		end
+		local left = typeof(owner) == "Instance" and not (owner.Parent and owner:GetAttribute("Mode")) -- quit since the ramp dropped
+		if left or not Director.running() or not Director.takeCreep() then
+			return nil
+		end
+		if owner == General.owner then
+			local room = WarTurtle.count("Baby War Turtle") < Config.WarTurtle.sizes["Baby War Turtle"].most
+			local pools = creepPools()
+			local pool = if Armory.hasBase("BaseBabyWarTurtle") and room then pools.baby else pools.all
+			local stats = if babyOwed() then babyTurtle else Rules.pick(pool, 1, rng:NextNumber())
+			local b = Bugs.spawn(Config.AllyFaction, stats, at, owner, freeSlot(owner), Bugs.stash.pos)
+			if stats.name == "Baby War Turtle" then
+				babyCame = true
+				WarTurtle.add(b)
+			end
+			return b
+		end
+		local band = typeof(owner) == "Instance" and Warband.next(owner, Warband.cap(owner, Heroes.active(owner).command))
+		local pools = creepPools()
+		local pool = if i % 2 == 0 and #pools.ranged > 0 then pools.ranged else pools.melee -- half melee, half ranged
+		local b = Bugs.spawn(Config.AllyFaction, band or Rules.pick(pool, 1, rng:NextNumber()), at, owner, freeSlot(owner), rallyOf[owner])
+		if band then
+			Warband.add(owner, b)
+		end
+		return b
+	end,
+	arrive = function(e, b, more: boolean)
+		if e.owner ~= General.owner then -- (the General picks his own up)
+			if not b.exact then
+				b.rally = rallyOf[e.owner] -- the flag may have moved since it spawned
+			end
+			local k = musterBlock(e.owner)
+			Bugs.join(k, b)
+			if #k.members >= PL.size or not more then
+				deploy(e.owner, k)
+			end
+		end
+	end,
+})
+
+-- A player new to this battle arrives in it, the first slots of their warband behind them (Config.Warband.withYou).
+-- One a tick, so a full server's arrivals don't all land on the battle's first.
+local function arrivals()
+	if not Director.running() then
+		return
+	end
+	for _, plr in Players:GetPlayers() do
+		if Arrivals.MODES[plr:GetAttribute("Mode")] and broughtTo[plr] ~= Director.round() and Arrival.ready(plr) then
+			local root, hum = rootAndHum(plr)
+			if root and hum then
+				broughtTo[plr] = Director.round()
+				local hero = Heroes.active(plr)
+				local band = Warband.muster(plr, hero.army or Warband.cap(plr, hero.command))
+				if hero.army then -- none rides in with a king: they burrow up after, like the rest (warbandTroop)
+					for _, b in band do
+						b.due.aboard = nil
+					end
+					band = {}
+				end
+				Arrival.start(plr, hum, troopsOf(band))
+				return
+			end
 		end
 	end
 end
+
 task.spawn(function()
 	while true do
 		task.wait(Config.Creep.every)
-		local inBattle = 0
+		for plr in broughtTo do
+			if not plr.Parent or not plr:GetAttribute("Mode") then
+				broughtTo[plr] = nil -- left the battle: it comes again if they're back
+			end
+		end
 		local heroes, living = Bugs.heroes(), {}
 		for _, h in heroes do
 			living[h.owner] = true
@@ -402,28 +638,29 @@ task.spawn(function()
 			end
 		end
 		for _, h in heroes do
-			-- Creeps come from the stash, except in Proving Grounds, where it's too far away.
-			local pg = h.mode == "ProvingGrounds"
-			if not pg then
-				inBattle += 1
-			end
-			if h.hero.army then
-				-- A royal army (the Ant King's): his creeps join his wing, mustering on the stash's edge toward him.
-				local from = if pg then h.root.Position else Bugs.stash.pos
-				local d = Vector3.new(h.root.Position.X - from.X, 0, h.root.Position.Z - from.Z)
-				local f = if d.Magnitude > 1 then d.Unit else Vector3.new(0, 0, -1)
-				local edge = from + f * (if pg then 6 else Config.Stash.radius + 3)
-				if pg or Director.takeCreep() then
-					Wing.raise(h.owner, h.hero, Rules.pick(allyPool, 1, rng:NextNumber()), edge, edge + f * 10, f.X, f.Z)
+			if h.mode ~= "ProvingGrounds" then
+				if h.hero.army and Director.running() then
+					reinforce(h)
 				end
-			else
-				spawnCreeps(h.owner, 1, h.hero.command, if pg then h.root.Position else Bugs.stash.pos, rallyOf[h.owner], not pg, not pg)
+				continue
+			end
+			-- The Proving Grounds are too far away for turtles: creeps just appear round the hero.
+			local at, stats = h.root.Position, Rules.pick(creepPools().all, 1, rng:NextNumber())
+			if h.hero.army then
+				burrow(h, at + Vector3.new(0, 0, -16), Vector3.new(0, 0, -1), function()
+					return Rules.pick(creepPools().all, 1, rng:NextNumber())
+				end)
+				continue
+			end
+			local slot = freeSlot(h.owner)
+			if slot <= h.hero.command then
+				local a = rng:NextNumber(0, 2 * math.pi)
+				Bugs.spawn(Config.AllyFaction, stats, at + Vector3.new(math.cos(a), 0, math.sin(a)) * (Config.Stash.radius + 3), h.owner, slot, rallyOf[h.owner])
 			end
 		end
 		updateCards()
 		if Director.running() then
 			General.ensure()
-			spawnCreeps(General.owner, math.max(2, math.ceil(inBattle / 2)), Config.General.cap, Bugs.stash.pos, Bugs.stash.pos, true)
 		end
 	end
 end)
@@ -451,7 +688,10 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	local step = acc
 	acc = 0
+	arrivals()
+	Turtles.tick(os.clock())
 	Bugs.step(step, os.clock())
+	WarTurtle.tick(step, os.clock())
 	HeroBody.falls(Bugs.heroes()) -- fall damage (mobility plan section 9)
 	Director.tick()
 end)

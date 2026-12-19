@@ -12,7 +12,7 @@ local tryHero = ReplicatedStorage:WaitForChild("TryHero") :: RemoteEvent
 local hitFx = ReplicatedStorage:WaitForChild("HitFx") :: RemoteEvent
 local leave = ReplicatedStorage:WaitForChild("LeaveMode") :: RemoteEvent
 
-local TIER = { free = "Free", grind = "Earned", pass = "Game pass" }
+local TIER = { free = "Free", grind = "Earned" }
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "ProvingGroundsHud"

@@ -1,6 +1,7 @@
--- Clump Tool, a Studio plugin. Mark a spot, pick a type and home range, Generate until the shape is right, then
--- Save it as an asset (ServerStorage.Clumps.<type>). Place saved clumps by hand, or drop nodes that the server fills
--- with a random saved clump of their type at match start (World.luau). Maps: open one for editing, place clumps and
+-- Map Tools (the Clump Tool), a Studio plugin. Pick a kind: homes, rocks, flowers or grass. Mark a spot, pick a type and
+-- range, Generate until the shape is right, then Save it as an asset (ServerStorage.Clumps.<type>). Place saved ones by
+-- hand, or drop nodes that the server fills with a random saved one of their type at match start (World.luau).
+-- Scatter fills the spot with fresh rocks, flowers or grass; Roads joins up the whole map (Roads.luau). Maps: open one for editing, place clumps and
 -- nodes into it, save it to a file in src/shared/Models/Maps; Config.Map picks the one the game loads.
 -- Build: see plugin.project.json.
 local ChangeHistoryService = game:GetService("ChangeHistoryService")
@@ -8,14 +9,40 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Selection = game:GetService("Selection")
 local ServerStorage = game:GetService("ServerStorage")
 local Generator = require(script.Generator)
+local Nature = require(script.Nature)
+local Roads = require(script.Roads)
 
 local NODE_COLORS = { small = Color3.fromRGB(90, 200, 120), medium = Color3.fromRGB(80, 160, 230), large = Color3.fromRGB(230, 170, 60), huge = Color3.fromRGB(220, 70, 70) }
 
+local KIND_COLORS = { rocks = Color3.fromRGB(170, 170, 170), flowers = Color3.fromRGB(240, 120, 170), grass = Color3.fromRGB(110, 190, 80) }
+
+local KINDS = { homes = { unit = "homes", order = Generator.ORDER, types = Generator.TYPES }, roads = { order = Roads.ORDER, types = Roads.TYPES } }
+for kind, k in Nature.KINDS do
+	KINDS[kind] = k
+end
+local KIND_ORDER = { "homes", "rocks", "flowers", "grass", "roads" }
+
 local params
+local function setType(kind: string, name: string)
+	params.kind, params.type = kind, name
+	if kind ~= "roads" then
+		params.min, params.max = KINDS[kind].types[name][1], KINDS[kind].types[name][2]
+	end
+end
 local function reset()
-	params = { type = "medium", min = Generator.TYPES.medium[1], max = Generator.TYPES.medium[2], flag = true }
+	params = { flag = true, count = 20 }
+	setType("homes", "medium")
 end
 reset()
+local function build(seed: number): Model
+	if params.kind == "homes" then
+		return Generator.build(params.type, params.min, params.max, params.flag, seed)
+	end
+	return Nature.build(params.type, params.min, params.max, seed)
+end
+local function newSeed(): number
+	return Random.new():NextInteger(1, 999999)
+end
 
 local function folder(parent: Instance, name: string, archivable: boolean?): Folder
 	local f = parent:FindFirstChild(name)
@@ -50,9 +77,9 @@ end
 
 -- --- panel
 local widget = plugin:CreateDockWidgetPluginGui("ClumpTool", DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, false, 280, 560, 240, 420))
-widget.Title = "Clump Tool"
+widget.Title = "Map Tools"
 local toolbar = plugin:CreateToolbar("Clumps")
-local toggle = toolbar:CreateButton("Clump Tool", "Generate, save and place home clumps", "")
+local toggle = toolbar:CreateButton("Clump Tool", "Generate and place homes, rocks, flowers, grass and roads", "")
 toggle.ClickableWhenViewportHidden = true
 toggle.Click:Connect(function()
 	widget.Enabled = not widget.Enabled
@@ -152,6 +179,22 @@ local function lookPoint(): Vector3
 	return if d.Y < 0 then cam.Position - d * (cam.Position.Y / d.Y) else Vector3.new(cam.Position.X, 0, cam.Position.Z) + d * 100
 end
 
+-- The ground's height at (x, z): the Terrain, the open map's Ground or the Baseplate; nil where there's none.
+local function groundHeight(): (number, number) -> number?
+	local floors: { Instance } = { workspace.Terrain }
+	local map = openMap()
+	for _, p in { map and map:FindFirstChild("Ground"), workspace:FindFirstChild("Baseplate") } do
+		table.insert(floors, p)
+	end
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Include
+	rp.FilterDescendantsInstances = floors
+	return function(x, z)
+		local hit = workspace:Raycast(Vector3.new(x, 2000, z), Vector3.new(0, -4000, 0), rp)
+		return if hit then hit.Position.Y else nil
+	end
+end
+
 -- --- actions
 local function placeSpot()
 	record("Place clump spot", function()
@@ -170,23 +213,102 @@ local function generate()
 	if not s then
 		return say("Place a spot first.")
 	end
-	record("Generate clump", function()
+	record("Generate " .. params.type, function()
 		local old = preview()
 		if old then
 			old:Destroy()
 		end
-		local seed = Random.new():NextInteger(1, 999999)
-		local model = Generator.build(params.type, params.min, params.max, params.flag, seed)
+		local model = build(newSeed())
 		model:PivotTo(ground(s))
 		model.Parent = work()
-		say(("%s: %d homes, seed %d. Generate again for another, or Save."):format(params.type, model:GetAttribute("Homes"), seed))
+		say(model.Name .. ". Generate again for another, or Save.")
+	end)
+end
+
+-- Fresh rocks, flowers or grass all over the spot (scale it to cover the area), clear of homes, roads and each other.
+local function scatter()
+	local s = spot()
+	if not s then
+		return say("Place a spot first, then scale it to cover the area.")
+	end
+	record("Scatter " .. params.type, function()
+		local into = placeInto()
+		local _, taken, nodes = Roads.scan(into)
+		for _, o in nodes do
+			table.insert(taken, { x = o.x, z = o.z, hx = o.r, hz = o.r, c = 1, s = 0 })
+		end
+		for _, d in into:GetDescendants() do
+			if d.Name == "Road" or d.Name == "FoodStash" or d.Name == "HeroSpawn" then
+				table.insert(taken, Roads.footprint(d.CFrame, d.Size))
+			elseif d:IsA("Model") and d:GetAttribute("Seed") and not d:GetAttribute("Homes") then -- grass isn't solid, so scan misses it
+				table.insert(taken, Roads.footprint(d:GetPivot(), d:GetExtentsSize()))
+			end
+		end
+		local height, rng = groundHeight(), Random.new()
+		local group = Instance.new("Folder")
+		group.Name = "Scatter_" .. params.type
+		local placed = 0
+		for _ = 1, params.count do
+			local model = build(newSeed())
+			local size = model:GetExtentsSize()
+			local r = math.max(size.X, size.Z) / 2
+			for _ = 1, 30 do -- tries at finding it room
+				local p = (s.CFrame * CFrame.new(rng:NextNumber(-0.5, 0.5) * s.Size.X, 0, rng:NextNumber(-0.5, 0.5) * s.Size.Z)).Position
+				local free = true
+				for _, f in taken do
+					if Roads.distance(f, p.X, p.Z) < r then
+						free = false
+						break
+					end
+				end
+				if free then
+					model:PivotTo(CFrame.new(p.X, height(p.X, p.Z) or ground(s).Y, p.Z) * CFrame.Angles(0, rng:NextNumber() * 2 * math.pi, 0))
+					model.Parent = group
+					table.insert(taken, { x = p.X, z = p.Z, hx = r, hz = r, c = 1, s = 0 })
+					placed += 1
+					break
+				end
+			end
+			if not model.Parent then
+				model:Destroy()
+			end
+		end
+		if placed == 0 then
+			group:Destroy()
+			return say("No room in the spot. Scale it up, or move it clear of homes and roads.")
+		end
+		group.Parent = into
+		Selection:Set({ group })
+		say(("Scattered %d of %d in %s.%s"):format(placed, params.count, into.Name, if placed < params.count then " The spot is full: scale it up for more." else ""))
+	end)
+end
+
+-- Roads over the whole open map (or the loose clumps), replacing the ones there.
+local function makeRoads()
+	local into = placeInto()
+	local points, solids, nodes = Roads.scan(into)
+	if #points < 2 then
+		return say("Roads need two or more homes, home nodes, a stash or a spawn to join in " .. into.Name .. ".")
+	end
+	record("Make roads", function()
+		local height = groundHeight()
+		local model = Roads.build(Roads.plan(points, solids, nodes, Roads.TYPES[params.type].width), params.type, function(x, z)
+			return height(x, z) or 0
+		end)
+		local old = into:FindFirstChild("Roads")
+		if old then
+			old:Destroy()
+		end
+		model.Parent = into
+		Selection:Set({ model })
+		say(("Roads join %d places in %s. Moved something? Make them again."):format(#points, into.Name))
 	end)
 end
 
 local function save()
 	local p = preview()
 	if not p then
-		return say("Generate a clump first.")
+		return say("Generate something first.")
 	end
 	record("Save clump", function()
 		local copy = p:Clone()
@@ -219,22 +341,23 @@ local function placeNode()
 	if not s then
 		return say("Place a spot first.")
 	end
+	local color = NODE_COLORS[params.type] or KIND_COLORS[params.kind]
 	record("Place clump node", function()
 		local node = Instance.new("Part")
 		node.Name, node.Anchored, node.CanCollide, node.CanQuery = "ClumpNode", true, false, false
-		node.Size, node.Material, node.Color, node.Transparency = Vector3.new(16, 1, 16), Enum.Material.Neon, NODE_COLORS[params.type], 0.4
+		node.Size, node.Material, node.Color, node.Transparency = Vector3.new(16, 1, 16), Enum.Material.Neon, color, 0.4
 		node.CFrame = ground(s) * CFrame.new(0, 0.5, 0)
 		node:SetAttribute("Type", params.type)
 		local tag = Instance.new("BillboardGui")
 		tag.Size, tag.StudsOffset, tag.AlwaysOnTop = UDim2.fromOffset(120, 30), Vector3.new(0, 4, 0), true
 		local text = Instance.new("TextLabel")
 		text.Size, text.BackgroundTransparency, text.TextScaled = UDim2.fromScale(1, 1), 1, true
-		text.Text, text.TextColor3, text.Font = params.type .. " clump", NODE_COLORS[params.type], Enum.Font.SourceSansBold
+		text.Text, text.TextColor3, text.Font = params.type .. (if params.kind == "homes" then " clump" else ""), color, Enum.Font.SourceSansBold
 		text.Parent = tag
 		tag.Parent = node
 		node.Parent = placeInto()
 		Selection:Set({ node })
-		say("Node placed: a random saved " .. params.type .. " clump goes here each match.")
+		say("Node placed: a random saved " .. params.type .. " goes here each match.")
 	end)
 end
 
@@ -308,24 +431,38 @@ local function saveClumps()
 end
 
 -- --- layout
-button(row(), "Place clump spot (where the camera looks)", 1, placeSpot)
-
-local typeButtons = {}
-local typeRow = row()
 local refresh
-for _, kind in Generator.ORDER do
-	typeButtons[kind] = button(typeRow, kind:sub(1, 1):upper() .. kind:sub(2), 0.25, function()
-		params.type, params.min, params.max = kind, Generator.TYPES[kind][1], Generator.TYPES[kind][2]
+local function title(s: string): string
+	return s:sub(1, 1):upper() .. s:sub(2)
+end
+local kindButtons, typeButtons, typeRows = {}, {}, {}
+local kindRow = row()
+for _, kind in KIND_ORDER do
+	kindButtons[kind] = button(kindRow, title(kind), 1 / #KIND_ORDER, function()
+		setType(kind, KINDS[kind].order[1])
 		refresh()
 	end)
 end
+local spotRow = row()
+button(spotRow, "Place spot (where the camera looks)", 1, placeSpot)
+for _, kind in KIND_ORDER do
+	typeRows[kind] = row()
+	for _, name in KINDS[kind].order do
+		typeButtons[name] = button(typeRows[kind], title(name), 1 / #KINDS[kind].order, function()
+			setType(kind, name)
+			refresh()
+		end)
+	end
+end
 
-local function stepper(name: string, key: string): TextLabel
+local rangeRows = {}
+local function stepper(key: string): (TextLabel, TextLabel)
 	local r = row()
-	label(r, name, 0.4)
+	table.insert(rangeRows, r)
+	local name = label(r, "", 0.4)
 	local value
 	local function nudge(sign: number)
-		local step = math.max(1, Generator.TYPES[params.type][2] // 10)
+		local step = math.max(1, KINDS[params.kind].types[params.type][2] // 10)
 		params[key] = math.clamp(params[key] + sign * step, 1, 300)
 		params.min, params.max = math.min(params.min, params.max), math.max(params.min, params.max)
 		refresh()
@@ -338,10 +475,10 @@ local function stepper(name: string, key: string): TextLabel
 	button(r, "+", 0.2, function()
 		nudge(1)
 	end)
-	return value
+	return name, value
 end
-local minValue = stepper("Min homes", "min")
-local maxValue = stepper("Max homes", "max")
+local minName, minValue = stepper("min")
+local maxName, maxValue = stepper("max")
 
 local flagRow = row()
 label(flagRow, "Flag", 0.4)
@@ -350,12 +487,32 @@ local flagButton = button(flagRow, "", 0.6, function()
 	refresh()
 end)
 
-main(button(row(30), "Generate", 1, generate), true)
-button(row(), "Save as asset", 1, save)
+local goButton = button(row(30), "", 1, function()
+	if params.kind == "roads" then
+		makeRoads()
+	else
+		generate()
+	end
+end)
+main(goButton, true)
+local scatterRow = row()
+local scatterButton = button(scatterRow, "", 0.6, scatter)
+local function count(by: number)
+	params.count = math.clamp(params.count + by, 5, 100)
+	refresh()
+end
+button(scatterRow, "-", 0.2, function()
+	count(-5)
+end)
+button(scatterRow, "+", 0.2, function()
+	count(5)
+end)
+local saveRow = row()
+button(saveRow, "Save as asset", 1, save)
 local placeRow = row()
 button(placeRow, "Place at spot", 0.5, placeHere)
 local nodeButton = button(placeRow, "", 0.5, placeNode)
-button(row(), "Save clumps to file", 1, saveClumps)
+button(row(), "Save assets to file", 1, saveClumps)
 local mapRow = row()
 button(mapRow, "Edit map", 0.5, editMap)
 button(mapRow, "Save map to file", 0.5, saveMap)
@@ -366,9 +523,22 @@ button(row(), "Clear parameters", 1, function()
 end)
 
 function refresh()
-	for kind, b in typeButtons do
-		main(b, kind == params.type)
+	local kind, unit = params.kind, KINDS[params.kind].unit
+	for k, b in kindButtons do
+		main(b, k == kind)
+		typeRows[k].Visible = k == kind
 	end
+	for name, b in typeButtons do
+		main(b, name == params.type)
+	end
+	for _, r in { spotRow, rangeRows[1], rangeRows[2], saveRow, placeRow } do
+		r.Visible = kind ~= "roads"
+	end
+	flagRow.Visible = kind == "homes"
+	scatterRow.Visible = Nature.KINDS[kind] ~= nil
+	goButton.Text = if kind == "roads" then "Make roads (whole map)" else "Generate"
+	scatterButton.Text = "Scatter " .. params.count .. " over the spot"
+	minName.Text, maxName.Text = "Min " .. (unit or ""), "Max " .. (unit or "")
 	minValue.Text, maxValue.Text = tostring(params.min), tostring(params.max)
 	flagButton.Text = if params.flag then "On" else "Off"
 	nodeButton.Text = "Place " .. params.type .. " node"

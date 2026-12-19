@@ -44,7 +44,7 @@ local function refresh()
 	end
 	local commander = s.commanderId == player.UserId
 	view.top.Text = string.format("CAMPAIGN  |  Turn %d  |  Commander: %s", s.turn, s.commander)
-	view.result.Text = (s.result or "") .. (if s.threatened then "  The Swarm is marching on " .. WorldMap.byId[s.threatened].name .. "!" else "")
+	view.result.Text = (s.result or "") .. (if s.threatened then "  The enemy is marching on " .. WorldMap.byId[s.threatened].name .. "!" else "")
 
 	for id, b in view.buttons do
 		b.BackgroundColor3 = if s.owner[id] == "player" then YOURS else SWARM
@@ -56,7 +56,7 @@ local function refresh()
 	local over = s.phase == "won" or s.phase == "lost"
 	view.endBanner.Visible = over
 	if over then
-		view.endText.Text = if s.phase == "won" then "THE RUINS ARE YOURS!" else "THE SWARM HAS OVERRUN YOU"
+		view.endText.Text = if s.phase == "won" then "THE RUINS ARE YOURS!" else "THE ENEMY HAS OVERRUN YOU"
 		view.newButton.Visible = commander
 	end
 
@@ -74,7 +74,7 @@ local function refresh()
 	p.detail.Text = string.format(
 		"%s  |  %s  |  %d waves",
 		if poi.kind == "city" then "City" else "Hive",
-		if mine then "Yours" else "Held by the Swarm",
+		if mine then "Yours" else "Held by the enemy",
 		CampaignRules.targetWaves(poi, s.turn)
 	)
 	p.blurb.Text = poi.blurb
@@ -82,7 +82,7 @@ local function refresh()
 	p.button.Visible = can and commander
 	p.message.Text = if s.phase == "battle" then "A battle is under way."
 		elseif can and not commander then "Only " .. s.commander .. " gives orders."
-		elseif not can and mine then "Held. Defend it if the Swarm comes."
+		elseif not can and mine then "Held. Defend it if the enemy comes."
 		elseif not can then "Too far. Take a POI next to it first."
 		else ""
 	p.frame.Visible = true

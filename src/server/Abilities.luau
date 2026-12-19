@@ -8,6 +8,7 @@ local Rules = require(ReplicatedStorage.Shared.Rules)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local RunService = game:GetService("RunService")
 local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Bugs = require(script.Parent.Bugs)
 local Fx = require(script.Parent.Fx)
 local HeroBody = require(script.Parent.HeroBody)
@@ -17,12 +18,13 @@ local ability = Instance.new("RemoteEvent")
 ability.Name = "Ability"
 ability.Parent = ReplicatedStorage
 
-local lastUse: { [any]: { [number]: number } } = {} -- owner -> ability slot -> when it was last used
+local lastUse: { [any]: { [any]: number } } = {} -- owner -> ability slot -> when it was last used
 local healing: { [any]: { untilT: number, heal: number, radius: number } } = {} -- Charge's heal-on-hit, by owner
 -- Planted flags (We Hold Here): where, until when, and their buff.
 local flags: { { pos: Vector3, radius: number, untilT: number, damage: number, range: number, model: Model } } = {}
 local NORMAL_WALK = 16 -- a Humanoid's default WalkSpeed; HeroBody leaves it there
 local FIRE = Color3.fromRGB(255, 120, 30) -- burning bugs' puffs, fire walls
+local WRATH = Color3.fromRGB(220, 10, 20) -- Kingswrath's lightning (and black)
 local MAX_BURN_PUFFS = 40 -- a tick: a wall through a whole block would send hundreds of fire puffs to each player
 local ESCORT_GLIDE = 8 -- studs a second a flying hero's escorts come down once he lands
 -- Hunker Down, by owner: on, and since when (bonus from at + delay; off: free again at at + delay). Gone once free.
@@ -38,6 +40,9 @@ local still: { [any]: { since: number } } = {} -- Mobile Turret: when each hero 
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
+end
+local function onGround(v: Vector3): Vector3
+	return Vector3.new(v.X, Surfaces.ground(v.X, v.Z), v.Z)
 end
 
 local Abilities = {}
@@ -97,16 +102,44 @@ end
 -- For a hero with a royal army (hero.army, the Ant King): up to `count` of `unit` join his army at `at`, the
 -- General's to run until he orders them (General.luau), never past hero.army in all.
 -- For a hero with a royal army (hero.army, the Ant King): up to `count` of `unit` join his wing at `at`, mustering
--- in a block `ahead` (a flat unit vector) of it (Wing.luau).
+-- in a block `ahead` (a flat unit vector) of it (Wing.luau), scattered `spread` studs (3 by default). Returns them.
 local Wing = require(script.Parent.Wing)
-local function spawnArmy(owner, hero, unit: string, count: number, at: Vector3, ahead: Vector3)
-	local muster = at + ahead * 10
+local function spawnArmy(owner, hero, unit: string, count: number, at: Vector3, ahead: Vector3, spread: number?): { any }
+	local muster, group = at + ahead * 10, {}
 	for _ = 1, count do
-		local r, ang = math.random() * 3, math.random() * 2 * math.pi
-		if not Wing.raise(owner, hero, units[unit], at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), muster, ahead.X, ahead.Z) then
-			return
+		local r, ang = math.random() * (spread or 3), math.random() * 2 * math.pi
+		local b = Wing.raise(owner, hero, units[unit], at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), muster, ahead.X, ahead.Z)
+		if not b then
+			break
 		end
+		table.insert(group, b)
 	end
+	return group
+end
+
+-- Freshly spawned creeps climb up out of the ground where they stand (a royal army's, Main; Major Escorts).
+local DIRT = Color3.fromRGB(100, 70, 45)
+local DEEP, DIG = 5, 1 -- studs down they start, and seconds they take to climb out
+function Abilities.digUp(group: { any })
+	local t0 = os.clock()
+	for _, b in group do
+		b.hover, b.stun = -DEEP, t0 + DIG
+		Fx.puff(Bugs.posOf(b), DIRT)
+	end
+	task.spawn(function()
+		while os.clock() - t0 < DIG do
+			task.wait(0.1)
+			for _, b in group do
+				b.hover = math.min(0, -DEEP * (1 - (os.clock() - t0) / DIG))
+			end
+		end
+		for _, b in group do
+			b.hover = nil
+			if b.live then
+				Fx.puff(Bugs.posOf(b), DIRT)
+			end
+		end
+	end)
 end
 
 -- The most creeps a hero may have: what it commands, or a platoons passive's worth of platoons.
@@ -180,7 +213,7 @@ local function plantFlag(at: Vector3, yaw: number): Model
 		end
 	end
 	m:ScaleTo(3)
-	m:PivotTo(CFrame.new(at.X, pole.Size.Y / 2, at.Z) * CFrame.Angles(0, yaw, 0)) -- shortcut: flat world, ground at y = 0
+	m:PivotTo(CFrame.new(at.X, Surfaces.ground(at.X, at.Z) + pole.Size.Y / 2, at.Z) * CFrame.Angles(0, yaw, 0))
 	m.Parent = workspace:FindFirstChild("Fx") or workspace
 	return m
 end
@@ -283,7 +316,7 @@ task.spawn(function()
 					escortAt[h.owner] = due
 					-- A flying hero's escorts fly with him: at his height, at his speed (b.hover, Bugs.luau); once he lands
 					-- they glide down.
-					local lift = if h.hero.flight and flying then math.clamp(h.root.Position.Y - HeroBody.ROOT_Y, 0, 60) else 0 -- shortcut: flat world, ground at y = 0
+					local lift = if h.hero.flight and flying then math.clamp(h.root.Position.Y - HeroBody.ROOT_Y - Surfaces.ground(h.root.Position.X, h.root.Position.Z), 0, 60) else 0
 					local have = 0
 					for _, b in escorts[h.owner] or {} do
 						if b.stats.name == p.escort then
@@ -302,8 +335,13 @@ task.spawn(function()
 					end
 					if due[p] and now >= due[p] then
 						due[p] = nil -- the next missing one waits its own `every`
-						for _, b in spawnCreeps(h.owner, p.escort, 1, h.root.Position - h.root.CFrame.LookVector * 4, capOf(h.hero)) do
+						local off = if p.burrow then h.root.CFrame.RightVector * (if math.random() < 0.5 then 8 else -8) else h.root.CFrame.LookVector * -4
+						local came = spawnCreeps(h.owner, p.escort, 1, h.root.Position + off, capOf(h.hero))
+						for _, b in came do
 							b.escort = true
+						end
+						if p.burrow then
+							Abilities.digUp(came)
 						end
 					end
 				end
@@ -319,18 +357,19 @@ task.spawn(function()
 			end
 		end
 		for _, h in Bugs.heroes() do
-			if typeof(h.owner) == "Instance" then
-				h.owner:SetAttribute("Settled", nil) -- set again below for a Mobile Turret; a swapped-to hero has none
-			end
+			local settled = nil -- a Mobile Turret's; a swapped-to hero has none
 			for _, p in h.hero.passives or {} do
-				if p.settle and still[h.owner] and typeof(h.owner) == "Instance" then -- Hero.client skips the shot sound while unsettled
-					h.owner:SetAttribute("Settled", now - still[h.owner].since >= p.settle)
+				if p.settle and still[h.owner] then
+					settled = now - still[h.owner].since >= p.settle
 				end
 				if p.regen then
 					eachCreepNear(h.root.Position, p.radius, function(b)
 						heal(b, p.regen * TICK)
 					end)
 				end
+			end
+			if typeof(h.owner) == "Instance" then
+				h.owner:SetAttribute("Settled", settled) -- Hero.client skips the shot sound while unsettled
 			end
 		end
 		if _G.profAdd then _G.profAdd("Abilities.passiveTick", os.clock() - p0) end -- PROF
@@ -339,14 +378,20 @@ end)
 
 -- Mobile Turret, every frame: a hero counts as moving only while it walks (its Humanoid's MoveDirection: the
 -- player's input, an AI's MoveTo), so creeps and heroes shoving it around don't reset the wait.
+local function settles(hero): boolean
+	for _, p in hero.passives or {} do
+		if p.settle then
+			return true
+		end
+	end
+	return false
+end
 game:GetService("RunService").Heartbeat:Connect(function()
 	local now = os.clock()
-	for _, h in Bugs.heroes() do
-		for _, p in h.hero.passives or {} do
-			if p.settle and (not still[h.owner] or (h.hum and h.hum.MoveDirection.Magnitude > 0.05)) then
-				local s = still[h.owner] or {}
-				s.since, still[h.owner] = now, s
-			end
+	for _, h in Bugs.heroes(settles) do
+		if not still[h.owner] or (h.hum and h.hum.MoveDirection.Magnitude > 0.05) then
+			local s = still[h.owner] or {}
+			s.since, still[h.owner] = now, s
 		end
 	end
 end)
@@ -420,7 +465,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		d = flat(root.CFrame.LookVector) -- pointing at your own feet: shoot ahead
 	end
 	d = d.Unit * math.min(d.Magnitude, g.range)
-	local spot = Vector3.new(from.X + d.X, 0, from.Z + d.Z)
+	local spot = onGround(from + d)
 	if g.blast then
 		-- Explodes on impact: at the first enemy in its path, else where it meets the ground (the aimed spot).
 		-- shortcut: walks every bug a shot; use a grid if it shows in the profiler.
@@ -435,7 +480,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 			end
 		end
 		if first < math.huge then
-			spot = Vector3.new(from.X + dir.X * first, 0, from.Z + dir.Z * first)
+			spot = onGround(from + dir * first)
 		end
 	end
 	local target = nil
@@ -480,20 +525,37 @@ function Abilities.landed(owner: any, root: BasePart, hits: number)
 	end
 end
 
+-- What a hero says aloud: a bubble over it for a few seconds.
+local function say(root: BasePart, text: string)
+	local g = Instance.new("BillboardGui")
+	g.Size, g.StudsOffset, g.AlwaysOnTop = UDim2.fromOffset(260, 50), Vector3.new(0, 6, 0), true
+	local t = Instance.new("TextLabel")
+	t.Size, t.BackgroundColor3, t.BackgroundTransparency = UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0.1
+	t.Text, t.TextScaled, t.Font, t.TextColor3 = text, true, Enum.Font.GothamBold, Color3.new(0, 0, 0)
+	Instance.new("UICorner").Parent = t
+	t.Parent = g
+	g.Parent = root
+	game:GetService("Debris"):AddItem(g, 3)
+end
+local impact = ReplicatedStorage:WaitForChild("Impact") :: RemoteEvent -- Bugs.luau's screen shake
+
 -- Uses `hero`'s ability in slot `index` (default 1) from `char` if it's off cooldown; returns whether it fired.
 -- `owner` (a Player or an AI hero) keys the cooldown; plr (optional) sees damage numbers in Proving Grounds.
--- aim (optional): where the player points, for abilities that take a spot; else straight ahead.
-function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: number?, aim: Vector3?): boolean
+-- index "leap": its leap passive. aim (optional): where the player points, for abilities that take a spot; else straight
+-- ahead. level (optional): how far a charged ability (a.levels) was charged.
+-- shortcut: trusts the client on how long it held the key; time it here if players start cheating.
+function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (number | string)?, aim: Vector3?, level: number?): boolean
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not (hum and root and hum.Health > 0) then
 		return false
 	end
 	local slot = index or 1
-	local a = hero.abilities[slot]
-	if not a then
+	local a = if slot == "leap" then hero.leap else hero.abilities[slot]
+	if not a or (a.levels and hum:GetAttribute("Flying")) then -- (no Kingswrath in mid leap)
 		return false
 	end
+	local charged = a.levels and a.levels[math.clamp(level or 1, 1, #a.levels)]
 	local now = os.clock()
 	local cooldowns = lastUse[owner] or {}
 	lastUse[owner] = cooldowns
@@ -501,13 +563,13 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 		return false
 	end
 	local was = cooldowns[slot] -- put back by an ability with nothing to act on (no one to grab, every hole built)
-	cooldowns[slot] = now
+	cooldowns[slot] = if charged then now + charged.cooldown - a.cooldown else now -- checked against a.cooldown above
 	local root0 = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root0 then
 		-- Block members kept as numbers within its reach become bugs it can hit (Smash reaches 100 studs).
-		Bugs.awaken(root0.Position.X, root0.Position.Z, math.max(a.distance or 0, a.radius or 0, a.range or 0, 30))
+		Bugs.awaken(root0.Position.X, root0.Position.Z, math.max(a.distance or 0, a.radius or 0, if a.kind == "leap" then 0 else a.range or 0, 30)) -- (a leap wakes them where it lands)
 	end
-	if a.kind == "smash" and hero.slam then
+	if a.kind == "wrath" or (a.kind == "smash" and hero.slam) then
 		HeroBody.slam(char :: Model)
 	else
 		HeroBody.swing(char :: Model)
@@ -543,12 +605,12 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 			return flat(p - center).Magnitude <= r
 		end, center)
 	end
-	-- Where a spot ability goes: where the player points, out to a.range; ahead for AI. On the ground (flat world).
+	-- Where a spot ability goes: where the player points, out to a.range; ahead for AI. On the ground.
 	local function spot(): Vector3
 		local p = if aim then aim else root.Position + look * math.min(a.range, 20)
 		local d = flat(p - root.Position)
 		d = if d.Magnitude > a.range then d.Unit * a.range else d
-		return Vector3.new(root.Position.X + d.X, 0, root.Position.Z + d.Z)
+		return onGround(root.Position + d)
 	end
 	local ground = RaycastParams.new()
 	ground.FilterType = Enum.RaycastFilterType.Exclude
@@ -591,33 +653,17 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 		hitAll(function(p)
 			return flat(p - center).Magnitude <= a.radius
 		end, center)
-	elseif a.kind == "summon" and a.atBase then
-		-- Comrades (the Ant King): from the stash, ten at a time so a hundred don't spawn in one frame, to his rally
-		-- (any of his creeps' rally; none: they come to him). With an army they join his wing instead, forming up on
-		-- the stash's edge toward him.
-		local from = if Bugs.stash then Bugs.stash.pos else root.Position
-		local d = flat(root.Position - from)
-		local toKing = if d.Magnitude > 1 then d.Unit else look
-		local edge = from + toKing * ((if Bugs.stash then Bugs.stash.radius else 0) + 3)
-		local rally = nil
-		for _, b in Bugs.list do
-			if b.owner == owner and b.hp > 0 and b.rally and not b.escort then
-				rally = b.rally
-				break
-			end
-		end
+	elseif a.kind == "summon" and a.burrow then
+		-- Comrades (the Ant King): up out of the ground to his left and right by turns, ten at a time so a hundred don't
+		-- spawn in one frame, forming up in front of where they surface.
+		local at, side = root.Position, root.CFrame.RightVector * 14
 		task.spawn(function()
-			for _ = 1, math.ceil(a.count / 10) do
-				if hero.army then
-					spawnArmy(owner, hero, a.unit, 10, edge, toKing) -- his wing: its general runs it, his Rally overrides
-				else
-					spawnCreeps(owner, a.unit, 10, from, capOf(hero), rally)
-				end
+			for i = 1, math.ceil(a.count / 10) do
+				Abilities.digUp(spawnArmy(owner, hero, a.unit, 10, at + side * (if i % 2 == 0 then 1 else -1), look, 10))
 				task.wait(0.3)
 			end
 		end)
-		Fx.ring(from, 8, color)
-		Fx.ring(root.Position, 6, color)
+		Fx.ring(at, 6, color)
 	elseif a.kind == "summon" then
 		-- They join as your creeps in your free slots (rows behind you), and leave when their time is up.
 		-- With `units`, they take turns (half and half for two). Ones that stay fill only the slots you have left:
@@ -888,16 +934,26 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 	elseif a.kind == "leap" then
 		-- He and his escorts jump at the spot; a shockwave wherever each lands.
 		local at = spot()
+		local here = Vector3.new(root.Position.X, 0, root.Position.Z)
+		for k = 10, 0, -1 do -- past the map's edge: back toward him until there's ground
+			local p = here:Lerp(at, k / 10)
+			local down = workspace:Raycast(Vector3.new(p.X, 300, p.Z), Vector3.new(0, -400, 0), ground)
+			if down then
+				at = down.Position -- onto a roof, not into the building under it
+				break
+			end
+		end
 		for _, b in Bugs.list do
 			if b.owner == owner and b.escort and b.hp > 0 and b.live then
 				local d = flat(at - Bugs.posOf(b))
 				local side = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 10 -- they land around him
 				local go = d + side
 				if go.Magnitude > 1 then
-					Bugs.knock(b, Bugs.posOf(b) - go.Unit, go.Magnitude)
-					task.delay(0.9, function()
+					Bugs.knock(b, Bugs.posOf(b) - go.Unit, go.Magnitude, a.time)
+					task.delay(a.time, function()
 						if b.hp > 0 then
 							local land = Bugs.posOf(b)
+							Bugs.awaken(land.X, land.Z, a.radius)
 							Fx.ring(land, a.radius * 0.5, color)
 							around(land, a.radius * 0.5)
 						end
@@ -906,10 +962,47 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: numb
 			end
 		end
 		task.spawn(function()
-			travel(root, at + Vector3.new(0, HeroBody.ROOT_Y, 0), 0.8, 18)
+			hum:SetAttribute("Flying", true) -- no fall damage (HeroBody.falls)
+			travel(root, at + Vector3.new(0, HeroBody.ROOT_Y, 0), a.time, a.height)
+			hum:SetAttribute("Flying", nil)
+			Bugs.awaken(at.X, at.Z, a.radius)
 			Fx.ring(at, a.radius, color)
 			Fx.crater(at, a.radius * 0.4)
 			around(at, a.radius)
+		end)
+	elseif a.kind == "wrath" then
+		-- Kingswrath: he roars, lifts his weapon and brings it down; everything round him is struck and thrown, in red and
+		-- black lightning, and he pays for it.
+		say(root, charged.lines[math.random(#charged.lines)])
+		task.delay(Config.OverheadWindup, function()
+			if not root.Parent or hum.Health <= 0 then
+				return
+			end
+			local r = charged.radius
+			local at = root.Position - Vector3.new(0, HeroBody.ROOT_Y, 0)
+			Bugs.awaken(at.X, at.Z, r)
+			Fx.crater(at, r * 0.3)
+			Fx.ring(at, r, WRATH)
+			Fx.ring(at, r * 0.6, Color3.new())
+			impact:FireAllClients(at, r / 5)
+			local n = 8 + r // 25 * 2
+			for i = 1, n do -- lightning thrown out all round
+				local ang = (i + math.random() * 0.6) / n * 2 * math.pi
+				local tip = at + Vector3.new(math.cos(ang) * r, 1 + math.random() * r * 0.15, math.sin(ang) * r)
+				Fx.bolt(at + Vector3.new(0, 1, 0), tip, WRATH, if i % 2 == 0 then "dark" else nil)
+			end
+			for _, b in Bugs.list do
+				if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= r + b.radius then
+					strike(b, charged.damage, at, if b.stats.hero then charged.heroHeft else charged.heft)
+				end
+			end
+			local keywords = table.clone(hero.keywords)
+			if charged.vulnerable then
+				table.insert(keywords, "Vulnerable")
+			end
+			Bugs.tired[hum] = { untilT = os.clock() + charged.tired, light = charged.light, heavy = charged.heavy, keywords = keywords }
+			setWalk(hum, NORMAL_WALK * (1 - charged.slow))
+			task.delay(charged.slowFor, setWalk, hum, NORMAL_WALK)
 		end)
 	elseif a.kind == "claim" then
 		-- Royal Claim: enemy blocks of ants alone (no Majors or captains in them) within radius turn to his side.
@@ -951,20 +1044,37 @@ function Abilities.forget(owner: any)
 end
 
 -- Violent Landing (flight.crash, Kaido): his client says when he starts diving ("dive": he speaks) and when he hits
--- ("crash": the blast). The Humanoid's Diving attribute allows one blast a dive.
-local function say(root: BasePart, text: string)
-	local g = Instance.new("BillboardGui")
-	g.Size, g.StudsOffset, g.AlwaysOnTop = UDim2.fromOffset(260, 50), Vector3.new(0, 6, 0), true
-	local t = Instance.new("TextLabel")
-	t.Size, t.BackgroundColor3, t.BackgroundTransparency = UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0.1
-	t.Text, t.TextScaled, t.Font, t.TextColor3 = text, true, Enum.Font.GothamBold, Color3.new(0, 0, 0)
-	Instance.new("UICorner").Parent = t
-	t.Parent = g
-	g.Parent = root
-	game:GetService("Debris"):AddItem(g, 3)
-end
-local impact = ReplicatedStorage:WaitForChild("Impact") :: RemoteEvent -- Bugs.luau's screen shake
+-- ("crash": the blast); for an AI hero AiHeroes calls both. The Humanoid's Diving attribute allows one blast a dive.
+-- c: flight.crash.
 local DIVE_LIGHTNING = Color3.fromRGB(180, 225, 255)
+function Abilities.dive(hum: Humanoid, root: BasePart, c)
+	if hum:GetAttribute("Flying") then
+		hum:SetAttribute("Diving", "sharp")
+		say(root, c.line)
+	end
+end
+function Abilities.crash(hum: Humanoid, root: BasePart, c)
+	if not hum:GetAttribute("Diving") then
+		return
+	end
+	hum:SetAttribute("Diving", nil)
+	local at = root.Position - Vector3.new(0, HeroBody.ROOT_Y, 0)
+	Bugs.awaken(at.X, at.Z, c.radius)
+	Fx.ring(at, c.radius, DIVE_LIGHTNING)
+	for i = 1, 6 do -- a crown of bolts thrown out from where he hits
+		local a = i * math.pi / 3 + math.random()
+		Fx.bolt(at + Vector3.new(0, 1, 0), at + Vector3.new(math.cos(a) * c.radius, math.random() * 4, math.sin(a) * c.radius), DIVE_LIGHTNING)
+	end
+	Fx.ring(at, c.radius * 0.5, FIRE)
+	Fx.puff(at + Vector3.new(0, 2, 0), FIRE)
+	Fx.crater(at, c.radius * 0.6)
+	impact:FireAllClients(at, 10) -- shakes screens like a heavy shell
+	for _, b in Bugs.list do
+		if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= c.radius then
+			Bugs.hit(b, c.damage, c.ap, at, c.heft)
+		end
+	end
+end
 ReplicatedStorage:WaitForChild("HeroFlight").OnServerEvent:Connect(function(plr, on, how)
 	local char = plr.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -973,36 +1083,19 @@ ReplicatedStorage:WaitForChild("HeroFlight").OnServerEvent:Connect(function(plr,
 	if not (c and hum and root and hum.Health > 0) then
 		return
 	end
-	if on == true and how == "dive" and hum:GetAttribute("Flying") then
-		hum:SetAttribute("Diving", "sharp")
-		say(root, c.line)
-	elseif on == false and how == "crash" and hum:GetAttribute("Diving") then
-		hum:SetAttribute("Diving", nil)
-		local at = root.Position - Vector3.new(0, HeroBody.ROOT_Y, 0)
-		Bugs.awaken(at.X, at.Z, c.radius)
-		Fx.ring(at, c.radius, DIVE_LIGHTNING)
-		for i = 1, 6 do -- a crown of bolts thrown out from where he hits
-			local a = i * math.pi / 3 + math.random()
-			Fx.bolt(at + Vector3.new(0, 1, 0), at + Vector3.new(math.cos(a) * c.radius, math.random() * 4, math.sin(a) * c.radius), DIVE_LIGHTNING)
-		end
-		Fx.ring(at, c.radius * 0.5, FIRE)
-		Fx.puff(at + Vector3.new(0, 2, 0), FIRE)
-		Fx.crater(at, c.radius * 0.6)
-		impact:FireAllClients(at, 10) -- shakes screens like a heavy shell
-		for _, b in Bugs.list do
-			if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= c.radius then
-				Bugs.hit(b, c.damage, c.ap, at, c.heft)
-			end
-		end
+	if on == true and how == "dive" then
+		Abilities.dive(hum, root, c)
+	elseif on == false and how == "crash" then
+		Abilities.crash(hum, root, c)
 	end
 end)
 
-ability.OnServerEvent:Connect(function(plr, index, aim)
+ability.OnServerEvent:Connect(function(plr, index, aim, level)
 	if plr:GetAttribute("Mode") then
-		local i = if typeof(index) == "number" and index == index then math.floor(index) else 1 -- index == index: not NaN
+		local i = if index == "leap" then index elseif typeof(index) == "number" and index == index then math.floor(index) else 1 -- index == index: not NaN
 		-- aim == aim and a finite distance: NaN and infinity fail (spot() clamps it to the ability's range)
 		local ok = typeof(aim) == "Vector3" and aim == aim and (aim - Vector3.zero).Magnitude < 1e6
-		Abilities.use(plr, plr.Character, require(script.Parent.Armory).hero(plr), plr, i, if ok then aim else nil)
+		Abilities.use(plr, plr.Character, require(script.Parent.Armory).hero(plr), plr, i, if ok then aim else nil, if typeof(level) == "number" and level == level then math.floor(level) else nil)
 	end
 end)
 

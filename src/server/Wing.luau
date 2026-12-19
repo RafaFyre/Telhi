@@ -49,14 +49,21 @@ local function kindOf(stats): string
 end
 
 -- A new creep of `stats` for king's army (hero.army at most), standing at `at` and mustering into its kind's block at
--- `muster`, the block facing (fx, fz). Returns whether there was room.
-function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number, fz: number): boolean
+-- `muster`, the block facing (fx, fz). Returns the creep, or nil if there was no room.
+function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number, fz: number): any?
 	local a = Wing.armyOf(king)
 	if a.count >= hero.army then
-		return false
+		return nil
 	end
 	a.count += 1 -- recounted each think; this keeps a burst within the cap meanwhile
-	local kind = kindOf(stats)
+	local b = Bugs.spawn(ALLY, stats, at, a, nil, muster)
+	Wing.muster(a, b, muster, fx, fz)
+	return b
+end
+
+-- A creep of army a's falls in at `muster`, in its kind's block there, the block facing (fx, fz).
+function Wing.muster(a, bug, muster: Vector3, fx: number, fz: number)
+	local kind = kindOf(bug.stats)
 	local id = `{kind}@{muster.X // 4},{muster.Z // 4}`
 	local k = a.musters[id]
 	if not k then
@@ -64,8 +71,7 @@ function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number,
 		k.kind = kind
 		a.musters[id] = k
 	end
-	Bugs.join(k, Bugs.spawn(ALLY, stats, at, a, nil, muster))
-	return true
+	Bugs.join(k, bug)
 end
 
 -- Blocks joining an army as they are (Royal Claim's turned blocks).
@@ -200,13 +206,20 @@ function Wing.think()
 			add((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.count, r.count * heft(m.stats))
 		end
 	end
-	local clusters = {}
-	for _, c in cells do
-		table.insert(clusters, { pos = Vector3.new(c.x / c.n, 0, c.z / c.n), weight = c.weight })
-	end
-	local roots = {}
+	local roots, heroes = {}, {} -- heroes: those who cover a threat; not the kings, whom their wings are there to guard
 	for _, h in Bugs.heroes() do
 		roots[h.owner] = h.root.Position
+		if not h.hero.army then
+			table.insert(heroes, h)
+		end
+	end
+	local clusters = {}
+	for _, c in cells do
+		local pos = Vector3.new(c.x / c.n, 0, c.z / c.n)
+		local weight = c.weight - Field.heroCover(heroes, pos)
+		if weight > 0 then -- else the heroes there have it in hand
+			table.insert(clusters, { pos = pos, weight = weight })
+		end
 	end
 	for king, a in Wing.armies do
 		if typeof(king) == "Instance" and not king.Parent then
@@ -239,6 +252,7 @@ function Wing.think()
 end
 
 task.spawn(function()
+	task.wait(0.7) -- off Field's and the General's beat, so the three don't all think in one frame
 	while true do
 		task.wait(1)
 		Wing.think()

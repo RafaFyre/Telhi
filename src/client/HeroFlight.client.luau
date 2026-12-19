@@ -28,6 +28,7 @@ local DIVE = 160 -- studs a second straight down, Violent Landing
 local LAND = 3 + 0.6 -- HeroBody.ROOT_Y (root centre above the feet), and a little: ground this close lands you
 
 local lastTap = 0 -- when Jump was last pressed
+local wasAuto = false -- AutoFly was set last frame
 local tappedTwice = false -- take off on the next frame, if you can
 local fly = nil -- in the air: { char, hum, start, att, lv, ao }
 
@@ -114,7 +115,9 @@ RunService.Heartbeat:Connect(function()
 		return
 	end
 	local now = os.clock()
-	local asked = tappedTwice
+	local auto = player:GetAttribute("AutoFly") :: Vector3? -- the velocity an arrival flies you at (Arrival.client)
+	local asked = tappedTwice or (auto ~= nil and not wasAuto)
+	wasAuto = auto ~= nil
 	tappedTwice = false -- in the air too, so a double tap there doesn't take off again after landing
 	if not fly then
 		if asked then
@@ -128,7 +131,7 @@ RunService.Heartbeat:Connect(function()
 	if dir.Magnitude > 1 then
 		dir = dir.Unit
 	end
-	if not fly.ending and (endHeld() or now - fly.start >= f.time) then
+	if not auto and not fly.ending and (endHeld() or now - fly.start >= f.time) then
 		fly.ending = true -- from here: glide down, or with Violent Landing dive
 		if f.crash then
 			fly.diving = true
@@ -136,7 +139,9 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 	local v
-	if fly.diving then
+	if auto then
+		v = auto
+	elseif fly.diving then
 		v = Vector3.new(0, -DIVE, 0)
 	elseif fly.ending then -- out of time or ended: glide down
 		v = Vector3.new(dir.X, 0, dir.Z) * f.speed * GLIDE_SPEED - Vector3.new(0, GLIDE_FALL, 0)

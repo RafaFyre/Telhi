@@ -1,5 +1,6 @@
 -- The background system (Background.luau) round the battle map while you're in a battle, seen from beside the landmark
--- the battle is at: that landmark stands right against the map's +z edge, and the rest lie in their true directions.
+-- the battle is at: that landmark is the parallax band, past the map's +z edge and never any nearer, and the rest lie
+-- in their true directions.
 -- Not in Proving Grounds, the menu or the hub (which has its own), so the two never show at once.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

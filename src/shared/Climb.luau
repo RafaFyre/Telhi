@@ -46,7 +46,7 @@ local function wallAhead(s, u: number, v: number, m: Vector3)
 		-- ahead of it (not the edge behind it, round onto this face's own wall), and facing it
 		local ahead = (c[3] - u) * mu + (c[4] - v) * mv > -0.5
 		if t.kind == Surfaces.WALL and ahead and t.cf.UpVector:Dot(m) < 0 then
-			return t, s.cf:PointToWorldSpace(Vector3.new(c[3], 0, c[4]))
+			return t, Surfaces.point(s, c[3], c[4])
 		end
 	end
 	return nil, nil
@@ -106,12 +106,12 @@ function Climb.board(b, goal: Vector3): boolean
 		local l = s.cf:PointToObjectSpace(Vector3.new(b.x, s.cf.Y, b.z))
 		u, v, r = l.X, l.Z, REACH
 	end
-	if (goal - s.cf:PointToWorldSpace(Vector3.new(u, 0, v))).Magnitude > r + BOARD then
+	if (goal - Surfaces.point(s, u, v)).Magnitude > r + BOARD then
 		return false
 	end
 	for _, c in Surfaces.linksNear(s, u, v, r) do
 		local t = Surfaces.list[c[1][5]]
-		local p = s.cf:PointToWorldSpace(Vector3.new(c[3], 0, c[4]))
+		local p = Surfaces.point(s, c[3], c[4])
 		if t.kind == Surfaces.WIRE and (p - goal).Magnitude < BOARD then
 			put(b, t, p)
 			return true
@@ -151,9 +151,11 @@ function Climb.step(b, goal: Vector3, dist: number)
 		table.insert(list, b)
 		b.wireDir = dir
 		for _, o in onWire[s.id] or {} do
-			local ahead = (o.u - b.u) * dir
-			if o ~= b and o.s == b.s and o.wireDir == dir and ahead > 0 and ahead < (b.radius or 0.5) + (o.radius or 0.5) then
-				return
+			if o ~= b and o.s == b.s and o.wireDir == dir then -- (one that has left the wire since may have no u)
+				local ahead = (o.u - b.u) * dir
+				if ahead > 0 and ahead < (b.radius or 0.5) + (o.radius or 0.5) then
+					return
+				end
 			end
 		end
 	else
@@ -252,6 +254,11 @@ do
 		Climb.step(w, foot, 1) -- walks to the wire's end, and on
 	end
 	assert(Surfaces.list[w.s].kind == Surfaces.WIRE, "with its goal at the wire's end, it gets on the wire")
+	Climb.tick()
+	local gone = { s = w.s, u = w.u, v = w.v, x = w.x, z = w.z, radius = 0.5 }
+	Climb.step(gone, foot, 0)
+	Climb.tick()
+	gone.s, gone.u, gone.v = 0, nil, nil -- on the wire last tick, knocked off it since
 	local far, onPole, path = Vector3.new(30, 0, 0), false, {}
 	for k = 1, 100 do
 		if w.s == 0 then
@@ -265,6 +272,18 @@ do
 	end
 	assert(onPole and w.s == 0 and math.abs(w.x - 16) < 0.5, ("along the wire, down the pole to its foot (on %d, x %.2f; %s)"):format(
 		w.s, w.x, table.concat(path, " ")))
+	-- The same clump and pole on ground 18 studs up (a map's Hills): from there it still gets on the wall and the pole.
+	local lift = Vector3.new(0, 18, 0)
+	Surfaces.build({ { cf = CFrame.new(0, 22, 0), size = Vector3.new(8, 8, 8) } }, { cf = CFrame.new(0, -0.5, 0), size = Vector3.new(40, 1, 40) }, false, function()
+		return 18
+	end, {
+		{ cf = CFrame.lookAt((from + to) / 2 + lift, to + lift), size = Vector3.new(0.2, 0.2, (to - from).Magnitude) },
+		{ cf = CFrame.new(16, 23, 0), size = Vector3.new(0.6, 10, 0.6) },
+	})
+	local up, on = { s = 0, x = 13, z = 0, radius = 0.5 }, { s = 0, x = -5.5, z = 0 }
+	assert(Climb.board(up, Vector3.new(16, 18, 0)) and Surfaces.list[up.s].kind == Surfaces.WIRE, "on a hill: onto the pole at its foot")
+	assert(Climb.onto(on, 1, 0) and math.abs(Surfaces.frame(on.s, on.u, on.v, 0).Y - 18.5) < 0.01, "on a hill: onto the wall at its foot")
+	assert((Surfaces.over(Vector3.new(9, 0, 9), Vector3.new(0, 26, 0)) - Vector3.new(9, 26, 9)).Magnitude < 0.01, "over: as high over the ground")
 	Surfaces.list = saved
 end
 

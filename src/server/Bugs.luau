@@ -25,6 +25,10 @@ local F = Config.Field
 local Bugs = {}
 Bugs.list = {} :: { any }
 Bugs.stash = nil :: { pos: Vector3, radius: number }?
+-- The base's middle and radius, the fortress included: what guards stand round (Structures.luau). The stash without one.
+Bugs.home = nil :: { pos: Vector3, radius: number }?
+-- The fortress, if the map has one: its solid boxes, and the box round them all (world x0..x1, z0..z1).
+Bugs.fort = nil :: any
 Bugs.front = nil :: Vector3? -- where AI heroes hold instead of the stash (set by Director during Carnage)
 Bugs.onStashHit = function(_damage: number) end
 Bugs.byId = {} :: { [number]: any } -- Strategic View orders name bugs by their snapshot id
@@ -44,8 +48,11 @@ Bugs.blockById = {} :: { [number]: any }
 Bugs.regiments = {} :: { any }
 -- Volleys this second, { from, at, shells, kind }, sent to players near them (Blocks.luau fills it).
 Bugs.volleys = {} :: { any }
--- The live objective's spot during a siege wave (Director sets it), which generals fight over (Tactics.luau).
+-- The live objective's spot during an Onslaught wave (Director sets it), which generals fight over (Tactics.luau).
 Bugs.objective = nil :: Vector3?
+-- Every spot worth fighting over now, most important first: where the General deploys its War Turtles (WarTurtle.luau).
+-- The Onslaught match's missions (Director), or Clash's mission and the points the Telhi don't hold (Clash).
+Bugs.objectives = {} :: { Vector3 }
 -- Blocks on surfaces (docs/mobility-plan.md section 5): a block's `s` is the surface its front rank's centre stands
 -- on, `u, v` that spot there and `ufx, ufz` its facing along it; `cx, cz` stay its world x, z, so generals and bands
 -- read it as before. `ts` (optional): the surface its general sent it to (tx, tz the world x, z over it). A block of
@@ -177,7 +184,7 @@ local function updateMarch(now: number)
 		end
 		if near and not s then
 			local p = Instance.new("Part")
-			p.Position = Vector3.new(k.cx, 1, k.cz) -- placed now, not at the next 2 Hz update
+			p.Position = Vector3.new(k.cx, Surfaces.ground(k.cx, k.cz) + 1, k.cz) -- placed now, not at the next 2 Hz update
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 			p.Transparency, p.Size = 1, Vector3.one
 			s = Instance.new("Sound")
@@ -193,7 +200,7 @@ local function updateMarch(now: number)
 			TweenService:Create(s, MARCH_FADE, { Volume = MARCH_VOLUME }):Play()
 		end
 		if s and move then
-			s.Parent.Position = Vector3.new(k.cx, 1, k.cz)
+			s.Parent.Position = Vector3.new(k.cx, Surfaces.ground(k.cx, k.cz) + 1, k.cz)
 		end
 	end
 end
@@ -221,8 +228,7 @@ local function newBug(faction: string, stats, owner: any?, slot: number?, rally:
 		size = body.Size, -- its template Body's
 		color = body.Color,
 		radius = math.max(body.Size.X, body.Size.Z) / 2 + F.hitboxPad, -- its hitbox, against enemy bugs
-		-- shortcut: flat world, bugs sit at a fixed height; raycast down once the map has elevation.
-		y = body.Position.Y, -- the template stands on y = 0 at the origin
+		y = body.Position.Y, -- its middle over the ground it's on: the template stands on y = 0 at the origin
 		faction = faction,
 		stats = stats,
 		hp = stats.hp,
@@ -290,6 +296,43 @@ local function heroOwned(owner): boolean
 	return owner ~= nil and (typeof(owner) == "Instance" or owner.hero ~= nil)
 end
 
+function Bugs.setFort(boxes)
+	local f = { boxes = boxes, x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge }
+	for _, b in boxes do
+		local cf, h = b.cf, b.size / 2
+		local ex = math.abs(cf.RightVector.X) * h.X + math.abs(cf.UpVector.X) * h.Y + math.abs(cf.LookVector.X) * h.Z
+		local ez = math.abs(cf.RightVector.Z) * h.X + math.abs(cf.UpVector.Z) * h.Y + math.abs(cf.LookVector.Z) * h.Z
+		f.x0, f.x1 = math.min(f.x0, cf.X - ex), math.max(f.x1, cf.X + ex)
+		f.z0, f.z1 = math.min(f.z0, cf.Z - ez), math.max(f.z1, cf.Z + ez)
+	end
+	Bugs.fort = f
+end
+
+-- The fortress's nearest point to (x, y, z) if it's closer than `within`, and how far; math.huge, nil if not.
+function Bugs.nearFort(x: number, y: number, z: number, within: number): (number, Vector3?)
+	local f = Bugs.fort
+	if not f or x < f.x0 - within or x > f.x1 + within or z < f.z0 - within or z > f.z1 + within then
+		return math.huge, nil -- most bugs, most ticks
+	end
+	local p, best, at = Vector3.new(x, y, z), within, nil
+	for _, b in f.boxes do
+		local l, h = b.cf:PointToObjectSpace(p), b.size / 2
+		local q = Vector3.new(math.clamp(l.X, -h.X, h.X), math.clamp(l.Y, -h.Y, h.Y), math.clamp(l.Z, -h.Z, h.Z))
+		local d = (l - q).Magnitude
+		if d < best then
+			best, at = d, b.cf:PointToWorldSpace(q)
+		end
+	end
+	return if at then best else math.huge, at
+end
+do
+	Bugs.setFort({ { cf = CFrame.new(10, 5, 0), size = Vector3.new(10, 10, 10) } })
+	local d, at = Bugs.nearFort(0, 0, 0, 20)
+	assert(d == 5 and at == Vector3.new(5, 0, 0), "nearFort: the wall's nearest point")
+	assert(Bugs.nearFort(0, 0, 0, 4) == math.huge and Bugs.nearFort(10, 5, 0, 4) == 0, "nearFort: too far, and inside")
+	Bugs.fort = nil
+end
+
 -- Puts a bug in the block's last place (leaving any block it was in).
 function Bugs.join(block, bug)
 	if bug.block and bug.block ~= block then
@@ -310,7 +353,10 @@ function Bugs.spot(k, rank: number): (number, number, number)
 	local c = k.spots
 	if not c or c.list ~= Surfaces.list or c.s ~= k.s or c.cx ~= k.cx or c.cz ~= k.cz or c.fx ~= k.fx or c.fz ~= k.fz
 		or c.u ~= k.u or c.v ~= k.v or c.ufx ~= k.ufx or c.ufz ~= k.ufz then
-		c = { list = Surfaces.list, s = k.s, cx = k.cx, cz = k.cz, fx = k.fx, fz = k.fz, u = k.u, v = k.v, ufx = k.ufx, ufz = k.ufz }
+		c = c or {}
+		table.clear(c) -- a marching block comes here every tick: the same table again, not a new one
+		c.list, c.s, c.cx, c.cz, c.fx, c.fz = Surfaces.list, k.s, k.cx, k.cz, k.fx, k.fz
+		c.u, c.v, c.ufx, c.ufz = k.u, k.v, k.ufx, k.ufz
 		k.spots = c
 	end
 	local i = rank * 3
@@ -341,13 +387,14 @@ end
 -- A bug's position: where it stands if live, else its place in its block (or its regiment's centre).
 function Bugs.posOf(b): Vector3
 	if b.live then
-		return if b.s == 0 then Vector3.new(b.x, b.y, b.z) else Surfaces.frame(b.s, b.u, b.v, b.y).Position
+		return if b.s == 0 then Vector3.new(b.x, Surfaces.ground(b.x, b.z) + b.y, b.z) else Surfaces.frame(b.s, b.u, b.v, b.y).Position
 	elseif b.block then
 		local s, u, v = Bugs.spot(b.block, b.rank)
-		return if s == 0 then Vector3.new(u, b.y, v) else Surfaces.frame(s, u, v, b.y).Position
+		return if s == 0 then Vector3.new(u, Surfaces.ground(u, v) + b.y, v) else Surfaces.frame(s, u, v, b.y).Position
 	elseif b.regiment then
 		local r = b.regiment
-		return Vector3.new((r.x1 + r.x2) / 2, b.y, (r.z1 + r.z2) / 2)
+		local x, z = (r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2
+		return Vector3.new(x, Surfaces.ground(x, z) + b.y, z)
 	end
 	return Vector3.zero
 end
@@ -371,6 +418,36 @@ function Bugs.all(): { any }
 		end
 	end
 	return out
+end
+
+-- Living creeps per owner, numbers included. Walks our side only and builds no list, unlike Bugs.all.
+function Bugs.countOwned(): { [any]: number }
+	local counts = {}
+	local function add(m)
+		if m.owner and m.hp > 0 then
+			counts[m.owner] = (counts[m.owner] or 0) + 1
+		end
+	end
+	for _, b in Bugs.list do
+		add(b)
+	end
+	for _, k in Bugs.blocks do
+		if k.faction == ALLY then
+			for _, m in k.members do
+				if not m.live then
+					add(m)
+				end
+			end
+		end
+	end
+	for _, r in Bugs.regiments do
+		if r.faction == ALLY then
+			for _, m in r.members do
+				add(m)
+			end
+		end
+	end
+	return counts
 end
 
 -- Numbers member -> live bug at its place.
@@ -458,8 +535,9 @@ end
 
 -- Knockback: the bug is thrown `dist` studs away from `from` in an arc (Bugs.step flies it), bowling over the bugs
 -- it passes through low. A bug in the air doesn't walk, fight or block anyone.
+-- time (optional): seconds in the air, for a jump (Leap) rather than a blow: it lands softly.
 local GRAVITY = 80 -- studs/s², for arcs only: bugs aren't physics
-function Bugs.knock(bug, from: Vector3, dist: number)
+function Bugs.knock(bug, from: Vector3, dist: number, time: number?)
 	if dist < 0.1 or bug.stats.static or not bug.live then
 		return
 	end
@@ -477,12 +555,13 @@ function Bugs.knock(bug, from: Vector3, dist: number)
 		local a = math.random() * 2 * math.pi
 		dx, dz, d = math.cos(a), math.sin(a), 1
 	end
-	local t = math.clamp(0.25 + dist * 0.025, 0.3, 0.9) -- seconds in the air: longer throws fly longer
+	local t = time or math.clamp(0.25 + dist * 0.025, 0.3, 0.9) -- seconds in the air: longer throws fly longer
 	local air = bug.air
 	bug.air = {
 		vx = dx / d * dist / t, vz = dz / d * dist / t, vy = GRAVITY * t / 2,
 		h = if air then air.h else h0, bowled = if air then air.bowled else {}, -- bowled: bugs it already hit
 		top = if air then air.top else h0, -- the highest it's been, for fall damage
+		soft = time ~= nil, -- no fall damage
 	}
 end
 
@@ -604,21 +683,37 @@ local function rootOf(owner: any?): BasePart?
 	return nil
 end
 
--- Every living hero, players' and AI: { owner, root, hum, hero, mode }.
-function Bugs.heroes(): { any }
+-- Kingswrath's cost (Abilities), by Humanoid: until when its hero's light and heavy armor are multiplied by these, and
+-- the keywords it has meanwhile.
+Bugs.tired = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: { untilT: number, light: number, heavy: number, keywords: { string } } }
+local function asTired(hum: Humanoid?, hero)
+	local w = hum and Bugs.tired[hum]
+	if not w or os.clock() >= w.untilT then
+		return hero
+	end
+	local h = table.clone(hero)
+	h.lightArmor, h.heavyArmor, h.keywords = hero.lightArmor * w.light, hero.heavyArmor * w.heavy, w.keywords
+	return h
+end
+
+-- Every living hero, players' and AI: { owner, root, hum, hero, mode }. want (optional): only those whose hero passes.
+function Bugs.heroes(want: ((any) -> boolean)?): { any }
 	local out = {}
 	for _, plr in Players:GetPlayers() do
+		if want and not want(Armory.hero(plr)) then
+			continue
+		end
 		local root = if plr:GetAttribute("InHub") then nil else rootOf(plr) -- the hub isn't on the battle map
 		if root then
 			local hum = (root.Parent :: Model):FindFirstChildOfClass("Humanoid")
-			table.insert(out, { owner = plr, root = root, hum = hum, hero = Armory.hero(plr), mode = plr:GetAttribute("Mode") })
+			table.insert(out, { owner = plr, root = root, hum = hum, hero = asTired(hum, Armory.hero(plr)), mode = plr:GetAttribute("Mode") })
 		end
 	end
 	for _, ai in Bugs.aiHeroes do
-		local root = rootOf(ai)
+		local root = if want and not want(ai.hero) then nil else rootOf(ai)
 		if root then
 			local hum = (root.Parent :: Model):FindFirstChildOfClass("Humanoid")
-			table.insert(out, { owner = ai, root = root, hum = hum, hero = ai.hero, mode = "Onslaught" })
+			table.insert(out, { owner = ai, root = root, hum = hum, hero = asTired(hum, ai.hero), mode = "Onslaught" })
 		end
 	end
 	return out
@@ -677,10 +772,10 @@ end
 local BOWL_HEIGHT = 3 -- studs: higher than this it sails over heads
 local BOWL_TIME = 0.25 -- a bowled bug of equal mass is thrown as far as the flier goes in this long
 local FALL = 10 -- studs fallen for each point of fall damage (docs/mobility-plan.md section 2)
-local groundY = 0 -- the ground surface's world height (Bugs.step sets it each tick)
 local function fly(b, dt: number, hits)
 	local a = b.air
 	local nx, nz = b.x + a.vx * dt, b.z + a.vz * dt
+	local groundY = Surfaces.ground(nx, nz) -- (a.h is over the ground under it, so over hills it flies with their rise)
 	local y = groundY + a.h + 0.5
 	-- Into a wall (with surfaces made, any solid at its height; it can sail over a low one): drops down beside it.
 	local into = if Surfaces.list[1] then Surfaces.solidAt(Vector3.new(nx, y, nz)) and not Surfaces.solidAt(Vector3.new(b.x, y, b.z))
@@ -706,7 +801,7 @@ local function fly(b, dt: number, hits)
 		if roof then
 			b.s, b.u, b.v = roof.id, ru, rv
 		end
-		if hits and a.top - floor >= FALL and b.hp > 0 then
+		if hits and not a.soft and a.top - floor >= FALL and b.hp > 0 then
 			Bugs.hit(b, (a.top - floor) // FALL, math.huge) -- 1 damage a FALL studs, through any armor
 		end
 	end
@@ -751,7 +846,7 @@ local function xyzOf(o): (number?, number?, number?)
 	elseif o.block then
 		local s, u, v = Bugs.spot(o.block, o.rank)
 		if s == 0 then
-			return u, groundY, v
+			return u, Surfaces.ground(u, v), v
 		end
 		local p = Surfaces.frame(s, u, v, 0).Position
 		return p.X, p.Y, p.Z
@@ -821,6 +916,7 @@ end)
 
 -- Runs at 10 Hz over every bug, so it's kept lean: no bug scans for targets (its general hands it one, Field.target),
 -- distances are compared squared (no Vector2s), and each owner's hero is looked up once per tick, not once per creep.
+local UPSTAIRS = 5 -- studs over the ground a goal must be for a bug to climb to it rather than walk round
 local stepCount = 0
 local stepMs = 0 -- smoothed cost of a tick, shown by the stress-test readout
 
@@ -857,13 +953,11 @@ function Bugs.step(dt: number, now: number)
 	emptyGrid(hits, hitPool)
 	table.clear(roots)
 	table.clear(dead)
-	local g = Surfaces.list[1]
-	groundY = if g and g.kind == Surfaces.GROUND then g.cf.Y else 0
 	for _, b in Bugs.list do
 		if b.hp > 0 then
 			b.px, b.pz = b.x, b.z
 			-- its feet's world height, for 3D reach (docs/mobility-plan.md section 6)
-			b.py = (if b.s == 0 then groundY else Surfaces.frame(b.s, b.u, b.v, 0).Y) + (if b.air then b.air.h else b.hover or 0)
+			b.py = (if b.s == 0 then Surfaces.ground(b.x, b.z) else Surfaces.frame(b.s, b.u, b.v, 0).Y) + (if b.air then b.air.h else b.hover or 0)
 			if b.s == 0 then -- bugs off the ground bump no one yet (Climb.luau)
 				local h = cellIn(hits, hitPool, cellKey(b.x // HIT, b.z // HIT))
 				h[#h + 1] = b
@@ -878,11 +972,12 @@ function Bugs.step(dt: number, now: number)
 			pos = p, px = p.X, py = p.Y - HERO_FEET, pz = p.Z, faction = ALLY, radius = 0, hum = h.hum, hero = h.hero,
 			root = h.root, ai = typeof(h.owner) ~= "Instance", hit = math.max(h.root.Size.X, h.root.Size.Z) / 2,
 			mass = h.hero.mass,
+			aloft = typeof(h.owner) ~= "Instance" and h.hum ~= nil and h.hum:GetAttribute("Flying"), -- an AI hero in the air bumps no one
 		})
 	end
 	local stash = Bugs.stash
 	if stash then
-		table.insert(fixed, { pos = stash.pos, px = stash.pos.X, py = groundY, pz = stash.pos.Z, faction = ALLY, radius = stash.radius, stash = true })
+		table.insert(fixed, { pos = stash.pos, px = stash.pos.X, py = Surfaces.ground(stash.pos.X, stash.pos.Z), pz = stash.pos.Z, faction = ALLY, radius = stash.radius, stash = true })
 	end
 	local heroAt, stashT = {}, nil -- hero root part -> its entry; the stash entry
 	for _, t in fixed do
@@ -894,7 +989,7 @@ function Bugs.step(dt: number, now: number)
 	end
 	-- Heroes go in the hit grid too, so a bug's hitbox check finds them with the bugs around it.
 	for _, t in fixed do
-		if t.hum then
+		if t.hum and not t.aloft then
 			local hk = cellKey(t.px // HIT, t.pz // HIT)
 			local h = cellIn(hits, hitPool, hk)
 			h[#h + 1] = { px = t.px, pz = t.pz, radius = t.hit, faction = ALLY, isHero = true, mass = t.mass }
@@ -1005,10 +1100,12 @@ function Bugs.step(dt: number, now: number)
 		local ownerRoot = ownerRootOf(b.owner)
 		-- Its place in its block's ranks: `files` across, from the front rank back, on the block's surface.
 		local slot: Vector3? = nil
+		local over = false -- its way goes up the walls in its path, not round them
 		local k = b.block
 		if k and not b.retreat then
 			local ss, su, sv = Bugs.spot(k, b.rank)
 			slot = if ss == 0 then Vector3.new(su, 0, sv) else Surfaces.frame(ss, su, sv, 0).Position
+			over = ss ~= 0
 		end
 		local anchor = slot or b.post or b.rally or (ownerRoot and ownerRoot.Position)
 		local leash = if slot then F.leash else s.leash or Config.Creep.leash -- Config.Enemies units (mission engineers) carry none
@@ -1041,7 +1138,10 @@ function Bugs.step(dt: number, now: number)
 				if t.members then
 					for _, m in t.members do
 						if m.hp > 0 then
-							local mx, my, mz = xyzOf(m)
+							local mx, my, mz = m.px, m.py, m.pz -- as xyzOf, without the call for a live one: the hottest loop here
+							if not m.live then
+								mx, my, mz = xyzOf(m)
+							end
 							if mx then
 								local dx, dy, dz = px - mx, py - my, pz - mz
 								local d2 = dx * dx + dy * dy + dz * dz
@@ -1055,7 +1155,7 @@ function Bugs.step(dt: number, now: number)
 					local mx, my, mz = xyzOf(t)
 					if mx then
 						local dx, dy, dz = px - mx, py - my, pz - mz
-						local d2 = dx * dx + dy * dy + dz * dz
+						local d2 = Rules.edge2(dx * dx + dy * dy + dz * dz, t.stats)
 						if d2 < near2 then
 							near, near2 = t, d2
 						end
@@ -1070,7 +1170,7 @@ function Bugs.step(dt: number, now: number)
 			end
 			if mx then
 				local dx, dy, dz = px - mx, py - my, pz - mz
-				near2 = dx * dx + dy * dy + dz * dz
+				near2 = Rules.edge2(dx * dx + dy * dy + dz * dz, near.stats)
 			else
 				near, b.near = nil, nil -- died since; the next scan finds another
 			end
@@ -1092,7 +1192,14 @@ function Bugs.step(dt: number, now: number)
 					best, bestDist = stashT, d
 				end
 			end
-			if near and bestDist > 0 and near2 < bestDist * bestDist then
+			if b.faction ~= ALLY then
+				local d, at = Bugs.nearFort(px, py, pz, bestDist)
+				if at then
+					best, bestDist = { stash = true, fort = true, pos = at, py = at.Y }, d -- costs the same HP as the stash
+				end
+			end
+			-- (a wall is always near to a bug on it: an enemy within reach comes before it)
+			if near and ((bestDist > 0 and near2 < bestDist * bestDist) or (best and best.fort and near2 <= s.range * s.range)) then
 				best, bestDist, bestIsBug = near, math.sqrt(near2), true
 			end
 		end
@@ -1106,7 +1213,7 @@ function Bugs.step(dt: number, now: number)
 			reach *= 1 + 0.5 * math.min(1, math.max(0, py - (ty or py)) / 20)
 		end
 		-- No line to it (a wall between, or on a surface its bite can't reach): close in instead, for a second.
-		local key = if not best or bestIsBug then best elseif best.root then best.root else "stash" -- (hero entries are new each tick)
+		local key = if not best or bestIsBug then best elseif best.root then best.root elseif best.fort then "fort" else "stash" -- (hero entries are new each tick)
 		local blocked = best ~= nil and b.noHit == key and now < (b.noHitUntil or 0)
 		if best and bestDist <= reach and not blocked and now - b.lastAttack >= s.attackCooldown and not canHit(b, best, bestIsBug) then
 			b.noHit, b.noHitUntil, blocked = key, now + 1, true
@@ -1121,6 +1228,7 @@ function Bugs.step(dt: number, now: number)
 			end
 		elseif best and not b.hold then -- holding (Strategic View): fights from its spot, never chases
 			goal = if bestIsBug then Bugs.posOf(best) else best.pos
+			over = not bestIsBug and best.fort == true
 		elseif b.retreat then
 			goal = b.retreat
 		elseif slot then
@@ -1129,31 +1237,53 @@ function Bugs.step(dt: number, now: number)
 			goal = b.post -- a general, where it commands from
 		elseif b.march then
 			goal = b.march -- Carnage armies advance on the enemy's line
-		elseif b.faction ~= ALLY then
-			-- Waves march on the stash, round clumps, or over them when climbers save time that way (Routes).
-			goal = stash and (Climb.climbs(s) and Routes.toStash(b) or Nav.toStash(b, stash.pos))
+		elseif b.running or b.faction ~= ALLY then
+			-- Waves march on the stash (and creeps off a turtle run to it, Turtles.luau), round clumps, or over them when climbers save time that way (Routes).
+			local climb = Climb.climbs(s) and Routes.toStash(b)
+			over = climb ~= nil and climb ~= false
+			goal = stash and (climb or Nav.toStash(b, stash.pos))
 		elseif b.rally then
 			goal = if b.exact then b.rally else b.rally + slotOffset(b.slot)
 		elseif ownerRoot then
 			-- Past the hero's back edge: its root box is its body's footprint, so big heroes are deep.
-			goal = ownerRoot.CFrame:PointToWorldSpace(slotOffset(b.slot) + Vector3.new(0, 0, ownerRoot.Size.Z / 2))
+			goal = Surfaces.over(ownerRoot.CFrame:PointToWorldSpace(slotOffset(b.slot) + Vector3.new(0, 0, ownerRoot.Size.Z / 2)), ownerRoot.Position)
 		end
 
-		if goal and b.s == 0 and Nav.blocked(b.x, b.z) then
+		local shut = goal ~= nil and b.s == 0 and Nav.blocked(b.x, b.z) -- it doesn't move before the wall rule below asks again
+		if goal and shut then
 			-- Inside a home (set down there, or shoved in): out to open ground first. The wall rule below only stops
 			-- steps from open ground in, so a bug already inside would walk on through.
 			local fx, fz = Nav.free(b.x, b.z)
 			goal = Vector3.new(fx, 0, fz)
 		end
+		local pace = s.speed * Rules.rush(b.rush, now) * (b.speedMul or 1) * (if b.running then Config.Turtle.run else 1) * dt
+		if goal then
+			local y = Surfaces.ground(goal.X, goal.Z)
+			over = over or goal.Y - y > UPSTAIRS
+			if goal.Y < y then -- a spot given at y = 0, under a hill: on it
+				goal = Vector3.new(goal.X, y, goal.Z)
+			end
+		end
+		if goal and b.s == 0 and b.roundUntil and not over then
+			-- It ran into a wall on its way to a spot on the ground: round it, corner by corner, till that's in sight.
+			local gx, gz = Nav.free(goal.X, goal.Z)
+			if now > b.roundUntil then
+				b.roundUntil = if Nav.clear(b.x, b.z, gx, gz) then nil else now + 1
+			end
+			if b.roundUntil then
+				local wx, wz = Nav.corner(b.round, b.x, b.z, gx, gz)
+				goal = Vector3.new(wx, 0, wz)
+			end
+		end
 		if goal and b.s ~= 0 then
-			Climb.step(b, goal, s.speed * Rules.rush(b.rush, now) * (b.speedMul or 1) * dt) -- on a wall, roof, underside or wire
+			Climb.step(b, goal, pace) -- on a wall, roof, underside or wire
 		elseif goal and Climb.climbs(s) and Climb.board(b, goal) then
 			-- onto a wire, at the pole's foot its route led it to (Climb.step moves it from next tick)
 		elseif goal then
 			local toX, toZ = goal.X - b.x, goal.Z - b.z
 			local dist = math.sqrt(toX * toX + toZ * toZ)
 			if dist > 1 then
-				local stride = math.min(dist, s.speed * Rules.rush(b.rush, now) * (b.speedMul or 1) * dt) / dist
+				local stride = math.min(dist, pace) / dist
 				local nx, nz = b.x + toX * stride, b.z + toZ * stride
 				-- Hitbox: never step inside another bug or a hero, of either side, so forces meet and push rather
 				-- than walk through each other, and crowds don't stack. The two split the overlap by mass: a heavy
@@ -1172,6 +1302,10 @@ function Bugs.step(dt: number, now: number)
 										if o.faction ~= b.faction then
 											sep = math.min(sep, s.range * 0.8) -- so a melee bug can still hit what it bumps
 										end
+										local rx, rz = nx - o.px, nz - o.pz
+										if rx * rx + rz * rz >= sep * sep then
+											continue -- most of them: not worth the call
+										end
 										local ox, oz = overlap(nx, nz, o.px, o.pz, sep)
 										if ox ~= 0 or oz ~= 0 then
 											-- A hero's mass counts half against enemies.
@@ -1189,10 +1323,13 @@ function Bugs.step(dt: number, now: number)
 						end
 					end
 				end
-				-- Never from open ground into a wall: a climber climbs it, anyone else slides along it on whichever
-				-- axis is still open.
-				if Nav.blocked(nx, nz) and not Nav.blocked(b.x, b.z) then
-					if Climb.climbs(s) and Climb.onto(b, nx - b.x, nz - b.z) then
+				-- Never from open ground into a wall: a climber whose way is up there (or who finds no way round)
+				-- climbs it, anyone else slides along it on whichever axis is still open, and walks round from now on.
+				if not shut and Nav.blocked(nx, nz) then
+					if not over and not b.roundUntil then
+						b.round, b.roundUntil = {}, now + 1
+					end
+					if (over or b.round.failed) and Climb.climbs(s) and Climb.onto(b, nx - b.x, nz - b.z) then
 						nx, nz = b.x, b.z -- onto the wall (Climb put it there)
 					elseif not Nav.blocked(nx, b.z) then
 						nz = b.z
@@ -1211,7 +1348,7 @@ function Bugs.step(dt: number, now: number)
 	-- heroes shove troops aside. The bug's share is moved here for every hero; the hero's share here for AI heroes
 	-- (the server walks them), and by its own client for a player's (BugView, the same way).
 	for _, t in fixed do
-		if t.hum then
+		if t.hum and not t.aloft then
 			local x, z = t.px, t.pz
 			local hx, hz = x // HIT, z // HIT
 			for gx = hx - 1, hx + 1 do
@@ -1354,7 +1491,7 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 				end
 			end
 			local st = Bugs.stash
-			if st and near(st.pos, splash + st.radius) then
+			if (st and near(st.pos, splash + st.radius)) or select(2, Bugs.nearFort(aim.X, aim.Y, aim.Z, splash)) then
 				Bugs.onStashHit(s.damage)
 			end
 		end
@@ -1389,7 +1526,7 @@ end
 function Bugs.shoot(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean)
 	local time = (aim - from).Magnitude / s.shellSpeed
 	if s.lob then
-		local ground = Vector3.new(aim.X, 0.3, aim.Z)
+		local ground = Vector3.new(aim.X, Surfaces.ground(aim.X, aim.Z) + 0.3, aim.Z)
 		Fx.lob(from, ground, time, s.color or DIRT)
 		Fx.mark(ground, s.splash or 1, time) -- where it'll land, so it can be dodged
 	else
@@ -1492,7 +1629,7 @@ end
 -- player's packet), the LIVE_NEAR grid, each bug's order, the loose bugs, one player's near bugs and their squared
 -- distances, and the packet itself (packed into a buffer before the next player's is filled).
 local recs, cells, cellPool, order, loose, near, d2Of = {}, {}, {}, {}, {}, {}, {}
-local brecs = {} -- block -> its record this tick, made once for every player; each player sent it keeps a copy
+local brecs = {} -- block or regiment -> its record this tick, made once for every player; each player sent it keeps a copy
 local packet = { live = {}, blocks = {}, moved = {}, volleys = {}, regiments = {}, onto = {}, ontoB = {} }
 -- A live record into packet p, with its surface alongside if it's off the ground.
 -- shortcut: the surface goes with every record off the ground, not only on change (plan section 7), so a client never
@@ -1527,7 +1664,7 @@ function Bugs.send(dead: { number })
 			r = {
 				id = b.id, kind = b.kind, owner = b.ownerIndex, ally = b.faction == ALLY,
 				x = if b.s ~= 0 then b.u else b.x, z = if b.s ~= 0 then b.v else b.z, -- off the ground: u, v (BugNet)
-				hp = b.hp / b.stats.hp, attacks = b.attacks, h = if b.air then b.air.h else b.hover or 0, -- hover: escorts flying with their hero (Abilities)
+				hp = b.hp / b.stats.hp, attacks = b.attacks, h = if b.air then b.air.h else b.hover or 0, -- hover: escorts flying with their hero (Abilities), creeps on a turtle's ramp or (below 0) burrowing up (Main)
 				block = if k then k.id else 0, slot = if k then b.rank else 0,
 			}
 			recs[b] = r
@@ -1664,9 +1801,14 @@ function Bugs.send(dead: { number })
 			end
 
 			for _, r in Bugs.regiments do
-				local rec = regimentRecord(r)
+				local rec = brecs[r]
+				if not rec then
+					rec = regimentRecord(r)
+					brecs[r] = rec
+				end
 				local last = st.regs[r]
 				if not last or now - last.t >= 30 or rec.count ~= last.count or rec.qvx ~= last.qvx or rec.qvz ~= last.qvz or rec.state ~= last.state then
+					rec = table.clone(rec) -- this player's own, as for blocks
 					p.regiments[#p.regiments + 1] = rec
 					rec.t = now
 					st.regs[r] = rec

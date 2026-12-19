@@ -31,7 +31,7 @@ function CampaignParty.open(onClose: () -> ())
 	button(bg, "< BACK", UDim2.fromScale(0.14, 0.07), UDim2.fromScale(0.03, 0.03), Ui.YELLOW, close)
 	local title = Ui.text(bg, "CAMPAIGNS", UDim2.fromScale(0.5, 0.09), UDim2.fromScale(0.47, 0.03), Ui.YELLOW)
 	title.TextXAlignment = Enum.TextXAlignment.Right
-	local sub = Ui.text(bg, "Take the ruins back from the Swarm, city by city. Solo or with up to 6 friends.", UDim2.fromScale(0.6, 0.04), UDim2.fromScale(0.37, 0.12), Ui.WHITE, Enum.Font.GothamBold)
+	local sub = Ui.text(bg, "Take the ruins back, city by city. Solo or with up to 6 friends.", UDim2.fromScale(0.6, 0.04), UDim2.fromScale(0.37, 0.12), Ui.WHITE, Enum.Font.GothamBold)
 	sub.TextXAlignment = Enum.TextXAlignment.Right
 
 	local left = Ui.plate(bg, UDim2.fromScale(0.44, 0.72), UDim2.fromScale(0.03, 0.2), false)

@@ -189,8 +189,7 @@ end
 -- A block's front rank's world height (docs/mobility-plan.md section 8: a shooting block's high ground is its drop).
 local function frontY(k): number
 	if k.s == 0 then
-		local g = Surfaces.list[1]
-		return if g then g.cf.Y else 0
+		return Surfaces.ground(k.cx, k.cz)
 	end
 	return Surfaces.frame(k.s, k.u, k.v, 0).Y
 end

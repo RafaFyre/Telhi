@@ -1,6 +1,7 @@
 -- The background system: the far scenery round a place on the Onslaught world map, in bands from near to far: mid
--- ground, landmarks, forest, sky wall and horizon, with fog banks between them. The hub shows it round the turtle
--- (Hub.luau) and battles round the landmark they're fought at (BattleBackground.client.luau).
+-- ground, parallax (battles only: the landmark you're at), landmarks, forest, sky wall and horizon, with fog banks
+-- between them. The hub shows it round the turtle (Hub.luau) and battles round the landmark they're fought at
+-- (BattleBackground.client.luau).
 local WorldMapView = require(script.Parent.WorldMapView)
 
 local Background = {}
@@ -11,9 +12,15 @@ local Background = {}
 local NEAR = 220
 local SPREAD = 3 -- studs per map stud of distance
 local MID, FAR = 4, 24 -- how much bigger than on the map the terrain and the POIs are drawn
--- A battle's own landmark, up against its map, is drawn this many times bigger than the others: size 1, 2 or 3.
+-- The parallax band: a battle's own landmark. It moves with the camera, so you never get any nearer to it. It looks as
+-- it would from the middle of the map if it stood against the map's edge, this many times bigger than the others: size
+-- 1, 2 or 3.
 local HOME_SIZES = { 2, 4, 8 }
 local HOME_SIZE = HOME_SIZES[2]
+-- It's really this many times further out and bigger again (so it looks the same), or following the camera to the far
+-- side of the map would drag it onto the battlefield.
+local PARALLAX_OUT = 2.4
+local PARALLAX_STEP = 4 -- studs the camera moves before it follows: a pixel or two at that distance, and it's thousands of parts
 local LANDMARK_OUT = 10 -- the landmarks (POIs) sit this many times further out than that, well behind the mid ground
 local LANDMARK_SPREAD = 0.5 -- and closer together: their share of the distance that grows with map distance is cut to this
 -- The forest and mountain rings are built at their old size and distance, then scaled up this much about the
@@ -54,10 +61,10 @@ local WALL_ROWS = {
 
 -- How a place shows the bands. near, midSpread: NEAR and SPREAD for the mid ground. midOut: the mid ground is
 -- pushed out and drawn this many times bigger. fog: the fog rings' radii, in studs.
-Background.HUB = { near = NEAR, midSpread = SPREAD, midOut = 1, fog = { 200, 650, 1700, 12000, 23500 } } -- past the trees, past most of the mid ground, before the landmarks, before the forest, before the mountains
--- A battle map is up to 2400 studs square (1700 to a corner), so its mid ground and first fog start past that and end
--- before the landmarks. shortcut: fixed; raise near * midOut and the first fog ring for a bigger battle map.
-Background.BATTLE = { near = 290, midSpread = 0.5, midOut = 6, fog = { 1900, 3800, 12000, 23500 } }
+Background.HUB = { near = 2 * NEAR, midSpread = SPREAD, midOut = 1, fog = { 420, 900, 1900, 12000, 23500 } } -- past the convoy, past most of the mid ground, before the landmarks, before the forest, before the mountains
+-- A battle map is up to 2400 studs square (1700 to a corner) and the great dragon turtle stands off its edge (to 1840
+-- studs out), so its mid ground and first fog start past that and end before the landmarks. shortcut: fixed; raise near * midOut and the first fog ring for a bigger battle map.
+Background.BATTLE = { near = 320, midSpread = 0.5, midOut = 6, fog = { 2100, 3800, 12000, 23500 } }
 
 function Background.part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")
@@ -104,12 +111,14 @@ end
 -- that lays them out around your map position (at most BAND_RATE times a second, and only when it
 -- has changed: the hive cities are thousands of parts) and flies the hive cities' ships (every frame).
 -- O: the middle of it all, on the ground. now: your place on the map and the way you face (Journey.now's shape).
--- view: Background.HUB or Background.BATTLE. home: the landmark you're at, if it should stand right beside you
--- instead of out with the rest: its near (-z) side touches `edge`.
+-- view: Background.HUB or Background.BATTLE. home: the landmark you're at, to show in the
+-- parallax band instead of out with the rest: from O its near (-z) side looks to touch `edge`.
 local BAND_RATE = 4
 function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2), view: typeof(Background.HUB), home: { id: string, edge: Vector3 }?): (number) -> ()
 	local template = WorldMapView.template() -- its cities coated into hives
 	local groups = {}
+	local fleets = {} -- the groups with ships
+	local shipParts: { BasePart } = {} -- every ship, fleet by fleet
 	local homeGroup: any = nil
 	local function add(from: { BasePart }, scale: number, haze: number)
 		local box = Instance.new("Model")
@@ -123,7 +132,19 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			local b = p :: BasePart
 			local off = foot:ToObjectSpace(b.CFrame)
 			b.Anchored, b.CanCollide, b.CanQuery, b.CanTouch, b.CastShadow = true, false, false, false, false
-			b.Size *= scale
+			local size = b.Size * scale
+			local grow = math.ceil(math.max(size.X, size.Y, size.Z) / 2048)
+			if grow > 1 then -- past a part's limit a mesh makes up the rest, as in blob
+				local ball = b:IsA("Part") and b.Shape == Enum.PartType.Ball
+				if ball then
+					size = Vector3.one * math.min(size.X, size.Y, size.Z) -- how wide a ball part is drawn
+				end
+				local m = Instance.new("SpecialMesh")
+				m.MeshType = if ball then Enum.MeshType.Sphere else Enum.MeshType.Brick
+				m.Scale = Vector3.one * grow
+				m.Parent = b
+			end
+			b.Size = size / grow
 			b.Color = b.Color:Lerp(HAZE, haze)
 			b.Parent = model
 			table.insert(g.parts, b)
@@ -148,10 +169,10 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			end
 		end
 		local own = home ~= nil and poi.Name == home.id
-		local scale, haze = if own then FAR * HOME_SIZE else FAR, if own then MID_HAZE else FAR_HAZE
+		local scale, haze = if own then FAR * HOME_SIZE * PARALLAX_OUT else FAR, if own then MID_HAZE else FAR_HAZE
 		local g = add(ps, scale, haze)
 		if home and own then
-			g.at = home.edge + Vector3.new(0, 0, g.radius)
+			g.at = O + (home.edge - O) * Vector3.new(PARALLAX_OUT, 1, PARALLAX_OUT) + Vector3.new(0, 0, g.radius)
 			homeGroup = g
 		end
 		g.near, g.spread, g.out = NEAR, SPREAD * LANDMARK_SPREAD, LANDMARK_OUT
@@ -162,7 +183,9 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			for i = 1, WorldMapView.SHIPS do
 				g.fleet.parts[i] = part(model, WorldMapView.SHIP_SIZE * scale, CFrame.new(O), Color3.fromRGB(90, 70, 55):Lerp(HAZE, haze))
 				g.fleet.parts[i].CastShadow = false
+				table.insert(shipParts, g.fleet.parts[i])
 			end
+			table.insert(fleets, g)
 		end
 	end
 
@@ -265,9 +288,9 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 	local lastPos, lastHeading
 	local parts: { BasePart } = {}
 	local cframes: { CFrame } = {}
-	local shipParts: { BasePart } = {}
 	local shipCFrames: { CFrame } = {}
 	local untilNext = 0
+	local follow = Vector3.zero -- how far the parallax band has moved with the camera
 	local function layOut()
 		local pos, heading = now()
 		if pos == lastPos and heading == lastHeading then
@@ -288,7 +311,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 					at += out * 200
 				end
 			end
-			local base = CFrame.new(at) * yaw
+			local base = CFrame.new(if g == homeGroup then at + follow else at) * yaw
 			g.base = base
 			for i, p in g.parts do
 				table.insert(parts, p)
@@ -306,15 +329,26 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			untilNext = 1 / BAND_RATE
 			layOut()
 		end
+		if homeGroup then
+			local away = (workspace.CurrentCamera.CFrame.Position - O) * Vector3.new(1, 0, 1) -- its foot stays on the ground
+			if (away - follow).Magnitude >= PARALLAX_STEP then
+				follow = away
+				homeGroup.base = homeGroup.base.Rotation + homeGroup.at + follow
+				table.clear(cframes)
+				for i, off in homeGroup.offsets do
+					cframes[i] = homeGroup.base * off
+				end
+				workspace:BulkMoveTo(homeGroup.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+			end
+		end
 		local t = os.clock()
-		table.clear(shipParts)
-		table.clear(shipCFrames)
-		for _, g in groups do
+		local n = 0
+		for _, g in fleets do
 			local f = g.fleet
-			for i, p in if f then f.parts else {} do
+			for i = 1, #f.parts do
 				local cf = f.off * WorldMapView.ship(i, t, f.radius, f.height) -- map studs out from the city's foot
-				table.insert(shipParts, p)
-				table.insert(shipCFrames, g.base * (cf.Rotation + cf.Position * f.scale))
+				n += 1
+				shipCFrames[n] = g.base * (cf.Rotation + cf.Position * f.scale)
 			end
 		end
 		workspace:BulkMoveTo(shipParts, shipCFrames, Enum.BulkMoveMode.FireCFrameChanged)

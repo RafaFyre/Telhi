@@ -29,6 +29,9 @@ while true do
 	local bytes0, frames0 = BugView.bytes, frames
 	task.wait(1)
 	gui.Enabled = ReplicatedStorage:GetAttribute("StressTest") ~= nil
+	if not gui.Enabled then
+		continue -- no test running: nothing to count every bug for
+	end
 	local n, blocks, meshes, regiments, troops = 0, 0, 0, 0, 0
 	for _ in BugView.bugs do
 		n += 1

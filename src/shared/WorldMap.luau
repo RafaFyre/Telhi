@@ -1,11 +1,12 @@
 -- Points of interest on the world map. Each one is its own Roblox server (see server/Cities.luau).
 -- pos (on the map's ground plane, roughly -110..110 by -70..70) decides which POIs link in campaigns.
 -- Its look is the model Models/Maps/WorldMap/Pois/<id>; keep that model at the same spot.
+-- battles (optional): the battle types its server takes turns at, instead of Config.Onslaught.battles.
 -- faction (Factions.luau): that faction's home, members only; winning a battle there aids the faction.
 local WorldMap = {}
 
 WorldMap.list = {
-	{ id = "glasshollow", name = "Glasshollow", kind = "city", pos = Vector2.new(-70, -35), heroes = 1,
+	{ id = "glasshollow", name = "Glasshollow", kind = "city", pos = Vector2.new(-70, -35), heroes = 1, battles = { "Onslaught" },
 		blurb = "Shattered glass towers, where the old humans stacked themselves into the sky." },
 	{ id = "rustspires", faction = "rodent", name = "The Rust Spires", kind = "city", pos = Vector2.new(15, -45), heroes = 2,
 		blurb = "A forest of corroded pylons humming with leftover current." },

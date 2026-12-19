@@ -19,7 +19,7 @@ local function part(name: string, size: Vector3, cf: CFrame, color: Color3, pare
 end
 
 -- look: color (every part but eyes and flag), colors (by part name, over color), scale, drop (part names to remove),
--- wings (a color: four translucent rectangles on the back), sword (a Weapon on the right forearm), gun (on the left),
+-- wings (a color: four translucent rectangles on the back), sword (a Weapon on the right forearm; a number makes it that many times as long and wide), gun (on the left),
 -- cannon (the Pillbug's Heavy MG on the left). The model faces -Z, standing anywhere; parts anchored.
 function StandIns.dress(m: Model, look)
 	if look.scale then
@@ -64,9 +64,10 @@ function StandIns.dress(m: Model, look)
 		return at + Vector3.new(side * s.X * 0.6, 0, -s.Z * 0.3)
 	end
 	if look.sword then
-		local len = s.Z * 1.6
+		local times = if look.sword == true then 1 else look.sword
+		local len = s.Z * 1.6 * times
 		local h = hand({ "WeaponForearm" }, 1)
-		part("Weapon", Vector3.new(0.2, 0.35, len), CFrame.new(h + Vector3.new(0, 0, -len / 2)), Color3.fromRGB(200, 200, 210), m)
+		part("Weapon", Vector3.new(0.2, 0.35 * times, len), CFrame.new(h + Vector3.new(0, 0, -len / 2)), Color3.fromRGB(200, 200, 210), m)
 	end
 	if look.gun then
 		local len = s.Z * 1.1
@@ -84,7 +85,7 @@ function StandIns.dress(m: Model, look)
 	end
 end
 
--- Escort bug templates (Config.Enemies Ant Major and Bee Guard), made once on the server before Bugs checks models.
+-- Escort bug templates (Config.Enemies Ant Major and Bee Guard, and the War Turtles from TurtleModel), made once on the server before Bugs checks models.
 local TEMPLATES = {
 	["Ant Major"] = { from = "Beetle", look = { color = Color3.fromRGB(25, 25, 28), drop = { "Weapon" }, cannon = true } },
 	["Bee Guard"] = {
@@ -99,6 +100,13 @@ function StandIns.makeTemplates()
 			local m = folder[t.from]:Clone()
 			m.Name = name
 			StandIns.dress(m, t.look)
+			m.Parent = folder
+		end
+	end
+	local TurtleModel = require(script.Parent.TurtleModel)
+	for name in TurtleModel.sizes do
+		if not folder:FindFirstChild(name) then
+			local m = TurtleModel.fortress(name) -- (and its legs, only clients' business)
 			m.Parent = folder
 		end
 	end

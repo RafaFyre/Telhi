@@ -1,6 +1,7 @@
 -- Short-lived visual effects, drawn on each client from the batches the server's Fx.luau sends each frame (drawn on
 -- the server, every bolt and shell replicated its every move to every player). Cleaned up by Debris.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -89,10 +90,17 @@ end
 
 -- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes.
 local lobs = {}
+local freeLobs: { Part } = {} -- landed shells, reused as tracers are
 function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3)
-	local p = fxPart(Vector3.one * 1.2, CFrame.new(from), color)
-	p.Shape = Enum.PartType.Ball
-	p.Material = Enum.Material.SmoothPlastic
+	local p = table.remove(freeLobs)
+	if p then
+		p.Position, p.Color = from, color
+		p.Parent = folder
+	else
+		p = fxPart(Vector3.one * 1.2, CFrame.new(from), color)
+		p.Shape = Enum.PartType.Ball
+		p.Material = Enum.Material.SmoothPlastic
+	end
 	table.insert(lobs, { p = p, from = from, to = to, t0 = os.clock(), time = time, apex = math.max(6, (to - from).Magnitude * 0.4) })
 end
 RunService.Heartbeat:Connect(function()
@@ -101,7 +109,8 @@ RunService.Heartbeat:Connect(function()
 		local l = lobs[i]
 		local a = (now - l.t0) / l.time
 		if a >= 1 then
-			l.p:Destroy()
+			l.p.Parent = nil
+			table.insert(freeLobs, l.p)
 			lobs[i] = lobs[#lobs]
 			lobs[#lobs] = nil
 		else
@@ -112,7 +121,7 @@ end)
 
 -- Where a lobbed shell will land: a faint red disc of its splash for the `time` it's in the air, so it can be dodged.
 function Fx.mark(pos: Vector3, radius: number, time: number)
-	local p = fxPart(Vector3.new(0.1, radius * 2, radius * 2), CFrame.new(pos.X, 0.1, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 60, 40))
+	local p = fxPart(Vector3.new(0.1, radius * 2, radius * 2), Surfaces.frame(0, pos.X, pos.Z, 0.25) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 60, 40))
 	p.Shape = Enum.PartType.Cylinder
 	p.Transparency = 0.75
 	TweenService:Create(p, TweenInfo.new(time), { Transparency = 0.4 }):Play()
@@ -124,7 +133,7 @@ end
 local CRATERS, CRATER_LIFE = 30, 20
 local craters: { Part } = {}
 function Fx.crater(pos: Vector3, radius: number)
-	local p = fxPart(Vector3.new(0.05, radius * 2, radius * 2), CFrame.new(pos.X, 0.05, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(40, 30, 22))
+	local p = fxPart(Vector3.new(0.05, radius * 2, radius * 2), Surfaces.frame(0, pos.X, pos.Z, 0.15) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(40, 30, 22)) -- 0.15: any lower z-fights the ground from Strategic View's height
 	p.Shape = Enum.PartType.Cylinder
 	p.Material = Enum.Material.Slate
 	table.insert(craters, p)
@@ -143,7 +152,7 @@ end
 
 -- Expanding, fading flat ring: whirls and flares.
 function Fx.ring(pos: Vector3, radius: number, color: Color3)
-	local p = fxPart(Vector3.new(0.3, 1, 1), CFrame.new(pos.X, 0.3, pos.Z) * CFrame.Angles(0, 0, math.rad(90)), color)
+	local p = fxPart(Vector3.new(0.3, 1, 1), Surfaces.frame(0, pos.X, pos.Z, 0.3) * CFrame.Angles(0, 0, math.rad(90)), color)
 	p.Shape = Enum.PartType.Cylinder
 	p.Transparency = 0.2
 	TweenService:Create(p, TweenInfo.new(0.25), { Size = Vector3.new(0.3, radius * 2, radius * 2), Transparency = 1 }):Play()
@@ -199,11 +208,11 @@ local function zigzag(a: Vector3, b: Vector3): { Vector3 }
 	return pts
 end
 -- glow: how thick the coloured glow is, as a multiple of the white core; seeThrough: its transparency.
-local function drawLine(pts: { Vector3 }, core: number, color: Color3, out: { Part }, glow: number?, seeThrough: number?)
+local function drawLine(pts: { Vector3 }, core: number, color: Color3, out: { Part }, glow: number?, seeThrough: number?, coreColor: Color3?)
 	for i = 1, #pts - 1 do
 		local a, b = pts[i], pts[i + 1]
 		local cf, len = CFrame.lookAt((a + b) / 2, b), (b - a).Magnitude + core -- + core: segments overlap at the bends
-		out[#out + 1] = fxPart(Vector3.new(core, core, len), cf, WHITE)
+		out[#out + 1] = fxPart(Vector3.new(core, core, len), cf, coreColor or WHITE)
 		local g = (glow or 4) * core
 		local p = fxPart(Vector3.new(g, g, len + g - core), cf, color)
 		p.Transparency = seeThrough or 0.6
@@ -220,6 +229,7 @@ local GOLD = Color3.fromRGB(255, 220, 90)
 -- style "sharp": one clean zigzag (grab, Slam) that holds its shape, its glow blinking gold for a frame, then fades.
 -- style "dash": the charge, a white star flash where it starts, a fat white beam in a cyan glow with crackles off it,
 -- and orange speed streaks shooting along it.
+-- style "dark": the forking crackle with a thick black core in place of the white one (Kingswrath).
 function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 	local len = (to - from).Magnitude
 	if len < 0.1 then
@@ -280,6 +290,9 @@ function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 		task.delay(FLICKERS * FLICKER, fadeOut, parts, AFTER + 0.1)
 		return
 	end
+	local dark = style == "dark"
+	local coreColor = if dark then Color3.new() else WHITE
+	local thick = if dark then 3 else 1
 	task.spawn(function()
 		local parts: { Part } = {}
 		for _ = 1, FLICKERS do
@@ -288,11 +301,11 @@ function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 			end
 			table.clear(parts)
 			local pts = jagged(from, to, jag)
-			drawLine(pts, 0.25, color, parts)
+			drawLine(pts, 0.25 * thick, color, parts, nil, nil, coreColor)
 			for i = 2, #pts - 1 do
 				if math.random() < 0.3 then -- a fork leaning on along the bolt
 					local tip = pts[i] + ((pts[i + 1] - pts[i - 1]).Unit * 0.5 + Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5)) * len * 0.3
-					drawLine(jagged(pts[i], tip, jag * 0.6), 0.12, color, parts)
+					drawLine(jagged(pts[i], tip, jag * 0.6), 0.12 * thick, color, parts, nil, nil, coreColor)
 				end
 			end
 			task.wait(FLICKER)

@@ -25,6 +25,7 @@ local Bugs = require(script.Parent.Bugs)
 local ProvingGrounds = require(script.Parent.ProvingGrounds)
 local HeroBody = require(script.Parent.HeroBody)
 local Standing = require(script.Parent.Standing)
+local Progress = require(script.Parent.Progress)
 
 -- A random spot on the battle map's HeroSpawn pad, spread out like Roblox spawns.
 local function padCFrame(): CFrame
@@ -63,6 +64,7 @@ local function onPlayer(plr: Player)
 		end
 	end
 	plr:SetAttribute("Hero", Heroes.default) -- before TutorialDone: the menu reads both once TutorialDone arrives
+	Progress.load(plr) -- before Standing.load, which puts a hero that isn't unlocked back to the default
 	Standing.load(plr) -- before Cities.arrive: a faction hero carried over needs the Faction attribute
 	if Cities.isReserved then
 		Cities.arrive(plr)
@@ -118,11 +120,23 @@ hub.OnServerEvent:Connect(function(plr, on)
 	end
 end)
 
+-- Picking a hero equips it, or takes it off if others are equipped too; with every slot full it replaces the last.
 -- Picking happens in the menu or the hub's bunks; the hero applies on the next spawn, or at once in the hub.
 pickHero.OnServerEvent:Connect(function(plr, id)
 	local hero = typeof(id) == "string" and Heroes.byId[id]
 	if hero and Heroes.unlocked(hero, plr) then
-		plr:SetAttribute("Hero", id)
+		local list = Heroes.loadout(plr)
+		local at = table.find(list, id)
+		if at and #list > 1 then
+			table.remove(list, at)
+		elseif not at then
+			if #list >= Config.HeroSlots then
+				table.remove(list)
+			end
+			table.insert(list, id)
+		end
+		plr:SetAttribute("HeroLoadout", table.concat(list, ","))
+		plr:SetAttribute("Hero", list[1])
 		if plr:GetAttribute("InHub") and plr.Character then
 			HeroBody.dress(plr.Character, require(script.Parent.Armory).hero(plr))
 		end

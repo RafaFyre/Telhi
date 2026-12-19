@@ -20,6 +20,8 @@ local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local BugView = require(script.Parent.BugView)
 local Ui = require(script.Parent.Ui)
 local HeroSelect = require(script.Parent.HeroSelect)
+local Progression = require(ReplicatedStorage.Shared.Progression)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any):GetControls()
 
 local HIGHLIGHT = Color3.fromRGB(120, 255, 120) -- selected units, cards and move markers
@@ -116,6 +118,10 @@ local toggleHero: () -> ()
 local cardOf = {} :: { [Instance]: GuiObject } -- platoon -> its card
 local heroCard: GuiObject? = nil
 local platoons: Instance? = nil
+local cardsStale = false -- a platoon changed since the cards were drawn: the view redraws them on its next frame up
+local function staleCards()
+	cardsStale = true
+end
 
 local function hero()
 	return Heroes.byId[player:GetAttribute("Hero")] or Heroes.byId[Heroes.default]
@@ -129,6 +135,7 @@ local function highlight(card: GuiObject)
 end
 
 local function redrawCards()
+	cardsStale = false
 	for _, c in track:GetChildren() do
 		if c ~= layout and c ~= trackPad then -- ClearAllChildren would Destroy them, and a destroyed instance can't be re-parented
 			c:Destroy()
@@ -176,7 +183,7 @@ redrawCards()
 local function showHero()
 	local h = hero()
 	stage:ClearAllChildren()
-	local model = Heroes.buildModel(h)
+	local model = Heroes.buildModel(Progression.apply(player, h)) -- with its banner
 	Ui.viewport(stage, model, HeroSelect.fullCamera(model))
 	heroName.Text = h.name
 	redrawCards()
@@ -188,11 +195,12 @@ task.spawn(function()
 	local folder = player:WaitForChild("Platoons")
 	platoons = folder
 	local function watch(card: Instance)
-		card.AttributeChanged:Connect(redrawCards)
-		redrawCards()
+		-- (not redrawn here: a fight changes every platoon's attributes at once, each remaking the whole track, seen or not)
+		card.AttributeChanged:Connect(staleCards)
+		staleCards()
 	end
 	folder.ChildAdded:Connect(watch)
-	folder.ChildRemoved:Connect(redrawCards)
+	folder.ChildRemoved:Connect(staleCards)
 	for _, c in folder:GetChildren() do
 		watch(c)
 	end
@@ -401,9 +409,14 @@ end
 -- off the map, the flat ground at y = 0.
 local hitParams = RaycastParams.new()
 hitParams.FilterType = Enum.RaycastFilterType.Include
+local filtered: any = false -- the Map the filter was last set for (setting it every ray is costly, as in HeroClimb)
 local function ground(screen: Vector2): (Vector3?, Vector3)
 	local ray = workspace.CurrentCamera:ViewportPointToRay(screen.X, screen.Y)
-	hitParams.FilterDescendantsInstances = { workspace:FindFirstChild("Map"), workspace.Terrain }
+	local map = workspace:FindFirstChild("Map")
+	if map ~= filtered then
+		filtered = map
+		hitParams.FilterDescendantsInstances = if map then { map, workspace.Terrain } else { workspace.Terrain }
+	end
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 5000, hitParams)
 	if hit then
 		return hit.Position, hit.Normal
@@ -426,7 +439,8 @@ local function enemies(): { { id: number, block: boolean, pos: Vector3 } }
 	for id, k in BugView.blocks do
 		if not k.ally and (k.alive or 0) > 0 then
 			local t = math.min(now - k.at, 35)
-			out[#out + 1] = { id = id, block = true, pos = Vector3.new(k.x + k.vx * t, 0, k.z + k.vz * t) } -- shortcut: block centres on the ground
+			local x, z = k.x + k.vx * t, k.z + k.vz * t
+			out[#out + 1] = { id = id, block = true, pos = Vector3.new(x, Surfaces.ground(x, z), z) } -- shortcut: block centres on the ground
 		end
 	end
 	return out
@@ -555,7 +569,7 @@ local function plan(gs: { Group }, a: Vector3, b: Vector3, f: Vector3): { Group 
 	local d = flat(b - a)
 	local len = d.Magnitude
 	local dir = if len > 0.5 then d / len else Vector3.new(-f.Z, 0, f.X)
-	local mid = (a + b) / 2
+	local mid = Surfaces.over((a + b) / 2, a)
 	if #gs == 1 and len > 0.5 then
 		local g = gs[1]
 		g.files = math.min(math.floor(len / SP) + 1, #g.ids)
@@ -578,7 +592,7 @@ local function plan(gs: { Group }, a: Vector3, b: Vector3, f: Vector3): { Group 
 	local x = -total / 2
 	for _, g in gs do
 		local w = ((g.files :: number) - 1) * SP
-		g.front = mid + dir * (x + w / 2)
+		g.front = Surfaces.over(mid + dir * (x + w / 2), a)
 		x += w + gap
 	end
 	return gs
@@ -588,7 +602,7 @@ end
 local function slots(n: number, files: number, front: Vector3, f: Vector3, out: { Vector3 })
 	local right = Vector3.new(-f.Z, 0, f.X)
 	for k = 1, n do
-		out[#out + 1] = front + right * (((k - 1) % files - (files - 1) / 2) * SP) - f * (((k - 1) // files) * SP)
+		out[#out + 1] = Surfaces.over(front + right * (((k - 1) % files - (files - 1) / 2) * SP) - f * (((k - 1) // files) * SP), front)
 	end
 end
 
@@ -746,7 +760,9 @@ local function setOn(value: boolean)
 		heroGoal = nil -- your own controls take over
 		box.Visible, menu.Visible = false, false
 		showGhosts({})
-		controls:Enable()
+		if not player:GetAttribute("Arriving") then -- an arrival has them, and gives them back itself
+			controls:Enable()
+		end
 		cam.CameraType = Enum.CameraType.Custom
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if hum then
@@ -766,11 +782,11 @@ end)
 -- Mouse clicks skip the `processed` check: Strike's ContextActionService binding on MouseButton1 can mark them processed.
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.Backquote then
-		if not processed then -- not while typing in chat
-			setOn(not on and player:GetAttribute("Mode") ~= nil)
+		if not processed and (on or not player:GetAttribute("Strategic")) then -- not while typing in chat, or picking a leap (Leap.client)
+			setOn(not on and player:GetAttribute("Mode") ~= nil and not player:GetAttribute("Arriving"))
 		end
-	elseif not on then
-		return
+	elseif not on or player:GetAttribute("MapOpen") then
+		return -- the battle map (M) is over the field
 	elseif input.KeyCode == Enum.KeyCode.R then
 		local pos = not processed and ground(UserInputService:GetMouseLocation())
 		if pos then
@@ -850,6 +866,11 @@ player:GetAttributeChangedSignal("Mode"):Connect(function()
 		setOn(false) -- left the battle
 	end
 end)
+player:GetAttributeChangedSignal("Arriving"):Connect(function()
+	if player:GetAttribute("Arriving") then
+		setOn(false)
+	end
+end)
 
 local PAN = {
 	[Enum.KeyCode.W] = Vector3.new(0, 0, -1), [Enum.KeyCode.Up] = Vector3.new(0, 0, -1),
@@ -896,7 +917,8 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 	end
 	local cam = workspace.CurrentCamera
 	cam.CameraType = Enum.CameraType.Scriptable
-	local goal = CFrame.lookAt(focus + turn:VectorToWorldSpace(Vector3.new(0, math.sin(pitch), math.cos(pitch))) * zoom * 1.14, focus)
+	local at = focus + Vector3.new(0, Surfaces.ground(focus.X, focus.Z), 0)
+	local goal = CFrame.lookAt(at + turn:VectorToWorldSpace(Vector3.new(0, math.sin(pitch), math.cos(pitch))) * zoom * 1.14, at)
 	local t = (os.clock() - glideAt) / GLIDE
 	cam.CFrame = if t < 1
 		then glideFrom:Lerp(goal, TweenService:GetValue(t, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut))
@@ -918,12 +940,15 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 			selected[k] = nil -- died
 		end
 	end
+	if cardsStale then
+		redrawCards()
+	end
 	-- Card highlights parse every platoon's ids: a few times a second is plenty.
 	local clock = os.clock()
 	if clock - cardsAt > 0.2 then
 		cardsAt = clock
 		for data, card in cardOf do
-			(card:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = allPicked(idsOf(data))
+			(card:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = n > 0 and allPicked(idsOf(data))
 		end
 	end
 	if heroCard then

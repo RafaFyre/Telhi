@@ -22,6 +22,7 @@ Keywords.ROLES = {
 	"Bee",
 	"Ant",
 	"Royalty",
+	"Vulnerable", -- worn out: a hero has it only for a while (Kingswrath's third charge, Abilities)
 }
 
 local group = {} -- keyword -> "type", "size" or "role"
@@ -52,9 +53,9 @@ function Keywords.has(unit, keyword: string): boolean
 	return set[keyword] == true
 end
 
--- Climbs walls, roofs, ceilings and wires.
+-- Climbs walls, roofs, ceilings and wires. Not a Gargantuan one (the War Turtle): too heavy.
 function Keywords.climbs(unit): boolean
-	return Keywords.has(unit, "Insect") or Keywords.has(unit, "Reptile") or Keywords.has(unit, "Mollusk")
+	return not Keywords.has(unit, "Gargantuan") and (Keywords.has(unit, "Insect") or Keywords.has(unit, "Reptile") or Keywords.has(unit, "Mollusk"))
 end
 
 -- Every keyword known, exactly one type and one size.
@@ -76,6 +77,7 @@ do
 	end
 	local flea, lizard = { keywords = { "Insect", "Small" } }, { keywords = { "Reptile", "Large", "Heavily Armored" } }
 	assert(Keywords.has(flea, "Small") and not Keywords.has(flea, "Armored"), "has reads the list")
+	assert(not Keywords.climbs({ keywords = { "Reptile", "Gargantuan" } }), "a war turtle stays on the ground")
 	assert(Keywords.climbs(flea) and Keywords.climbs(lizard) and Keywords.climbs({ keywords = { "Mollusk", "Large" } }) and not Keywords.climbs({ keywords = { "Robot", "Huge" } }), "insects, reptiles and mollusks climb")
 end
 

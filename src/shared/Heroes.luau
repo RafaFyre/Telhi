@@ -1,6 +1,7 @@
 -- Hero roster. shortcut: 7 placeholder heroes with placeholder models; swap in the real 39-hero roster and art once we have them.
 local Config = require(script.Parent.Config)
 local Keywords = require(script.Parent.Keywords)
+local Progression = require(script.Parent.Progression)
 
 local Heroes = {}
 
@@ -36,7 +37,7 @@ function Heroes.idleDelay(r: number): number
 end
 assert(Heroes.idleDelay(0) == 5 and math.abs(Heroes.idleDelay(4 / 9) - 9) < 1e-9 and Heroes.idleDelay(0.999999) < 14)
 
--- tier: "free" (from first launch), "grind" (earned by playing) or "pass" (Robux game pass), per the design doc.
+-- tier: "free" (from first launch) or "grind": bought for `price` Coin (Progression.luau) once the player has `bxp` battle experience.
 -- sway: running, radians the body turns with the arms (twist) and rocks side to side (roll); BugAnim.
 Heroes.list = {
 	{
@@ -70,28 +71,28 @@ Heroes.list = {
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
-		id = "drum", name = "Drum", title = "Dung Roller", tier = "grind",
+		id = "drum", name = "Drum", title = "Dung Roller", tier = "grind", price = 3000, bxp = 150,
 		keywords = { "Insect", "Large", "Armored" },
 		hp = 200, damage = 16, ap = 0, lightArmor = 4, heavyArmor = 2, mass = 8, heft = 6,
 		color = Color3.fromRGB(90, 60, 40), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
-		id = "nix", name = "Nix", title = "Weevil Sapper", tier = "grind",
+		id = "nix", name = "Nix", title = "Weevil Sapper", tier = "grind", price = 5000, bxp = 400,
 		keywords = { "Insect", "Medium", "Sieger" },
 		hp = 120, damage = 26, ap = 6, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 4,
 		color = Color3.fromRGB(110, 100, 130), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
-		id = "oru", name = "Oru", title = "Stag Warden", tier = "pass",
+		id = "oru", name = "Oru", title = "Stag Warden", tier = "grind", price = 10000, bxp = 900,
 		keywords = { "Insect", "Large", "Armored" },
 		hp = 180, damage = 28, ap = 3, lightArmor = 3, heavyArmor = 2, mass = 7, heft = 8,
 		color = Color3.fromRGB(120, 40, 30), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
-		id = "lumen", name = "Lumen", title = "Moth Seer", tier = "pass",
+		id = "lumen", name = "Lumen", title = "Moth Seer", tier = "grind", price = 15000, bxp = 1500,
 		keywords = { "Insect", "Medium" },
 		hp = 100, damage = 30, ap = 5, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
 		color = Color3.fromRGB(210, 200, 170), -- tints ability effects; the look is Models/Heroes/<id>
@@ -160,8 +161,11 @@ Heroes.list = {
 	-- HeroFlight.client): flight, double-tap Jump to fly for `time` seconds at `speed`, then glide down;
 	-- burn, while flying, enemies within `radius` burn for `burnFor` seconds at `burn` damage a second; toughness,
 	-- damage taken is multiplied by it; splash, each enemy a basic attack hits also hits those within that many studs;
-	-- escort, keeps up to `max` of that unit with him, one more every `every` seconds; presence, Ant creeps within
-	-- `radius` deal and move +presence (a fraction) more and mend `mend` HP a second up to +presence of their HP.
+	-- escort, keeps up to `max` of that unit with him, one more every `every` seconds (burrow: up out of the
+	-- ground beside him); presence, Ant creeps within
+	-- `radius` deal and move +presence (a fraction) more and mend `mend` HP a second up to +presence of their HP;
+	-- leap (Leap.client, Abilities), jump `height` up and `time` seconds to a spot out to `range` with your escorts, a
+	-- shockwave where each lands. It replaces his jump: a tap leaps where you point, holding picks the spot from above.
 	{
 		id = "dalgo", name = "Dalgo", title = "Fire Moth", tier = "free",
 		keywords = { "Insect", "Medium" },
@@ -226,15 +230,16 @@ Heroes.list = {
 	{
 		id = "mereum", name = "Mereum", title = "Ant King", tier = "free",
 		keywords = { "Insect", "Large", "Heavily Armored", "Ant", "Royalty" },
-		hp = 420, damage = 34, ap = 3, lightArmor = 8, heavyArmor = 14, mass = 14, heft = 12,
+		hp = 210, damage = 34, ap = 3, lightArmor = 8, heavyArmor = 12, mass = 14, heft = 12,
 		model = "Ant Warrior", voice = ANT_VOICE,
-		look = { scale = 1.6, color = Color3.fromRGB(45, 30, 50), sword = true },
+		look = { scale = 1.6, color = Color3.fromRGB(45, 30, 50), sword = 2 }, -- a sword twice as long and wide
 		color = Color3.fromRGB(200, 160, 60),
 		sway = { twist = 0.024, roll = 0.008 },
 		army = 10000, -- his creep cap: all his creeps (escorts aside) are his wing's, run by its own general; his Rally overrides it (Wing.luau)
 		passives = {
-			{ name = "Major Escorts", escort = "Ant Major", max = 5, every = 20 },
+			{ name = "Major Escorts", escort = "Ant Major", max = 5, every = 20, burrow = true },
 			{ name = "Royal Presence", radius = 100, presence = 0.1, mend = 1 },
+			{ name = "Leap", leap = { kind = "leap", name = "Leap", cooldown = 12, range = 400, height = 180, time = 2.5, radius = 12, damage = 50, ap = 3, heft = 20 } },
 		},
 	},
 	-- Faction heroes (Factions.luau): only members of `faction` may pick them. Each summons its faction's unit.
@@ -324,7 +329,7 @@ local ABILITIES = {
 	nim = { kind = "summon", name = "Shake the Fur", cooldown = 25, unit = "Gnat Swarmer", count = 30, life = 30 },
 	silk = { kind = "summon", name = "Pull the Strings", cooldown = 25, unit = "Thrall", count = 20, life = 30 },
 	brask = { kind = "summon", name = "Muster the Troopers", cooldown = 25, unit = "Rat Trooper", count = 15, life = 30 },
-	-- Abilities that take a spot (bomb, wall, hole, leap) go where the player points, out to `range` (ahead for AI).
+	-- Abilities that take a spot (bomb, wall, hole, and the leap passive) go where the player points, out to `range` (ahead for AI).
 	-- descent: up `height` and slam down, `radius` around, hurting yourself `self`. bomb: lob `shot` (a gun shell, as
 	-- Maus fires). wall: a wall of fire `length` long across your aim for `life` seconds; enemies in it take `damage` a
 	-- second and burn (as Fierce Wings) for `burnFor` more. counter: for `window` seconds the next melee hit on you is
@@ -332,10 +337,16 @@ local ABILITIES = {
 	-- travels at that many studs a second instead of at once; `push`: throws everything along the dash. will: stuns
 	-- bugs within `radius` without the Bee or Royalty keyword, allies `ally` seconds and enemies `enemy`. grab: seize
 	-- the nearest enemy within `reach` ahead, throw it up and dash into it `hits` times (the last `slam` damage, back
-	-- down), then crash on it for `finish` within `radius`. swap: flip the hero's weapon (hero.alt). summon `atBase`:
-	-- they come from the stash, `count` of them a few at a time, to your rally (with hero.army: into his wing, Wing.luau). hole: an ant hole for `life` seconds
-	-- sending `per` of `unit` every `every` seconds, `max` standing per hero. leap: jump with your escorts, a
-	-- shockwave where each lands. claim: enemy Ant blocks within `radius` (Majors and captains aside) join you.
+	-- down), then crash on it for `finish` within `radius`. swap: flip the hero's weapon (hero.alt). summon `burrow`
+	-- (hero.army only): `count` of them dig up out of the ground on both sides of him, ten at a time, into his wing
+	-- (Wing.luau). hole: an ant hole for `life` seconds
+	-- sending `per` of `unit` every `every` seconds, `max` standing per hero. claim: enemy
+	-- Ant blocks within `radius` (Majors and captains aside) join you.
+	-- wrath: a blow all round you, stronger the longer its key is held: `charge` seconds for each of `levels` past the
+	-- first. A level: `radius`, `damage`, `heft` against creeps and `heroHeft` against enemy heroes (none: they stand),
+	-- its own `cooldown`, what he roars (`lines`), and what it costs him: for `tired` seconds his light and heavy armor
+	-- are multiplied by `light` and `heavy` (and with `vulnerable` he has that keyword), for `slowFor` he walks `slow`
+	-- slower. Its own radius is its widest level's, its cooldown its shortest.
 	dalgo = {
 		{ kind = "descent", name = "Descent", cooldown = 10, height = 25, radius = 12, damage = 60, ap = 4, heft = 18, self = 8 },
 		{
@@ -356,15 +367,43 @@ local ABILITIES = {
 		{ kind = "grab", name = "Flying Thunder God", cooldown = 40, reach = 10, hits = 8, damage = 25, ap = 5, slam = 80, radius = 16, finish = 120, heft = 30 },
 	},
 	mereum = {
-		{ kind = "summon", name = "Comrades", cooldown = 60, unit = "Ant Warrior", count = 100, atBase = true },
+		{ kind = "summon", art = "Royal Comrades", name = "Comrades", cooldown = 60, unit = "Ant Warrior", count = 100, burrow = true },
 		{ kind = "hole", name = "Ant Hole", cooldown = 15, range = 60, life = 120, every = 4, per = 2, max = 3, unit = "Ant Warrior" },
-		{ kind = "leap", name = "Leap", cooldown = 12, range = 40, radius = 12, damage = 50, ap = 3, heft = 20 },
+		{
+			kind = "wrath", name = "Kingswrath", cooldown = 10, radius = 100, ap = 3, charge = 1,
+			levels = {
+				{
+					radius = 25, damage = 60, heft = 30, cooldown = 10, tired = 10, light = 0.5, heavy = 0.5, slow = 0.1, slowFor = 8,
+					lines = { "Know your place.", "You're in the way" },
+				},
+				{
+					radius = 50, damage = 120, heft = 30, heroHeft = 80, cooldown = 60, tired = 20, light = 0.5, heavy = 0, slow = 0.2, slowFor = 10,
+					lines = { "This is getting interesting.", "Time to get serious.", "Not bad. Let's see how you handle this" },
+				},
+				{
+					radius = 100, damage = 180, heft = 30, heroHeft = 80, cooldown = 180, tired = 10, light = 1, heavy = 0, vulnerable = true, slow = 0.5, slowFor = 10,
+					lines = {
+						"You know nothing of the strength of a king!", "I'll show you a king's wrath!",
+						"Know the taste of royalty!", "Feel the weight of the crown!",
+					},
+				},
+			},
+		},
 		{ kind = "smash", name = "Sovereign Gale", cooldown = 18, distance = 100, width = 30, speed = 60, damage = 40, ap = 2, heft = 25 },
 		{ kind = "claim", name = "Royal Claim", cooldown = 180, radius = 100 },
 	},
 }
 -- The Bee Captain: Weapon Swap, then all of the Ant Captain's.
 ABILITIES.sara = { { kind = "swap", name = "Weapon Swap", cooldown = 1 }, table.unpack(ABILITIES.captain) }
+
+-- Which of a charged ability's levels its key has been held long enough for.
+function Heroes.chargeLevel(a, held: number): number
+	return math.clamp(1 + held // a.charge, 1, #a.levels)
+end
+do
+	local a = { charge = 1, levels = { {}, {}, {} } }
+	assert(Heroes.chargeLevel(a, 0) == 1 and Heroes.chargeLevel(a, 0.9) == 1 and Heroes.chargeLevel(a, 1) == 2 and Heroes.chargeLevel(a, 9) == 3, "charge levels")
+end
 
 Heroes.byId = {}
 for _, h in Heroes.list do
@@ -374,10 +413,13 @@ for _, h in Heroes.list do
 	h.abilities = if a.kind then { a } else a
 	h.ability = h.abilities[1] -- the one on E
 	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
+	assert(h.tier == "free" or h.price and h.bxp, "a hero that isn't free needs a price and bxp: " .. h.id)
 	assert(h.mass and (h.heft or h.gun), "hero needs mass and heft (or a gun): " .. h.id)
 	for _, ab in h.abilities do
-		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "swap", "hole", "claim" }, ab.kind)
+		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "swap", "hole", "claim", "wrath" }, ab.kind)
 		assert(ab.heft or not hits, "hero ability needs a heft: " .. h.id .. " " .. ab.name)
+		assert(not ab.burrow or h.army, "a burrowing summon joins a royal army: " .. h.id)
+		assert(not ab.levels or ab ~= h.ability, "slot 1's key can't be held to charge (Hero.client): " .. h.id)
 	end
 	assert(not h.slam or h.poses, "a slam plays through PoseSwing, so the hero needs poses: " .. h.id)
 	assert(h.sway and h.sway.twist and h.sway.roll, "hero needs sway = { twist, roll }: " .. h.id)
@@ -387,6 +429,7 @@ for _, h in Heroes.list do
 	for _, p in h.passives or {} do
 		h.toughness = p.toughness or h.toughness
 		h.flight = p.flight or h.flight -- HeroFlight.client, HeroBody
+		h.leap = p.leap or h.leap -- Leap.client, Abilities, AiHeroes
 	end
 	for _, p in h.passives or {} do
 		if p.crash then
@@ -412,10 +455,20 @@ for _, h in Heroes.list do
 end
 Heroes.default = "kett"
 
--- shortcut: only free heroes unlock; earning grind heroes and checking game passes isn't wired up yet.
--- A faction hero also needs plr to be in its faction (the Faction attribute, server/Standing.luau).
+-- Free, or bought (a record in plr's HeroProgress). A faction hero also needs plr to be in its faction (the Faction
+-- attribute, server/Standing.luau).
 function Heroes.unlocked(hero, plr: Player?): boolean
-	return hero.tier == "free" and (not hero.faction or (plr ~= nil and plr:GetAttribute("Faction") == hero.faction))
+	local owned = hero.tier == "free" or (plr ~= nil and Progression.of(plr)[hero.id] ~= nil)
+	return owned and (not hero.faction or (plr ~= nil and plr:GetAttribute("Faction") == hero.faction))
+end
+
+-- The heroes plr has equipped, by priority, up to Config.HeroSlots (the HeroLoadout attribute; Session sets it). The
+-- first is the Hero attribute, the one they play.
+-- shortcut: only the first is ever played; switching to the others in battle isn't built (Config.HeroSlots is 1).
+function Heroes.loadout(plr: Player): { string }
+	local first = plr:GetAttribute("Hero") or Heroes.default
+	local list = string.split(plr:GetAttribute("HeroLoadout") or first, ",")
+	return if list[1] == first then list else { first } -- Hero was set elsewhere since (a city server, a left faction)
 end
 assert(Heroes.byId[Heroes.default] and Heroes.unlocked(Heroes.byId[Heroes.default]), "default hero must exist and be free")
 
@@ -439,6 +492,54 @@ for _, h in Heroes.list do
 	assert(m and m:FindFirstChild("Body"), "missing hero model with a Body part: " .. (h.model or h.id))
 end
 
+-- The back banner (hero.banner, Progression.banners): a copy of one of the Ant Captain's, standing on the hero's back. The
+-- Captain's own two just change color. Its parts get their own names, so BugAnim's poses and the team color skip them.
+local BACK_FLAG = script.Parent.Models.Bugs:FindFirstChild("CreepFlag", true) :: BasePart
+assert(BACK_FLAG and BACK_FLAG:FindFirstChild("Banner"), "Ant Captain model needs a CreepFlag with a Banner (hero banners copy it)")
+local function wearBanner(m: Model, color: Color3)
+	local own = false
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "Banner" and (p.Parent :: Instance).Name == "CreepFlag" then
+			p.Color, own = color, true
+		end
+	end
+	if own then
+		return
+	end
+	local flag, cloth = Heroes.buildBanner(color)
+	local back = (m:FindFirstChild("Back", true) or m:FindFirstChild("Body")) :: BasePart
+	local k = back.Size.Y / 1.5 -- the Captain's Body is 1.5 studs
+	flag:ScaleTo(k)
+	local pole = flag.PrimaryPart :: BasePart
+	local off = pole.CFrame:PointToObjectSpace(cloth.Position)
+	-- Turned so the cloth spreads across the hero's back, its middle over the spine.
+	local at = back.Position + Vector3.new(-math.sqrt(off.X ^ 2 + off.Z ^ 2), pole.Size.Y * 0.45, back.Size.Y * 0.55)
+	flag:PivotTo(CFrame.new(at) * CFrame.Angles(0, math.atan2(off.Z, off.X), 0))
+	pole.Parent = m
+	flag:Destroy()
+end
+
+-- The banner by itself, anchored and upright at the origin, and its cloth.
+function Heroes.buildBanner(color: Color3): (Model, BasePart)
+	local flag = Instance.new("Model")
+	local pole = BACK_FLAG:Clone()
+	local cloth = pole:FindFirstChild("Banner") :: BasePart
+	pole.Name, cloth.Name, cloth.Color = "BackBanner", "BackCloth", color
+	local mark = pole:FindFirstChild("Mark", true)
+	if mark then
+		mark.Name = "BackMark"
+	end
+	pole.Parent = flag
+	flag.PrimaryPart = pole
+	for _, p in flag:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = true
+		end
+	end
+	flag:PivotTo(CFrame.identity)
+	return flag, cloth
+end
+
 -- A fresh copy of the hero's model (src/shared/Models/Heroes/<id>.rbxmx, or its borrowed bug model): standing on
 -- y = 0, facing -Z, all parts anchored.
 function Heroes.buildModel(hero): Model
@@ -460,10 +561,14 @@ function Heroes.buildModel(hero): Model
 		local at = m.Body.Position
 		m:PivotTo(m:GetPivot() - Vector3.new(at.X, bottom, at.Z))
 	end
+	local banner = Progression.bannerById[hero.banner or ""]
+	if banner then
+		wearBanner(m, banner.color)
+	end
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") then
 			p.Anchored = true -- a borrowed bug model has loose parts (bugs weld them in BugView)
-			if p.Name == "Banner" then
+			if p.Name == "Banner" and not (banner and (p.Parent :: Instance).Name == "CreepFlag") then
 				p.Color = Config.Flags.ally -- heroes fly the player's team flag
 			end
 		end

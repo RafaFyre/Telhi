@@ -92,6 +92,27 @@ function Ui.sheet(parent: Instance): Frame
 	return bg
 end
 
+-- Fills an ability's box (AbilityText's icon): its art, or its emoji while that isn't uploaded, on its type's color.
+function Ui.abilityIcon(box: GuiObject, icon: { image: string?, emoji: string, color: Color3 })
+	local old = box:FindFirstChild("Icon")
+	if old then
+		old:Destroy()
+	end
+	box.BackgroundColor3 = icon.color
+	if icon.image then
+		local art = Instance.new("ImageLabel")
+		art.Name = "Icon"
+		art.BackgroundTransparency = 1
+		art.Size = UDim2.fromScale(1, 1)
+		art.Image = icon.image
+		art.Parent = box
+	else
+		local t = Ui.text(box, icon.emoji, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1), Ui.WHITE)
+		t.Name = "Icon"
+		t.TextXAlignment = Enum.TextXAlignment.Center
+	end
+end
+
 -- Shows a model in a ViewportFrame. Returns the frame and its camera so callers can reframe or spin.
 function Ui.viewport(parent: Instance, model: Model, cameraCFrame: CFrame): (ViewportFrame, Camera)
 	local vp = Instance.new("ViewportFrame")

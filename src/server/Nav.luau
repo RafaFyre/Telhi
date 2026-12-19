@@ -6,10 +6,13 @@
 --     (Nav.along, cached until its goal moves to another cell; A* work is capped per tick),
 --   - loose bugs on their way to the stash follow one distance field to it, worked out once (Nav.toStash).
 -- Off the grid (the Proving Grounds, far out) everything is open.
+local Hills = require(game:GetService("ReplicatedStorage").Shared.Hills)
+
 local Nav = {}
 
 local CELL = 4
 local CLIMB = 4 -- studs above the ground: taller parts block
+local OVERHEAD = { Leaf = true, Bloom = true } -- flower parts bugs walk under (the Map Tools' Nature.luau): only the stem blocks
 local PAD = 1 -- studs added round each blocking part, so bug centres keep off its walls
 local BUDGET = 40000 -- A* cells expanded per tick, over all searches; a search past it gives up and retries later
 local RETRY = 2 -- seconds before a block whose search gave up tries again
@@ -17,11 +20,14 @@ local FREE_RINGS = 12 -- how far (in cells) Nav.free looks for open ground
 
 local W, H, ox, oz = 0, 0, 0, 0
 local grid: buffer? = nil -- u8 per cell: 1 = blocked
+local mapGrid: buffer? = nil -- the grid as the map alone has it, kept while structures are built on it (Nav.add)
 local field: buffer? = nil -- u16 per cell: steps to the stash (65535 = can't get there)
 local stashX, stashZ = 0, 0
 local gBuf, parent, seen, closed -- A* scratch, per cell; `seen`/`closed` hold the search's stamp, so nothing is cleared
 local stamp = 0
 local budget = BUDGET
+local changes = 0 -- goes up whenever the grid changes
+local fieldAt = -1 -- `changes` when the stash field was worked out: it only speaks for the grid as it was then
 
 local function cellOf(x: number, z: number): (number, number)
 	return (x - ox) // CELL, (z - oz) // CELL
@@ -37,18 +43,20 @@ local function centre(i: number): (number, number)
 end
 
 function Nav.blocked(x: number, z: number): boolean
-	if not grid then
+	local g = grid
+	if not g then
 		return false
 	end
-	local gx, gz = cellOf(x, z)
-	return blockedCell(gx, gz)
+	local gx, gz = (x - ox) // CELL, (z - oz) // CELL -- (blockedCell written out: this runs thousands of times a tick)
+	return gx >= 0 and gz >= 0 and gx < W and gz < H and buffer.readu8(g, gz * W + gx) == 1
 end
 
 -- Nothing blocked between the two points: every cell the line touches after the first is open. Walks the cells
 -- exactly (a grid DDA), so a line can't clip a wall's corner between samples. Through a corner exactly, both cells
 -- beside it must be open.
 function Nav.clear(ax: number, az: number, bx: number, bz: number): boolean
-	if not grid then
+	local g, w, h = grid, W, H
+	if not g then
 		return true
 	end
 	local gx, gz = cellOf(ax, az)
@@ -77,7 +85,7 @@ function Nav.clear(ax: number, az: number, bx: number, bz: number): boolean
 			gx, gz = gx + sx, gz + sz
 			nextX, nextZ = nextX + stepX, nextZ + stepZ
 		end
-		if blockedCell(gx, gz) then
+		if gx >= 0 and gz >= 0 and gx < w and gz < h and buffer.readu8(g, gz * w + gx) == 1 then
 			return false
 		end
 	end
@@ -118,6 +126,9 @@ local function canStep(gx: number, gz: number, d): boolean
 	end
 	return d[1] == 0 or d[2] == 0 or (not blockedCell(gx + d[1], gz) and not blockedCell(gx, gz + d[2]))
 end
+-- DIRS again for the two searches, which write canStep out (it runs eight times a cell): the straight four come first,
+-- and only the diagonals past them look at the cells beside.
+local DX, DZ = { 1, -1, 0, 0, 1, 1, -1, -1 }, { 0, 0, 1, -1, 1, -1, 1, -1 }
 
 -- A* from (ax, az) to (bx, bz) over open cells, then pulled straight: waypoints { x1, z1, x2, z2, ... } ending at
 -- (bx, bz). nil if either end is off the grid, there's no way, or the tick's budget ran out.
@@ -130,8 +141,16 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 	if not inside(sx, sz) or not inside(tx, tz) or blockedCell(tx, tz) then
 		return nil
 	end
+	local w, h0, cells0 = W, H, grid :: buffer
+	local start, goal = sz * w + sx, tz * w + tx
+	-- One end can walk to the stash and the other can't: they're walled off from each other, so there's no way. (Not
+	-- from inside a wall, which a path may step out of.) Searching for it would spend the whole tick's budget.
+	if field and fieldAt == changes and buffer.readu8(cells0, start) == 0
+		and (buffer.readu16(field, start * 2) == 65535) ~= (buffer.readu16(field, goal * 2) == 65535) then
+		return nil
+	end
 	stamp += 1
-	local start, goal = sz * W + sx, tz * W + tx
+	local stamp, gBuf, parent, seen, closed = stamp, gBuf, parent, seen, closed -- locals: read for every cell
 	local heap, keys = { start }, { 0 }
 	local function h(gx, gz)
 		local dx, dz = math.abs(gx - tx), math.abs(gz - tz)
@@ -186,17 +205,20 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 			if budget < 0 then
 				return nil
 			end
-			local gx, gz = cur % W, cur // W
+			local gx, gz = cur % w, cur // w
 			local g = buffer.readf32(gBuf, cur * 4)
-			for _, d in DIRS do
-				if canStep(gx, gz, d) then
-					local n = cur + d[2] * W + d[1]
-					local ng = g + (if d[1] ~= 0 and d[2] ~= 0 then 1.4142 else 1)
+			for j = 1, 8 do
+				local dx, dz = DX[j], DZ[j]
+				local nx, nz = gx + dx, gz + dz
+				local n = cur + dz * w + dx
+				if nx >= 0 and nz >= 0 and nx < w and nz < h0 and buffer.readu8(cells0, n) == 0
+					and (j <= 4 or (buffer.readu8(cells0, cur + dx) == 0 and buffer.readu8(cells0, cur + dz * w) == 0)) then
+					local ng = g + (if j > 4 then 1.4142 else 1)
 					if buffer.readu32(seen, n * 4) ~= stamp or ng < buffer.readf32(gBuf, n * 4) then
 						buffer.writeu32(seen, n * 4, stamp)
 						buffer.writef32(gBuf, n * 4, ng)
 						buffer.writei32(parent, n * 4, cur)
-						push(n, ng + h(gx + d[1], gz + d[2]))
+						push(n, ng + h(nx, nz))
 					end
 				end
 			end
@@ -283,6 +305,21 @@ function Nav.along(c, x: number, z: number, tx: number, tz: number, dist: number
 	return x, z
 end
 
+-- The point to walk straight at from (x, z) on the way to (tx, tz): the next corner of the way round, or (tx, tz)
+-- itself once it's in sight (or there's no way). `c` as in Nav.along.
+function Nav.corner(c, x: number, z: number, tx: number, tz: number): (number, number)
+	Nav.along(c, x, z, tx, tz, 0) -- finds the path, or keeps it
+	local pts = c.pts
+	while pts and c.i * 2 < #pts do
+		local wx, wz = pts[c.i * 2 - 1], pts[c.i * 2]
+		if (wx - x) ^ 2 + (wz - z) ^ 2 >= 4 then
+			return wx, wz
+		end
+		c.i += 1
+	end
+	return tx, tz
+end
+
 -- Where a loose bug b heading for the stash should walk now: the stash itself while it can see it (rechecked every
 -- RETRY seconds per bug), else the next cell down the distance field.
 function Nav.toStash(b, stash: Vector3): Vector3
@@ -298,7 +335,12 @@ function Nav.toStash(b, stash: Vector3): Vector3
 	if b.navClear or not inside(gx, gz) then
 		return stash
 	end
-	local best, bestD = nil, buffer.readu16(field, (gz * W + gx) * 2)
+	-- The way on is the same from anywhere in its cell: looked up once a cell, not every tick.
+	local cell = gz * W + gx
+	if b.navCell == cell and b.navField == field and b.navGrid == changes then
+		return b.navTo
+	end
+	local best, bestD = nil, buffer.readu16(field, cell * 2)
 	for _, d in DIRS do
 		if canStep(gx, gz, d) then
 			local n = (gz + d[2]) * W + gx + d[1]
@@ -312,7 +354,8 @@ function Nav.toStash(b, stash: Vector3): Vector3
 		return stash
 	end
 	local x, z = centre(best)
-	return Vector3.new(x, 0, z)
+	b.navCell, b.navField, b.navGrid, b.navTo = cell, field, changes, Vector3.new(x, 0, z)
+	return b.navTo
 end
 
 -- Studs from (x, z) to the stash along the ground, by its distance field; math.huge where it can't get there.
@@ -331,7 +374,7 @@ end
 
 -- Forgets the map (for self-checks that build a small one).
 function Nav.reset()
-	grid, field, Nav.ready = nil, nil, false
+	grid, mapGrid, field, Nav.ready = nil, nil, nil, false
 	gBuf, parent, seen, closed = nil, nil, nil, nil
 end
 
@@ -340,12 +383,8 @@ function Nav.tick()
 	budget = BUDGET
 end
 
--- boxes: { { cf: CFrame, size: Vector3 } } that block, standing upright. Bounds: minX, minZ to maxX, maxZ.
--- stash: where loose bugs head (its distance field is worked out here), or nil.
-function Nav.build(boxes, minX: number, minZ: number, maxX: number, maxZ: number, stash: Vector3?)
-	ox, oz = minX, minZ
-	W, H = math.ceil((maxX - minX) / CELL), math.ceil((maxZ - minZ) / CELL)
-	local g = buffer.create(W * H)
+-- Marks the cells the boxes stand on as blocked in g.
+local function mark(g: buffer, boxes)
 	for _, b in boxes do
 		local cf, s = b.cf, b.size
 		local r, l = cf.RightVector, cf.LookVector
@@ -363,39 +402,95 @@ function Nav.build(boxes, minX: number, minZ: number, maxX: number, maxZ: number
 			end
 		end
 	end
+end
+
+-- Breadth first out from (x, z), the open ground by the stash: steps to it from every cell (diagonals count as one).
+-- slice (optional): yields a frame after this many cells, and gives up (nil) if `stop` says the grid has changed.
+local function flood(x: number, z: number, slice: number?, stop: (() -> boolean)?): buffer?
+	local w, h, g = W, H, grid :: buffer
+	local f = buffer.create(W * H * 2)
+	buffer.fill(f, 0, 255)
+	local sx, sz = cellOf(x, z)
+	if inside(sx, sz) then
+		local queue = buffer.create(W * H * 4)
+		local head, tail = 0, 1
+		buffer.writeu32(queue, 0, sz * W + sx)
+		buffer.writeu16(f, (sz * W + sx) * 2, 0)
+		while head < tail do
+			if slice and head % slice == slice - 1 then
+				task.wait()
+				if (stop :: any)() then
+					return nil
+				end
+			end
+			local cur = buffer.readu32(queue, head * 4)
+			head += 1
+			local gx, gz = cur % w, cur // w
+			local nd = buffer.readu16(f, cur * 2) + 1
+			for j = 1, 8 do
+				local dx, dz = DX[j], DZ[j]
+				local nx, nz = gx + dx, gz + dz
+				local n = cur + dz * w + dx
+				if nx >= 0 and nz >= 0 and nx < w and nz < h and buffer.readu16(f, n * 2) == 65535 and buffer.readu8(g, n) == 0
+					and (j <= 4 or (buffer.readu8(g, cur + dx) == 0 and buffer.readu8(g, cur + dz * w) == 0)) then
+					buffer.writeu16(f, n * 2, nd)
+					buffer.writeu32(queue, tail * 4, n)
+					tail += 1
+				end
+			end
+		end
+	end
+	return f
+end
+
+-- Structures built during a match block from now on; Nav.trim opens the map up again. Nav.refield after either.
+function Nav.add(boxes)
+	if not grid then
+		return
+	end
+	if not mapGrid then
+		mapGrid = buffer.create(W * H)
+		buffer.copy(mapGrid :: buffer, 0, grid, 0)
+	end
+	changes += 1
+	mark(grid, boxes)
+end
+function Nav.trim()
+	if grid and mapGrid then
+		changes += 1
+		grid, mapGrid = mapGrid, nil
+	end
+end
+
+-- Works the stash's distance field out again, spread over about a dozen frames. True once it's in; false if the grid
+-- changed meanwhile (that change's own call does it).
+function Nav.refield(): boolean
+	local mine = changes
+	local f = field and flood(stashX, stashZ, 20000, function()
+		return changes ~= mine
+	end)
+	if f then
+		field, fieldAt = f, mine
+	end
+	return f ~= nil
+end
+
+-- boxes: { { cf: CFrame, size: Vector3 } } that block, standing upright. Bounds: minX, minZ to maxX, maxZ.
+-- stash: where loose bugs head (its distance field is worked out here), or nil.
+function Nav.build(boxes, minX: number, minZ: number, maxX: number, maxZ: number, stash: Vector3?)
+	ox, oz = minX, minZ
+	W, H = math.ceil((maxX - minX) / CELL), math.ceil((maxZ - minZ) / CELL)
+	local g = buffer.create(W * H)
+	mark(g, boxes)
+	mapGrid = nil
+	changes += 1
 	grid = g
 	gBuf, parent, seen, closed = buffer.create(W * H * 4), buffer.create(W * H * 4), buffer.create(W * H * 4), buffer.create(W * H * 4)
 	stamp = 0
 	field = nil
 	if stash then
-		-- Breadth first out from the stash: steps to it from every cell (diagonals count as one step).
 		stashX, stashZ = Nav.free(stash.X, stash.Z)
-		local f = buffer.create(W * H * 2)
-		buffer.fill(f, 0, 255)
-		local sx, sz = cellOf(stashX, stashZ)
-		if inside(sx, sz) then
-			local queue = buffer.create(W * H * 4)
-			local head, tail = 0, 1
-			buffer.writeu32(queue, 0, sz * W + sx)
-			buffer.writeu16(f, (sz * W + sx) * 2, 0)
-			while head < tail do
-				local cur = buffer.readu32(queue, head * 4)
-				head += 1
-				local gx, gz = cur % W, cur // W
-				local nd = buffer.readu16(f, cur * 2) + 1
-				for _, d in DIRS do
-					if canStep(gx, gz, d) then
-						local n = cur + d[2] * W + d[1]
-						if buffer.readu16(f, n * 2) == 65535 then
-							buffer.writeu16(f, n * 2, nd)
-							buffer.writeu32(queue, tail * 4, n)
-							tail += 1
-						end
-					end
-				end
-			end
-		end
-		field = f
+		field, fieldAt = flood(stashX, stashZ), changes
 	end
 	Nav.ready = true
 end
@@ -404,6 +499,7 @@ end
 function Nav.fromMap(map: Instance, stash: Vector3?)
 	local ground = map:FindFirstChild("Ground") :: BasePart?
 	local floor = if ground then ground.Position.Y + ground.Size.Y / 2 else 0
+	local hills = Hills.of(map)
 	local boxes = {}
 	local minX, minZ, maxX, maxZ = math.huge, math.huge, -math.huge, -math.huge
 	for _, p in map:GetDescendants() do
@@ -414,7 +510,7 @@ function Nav.fromMap(map: Instance, stash: Vector3?)
 			local ez = (math.abs(cf.RightVector.Z) * s.X + math.abs(cf.UpVector.Z) * s.Y + math.abs(cf.LookVector.Z) * s.Z) / 2
 			minX, maxX = math.min(minX, cf.X - ex), math.max(maxX, cf.X + ex)
 			minZ, maxZ = math.min(minZ, cf.Z - ez), math.max(maxZ, cf.Z + ez)
-			if p.CanCollide and p ~= ground and p.Name ~= "FoodStash" and p.Name ~= "HeroSpawn" and cf.Y + ey > floor + CLIMB then
+			if p.CanCollide and p ~= ground and not OVERHEAD[p.Name] and p.Name ~= "FoodStash" and p.Name ~= "HeroSpawn" and cf.Y + ey > (if hills then hills(cf.X, cf.Z) else floor) + CLIMB then
 				table.insert(boxes, { cf = cf, size = s })
 			end
 		end
@@ -446,6 +542,14 @@ do
 		steps += 1
 	end
 	assert(x == 0 and z == 30, "walking a path arrives")
+	c, steps, x, z = {}, 0, 0, 0
+	while math.abs(x) + math.abs(z - 30) > 0.01 and steps < 200 do
+		local wx, wz = Nav.corner(c, x, z, 0, 30)
+		local d = math.sqrt((wx - x) ^ 2 + (wz - z) ^ 2)
+		x, z = x + (wx - x) / d * math.min(1, d), z + (wz - z) / d * math.min(1, d)
+		steps += 1
+	end
+	assert(steps < 200, "walking from corner to corner arrives")
 	local b = { x = 0, z = 0 }
 	for _ = 1, 200 do
 		if math.abs(b.x) < 0.01 and math.abs(b.z - 30) < 0.01 then
@@ -463,6 +567,10 @@ do
 	local fx, fz = Nav.free(0, 10)
 	assert(not Nav.blocked(fx, fz) and math.abs(fz - 10) < 6, "free finds open ground next to the wall")
 	assert(Nav.stashDistance(0, 0) > 30 and Nav.stashDistance(0, 10) == math.huge, "the stash is round the wall, and not through it")
+	Nav.add({ { cf = CFrame.new(0, 5, -20), size = Vector3.new(8, 10, 8) } })
+	assert(Nav.blocked(0, -20) and Nav.blocked(0, 10), "a tower built on the map blocks too")
+	Nav.trim()
+	assert(not Nav.blocked(0, -20) and Nav.blocked(0, 10), "taken down, only the map's own walls are left")
 	Nav.reset()
 end
 

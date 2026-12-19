@@ -93,7 +93,7 @@ slabs don't bend over edges; band 5 (Lanchester) and band 6 regiments have no te
 
 Step 8 is in (`src/server/Tactics.luau`, 2026-12-17). After each general's orders: climbing shooter blocks take the
 nearest free roof (6 studs a side, 4 high) within 30 studs of where their general put them and hold it while it
-stays within 45; during a siege objective (`Bugs.objective`, set by Director) the stash's General sends its shield
+stays within 45; during an Onslaught objective (`Bugs.objective`, set by Director) the stash's General sends its shield
 blocks (Armored units, now formed apart from shooters and melee) to the alley on the way from the nearest enemy block,
 the narrowest point within 80 studs of the objective where the open ground across the way is 24 studs or less; and
 the attacking army whose line is nearest the objective sends two climbing melee blocks from its queues onto the roof
@@ -137,7 +137,8 @@ covered there: those cells are blocked on both faces, so bugs don't walk between
 
 **Roblox Terrain.** Some maps use it. Terrain has no faces to read, so it's sampled instead: a ray straight down every
 cell (4 studs) gives the ground surface a height per cell, and its normal from the heights around it. Bugs on Terrain
-stand at that height and turn to that slope. Slopes steeper than 60 degrees count as walls (climbable by climbers,
+stand at that height and turn to that slope. A map with a `Hills` value (GlassView; `src/shared/Hills.luau`) isn't
+sampled: its Terrain is painted from those heights, and the server and clients read the same ones. Slopes steeper than 60 degrees count as walls (climbable by climbers,
 section 3). Overhangs and caves in Terrain aren't covered by a height grid: they wait for a later step.
 
 ## 2. Where a bug is

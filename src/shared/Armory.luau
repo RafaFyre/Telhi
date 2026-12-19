@@ -1,12 +1,14 @@
 -- The armory's catalog: what each section's aisles sell, for this match only. Server (src/server/Armory.luau) sells
 -- and applies them; the client (src/client/Armory.client.luau) shows them.
+local Config = require(script.Parent.Config)
+
 local Armory = {}
 
 -- Up/down on the armory cycles these in order, looping.
 Armory.sections = {
 	{ name = "Hero", aisles = { "Armor", "Weapons", "Equipment" } },
 	{ name = "Creep", aisles = { "Armor", "Weapons", "Equipment" } },
-	{ name = "Base", aisles = { "Weapons", "Facilities", "Upgrades" } }, -- shared by everyone in the match
+	{ name = "Base", aisles = { "Weapons", "Facilities", "Upgrades", "Creeps" } }, -- shared by everyone in the match
 }
 
 -- How each stat reads on an item's card.
@@ -19,6 +21,7 @@ Armory.statNames = {
 }
 Armory.statOrder = { "lightArmor", "heavyArmor", "damage", "ap", "hp" }
 
+Armory.START_COIN = 10000 -- what everyone starts a match with. shortcut: for testing, set it back to 0 before release
 Armory.COIN_EVERY = 5 -- seconds between payouts; each pays COIN_EVERY x the wave number
 Armory.NEAR_BASE = 30 -- studs from the food stash or an outpost within which the armory opens during a wave
 
@@ -45,7 +48,10 @@ end
 
 local COST = { 100, 250, 500, 1000, 2000 }
 
--- { id, section, aisle, name, cost, stats }. Stats add to the hero's own (Heroes.luau). Creep and Base aisles are empty for now.
+-- { id, section, aisle, name, cost, stats }. Stats add to the hero's own (Heroes.luau). Creep aisles are empty for now.
+-- Base's war turtle slots (warTurtle = true) each put one War Turtle on the field (server/Turtles.luau);
+-- BaseBabyWarTurtle puts the Baby War Turtle in the General's creep pool (Main). Its structures
+-- build: { build (a Blueprints kind), at (its plot, studs from the middle of the base; the attackers come from -z), blurb (its card's line), creeps (added to the General's share of each war turtle) }.
 Armory.items = {}
 Armory.byId = {}
 local function add(section: string, aisle: string, name: string, stats: (number) -> { [string]: number })
@@ -71,5 +77,34 @@ end)
 add("Hero", "Equipment", "equipment", function(t)
 	return { hp = 20 * t }
 end)
+
+local function structure(aisle: string, name: string, cost: number, build: string, at: Vector3, blurb: string, creeps: number?)
+	local item = {
+		id = "Base" .. name:gsub("%s", ""), section = "Base", aisle = aisle, name = name, cost = cost, stats = {},
+		build = build, at = at, blurb = blurb, creeps = creeps,
+	}
+	table.insert(Armory.items, item)
+	Armory.byId[item.id] = item
+end
+structure("Weapons", "West tower", 500, "tower", Vector3.new(-120, 0, -110), "Turret tower, front left")
+structure("Weapons", "East tower", 500, "tower", Vector3.new(120, 0, -110), "Turret tower, front right")
+structure("Weapons", "Far west tower", 1000, "tower", Vector3.new(-170, 0, -20), "Turret tower, left flank")
+structure("Weapons", "Far east tower", 1000, "tower", Vector3.new(170, 0, -20), "Turret tower, right flank")
+structure("Facilities", "Barracks", 750, "barracks", Vector3.new(125, 0, 60), "The General gets more of each turtle's troops", 3)
+structure("Facilities", "Field armory", 400, "outpost", Vector3.new(0, 0, -210), "Shop here during a wave")
+structure("Upgrades", "West wall", 250, "wall", Vector3.new(-52, 0, -140), "Wall your shooters can man")
+structure("Upgrades", "Center wall", 250, "wall", Vector3.new(0, 0, -140), "Wall your shooters can man")
+structure("Upgrades", "East wall", 250, "wall", Vector3.new(52, 0, -140), "Wall your shooters can man")
+
+local function turtle(id: string, name: string, size: string, blurb: string)
+	local item = { id = id, section = "Base", aisle = "Creeps", name = name, cost = Config.WarTurtle.sizes[size].cost, stats = {}, blurb = blurb }
+	table.insert(Armory.items, item)
+	Armory.byId[id] = item
+	return item
+end
+turtle("BaseBabyWarTurtle", "Baby war turtles", "Baby War Turtle", "They join the base's creeps")
+for i = 1, Config.WarTurtle.sizes["War Turtle"].most do
+	turtle("BaseWarTurtle" .. i, "War turtle " .. i, "War Turtle", "One more War Turtle on the field").warTurtle = true
+end
 
 return Armory

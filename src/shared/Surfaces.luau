@@ -11,6 +11,8 @@
 -- world up as it can be, and it's WIRE_W wide with the line down its middle (v = d / 2). The stretch of it inside a
 -- solid part (a wire starts inside its home) is cut off. Only its two ends link: to the roof or wall where it comes
 -- out, to another wire's end (a wire to its pole's top) and to the ground (a pole's foot).
+local Hills = require(script.Parent.Hills)
+
 local Surfaces = {}
 
 Surfaces.GROUND, Surfaces.ROOF, Surfaces.WALL, Surfaces.UNDER, Surfaces.WIRE = 1, 2, 3, 4, 5
@@ -29,6 +31,7 @@ Surfaces.list = {}
 local solidsOf = setmetatable({}, { __mode = "k" })
 local facesOf = setmetatable({}, { __mode = "k" })
 local roofsOf = setmetatable({}, { __mode = "k" })
+local baseOf = setmetatable({}, { __mode = "k" }) -- how many are the map's own; structures built in a match come after (Surfaces.add)
 
 -- A part's six faces in its own space: normal, and the face's X (its Z is X cross normal, so the CFrame is right-handed).
 local FACES = {
@@ -76,9 +79,42 @@ function Surfaces.at(s, u: number, v: number): number
 end
 
 -- The ground's height off its own plane at (u, v), from Terrain (0 for a flat surface).
--- shortcut: the nearest sample, not blended; blend the four round it if bugs visibly step on Terrain slopes.
+-- Blended between the four samples round it, so bugs don't step up slopes.
 function Surfaces.height(s, u: number, v: number): number
-	return if s.heights then buffer.readf32(s.heights, cellIndex(s, u, v) * 4) else 0
+	local h = s.heights
+	if not h then
+		return 0
+	end
+	local nu = s.nu
+	local x, y = math.clamp(u / s.cu - 0.5, 0, nu - 1), math.clamp(v / s.cv - 0.5, 0, s.nv - 1)
+	local i, j = x // 1, y // 1
+	local a, b = x - i, y - j
+	local k, right, down = (j * nu + i) * 4, if i < nu - 1 then 4 else 0, if j < s.nv - 1 then nu * 4 else 0
+	return (buffer.readf32(h, k) * (1 - a) + buffer.readf32(h, k + right) * a) * (1 - b)
+		+ (buffer.readf32(h, k + down) * (1 - a) + buffer.readf32(h, k + down + right) * a) * b
+end
+
+-- The ground's world height at world (x, z): y = 0 with no surfaces made yet.
+function Surfaces.ground(x: number, z: number): number
+	local s = Surfaces.list[1]
+	if not s or s.kind ~= Surfaces.GROUND then
+		return 0
+	elseif not s.heights then
+		return s.cf.Y
+	end
+	local l = s.cf:PointToObjectSpace(Vector3.new(x, s.cf.Y, z))
+	return s.cf.Y + Surfaces.height(s, l.X, l.Z)
+end
+
+-- World point p, as high over its own ground as `from` is over the ground there: a spot in a formation spread from a
+-- point on a slope (or on a roof) keeps to the slope (or the roof's height).
+function Surfaces.over(p: Vector3, from: Vector3): Vector3
+	return Vector3.new(p.X, Surfaces.ground(p.X, p.Z) + from.Y - Surfaces.ground(from.X, from.Z), p.Z)
+end
+
+-- The world point on s at (u, v), at the ground's own height there.
+function Surfaces.point(s, u: number, v: number): Vector3
+	return s.cf:PointToWorldSpace(Vector3.new(u, Surfaces.height(s, u, v), v))
 end
 
 -- The ground's normal at (u, v), in world space: from the Terrain heights round it, else straight out of it.
@@ -151,9 +187,11 @@ function Surfaces.linksNear(s, u: number, v: number, r: number)
 			end
 		end
 	end
-	table.sort(out, function(a, b)
-		return a[2] < b[2]
-	end)
+	if #out > 1 then
+		table.sort(out, function(a, b)
+			return a[2] < b[2]
+		end)
+	end
 	return out
 end
 
@@ -168,89 +206,61 @@ local function newSurface(kind: number, cf: CFrame, w: number, d: number, cell: 
 	return { kind = kind, cf = cf, w = w, d = d, nu = nu, nv = nv, cu = w / nu, cv = d / nv, cells = buffer.create(nu * nv), links = {} }
 end
 
--- boxes: { { cf: CFrame, size: Vector3 } }, the solid parts. ground: the Ground box (its top is the ground surface),
--- or nil. solidGround: whether that box is a real part (it covers the faces sitting on it). sample(x, z): Terrain's
--- world height there, or nil where it has none, or nil for no Terrain; or the ground's heights buffer ready made. wires: boxes that are wires and poles (each a
--- line along its longest side), or nil. Fills Surfaces.list.
-function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, number) -> number?) | buffer | nil, wires)
-	-- Solids by bucket, for the covered test.
-	local solids = {}
-	local all = table.clone(boxes)
-	if ground and solidGround then
-		table.insert(all, ground)
-	end
-	for _, b in all do
-		b.half = b.size / 2
-		eachBucket(b.cf.Position, extents(b.cf, b.size), function(k)
-			local t = solids[k]
-			if not t then
-				t = {}
-				solids[k] = t
-			end
-			table.insert(t, b)
-		end)
-	end
-	local function solidAt(p: Vector3): boolean
-		local t = solids[key(p.X // BUCKET, p.Y // BUCKET, p.Z // BUCKET)]
-		for _, b in t or {} do
-			local l = b.cf:PointToObjectSpace(p)
-			if math.abs(l.X) <= b.half.X and math.abs(l.Y) <= b.half.Y and math.abs(l.Z) <= b.half.Z then
-				return true
-			end
+local function addSolid(solids, b)
+	b.half = b.size / 2
+	eachBucket(b.cf.Position, extents(b.cf, b.size), function(k)
+		local t = solids[k]
+		if not t then
+			t = {}
+			solids[k] = t
 		end
+		table.insert(t, b)
+	end)
+end
+local function solidIn(solids, p: Vector3): boolean
+	local near = solids and solids[key(p.X // BUCKET, p.Y // BUCKET, p.Z // BUCKET)]
+	if not near then
+		return false -- open air, most of the time (not `or {}`: that makes a table every call)
+	end
+	for _, b in near do
+		local l = b.cf:PointToObjectSpace(p)
+		if math.abs(l.X) <= b.half.X and math.abs(l.Y) <= b.half.Y and math.abs(l.Z) <= b.half.Z then
+			return true
+		end
+	end
+	return false
+end
+-- Whether p is in the ground, on a map whose ground is Terrain (else its Ground part is one of the solids).
+local function inGround(g, p: Vector3): boolean
+	if not (g and g.heights) then
 		return false
 	end
-	-- Marks s's covered cells; false if every cell is covered (the face gives no surface).
-	local function cover(s): boolean
-		local open = false
-		for j = 0, s.nv - 1 do
-			for i = 0, s.nu - 1 do
-				local u, v = (i + 0.5) * s.cu, (j + 0.5) * s.cv
-				local idx = j * s.nu + i
-				if buffer.readu8(s.cells, idx) == 0 and solidAt(s.cf:PointToWorldSpace(Vector3.new(u, Surfaces.height(s, u, v) + PRESS, v))) then
+	local l = g.cf:PointToObjectSpace(p)
+	return l.Y < Surfaces.height(g, l.X, l.Z)
+end
+-- Marks s's covered cells, or only cells i0..i1 by j0..j1; false if every one is covered (the face gives no surface).
+-- g: the ground, which covers what's in it too (nil when s is the ground itself).
+local function cover(solids, s, g, i0: number?, i1: number?, j0: number?, j1: number?): boolean
+	local open = false
+	for j = j0 or 0, j1 or s.nv - 1 do
+		for i = i0 or 0, i1 or s.nu - 1 do
+			local u, v = (i + 0.5) * s.cu, (j + 0.5) * s.cv
+			local idx = j * s.nu + i
+			if buffer.readu8(s.cells, idx) == 0 then
+				local p = s.cf:PointToWorldSpace(Vector3.new(u, Surfaces.height(s, u, v) + PRESS, v))
+				if solidIn(solids, p) or inGround(g, p) then
 					buffer.writeu8(s.cells, idx, 1)
-				elseif buffer.readu8(s.cells, idx) == 0 then
+				else
 					open = true
 				end
 			end
 		end
-		return open
 	end
-
-	local list = {}
-	if ground then
-		local top = ground.cf * CFrame.new(-ground.size.X / 2, ground.size.Y / 2, -ground.size.Z / 2)
-		local g = newSurface(Surfaces.GROUND, top, ground.size.X, ground.size.Z, GROUND_CELL)
-		if typeof(sample) == "buffer" then
-			g.heights = sample -- the server's heights, as sent to a client
-		elseif sample then
-			g.heights = buffer.create(g.nu * g.nv * 4)
-			for j = 0, g.nv - 1 do
-				for i = 0, g.nu - 1 do
-					local p = top:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, 0, (j + 0.5) * g.cv))
-					local y = sample(p.X, p.Z)
-					buffer.writef32(g.heights, (j * g.nu + i) * 4, if y then y - p.Y else 0)
-				end
-			end
-		end
-		if g.heights then
-			-- Slopes steeper than 60 degrees count as walls (cell 2).
-			for j = 0, g.nv - 1 do
-				for i = 0, g.nu - 1 do
-					local function hAt(a, b)
-						return buffer.readf32(g.heights, (math.clamp(b, 0, g.nv - 1) * g.nu + math.clamp(a, 0, g.nu - 1)) * 4)
-					end
-					local dx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * g.cu)
-					local dz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * g.cv)
-					if 1 / math.sqrt(1 + dx * dx + dz * dz) < 0.5 then
-						buffer.writeu8(g.cells, j * g.nu + i, 2)
-					end
-				end
-			end
-		end
-		cover(g)
-		table.insert(list, g)
-	end
+	return open
+end
+-- Adds the open faces of the boxes to list (their solids must be in already).
+local function boxFaces(solids, boxes, list)
+	local g = if list[1] and list[1].kind == Surfaces.GROUND then list[1] else nil
 	for _, b in boxes do
 		local cf, size = b.cf, b.size
 		for _, f in FACES do
@@ -262,66 +272,18 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 				local nw = cf:VectorToWorldSpace(n)
 				local kind = if nw.Y > 0.5 then Surfaces.ROOF elseif nw.Y < -0.5 then Surfaces.UNDER else Surfaces.WALL
 				local s = newSurface(kind, CFrame.fromMatrix(cf:PointToWorldSpace(corner), cf:VectorToWorldSpace(x), nw, cf:VectorToWorldSpace(z)), w, d, CELL)
-				if cover(s) then
+				if cover(solids, s, g) then
 					table.insert(list, s)
 				end
 			end
 		end
 	end
-	for _, b in wires or {} do
-		local cf, size = b.cf, b.size
-		local axis, len = cf.RightVector, size.X
-		if size.Y > len then
-			axis, len = cf.UpVector, size.Y
-		end
-		if size.Z > len then
-			axis, len = cf.LookVector, size.Z
-		end
-		local a = cf.Position - axis * (len / 2)
-		-- Cut off its ends inside solids: t0, t1 (0 to 1 along it) are the first and last points out in the open.
-		local function at(t: number): Vector3
-			return a + axis * (len * t)
-		end
-		local function edge(open: number, shut: number): number -- bisect to where it comes out
-			for _ = 1, 12 do
-				local mid = (open + shut) / 2
-				if solidAt(at(mid)) then
-					shut = mid
-				else
-					open = mid
-				end
-			end
-			return open
-		end
-		local steps = math.max(2, math.ceil(len / 0.25))
-		local t0, t1 = nil, nil
-		for k = 0, steps do
-			if not solidAt(at(k / steps)) then
-				t0 = if k == 0 then 0 else edge(k / steps, (k - 1) / steps)
-				break
-			end
-		end
-		for k = steps, 0, -1 do
-			if not solidAt(at(k / steps)) then
-				t1 = if k == steps then 1 else edge(k / steps, (k + 1) / steps)
-				break
-			end
-		end
-		if t0 and t1 and (t1 - t0) * len >= MIN then
-			local up = Vector3.yAxis - axis * axis.Y
-			up = if up.Magnitude > 0.1 then up.Unit else (Vector3.xAxis - axis * axis.X).Unit -- an upright pole: any side
-			local z = axis:Cross(up)
-			local s = newSurface(Surfaces.WIRE, CFrame.fromMatrix(at(t0) - z * (WIRE_W / 2), axis, up, z), (t1 - t0) * len, WIRE_W, CELL)
-			table.insert(list, s) -- no covered cells: it's out in the open
-		end
-	end
-	for id, s in list do
-		s.id = id
-	end
-
+end
+-- Puts surfaces `from` on into the faces' buckets and links their edges to the faces near them. Returns the links made.
+local function link(list, faces, from: number): number
 	-- Links: each face's edges, sampled every CELL studs, against the faces near them (the ground tested always).
-	local faces = {}
-	for _, s in list do
+	for i = from, #list do
+		local s = list[i]
 		if s.kind ~= Surfaces.GROUND then
 			local e = extents(s.cf, Vector3.new(s.w, 0, s.d)) + Vector3.one * TOL
 			eachBucket(s.cf:PointToWorldSpace(Vector3.new(s.w / 2, 0, s.d / 2)), e, function(k)
@@ -342,9 +304,10 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 		end
 		return nil, nil
 	end
-	local ground1 = if ground then list[1] else nil
+	local ground1 = if list[1] and list[1].kind == Surfaces.GROUND then list[1] else nil
 	local count = 0
-	for _, s in list do
+	for i = from, #list do
+		local s = list[i]
 		local n = s.cf.UpVector
 		local edges = { { 0, 0, 1, 0, s.w }, { s.w, 0, 0, 1, s.d }, { s.w, s.d, -1, 0, s.w }, { 0, s.d, 0, -1, s.d } }
 		local isWire = s.kind == Surfaces.WIRE
@@ -404,22 +367,215 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 			close(e[5])
 		end
 	end
+	return count
+end
+
+-- boxes: { { cf: CFrame, size: Vector3 } }, the solid parts. ground: the Ground box (its top is the ground surface),
+-- or nil. solidGround: whether that box is a real part (it covers the faces sitting on it). sample(x, z): Terrain's
+-- world height there, or nil where it has none, or nil for no Terrain; or the ground's heights buffer ready made. wires: boxes that are wires and poles (each a
+-- line along its longest side), or nil. Fills Surfaces.list.
+function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, number) -> number?) | buffer | nil, wires)
+	-- Solids by bucket, for the covered test.
+	local solids = {}
+	local all = table.clone(boxes)
+	if ground and solidGround then
+		table.insert(all, ground)
+	end
+	for _, b in all do
+		addSolid(solids, b)
+	end
+	local function solidAt(p: Vector3): boolean
+		return solidIn(solids, p)
+	end
+
+	local list = {}
+	if ground then
+		local top = ground.cf * CFrame.new(-ground.size.X / 2, ground.size.Y / 2, -ground.size.Z / 2)
+		local g = newSurface(Surfaces.GROUND, top, ground.size.X, ground.size.Z, GROUND_CELL)
+		if typeof(sample) == "buffer" then
+			g.heights = sample -- the server's heights, as sent to a client
+		elseif sample then
+			g.heights = buffer.create(g.nu * g.nv * 4)
+			for j = 0, g.nv - 1 do
+				for i = 0, g.nu - 1 do
+					local p = top:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, 0, (j + 0.5) * g.cv))
+					local y = sample(p.X, p.Z)
+					buffer.writef32(g.heights, (j * g.nu + i) * 4, if y then y - p.Y else 0)
+				end
+			end
+		end
+		if g.heights then
+			-- Slopes steeper than 60 degrees count as walls (cell 2).
+			for j = 0, g.nv - 1 do
+				for i = 0, g.nu - 1 do
+					local function hAt(a, b)
+						return buffer.readf32(g.heights, (math.clamp(b, 0, g.nv - 1) * g.nu + math.clamp(a, 0, g.nu - 1)) * 4)
+					end
+					local dx = (hAt(i + 1, j) - hAt(i - 1, j)) / (2 * g.cu)
+					local dz = (hAt(i, j + 1) - hAt(i, j - 1)) / (2 * g.cv)
+					if 1 / math.sqrt(1 + dx * dx + dz * dz) < 0.5 then
+						buffer.writeu8(g.cells, j * g.nu + i, 2)
+					end
+				end
+			end
+		end
+		cover(solids, g)
+		table.insert(list, g)
+	end
+	boxFaces(solids, boxes, list)
+	for _, b in wires or {} do
+		local cf, size = b.cf, b.size
+		local axis, len = cf.RightVector, size.X
+		if size.Y > len then
+			axis, len = cf.UpVector, size.Y
+		end
+		if size.Z > len then
+			axis, len = cf.LookVector, size.Z
+		end
+		local a = cf.Position - axis * (len / 2)
+		-- Cut off its ends inside solids: t0, t1 (0 to 1 along it) are the first and last points out in the open.
+		local function at(t: number): Vector3
+			return a + axis * (len * t)
+		end
+		local function edge(open: number, shut: number): number -- bisect to where it comes out
+			for _ = 1, 12 do
+				local mid = (open + shut) / 2
+				if solidAt(at(mid)) then
+					shut = mid
+				else
+					open = mid
+				end
+			end
+			return open
+		end
+		local steps = math.max(2, math.ceil(len / 0.25))
+		local t0, t1 = nil, nil
+		for k = 0, steps do
+			if not solidAt(at(k / steps)) then
+				t0 = if k == 0 then 0 else edge(k / steps, (k - 1) / steps)
+				break
+			end
+		end
+		for k = steps, 0, -1 do
+			if not solidAt(at(k / steps)) then
+				t1 = if k == steps then 1 else edge(k / steps, (k + 1) / steps)
+				break
+			end
+		end
+		if t0 and t1 and (t1 - t0) * len >= MIN then
+			local up = Vector3.yAxis - axis * axis.Y
+			up = if up.Magnitude > 0.1 then up.Unit else (Vector3.xAxis - axis * axis.X).Unit -- an upright pole: any side
+			local z = axis:Cross(up)
+			local s = newSurface(Surfaces.WIRE, CFrame.fromMatrix(at(t0) - z * (WIRE_W / 2), axis, up, z), (t1 - t0) * len, WIRE_W, CELL)
+			table.insert(list, s) -- no covered cells: it's out in the open
+		end
+	end
+	for id, s in list do
+		s.id = id
+	end
+
+	local faces = {}
+	local count = link(list, faces, 1)
 	Surfaces.list = list
 	solidsOf[list], facesOf[list] = solids, faces
+	baseOf[list] = #list
 	return count
+end
+
+-- Structures built during a match (Structures.luau): their faces go after the map's own, so ids stay put, and the list
+-- becomes a new table, so everything worked out from the old one (Surfaces.list compared) is worked out again.
+local function swap(list)
+	local new = table.clone(list)
+	solidsOf[new], facesOf[new], baseOf[new] = solidsOf[list], facesOf[list], baseOf[list]
+	list[1].linkGrid, list[1].adj = nil, nil
+	Surfaces.list = new
+end
+-- Opens the ground cells under a box and covers them again by what stands there now.
+local function reground(g, solids, b)
+	local c, e = g.cf:PointToObjectSpace(b.cf.Position), extents(b.cf, b.size)
+	local i0, i1 = math.clamp((c.X - e.X) // g.cu, 0, g.nu - 1), math.clamp((c.X + e.X) // g.cu, 0, g.nu - 1)
+	local j0, j1 = math.clamp((c.Z - e.Z) // g.cv, 0, g.nv - 1), math.clamp((c.Z + e.Z) // g.cv, 0, g.nv - 1)
+	for j = j0, j1 do
+		for i = i0, i1 do
+			local idx = j * g.nu + i
+			if buffer.readu8(g.cells, idx) == 1 then
+				buffer.writeu8(g.cells, idx, 0)
+			end
+			if g.shutMemo then
+				buffer.writeu8(g.shutMemo, idx, 0)
+			end
+		end
+	end
+	cover(solids, g, nil, i0, i1, j0, j1)
+end
+
+-- Adds solid boxes standing on open ground to the map's surfaces. The same calls in the same order give the same ids
+-- on the server and every client. Returns the first new surface's id.
+-- shortcut: a box against a clump doesn't cover the clump's faces it touches; build on open ground.
+function Surfaces.add(boxes): number
+	local list = Surfaces.list
+	local g, solids = list[1], solidsOf[list]
+	local from = #list + 1
+	if not g or g.kind ~= Surfaces.GROUND then
+		return from
+	end
+	for _, b in boxes do
+		b.added = true
+		addSolid(solids, b)
+	end
+	boxFaces(solids, boxes, list)
+	for i = from, #list do
+		list[i].id = i
+	end
+	for _, b in boxes do
+		reground(g, solids, b)
+	end
+	link(list, facesOf[list], from)
+	swap(list)
+	return from
+end
+
+-- Takes every added structure off the map again. Bugs on them must be off first (Structures.luau).
+function Surfaces.trim()
+	local list = Surfaces.list
+	local base = baseOf[list] or #list
+	if #list <= base then
+		return
+	end
+	local gone = {}
+	for _, t in solidsOf[list] do
+		for i = #t, 1, -1 do
+			if t[i].added then
+				gone[t[i]] = true
+				table.remove(t, i)
+			end
+		end
+	end
+	for _, t in facesOf[list] do
+		for i = #t, 1, -1 do
+			if t[i].id > base then
+				table.remove(t, i)
+			end
+		end
+	end
+	local g = list[1]
+	for i = #g.links, 1, -1 do
+		if g.links[i][5] > base then
+			table.remove(g.links, i)
+		end
+	end
+	for b in gone do
+		reground(g, solidsOf[list], b)
+	end
+	for i = #list, base + 1, -1 do
+		list[i] = nil
+	end
+	swap(list)
 end
 
 -- Whether world point p is inside a solid part of the map.
 function Surfaces.solidAt(p: Vector3): boolean
-	local solids = solidsOf[Surfaces.list]
-	local t = solids and solids[key(p.X // BUCKET, p.Y // BUCKET, p.Z // BUCKET)]
-	for _, b in t or {} do
-		local l = b.cf:PointToObjectSpace(p)
-		if math.abs(l.X) <= b.half.X and math.abs(l.Y) <= b.half.Y and math.abs(l.Z) <= b.half.Z then
-			return true
-		end
-	end
-	return false
+	return solidIn(solidsOf[Surfaces.list], p)
 end
 
 -- A clear line from a to b: no solid part on it, sampled every stud (docs/mobility-plan.md section 6, shots).
@@ -427,11 +583,14 @@ end
 function Surfaces.clear(a: Vector3, b: Vector3): boolean
 	local d = b - a
 	local len = d.Magnitude
-	local floor = (if Surfaces.list[1] then Surfaces.list[1].cf.Y else 0) + 0.1
+	local g = Surfaces.list[1]
+	local floor = (if g then g.cf.Y else 0) + 0.1
+	local hills = g and g.heights
+	local solids = solidsOf[Surfaces.list]
 	for t = 0.5, len - 0.5, 1 do
 		local p = a + d * (t / len)
-		if p.Y > floor and Surfaces.solidAt(p) then
-			return false
+		if p.Y > floor and solidIn(solids, p) or hills and p.Y < Surfaces.ground(p.X, p.Z) - 1 then
+			return false -- (a stud of a hill doesn't count: two bugs either side of a rise still see each other)
 		end
 	end
 	return true
@@ -585,7 +744,7 @@ local function shut(g, i: number, j: number): boolean
 	end
 	local m = buffer.readu8(memo, idx)
 	if m == 0 then
-		m = if Surfaces.solidAt(g.cf:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, TALL, (j + 0.5) * g.cv))) then 2 else 1
+		m = if Surfaces.solidAt(g.cf:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, Surfaces.height(g, (i + 0.5) * g.cu, (j + 0.5) * g.cv) + TALL, (j + 0.5) * g.cv))) then 2 else 1
 		buffer.writeu8(memo, idx, m)
 	end
 	return m == 2
@@ -657,9 +816,9 @@ local BOX = 60 -- bytes a box: 12 f32 of CFrame, 3 of size
 
 -- Makes the surfaces from a packed box list (Surfaces.pack): the server's own, or the copy a client got from it.
 -- Clients can't read the parts themselves: Roblox sends turned parts' rotations rounded, so links near the
--- tolerance come out differently. heights: the server's ground heights (Surfaces.list[1].heights), so a client
--- needn't wait for the Terrain to stream in. Returns surfaces, links, ms.
-function Surfaces.fromPacked(b: buffer, heights: buffer?): (number, number, number)
+-- tolerance come out differently. heights: the ground's, so neither has to read them off the Terrain: the map's Hills (its
+-- value, a few KB), or the server's sampled ones (Surfaces.list[1].heights, for a client). Returns surfaces, links, ms.
+function Surfaces.fromPacked(b: buffer, heights: (buffer | string)?): (number, number, number)
 	local t0 = os.clock()
 	local flags, n = buffer.readu8(b, 0), buffer.readu32(b, 1)
 	local boxes = {}
@@ -671,6 +830,10 @@ function Surfaces.fromPacked(b: buffer, heights: buffer?): (number, number, numb
 		table.insert(boxes, { cf = CFrame.new(table.unpack(f, 1, 12)), size = Vector3.new(f[13], f[14], f[15]) })
 	end
 	local ground = if bit32.btest(flags, 1) then table.remove(boxes, 1) else nil
+	local sample: any = heights
+	if typeof(heights) == "string" then
+		sample = Hills.read(heights, (ground.cf * CFrame.new(0, ground.size.Y / 2, 0)).Position)
+	end
 	local nw = buffer.readu32(b, 5 + n * BOX) -- then the wires and poles, after the solid boxes
 	local wires = {}
 	for i = 0, nw - 1 do
@@ -680,7 +843,7 @@ function Surfaces.fromPacked(b: buffer, heights: buffer?): (number, number, numb
 		end
 		table.insert(wires, { cf = CFrame.new(table.unpack(f, 1, 12)), size = Vector3.new(f[13], f[14], f[15]) })
 	end
-	local links = Surfaces.build(boxes, ground, bit32.btest(flags, 2), heights or terrainSample(), wires)
+	local links = Surfaces.build(boxes, ground, bit32.btest(flags, 2), sample or terrainSample(), wires)
 	return #Surfaces.list, links, (os.clock() - t0) * 1000
 end
 
@@ -707,7 +870,7 @@ function Surfaces.pack(map: Instance): buffer
 	local flags = 0
 	if groundPart then
 		table.insert(boxes, 1, { cf = groundPart.CFrame, size = groundPart.Size })
-		flags = 3
+		flags = if map:FindFirstChild("Hills") then 1 else 3 -- with hills it's only their size (Hills.luau)
 	elseif workspace.Terrain:CountCells() > 0 and minX < math.huge then -- Terrain and no Ground part: a flat ground at y = 0 over the map, heights from Terrain
 		table.insert(boxes, 1, { cf = CFrame.new((minX + maxX) / 2, -0.5, (minZ + maxZ) / 2), size = Vector3.new(maxX - minX, 1, maxZ - minZ) })
 		flags = 1
@@ -784,6 +947,14 @@ do
 	assert(Surfaces.touching(lowTop.id, ws) and Surfaces.touching(0, ws) and not Surfaces.touching(0, lowTop.id), "touching: linked surfaces only")
 	local wall = Surfaces.find(Vector3.new(-4, 4, 0), Vector3.new(-1, 0, 0))
 	assert(wall and wall.kind == Surfaces.WALL, "find: the wall a point is on")
+	-- A tower built on it gets ids after the map's own, links to the ground and is solid; trimmed, all is as before.
+	local sum = Surfaces.sum()
+	local from = Surfaces.add({ { cf = CFrame.new(14, 4, 0), size = Vector3.new(6, 8, 6) } })
+	assert(from == 12 and #Surfaces.list == 16 and Surfaces.list[16].id == 16, "add: a roof and four walls after the map's own")
+	assert(Surfaces.solidAt(Vector3.new(14, 4, 0)) and Surfaces.open(14, 0) ~= 14, "add: the tower is solid, and the ground under it shut")
+	assert(select(4, Surfaces.below(14, 20, 0)) == 8 and Surfaces.touching(0, 13), "add: its roof can be landed on, its walls climbed")
+	Surfaces.trim()
+	assert(Surfaces.sum() == sum and not Surfaces.solidAt(Vector3.new(14, 4, 0)) and Surfaces.open(14, 0) == 14, "trim: the map as it was")
 	-- A wire from inside the home (as ClumpTool makes them) out through its roof to the top of a 10-stud pole.
 	local from, to = Vector3.new(0, 7.7, 0), Vector3.new(16, 10, 0)
 	Surfaces.build({ low }, g, true, nil, {

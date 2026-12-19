@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Blueprints = require(ReplicatedStorage.Shared.Blueprints)
 
 local RANGE = 250 -- studs from the camera to draw
 local CAP = 6000 -- most debug parts
@@ -22,6 +23,12 @@ local n, links, ms = Surfaces.fromPacked(packed, heights)
 local same = Surfaces.sum() == map:GetAttribute("SurfaceSum")
 local say = if same then print else warn
 say(("Telhi: client made %d surfaces, %d links, %.0f ms (boxes came in %.0f ms): %s the server's"):format(n, links, ms, wait, if same then "same as" else "NOT the same as"))
+-- What players have built, now and as it changes (Structures.luau).
+local function structures()
+	Blueprints.apply(map:GetAttribute("Built") or "")
+end
+map:GetAttributeChangedSignal("Built"):Connect(structures)
+structures()
 
 if not (Config.ShowSurfaces and RunService:IsStudio()) then
 	return

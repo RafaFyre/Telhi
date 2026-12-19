@@ -118,7 +118,7 @@ local function endBattle(id: string, won: boolean)
 	local poi = WorldMap.byId[id]
 	CampaignRules.resolve(WorldMap.list, active.state, id, won, rng:NextNumber())
 	active.battle = nil
-	active.result = if won then "You took " .. poi.name .. "." else "The Swarm held " .. poi.name .. "."
+	active.result = if won then "You took " .. poi.name .. "." else "The enemy held " .. poi.name .. "."
 	for _, p in active.players do
 		Session.endMode(p)
 	end
@@ -144,6 +144,7 @@ local function startBattle(id: string)
 	end
 	Director.start({
 		label = poi.name,
+		cityId = id,
 		targetWaves = CampaignRules.targetWaves(poi, active.state.turn),
 		onEnd = function(won)
 			endBattle(id, won)

@@ -11,6 +11,7 @@ local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Ui = require(script.Parent.Ui)
 local HeroSelect = require(script.Parent.HeroSelect)
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local FactionPanel = require(script.Parent.FactionPanel)
 local LoreBook = require(script.Parent.LoreBook)
 local Journey = require(script.Parent.Journey)
@@ -18,7 +19,7 @@ local Factions = require(ReplicatedStorage.Shared.Factions)
 local joinCity = ReplicatedStorage:WaitForChild("JoinCity") :: RemoteEvent
 local joinResult = ReplicatedStorage:WaitForChild("JoinResult") :: RemoteEvent
 
-local ORIGIN = Vector3.new(0, 3000, 0) -- well above the battle map, so the two never overlap
+local ORIGIN = Vector3.new(0, 3002, 0) -- well above the battle map, and 2 over the hub's ground (Config.Hub.origin), which runs on under it: level, they z-fight
 -- Close and steep enough that the top of the view still lands on the (520 x 340) ground: no sky showing.
 local OVERVIEW = CFrame.lookAt(ORIGIN + Vector3.new(0, 80, 44), ORIGIN)
 local PAN_SPEED = 80 -- studs per second
@@ -384,7 +385,7 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		nameTag.Text = string.upper(hero.name)
 		titleTag.Text = string.upper(hero.title)
 		stage:ClearAllChildren()
-		local model = Heroes.buildModel(hero)
+		local model = Heroes.buildModel(Progression.apply(player, hero)) -- with its banner
 		-- Models face -Z, toward the camera below: turn 45 degrees to screen right and tilt up a little.
 		model:PivotTo(CFrame.Angles(0, math.rad(45), 0) * CFrame.Angles(math.rad(12), 0, 0))
 		local cf, size = model:GetBoundingBox()
@@ -394,6 +395,7 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 	end
 	showHero()
 	table.insert(conns, player:GetAttributeChangedSignal("Hero"):Connect(showHero))
+	table.insert(conns, player:GetAttributeChangedSignal("HeroProgress"):Connect(showHero))
 	card.Activated:Connect(function()
 		HeroSelect.open(playerGui, player:GetAttribute("Hero") or Heroes.default)
 	end)

@@ -1,14 +1,17 @@
--- Onslaught's Clash (Config.Clash): a ticket battle. Both sides fight over the siege's POIs as capture points, the
+-- Onslaught's Clash (Config.Clash): a ticket battle. Both sides fight over the Onslaught match's POIs as capture points, the
 -- side holding fewer bleeds tickets, and missions (Missions.luau) cost the Swarm tickets when done. The Swarm's own
 -- enemy heroes roam to defend the mission and the points. Started, stopped and shown by Director, which hands it the
--- siege's camps and POIs.
+-- Onslaught match's camps and POIs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local Sides = require(ReplicatedStorage.Shared.Sides)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Missions = require(script.Parent.Missions)
+local Standing = require(script.Parent.Standing)
+local Turtles = require(script.Parent.Turtles)
 
 local C = Config.Clash
 local M = C.missions
@@ -25,7 +28,7 @@ end
 
 local Clash = {}
 -- The running clash, else nil. A Missions host too: { folder, camps, pois, used, arrows, heroes, champions } plus
--- { onEnd, telhi, swarm, points, armies, mission, nextMission, startAt, endAt, news, newsUntil }.
+-- { dragons, onEnd, telhi, swarm, points, armies, mission, nextMission, startAt, endAt, news, newsUntil }.
 -- heroes: { { bug, diedAt } }, the Swarm's enemy heroes.
 local match = nil
 
@@ -48,7 +51,8 @@ local function stepMission(now: number, dt: number)
 	local k = M[ms.id]
 	if result == "done" then
 		match.swarm -= k.reward
-		news(string.format("Mission complete! The Swarm loses %d tickets", k.reward))
+		Standing.mission(ms.id)
+		news(string.format("Mission complete! %d tickets off the %s", k.reward, Sides.theirs.name))
 	elseif result == "failed" then
 		match.telhi -= k.penalty or 0
 		news(if k.penalty then string.format("Mission failed! We lose %d tickets", k.penalty) else "Mission failed")
@@ -146,9 +150,14 @@ local function deploy()
 	local n = math.max(0, math.min(C.burst * #match.armies, C.fieldCap - Bugs.count("Enemy")))
 	for _ = 1, n do
 		local i = rng:NextInteger(1, #match.armies)
-		local a, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 18)
-		local at = match.camps[i] + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		Field.enlist(match.armies[i], 1, Bugs.spawn("Enemy", Rules.pick(Missions.POOL, C.tier, rng:NextNumber()), at))
+		local army, camp = match.armies[i], match.camps[i]
+		Turtles.pour(match.dragons[i], Rules.pick(Sides.theirs.line, C.tier, rng:NextNumber()), function(b)
+			if army.routed then
+				b.retreat = camp -- the battle was won while it was on the ramp
+			else
+				Field.enlist(army, 1, b)
+			end
+		end)
 	end
 end
 
@@ -173,6 +182,12 @@ local function run(me)
 		aimArmies()
 		stepMission(now, C.spawnEvery)
 		stepHeroes(now)
+		Bugs.objectives = { if match.mission then match.mission.where() else nil }
+		for _, pt in match.points do
+			if pt.owner ~= ALLY then
+				table.insert(Bugs.objectives, pt.part.Position)
+			end
+		end
 		if now - lastBleed >= C.bleedEvery then
 			lastBleed = now
 			local t, s = held()
@@ -190,7 +205,7 @@ local function run(me)
 	end
 end
 
--- ctx: { camps: { Vector3 }, pois: { BasePart }, onEnd: (won: boolean) -> () }
+-- ctx: { camps: { Vector3 }, dragons (the turtle at each: Turtles.pour), pois: { BasePart }, onEnd: (won: boolean) -> () }
 function Clash.start(ctx)
 	Clash.stop()
 	local folder = Instance.new("Folder")
@@ -198,7 +213,7 @@ function Clash.start(ctx)
 	folder.Parent = workspace
 	local now = os.clock()
 	match = {
-		folder = folder, camps = ctx.camps, pois = ctx.pois, used = {}, arrows = {}, heroes = {}, champions = {},
+		folder = folder, camps = ctx.camps, dragons = ctx.dragons, pois = ctx.pois, used = {}, arrows = {}, heroes = {}, champions = {},
 		onEnd = ctx.onEnd, telhi = C.tickets, swarm = C.tickets, points = {}, armies = {},
 		nextMission = now + C.firstDelay + C.every, startAt = now + C.firstDelay, endAt = now + C.firstDelay + C.maxTime,
 	}
@@ -229,10 +244,16 @@ function Clash.stop()
 	end
 	match.folder:Destroy()
 	match = nil
+	Bugs.objectives = {}
 end
 
 function Clash.running(): boolean
 	return match ~= nil
+end
+
+-- The running mission, if any.
+function Clash.mission()
+	return match and match.mission
 end
 
 -- The Telhi can't fight on without their food.
@@ -252,16 +273,15 @@ end
 function Clash.status(label: string): string
 	local now = os.clock()
 	local t, s = held()
-	local head = string.format("%s  |  CLASH  |  Telhi %d  -  %d Swarm  |  points %d - %d", label, math.max(0, match.telhi), math.max(0, match.swarm), t, s)
+	local head = string.format("%s  |  CLASH  |  %s %d  -  %d %s  |  points %d - %d", label, Sides.ours.name, math.max(0, match.telhi), math.max(0, match.swarm), Sides.theirs.name, t, s)
 	if now < match.startAt then
 		return string.format("%s  |  battle in %ds", head, math.ceil(match.startAt - now))
 	end
 	if match.news and now < match.newsUntil then
 		return head .. "  |  " .. match.news
 	end
-	local ms = match.mission
-	if ms then
-		return string.format("%s  |  %s, %ds left", head, ms.text(), math.max(0, math.ceil(ms.ends - now)))
+	if match.mission then
+		return head -- the battle map lists it (Director)
 	end
 	return string.format("%s  |  next mission in %ds", head, math.max(0, math.ceil(match.nextMission - now)))
 end

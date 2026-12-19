@@ -6,9 +6,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Catalog = require(ReplicatedStorage.Shared.Armory)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Progression = require(ReplicatedStorage.Shared.Progression)
+local Progress = require(script.Parent.Progress)
 local remote = require(script.Parent.Remote)
 
 local Armory = {}
+
+-- Set by Structures.luau: stands a bought Base item on the map; takes them all down for a new match.
+Armory.onBuild = function(_item) end
+Armory.onReset = function() end
 
 local BATTLE = { Onslaught = true, QuickMatch = true } -- the modes that earn and spend Coin
 local saved: { [number]: { coin: number, owned: { [string]: boolean } } } = {} -- by UserId, so it outlasts a leave
@@ -17,7 +23,7 @@ local base: { [string]: boolean } = {} -- Base items, bought for everyone
 local function data(plr: Player)
 	local d = saved[plr.UserId]
 	if not d then
-		d = { coin = 0, owned = {} }
+		d = { coin = Catalog.START_COIN, owned = {} }
 		saved[plr.UserId] = d
 	end
 	return d
@@ -37,11 +43,15 @@ local function sync(plr: Player)
 	plr:SetAttribute("ArmoryOwned", table.concat(owned, ","))
 end
 
--- The player's hero with their Hero items' stats added. Use it wherever the server reads a player's hero stats.
+-- The player's hero with its skills and banner (Progression) and their Hero items' stats added. Use it wherever the server reads a player's hero stats.
 function Armory.hero(plr: Player)
 	local hero = Heroes.active(plr)
+	if plr:GetAttribute("Mode") == "ProvingGrounds" then
+		return hero
+	end
+	hero = Progression.apply(plr, hero)
 	local d = saved[plr.UserId]
-	if not d or not next(d.owned) or plr:GetAttribute("Mode") == "ProvingGrounds" then
+	if not d or not next(d.owned) then
 		return hero
 	end
 	local h = table.clone(hero)
@@ -56,14 +66,29 @@ function Armory.hero(plr: Player)
 	return h
 end
 
+-- Whether a Base item has been bought this match.
+function Armory.hasBase(id: string): boolean
+	return base[id] == true
+end
+
+-- War turtle slots bought this match: how many War Turtles the field may hold.
+function Armory.warTurtles(): number
+	local n = 0
+	for id in base do
+		n += if Catalog.byId[id].warTurtle then 1 else 0
+	end
+	return n
+end
+
 -- A new match: everyone's Coin and items go.
 function Armory.reset()
 	table.clear(saved)
 	table.clear(base)
+	Armory.onReset()
 	for _, plr in Players:GetPlayers() do
 		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
 		if hum then
-			local hp = Heroes.active(plr).hp
+			local hp = Armory.hero(plr).hp
 			hum.MaxHealth = hp
 			hum.Health = math.min(hum.Health, hp)
 		end
@@ -80,8 +105,8 @@ function Armory.run(wave: () -> number, running: () -> boolean)
 				local pay = Catalog.COIN_EVERY * math.max(1, wave())
 				for _, plr in Players:GetPlayers() do
 					if BATTLE[plr:GetAttribute("Mode")] then
-						data(plr).coin += pay
-						sync(plr)
+						Armory.give(plr, pay)
+						Progress.earn(plr, 0, Progression.BXP_PAYOUT)
 					end
 				end
 			end
@@ -89,8 +114,10 @@ function Armory.run(wave: () -> number, running: () -> boolean)
 	end)
 end
 
--- Pays a player n Coin (a Clash coin cache).
+-- Pays a player n Coin (the payouts, a Clash coin cache). It goes in the bank too, to keep (Progress.luau): the armory
+-- only spends the match's.
 function Armory.give(plr: Player, n: number)
+	Progress.earn(plr, n, 0)
 	data(plr).coin += n
 	sync(plr)
 end
@@ -117,6 +144,9 @@ remote("ArmoryBuy").OnServerEvent:Connect(function(plr, ids)
 	for item in items do
 		local owned = if item.section == "Base" then base else d.owned
 		owned[item.id] = true
+		if item.build then
+			Armory.onBuild(item)
+		end
 		-- Health counts now, not only from the next spawn.
 		local hum = item.stats.hp and plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
 		if hum and hum.Health > 0 then

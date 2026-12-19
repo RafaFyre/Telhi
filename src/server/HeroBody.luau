@@ -49,6 +49,9 @@ function HeroBody.dress(char: Model, hero)
 	model:SetAttribute("Gun", hero.gun ~= nil) -- BugAnim: a ranged hero's shots get no sword sound
 	model:SetAttribute("Hero", hero.id) -- BugAnim: the hero's own sway
 	model.Parent = char
+	local SP = game:GetService("StarterPlayer") -- a leap (Leap.client) takes the place of the jump
+	hum.JumpPower = if hero.leap then 0 else SP.CharacterJumpPower
+	hum.JumpHeight = if hero.leap then 0 else SP.CharacterJumpHeight
 	hum.MaxHealth = hero.hp
 	hum.Health = hero.hp
 end
@@ -145,19 +148,31 @@ local tops = setmetatable({}, { __mode = "k" }) :: { [BasePart]: number } -- roo
 local floorRays = RaycastParams.new()
 floorRays.FilterType = Enum.RaycastFilterType.Exclude
 
+-- Whether a point is on board a War Turtle, whose decks only clients have (WarTurtle.luau sets it): no falling there.
+HeroBody.aboard = function(_at: Vector3): boolean
+	return false
+end
+
+local filtered = {} -- the characters the filter was last set for (setting it every tick is costly)
 -- Once a tick (Main): heroes as Bugs.heroes() gives them.
 function HeroBody.falls(heroes)
-	local chars = {}
-	for _, h in heroes do
-		table.insert(chars, h.root.Parent)
+	local same = #filtered == #heroes
+	for i, h in heroes do
+		same = same and filtered[i] == h.root.Parent
 	end
-	floorRays.FilterDescendantsInstances = chars
+	if not same then
+		filtered = {}
+		for i, h in heroes do
+			filtered[i] = h.root.Parent
+		end
+		floorRays.FilterDescendantsInstances = filtered
+	end
 	for _, h in heroes do
 		local root, y = h.root, h.root.Position.Y
 		local s = if typeof(h.owner) == "Instance" then surfaceOf[h.owner] or 0 else 0
 		local on = Surfaces.list[s]
 		local held = on ~= nil and s ~= 0 and math.abs(on.cf:PointToObjectSpace(root.Position).Y) < HeroBody.ROOT_Y + 3
-		if h.hum:GetAttribute("Flying") then
+		if h.hum:GetAttribute("Flying") or h.hum:GetAttribute("Arriving") or HeroBody.aboard(root.Position) then
 			tops[root] = nil -- flying or gliding down: it lands softly
 		elseif held or workspace:Raycast(root.Position, Vector3.new(0, -(HeroBody.ROOT_Y + 0.6), 0), floorRays) then
 			local top = tops[root]
