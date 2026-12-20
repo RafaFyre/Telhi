@@ -39,6 +39,7 @@ local TurtleRun = require(ReplicatedStorage.Shared.TurtleRun)
 TurtleRun.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
+local BattleSound = require(script.Parent.BattleSound)
 require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
 if Cities.isReserved then
 	Cities.waitKind() -- a city server plays its own city's maps, so it waits for the first arrival to say which city
@@ -230,6 +231,21 @@ order.OnServerEvent:Connect(function(plr, kind, pos)
 	end
 	if kind ~= "flag" then
 		Bugs.order(plr, at)
+		local root = rootAndHum(plr)
+		local to = at or root and root.Position
+		if to then
+			local troops = {}
+			for _, b in Bugs.list do
+				if b.owner == plr then
+					table.insert(troops, b)
+				end
+			end
+			local royal = Wing.armies[plr]
+			for _, k in if royal then royal.blocks else {} do
+				table.move(k.members, 1, #k.members, #troops + 1, troops)
+			end
+			BattleSound.marchOff(troops, to)
+		end
 		Wing.order(plr, at) -- a royal army (the Ant King's): Rally overrides its general, Follow hands it back
 	elseif forming[plr] then
 		for _, m in forming[plr].members do
@@ -244,6 +260,7 @@ end)
 -- enemy block or bug `target`). They keep the order until the next one, rally or follow.
 -- unit: instead of creeps by id, one of a king's blocks, big or huge (its card's Unit, Wing.luau), `files` blocks across.
 local SPACING = Config.Platoon.spacing
+local bears = require(ReplicatedStorage.Shared.BugNet).bears
 command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 	if typeof(ids) ~= "table" or typeof(pos) ~= "Vector3" or not inReach(plr, pos) then
 		return
@@ -278,8 +295,20 @@ command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 			break
 		end
 	end
+	BattleSound.marchOff(mine, pos)
 	local f = tonumber(opts.files)
 	local files = math.min(if f and f >= 1 and f <= 400 then math.floor(f) else math.ceil(math.sqrt(#mine)), math.max(1, #mine))
+	local bearers, rows = {}, math.ceil(#mine / files)
+	for _, b in mine do
+		if bears[b.kind] then
+			table.insert(bearers, b)
+		end
+	end
+	for j, b in bearers do -- flagbearers down the middle of the formation: one is at its centre
+		local from = table.find(mine, b) :: number
+		local to = math.min(math.floor((j - 0.5) / #bearers * rows) * files + math.ceil(files / 2), #mine)
+		mine[from], mine[to] = mine[to], b
+	end
 	for k, b in mine do
 		local right = ((k - 1) % files - (files - 1) / 2) * SPACING
 		local back = ((k - 1) // files) * SPACING
@@ -330,7 +359,12 @@ local function creepPools()
 			s.minWave, s.speed, s.leash = 1, Config.Creep.speed, Config.Creep.leash
 			table.insert(p.all, s)
 			table.insert(p.baby, s)
-			table.insert(if s.ranged then p.ranged else p.melee, s)
+			if s.per then -- either half may be the one that's asked when it's due (Sides.pick)
+				table.insert(p.melee, s)
+				table.insert(p.ranged, s)
+			else
+				table.insert(if s.ranged then p.ranged else p.melee, s)
+			end
 		end
 		table.insert(p.baby, babyTurtle)
 		poolsOf[id] = p
@@ -522,7 +556,7 @@ local function reinforce(h)
 			stats = isPlr and Warband.next(king, h.hero.army)
 		end
 		fromBand = stats and true or false
-		return stats or Rules.pick(creepPools().all, 1, rng:NextNumber())
+		return stats or Sides.pick(creepPools(), creepPools().all, 1, rng:NextNumber())
 	end, function(b)
 		if fromBand then
 			Warband.add(king, b)
@@ -611,7 +645,7 @@ task.spawn(Turtles.run, {
 			local room = WarTurtle.count("Baby War Turtle") < Config.WarTurtle.sizes["Baby War Turtle"].most
 			local pools = creepPools()
 			local pool = if Armory.hasBase("BaseBabyWarTurtle") and room then pools.baby else pools.all
-			local stats = if babyOwed() then babyTurtle else Rules.pick(pool, 1, rng:NextNumber())
+			local stats = if babyOwed() then babyTurtle else Sides.pick(pools, pool, 1, rng:NextNumber())
 			local b = Bugs.spawn(Config.AllyFaction, stats, at, owner, freeSlot(owner), Bugs.stash.pos)
 			if stats.name == "Baby War Turtle" then
 				babyCame = true
@@ -622,7 +656,7 @@ task.spawn(Turtles.run, {
 		local band = typeof(owner) == "Instance" and Warband.next(owner, Warband.cap(owner, Heroes.active(owner).command))
 		local pools = creepPools()
 		local pool = if i % 2 == 0 and #pools.ranged > 0 then pools.ranged else pools.melee -- half melee, half ranged
-		local b = Bugs.spawn(Config.AllyFaction, band or Rules.pick(pool, 1, rng:NextNumber()), at, owner, freeSlot(owner), rallyOf[owner])
+		local b = Bugs.spawn(Config.AllyFaction, band or Sides.pick(pools, pool, 1, rng:NextNumber()), at, owner, freeSlot(owner), rallyOf[owner])
 		if band then
 			Warband.add(owner, b)
 		end
@@ -693,10 +727,10 @@ task.spawn(function()
 				continue
 			end
 			-- The Proving Grounds are too far away for turtles: creeps just appear round the hero.
-			local at, stats = h.root.Position, Rules.pick(creepPools().all, 1, rng:NextNumber())
+			local at, stats = h.root.Position, Sides.pick(creepPools(), creepPools().all, 1, rng:NextNumber())
 			if h.hero.army then
 				burrow(h, at + Vector3.new(0, 0, -16), Vector3.new(0, 0, -1), function()
-					return Rules.pick(creepPools().all, 1, rng:NextNumber())
+					return Sides.pick(creepPools(), creepPools().all, 1, rng:NextNumber())
 				end)
 				continue
 			end

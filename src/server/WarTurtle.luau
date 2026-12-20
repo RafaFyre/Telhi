@@ -396,13 +396,13 @@ local function crush(t)
 	local bx, bz, r2 = b.x, b.z, r * r
 	for _, o in Bugs.list do
 		local dx, dz = o.x - bx, o.z - bz
-		if dx * dx + dz * dz < r2 and o.hp > 0 and o.faction ~= ALLY and o.s == 0 and not o.air and not o.stats.static and not o.stats.hero then
+		if dx * dx + dz * dz < r2 and o.hp > 0 and o.faction ~= ALLY and o.s == 0 and not o.air and (o.hover or 0) < 3 and not o.stats.static and not o.stats.hero then
 			step(o, o.x, o.z)
 		end
 	end
 	local near = t.cfg.crush.Magnitude + F.files * F.spacing
 	for _, k in Bugs.blocks do
-		if k.faction ~= ALLY and k.s == 0 and (k.cx - b.x) ^ 2 + (k.cz - b.z) ^ 2 < near * near then
+		if k.faction ~= ALLY and k.s == 0 and not k.flies and (k.cx - b.x) ^ 2 + (k.cz - b.z) ^ 2 < near * near then
 			for _, m in k.members do
 				if not m.live and m.hp > 0 and not m.stats.hero then
 					step(m, Bugs.place(k, m.rank))
@@ -446,7 +446,7 @@ local function fire(t, now: number)
 		if target and target.hp > 0 then
 			local m = g.muzzle -- its -Z is ahead, its +X to the right
 			local from = Vector3.new(b.x - t.fx * m.Z - t.fz * m.X, Surfaces.ground(b.x, b.z) + m.Y, b.z - t.fz * m.Z + t.fx * m.X)
-			local aim = Bugs.posOf(target)
+			local aim = Bugs.aimOf(target)
 			if Surfaces.clear(from, aim) then
 				Bugs.shoot(s, ALLY, from, aim, target, true)
 				t.ready[i] = now + s.cooldown * (0.8 + 0.4 * math.random()) -- so they don't all go off at once

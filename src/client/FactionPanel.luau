@@ -73,7 +73,7 @@ function FactionPanel.open(playerGui: PlayerGui)
 		local mine = player:GetAttribute("Faction")
 		member.Text = if mine and Factions.byId[mine]
 			then "Member of the " .. Factions.byId[mine].name
-			else "No faction. Win battles in a faction's lands to earn its trust; at +" .. Factions.JOIN .. " you can join."
+			else "No faction. Join any whose standing with you is " .. Factions.JOIN .. " or more."
 		for i, b in saves do
 			(b:FindFirstChild("Label") :: TextLabel).TextColor3 = if player:GetAttribute("Save") == i then Ui.GREEN else Ui.DIM
 		end

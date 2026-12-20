@@ -33,7 +33,7 @@ Warband.list = {
 	{ unit = "Sword Flea", count = 160, hire = { at = "drownedmall" } },
 	{ unit = "Flea Shielder", count = 120, hire = { at = "drownedmall" } },
 	{ unit = "Ant Warrior", count = 140, hire = { at = "kesh" } },
-	{ unit = "Hive Drone", count = 140, hire = { at = "amberdeep" } },
+	{ unit = "Bee Swordsman", count = 140, hire = { at = "amberdeep" } },
 	{ unit = "Flea Gunner", count = 140, hire = { mission = "stash", times = 3 } },
 	{ unit = "Flea Mortar", count = 60, hire = { mission = "outpost", times = 3 } },
 	{ unit = "War Snail", count = 40, hire = { mission = "champion", times = 3 } },
@@ -74,6 +74,9 @@ function Warband.abilities(stats): string
 	if stats.ap > 0 then
 		table.insert(out, "Pierce " .. stats.ap)
 	end
+	if Keywords.has(stats, "Flyer") then
+		table.insert(out, "Flies (Vulnerable)")
+	end
 	if Keywords.climbs(stats) then
 		table.insert(out, "Climbs")
 	end
@@ -92,6 +95,8 @@ function Warband.new()
 	return { fortress = "War Turtle", owned = {}, equipped = table.create(Warband.SLOTS, ""), missions = {} }
 end
 
+local RENAMED = { ["Hive Drone"] = "Bee Swordsman" } -- old name in a save -> the creep it is now
+
 -- A saved warband, checked field by field; anything missing or wrong is dropped.
 function Warband.clean(saved: any)
 	local w = Warband.new()
@@ -105,10 +110,14 @@ function Warband.clean(saved: any)
 		for id in Warband.byId do
 			w.owned[id] = saved.owned[id] == true or nil
 		end
+		for old, id in RENAMED do
+			w.owned[id] = w.owned[id] or saved.owned[old] == true or nil
+		end
 	end
 	if typeof(saved.equipped) == "table" then
 		for slot = 1, Warband.SLOTS do
 			local id = saved.equipped[slot]
+			id = RENAMED[id or ""] or id
 			if typeof(id) == "string" and Warband.owns(w, id) and not table.find(w.equipped, id) then
 				w.equipped[slot] = id
 			end
@@ -241,6 +250,8 @@ function Warband.selfTest()
 	assert(#parts == 2 and parts[1].own and parts[1].n == 50 and parts[2].id == "Flea" and not parts[2].own, "slot 1 with you, slot 2 by turtle")
 	local c = Warband.clean({ owned = { Flea = true, Nobody = true }, equipped = { "Nobody", "Flea", "Flea" }, missions = { stash = 2, hold = "x" } })
 	assert(c.owned.Flea and not c.owned.Nobody and c.equipped[1] == "" and c.equipped[2] == "Flea" and c.equipped[3] == "", "junk dropped")
+	local old = Warband.clean({ owned = { ["Hive Drone"] = true }, equipped = { "Hive Drone" } })
+	assert(old.owned["Bee Swordsman"] and old.equipped[1] == "Bee Swordsman", "a renamed creep is kept")
 	assert(c.missions.stash == 2 and not c.missions.hold and #c.equipped == Warband.SLOTS, "junk counts dropped")
 	assert(c.fortress == "War Turtle" and Warband.clean({ fortress = "Baby War Turtle" }).fortress == "Baby War Turtle" and Warband.clean({ fortress = 3 }).fortress == "War Turtle", "a real fortress, or the War Turtle")
 	assert(Warband.unequip(w, "Flea") and w.equipped[2] == "" and not Warband.unequip(w, "Flea") and not Warband.unequip(w, ""), "unequips once")

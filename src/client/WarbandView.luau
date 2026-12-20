@@ -328,7 +328,7 @@ function WarbandView.open(playerGui: PlayerGui)
 			end
 			tall[slot] = 4
 			if id ~= "" then
-				local model = Heroes.buildModel({ model = Warband.byId[id].stats.model or id })
+				local model = Heroes.buildModel(Warband.byId[id].stats)
 				model.Name = tostring(slot)
 				local size = model:GetExtentsSize()
 				local s = math.min(1, MOST / math.max(size.X, size.Y, size.Z))

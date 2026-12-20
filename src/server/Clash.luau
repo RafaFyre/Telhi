@@ -5,7 +5,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Rules = require(ReplicatedStorage.Shared.Rules)
 local Sides = require(ReplicatedStorage.Shared.Sides)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
@@ -52,7 +51,7 @@ local function stepMission(now: number, dt: number)
 	if result == "done" then
 		match.swarm -= k.reward
 		Standing.mission(ms.id)
-		news(string.format("Mission complete! %d tickets off the %s", k.reward, Sides.theirs.name))
+		news(string.format("Mission complete! %d tickets off %s", k.reward, Sides.theirs.the))
 	elseif result == "failed" then
 		match.telhi -= k.penalty or 0
 		news(if k.penalty then string.format("Mission failed! We lose %d tickets", k.penalty) else "Mission failed")
@@ -139,7 +138,7 @@ local function stepHeroes(now: number)
 			if now - s.diedAt < C.heroRespawn and s.bug then
 				continue
 			end
-			s.bug, s.diedAt = Bugs.spawn("Enemy", Missions.HERO, ring(camps[i % #camps + 1], i, #match.heroes, 8)), nil
+			s.bug, s.diedAt = Bugs.spawn("Enemy", Sides.theirs.hero, ring(camps[i % #camps + 1], i, #match.heroes, 8)), nil
 		end
 		local at = if i <= half then ms.where() else match.points[(i - half - 1) % #match.points + 1].part.Position
 		s.bug.march = ring(Vector3.new(at.X, 0, at.Z), i, #match.heroes, 10) -- march: Swarm bugs otherwise head for the stash
@@ -151,7 +150,7 @@ local function deploy()
 	for _ = 1, n do
 		local i = rng:NextInteger(1, #match.armies)
 		local army, camp = match.armies[i], match.camps[i]
-		Turtles.pour(match.dragons[i], Rules.pick(Sides.theirs.line, C.tier, rng:NextNumber()), function(b)
+		Turtles.pour(match.dragons[i], Sides.pick(army, Sides.theirs.line, C.tier, rng:NextNumber()), function(b)
 			if army.routed then
 				b.retreat = camp -- the battle was won while it was on the ramp
 			else

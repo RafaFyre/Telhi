@@ -68,7 +68,7 @@ local function nameSides()
 	legend.Text = string.format(
 		'<font color="#%s">▲ you</font>   <font color="#%s">● heroes</font>   <font color="#%s">● %s</font>   <font color="#%s">● %s</font>   ◆ points   <font color="#%s">● missions</font>   M: close',
 		HERO:ToHex(), HERO:ToHex(), TELHI:ToHex(), if ours then ours.symbol .. " " .. ours.name else "Us",
-		SWARM:ToHex(), if theirs then theirs.symbol .. " " .. theirs.name else "Enemy", Ui.YELLOW:ToHex()
+		SWARM:ToHex(), if theirs then theirs.symbol .. " " .. (if theirs == ours then theirs.house else theirs.name) else "Enemy", Ui.YELLOW:ToHex()
 	)
 end
 nameSides()
@@ -215,6 +215,11 @@ local function drawGround()
 	center, half = Vector3.new(at.X, 0, at.Z), math.max(size.X, size.Z) / 2
 	view.BackgroundColor3 = if ground then ground.Color else Color3.fromRGB(110, 150, 70)
 	local copy = map:Clone()
+	for _, p in copy:GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "Road" then -- hidden where the roads are Terrain (World.luau)
+			p.Transparency = 0
+		end
+	end
 	local mid = copy:GetPivot().Position:Lerp(center, SHRINK) -- where its centre ends up: ScaleTo shrinks it about its pivot
 	copy:ScaleTo(copy:GetScale() * SHRINK)
 	local up = half * SHRINK / math.tan(math.rad(FOV / 2))

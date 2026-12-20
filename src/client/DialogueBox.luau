@@ -29,10 +29,11 @@ end
 
 -- The stash's General, gold flag and all.
 local function portrait(parent: Instance)
-	local model = Heroes.buildModel({ model = Config.General.model })
+	local who = Config.Generals[game:GetService("ReplicatedStorage"):GetAttribute("BattleFaction") or ""] or Config.General
+	local model = Heroes.buildModel(who)
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") and p.Name == "Banner" then
-			p.Color = Config.General.flag
+			p.Color = who.flag
 		end
 	end
 	Ui.viewport(parent, model, HeroSelect.faceCamera(model))

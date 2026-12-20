@@ -1,0 +1,394 @@
+-- Every unit in the game, and how one is put together. A unit is four parts:
+--   model     its character: whose body it has (Models/Bugs/<model>.rbxmx). Many units can share one.
+--   weapons   what it fights with, by hand: { right = "Sword", left = "Shield" } (also rightLow and leftLow, a second pair of
+--             arms), and armor, what it wears: { "Helmet" }. Both from Gear.luau. The weapon decides how the arm holds it and
+--             strikes, and whether the unit shoots. {}: bare-handed. No weapons at all: whatever the model was drawn with.
+--   keywords  its kind, size and roles (Keywords.luau), which decide how it behaves (Traits.luau): an Armored unit stands in
+--             front, a Shocktroop leads the assault, a Sniper picks off the toughest.
+--   name      its own, which can set it apart from others with the same keywords (Traits.names).
+-- Then its numbers, and look (optional): the model repainted, scaled or given wings (StandIns.luau).
+-- Heroes are built the same way (Heroes.buildModel): model, weapons, armor and keywords in Heroes.luau.
+local Gear = require(script.Parent.Gear)
+local Keywords = require(script.Parent.Keywords)
+local Traits = require(script.Parent.Traits)
+
+local Units = {}
+
+-- Checks a unit's four parts and works out what follows from them: ranged (its weapon shoots) and traits.
+function Units.unit(u)
+	assert(u.name and u.model, "a unit needs a name and a model")
+	Gear.check(u.name, u.weapons, u.armor)
+	Keywords.check(u.name, u.keywords)
+	u.ranged = Gear.ranged(u.weapons)
+	u.traits = Traits.of(u)
+	return u
+end
+
+-- rise (optional): extra weight per wave past minWave, so later waves bring more elites.
+-- Weights (Rules.luau, one scale, a Flea is 1): mass, how heavy the body is (heavier pushes lighter aside); heft,
+-- its melee weapon (knocks back targets lighter than it); shell, its bullet, flying shellSpeed studs a second to
+-- where the target stood when it fired (so a hero can dodge by moving). A shell can splash (radius), lob (arc
+-- over) and stagger anything no heavier than itself; heavy ones crater (8+) and shake screens (5+).
+Units.list = {
+	{
+		name = "Flea",
+		model = "Flea",
+		weapons = { right = "Sword" },
+		keywords = { "Insect", "Small" },
+		minWave = 1, weight = 10, ally = true,
+		hp = 20, light = 0, heavy = 0, speed = 14, mass = 1, heft = 1, damage = 4, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Sword Flea",
+		model = "Flea",
+		weapons = { right = "Sword" },
+		keywords = { "Insect", "Small" },
+		minWave = 2, weight = 5, rise = 1, ally = true,
+		hp = 28, light = 1, heavy = 0, speed = 13, mass = 1, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		-- Ranged, like the Flea Gunner: longer reach, slower shots.
+		name = "Rifle Flea",
+		model = "Flea",
+		weapons = { right = "Rifle" },
+		keywords = { "Insect", "Small", "Gunner" },
+		minWave = 3, weight = 3, rise = 0.5, ally = true,
+		hp = 16, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1, shellSpeed = 120, damage = 5, ap = 2, range = 26, aggro = 32, attackCooldown = 1.8,
+	},
+	{
+		name = "Hungry Bug",
+		model = "Hungry Bug",
+		keywords = { "Insect", "Small" },
+		minWave = 2, weight = 3, stashOnly = true,
+		hp = 25, light = 0, heavy = 0, speed = 12, mass = 1.5, heft = 1, damage = 10, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Flea Shielder",
+		model = "Flea",
+		weapons = { right = "Sword", left = "Shield" },
+		keywords = { "Insect", "Small", "Armored" },
+		minWave = 3, weight = 4, rise = 1, ally = true,
+		hp = 35, light = 4, heavy = 0, speed = 10, mass = 2.5, heft = 2, damage = 5, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "War Snail",
+		model = "War Snail",
+		keywords = { "Mollusk", "Large", "Heavily Armored" },
+		minWave = 5, weight = 1, rise = 0.4,
+		hp = 200, light = 2, heavy = 5, speed = 8, mass = 8, heft = 10, damage = 20, ap = 3, range = 5, aggro = 20, attackCooldown = 2,
+	},
+	{
+		-- Ranged: stops at range and shoots (a tracer, hit instantly).
+		name = "Flea Gunner",
+		model = "Flea",
+		weapons = { right = "Gun" },
+		keywords = { "Insect", "Small", "Gunner" },
+		minWave = 4, weight = 3, rise = 0.6, ally = true,
+		hp = 18, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1.5, shellSpeed = 100, damage = 3, ap = 1, range = 22, aggro = 30, attackCooldown = 1.5,
+	},
+	{
+		-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
+		name = "Ant Warrior",
+		model = "Ant",
+		weapons = {},
+		keywords = { "Insect", "Medium", "Ant" },
+		minWave = 3, weight = 4, rise = 0.8, ally = true,
+		hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		-- Summoned only (the Ant Captain's Comrades), never in a wave: minWave is never reached.
+		-- range * 1.15 (We Hold Here) stays under aggro.
+		name = "Ant Gunner",
+		model = "Ant",
+		weapons = { right = "Gun" },
+		keywords = { "Insect", "Medium", "Gunner", "Ant" },
+		minWave = math.huge, weight = 0,
+		hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
+	},
+	{
+		-- The Ant Warrior with a big war flag (tools/build-ant.py -- bearer), one for every 200 of the ants' troops (Sides.luau).
+		-- dot: his size as a far dot, an ant's, not his flag's (BugView).
+		name = "Ant Banner Bearer",
+		model = "Ant Banner Bearer",
+		keywords = { "Insect", "Medium", "Ant" },
+		minWave = math.huge, weight = 0, dot = 2.6,
+		hp = 45, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		-- Rides a war snail and swings a hammer: one for every 2000 of the ants' troops (Sides.luau).
+		name = "Ant Captain",
+		model = "Ant Captain",
+		keywords = { "Insect", "Large", "Ant" },
+		minWave = math.huge, weight = 0,
+		hp = 400, light = 4, heavy = 2, speed = 12, mass = 9, heft = 12, damage = 30, ap = 3, range = 6, aggro = 28, attackCooldown = 1.5,
+	},
+	{
+		-- Artillery: lobs a heavy shell that splashes, craters and shakes the screen.
+		name = "Flea Mortar",
+		model = "Flea",
+		weapons = { right = "Gun" },
+		keywords = { "Insect", "Small", "Mortar" },
+		minWave = 6, weight = 1, rise = 0.3,
+		hp = 18, light = 0, heavy = 0, speed = 9, mass = 1.5, shell = 12, shellSpeed = 40, splash = 6, lob = true,
+		damage = 14, ap = 3, range = 30, aggro = 32, attackCooldown = 5,
+	},
+	{
+		-- Clash's outpost builders (Clash.luau), never in a wave: yellow-flagged Fleas. priority: enemy blocks near
+		-- one go for it first (Field.luau). Low aggro, so they keep walking to their site.
+		name = "Engineer Flea",
+		model = "Flea",
+		weapons = { right = "Sword" },
+		keywords = { "Insect", "Small" },
+		flag = Color3.fromRGB(240, 210, 40),
+		minWave = math.huge, weight = 0, priority = true,
+		hp = 60, light = 1, heavy = 0, speed = 10, mass = 1, heft = 1, damage = 2, ap = 0, range = 3.5, aggro = 6, attackCooldown = 1,
+	},
+	{
+		-- Clash's enemy heroes and its champion (Clash.luau), never in a wave.
+		-- shortcut: a big bug standing in for an enemy hero; make it a real HeroBody once heroes can fight for the Swarm.
+		name = "Enemy Hero",
+		model = "Ant",
+		weapons = {},
+		keywords = { "Insect", "Large" },
+		flag = Color3.fromRGB(120, 0, 0),
+		minWave = math.huge, weight = 0, hero = true, -- hero: a War Turtle can't crush it, and Telhi blocks weigh it as a hero (Field.luau)
+		hp = 800, light = 4, heavy = 2, speed = 13, mass = 8, heft = 10, damage = 30, ap = 3, range = 5, aggro = 30, attackCooldown = 1.2, -- a champion has Missions.champion.hp
+	},
+	{
+		-- Bought only (the armory's Base > Creeps), never in a wave. A walking fortress (server/WarTurtle.luau, its guns
+		-- in WarTurtle above; its model, TurtleModel.luau, drawn by WarTurtles.client). girth: studs from its middle that
+		-- enemies' bites and shots reach it at. static: Bugs.step leaves it alone; WarTurtle.luau walks it.
+		name = "War Turtle",
+		model = "War Turtle",
+		keywords = { "Reptile", "Gargantuan", "Heavily Armored" },
+		minWave = math.huge, weight = 0, static = true,
+		hp = 20000, light = 3, heavy = 4, speed = 14, mass = 1000, heft = 30, damage = 20, ap = 3, range = 6, aggro = 25, attackCooldown = 2,
+		girth = 30,
+	},
+	{
+		-- The same at a quarter the size, off the delivery turtles once it's bought. weight: in the General's creep pool.
+		name = "Baby War Turtle",
+		model = "Baby War Turtle",
+		keywords = { "Reptile", "Huge", "Heavily Armored" },
+		minWave = math.huge, weight = 2, static = true,
+		hp = 2000, light = 3, heavy = 4, speed = 12, mass = 1000, heft = 30, damage = 20, ap = 3, range = 6, aggro = 25, attackCooldown = 2,
+		girth = 8,
+	},
+	-- Faction units (Factions.luau), never in a wave: their faction heroes summon them (Heroes.luau).
+	-- shortcut: they borrow other factions' character models; give each its own once the faction art exists.
+	{
+		name = "Queensguard",
+		model = "Ant",
+		weapons = { right = "Spear", left = "Shield" }, armor = { "Helmet", "Breastplate" },
+		keywords = { "Insect", "Medium", "Armored", "Ant" },
+		minWave = math.huge, weight = 0,
+		hp = 45, light = 3, heavy = 1, speed = 11, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Gnat Swarmer",
+		model = "Flea",
+		weapons = { right = "Sword" },
+		keywords = { "Insect", "Small" },
+		minWave = math.huge, weight = 0,
+		hp = 14, light = 0, heavy = 0, speed = 18, mass = 0.5, heft = 1, damage = 4, ap = 1, range = 3.5, aggro = 25, attackCooldown = 0.7,
+	},
+	{
+		name = "Thrall",
+		model = "Hungry Bug",
+		keywords = { "Insect", "Small" },
+		minWave = math.huge, weight = 0,
+		hp = 30, light = 1, heavy = 0, speed = 12, mass = 1.5, heft = 2, damage = 6, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Rat Trooper",
+		model = "Ant",
+		weapons = { right = "Gun" },
+		keywords = { "Mammal", "Medium", "Gunner" },
+		minWave = math.huge, weight = 0,
+		hp = 30, light = 2, heavy = 0, speed = 12, mass = 2, shell = 2, shellSpeed = 160, damage = 8, ap = 3, range = 28, aggro = 32, attackCooldown = 1.2,
+	},
+	{
+		-- The Republic's melee (Sides.luau), so its army has a front rank.
+		name = "Rat Brawler",
+		model = "Ant",
+		weapons = { right = "Club" }, armor = { "Breastplate" },
+		keywords = { "Mammal", "Medium", "Armored" },
+		minWave = math.huge, weight = 0,
+		hp = 38, light = 2, heavy = 0, speed = 12, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1.1,
+	},
+	-- Escorts (Heroes.luau passives), never in a wave: they keep spawning at their hero.
+	{
+		name = "Ant Major",
+		model = "Ant Major",
+		weapons = { right = "Heavy MG" },
+		keywords = { "Insect", "Large", "Armored", "Ant", "Gunner", "Shocktroop" },
+		minWave = math.huge, weight = 0,
+		hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, shell = 3, shellSpeed = 180, damage = 6, ap = 2, range = 30, aggro = 32, attackCooldown = 0.4,
+	},
+	{
+		name = "Bee Guard",
+		model = "Bee",
+		weapons = { right = "Spear", left = "Shield" }, armor = { "Breastplate" },
+		keywords = { "Insect", "Medium", "Armored", "Bee", "Flyer" },
+		minWave = math.huge, weight = 0,
+		hp = 80, light = 3, heavy = 1, speed = 14, mass = 3, heft = 4, damage = 12, ap = 2, range = 3.5, aggro = 28, attackCooldown = 0.8,
+	},
+	-- The Bee Hive's army (Sides.luau), all of it on the wing (the Flyer keyword).
+	-- shortcut: placeholder stats, between the ants' and the fleas' they replaced.
+	{
+		name = "Bee Swordsman",
+		model = "Bee",
+		weapons = { right = "Sword" },
+		keywords = { "Insect", "Medium", "Bee", "Flyer" },
+		minWave = math.huge, weight = 0,
+		hp = 28, light = 1, heavy = 0, speed = 16, mass = 1.5, heft = 2, damage = 9, ap = 2, range = 3.5, aggro = 28, attackCooldown = 1,
+	},
+	{
+		name = "Bee Gunner",
+		model = "Bee",
+		weapons = { right = "Gun" },
+		keywords = { "Insect", "Medium", "Bee", "Flyer", "Gunner" },
+		minWave = math.huge, weight = 0,
+		hp = 22, light = 0, heavy = 0, speed = 14, mass = 1.5, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 26, aggro = 32, attackCooldown = 1.6,
+	},
+	{
+		name = "Bee Shielder",
+		model = "Bee",
+		weapons = { right = "Sword", left = "Shield" },
+		keywords = { "Insect", "Medium", "Bee", "Flyer", "Armored" },
+		minWave = math.huge, weight = 0,
+		hp = 42, light = 4, heavy = 0, speed = 13, mass = 2.5, heft = 2, damage = 6, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	-- Flies wide round the enemy's line and falls on the shooters behind it (Tactics.sortie).
+	{
+		name = "Bee Skirmisher",
+		model = "Bee",
+		weapons = { right = "Sword", left = "Sword" },
+		keywords = { "Insect", "Medium", "Bee", "Flyer", "Flanker" },
+		minWave = math.huge, weight = 0,
+		hp = 24, light = 0, heavy = 0, speed = 22, mass = 1.5, heft = 2, damage = 8, ap = 2, range = 3.5, aggro = 32, attackCooldown = 0.7,
+	},
+	-- The hive's mortar: flies back and forth over the enemy, dropping bombs. range: from up there, so about 10 studs to each side from the top of its swarm, 24 from the bottom.
+	{
+		name = "Bee Bombardier",
+		model = "Bee",
+		weapons = { right = "Bomb" },
+		keywords = { "Insect", "Medium", "Bee", "Flyer", "Bomber" },
+		minWave = math.huge, weight = 0,
+		shell = 12, shellSpeed = 40, splash = 6, lob = true, hp = 22, light = 0, heavy = 0, speed = 15, mass = 2,
+		damage = 14, ap = 3, range = 28, aggro = 40, attackCooldown = 5,
+	},
+	{
+		name = "Bee Banner Bearer",
+		model = "Bee Banner Bearer",
+		keywords = { "Insect", "Medium", "Bee", "Flyer" },
+		minWave = math.huge, weight = 0, dot = 2.6,
+		hp = 45, light = 2, heavy = 0, speed = 15, mass = 1.5, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Bumblebee Brawler",
+		model = "Bumblebee",
+		weapons = {},
+		keywords = { "Insect", "Large", "Bee", "Flyer", "Shocktroop" },
+		minWave = math.huge, weight = 0,
+		hp = 100, light = 2, heavy = 1, speed = 13, mass = 5, heft = 8, damage = 12, ap = 2, range = 4.5, aggro = 28, attackCooldown = 0.8,
+	},
+	{
+		name = "Bumblebee Smasher",
+		model = "Bumblebee",
+		weapons = { right = "Hammer" },
+		keywords = { "Insect", "Large", "Bee", "Flyer", "Armored", "Shocktroop" },
+		minWave = math.huge, weight = 0,
+		hp = 110, light = 3, heavy = 1, speed = 11, mass = 6, heft = 14, damage = 26, ap = 4, range = 5.5, aggro = 28, attackCooldown = 2,
+	},
+	{
+		-- Shoots lightning (bolt). Where a shot misses, a mortar shell goes off on the ground (miss, Bugs.luau).
+		name = "Bumblebee AntiArmor",
+		model = "Bumblebee",
+		weapons = { right = "Screw Sniper" },
+		keywords = { "Insect", "Large", "Bee", "Flyer", "Sniper" },
+		minWave = math.huge, weight = 0,
+		hp = 90, light = 2, heavy = 1, speed = 10, mass = 6, shell = 4, shellSpeed = 400, bolt = true, color = Color3.fromRGB(150, 220, 255),
+		miss = { shell = 12, shellSpeed = 60, splash = 6, damage = 14, ap = 3 },
+		damage = 120, ap = 8, range = 70, aggro = 75, attackCooldown = 8,
+	},
+	{
+		-- Short reach, but it goes through heavy armor.
+		name = "Bumblebee Melta",
+		model = "Bumblebee",
+		weapons = { right = "Heavy MG" },
+		keywords = { "Insect", "Large", "Bee", "Flyer", "Gunner", "Shocktroop" },
+		minWave = math.huge, weight = 0,
+		hp = 100, light = 2, heavy = 1, speed = 12, mass = 6, shell = 4, shellSpeed = 150, color = Color3.fromRGB(255, 120, 30),
+		damage = 30, ap = 6, range = 16, aggro = 30, attackCooldown = 1.5,
+	},
+	-- Their engineers and heroes, in place of the Engineer Flea and the Enemy Hero (Sides.luau).
+	{
+		name = "Ant Engineer",
+		model = "Ant",
+		weapons = { right = "Club" }, armor = { "Hard Hat" },
+		keywords = { "Insect", "Medium", "Ant" },
+		flag = Color3.fromRGB(240, 210, 40),
+		minWave = math.huge, weight = 0, priority = true,
+		hp = 60, light = 1, heavy = 0, speed = 10, mass = 2, heft = 1, damage = 2, ap = 0, range = 3.5, aggro = 6, attackCooldown = 1,
+	},
+	{
+		name = "Bee Engineer",
+		model = "Bee",
+		weapons = { right = "Club" }, armor = { "Hard Hat" },
+		keywords = { "Insect", "Medium", "Bee", "Flyer" },
+		flag = Color3.fromRGB(240, 210, 40),
+		minWave = math.huge, weight = 0, priority = true,
+		hp = 60, light = 1, heavy = 0, speed = 10, mass = 2, heft = 1, damage = 2, ap = 0, range = 3.5, aggro = 6, attackCooldown = 1,
+	},
+	{
+		name = "Enemy Bee Hero",
+		model = "Bumblebee",
+		weapons = {},
+		keywords = { "Insect", "Large", "Bee", "Flyer" },
+		flag = Color3.fromRGB(120, 0, 0),
+		minWave = math.huge, weight = 0, hero = true,
+		hp = 800, light = 4, heavy = 2, speed = 13, mass = 8, heft = 10, damage = 30, ap = 3, range = 5, aggro = 30, attackCooldown = 1.2,
+	},
+	-- Not in any army yet, but for the Beetle Warrior: they stand in the Proving Grounds. To field one, add it to Sides.luau, Warband.luau or a hero's summons.
+	-- shortcut: their stats are placeholders, the Ant Warrior's and the Ant Major's with a longer reach and a heavier hand.
+	{
+		name = "Ant Spear",
+		model = "Ant",
+		weapons = { right = "Spear" },
+		keywords = { "Insect", "Medium", "Ant" },
+		minWave = math.huge, weight = 0,
+		hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 3, damage = 7, ap = 2, range = 5, aggro = 25, attackCooldown = 1.2,
+	},
+	{
+		name = "Beetle Warrior",
+		model = "Beetle",
+		weapons = { right = "Club" },
+		keywords = { "Insect", "Large", "Armored", "Shocktroop" },
+		minWave = math.huge, weight = 0,
+		hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, heft = 8, damage = 14, ap = 2, range = 5, aggro = 25, attackCooldown = 1.4,
+	},
+}
+
+Units.byName = {} :: { [string]: any }
+for _, u in Units.list :: { any } do
+	assert(not Units.byName[u.name], "two units named " .. u.name)
+	Units.byName[u.name] = Units.unit(u)
+end
+for name in Traits.names do
+	assert(Units.byName[name], "traits for a unit that doesn't exist: " .. name)
+end
+
+-- A fresh model of a unit (or a hero that borrows one), where its character model stands, facing -Z, with its gear on.
+function Units.build(u): Model
+	local source = script.Parent.Models.Bugs:FindFirstChild(u.model)
+	local m = assert(source, "no character model " .. tostring(u.model) .. " (Models/Bugs)"):Clone() :: Model
+	m.Name = u.name
+	if u.look then
+		require(script.Parent.StandIns).dress(m, u.look)
+	end
+	Gear.equip(m, u.weapons, u.armor)
+	return m
+end
+
+return Units

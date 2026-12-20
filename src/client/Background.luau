@@ -62,9 +62,9 @@ local WALL_ROWS = {
 -- How a place shows the bands. near, midSpread: NEAR and SPREAD for the mid ground. midOut: the mid ground is
 -- pushed out and drawn this many times bigger. fog: the fog rings' radii, in studs.
 Background.HUB = { near = 2 * NEAR, midSpread = SPREAD, midOut = 1, fog = { 420, 900, 1900, 12000, 23500 } } -- past the convoy, past most of the mid ground, before the landmarks, before the forest, before the mountains
--- A battle map is up to 2400 studs square (1700 to a corner) and the great dragon turtle stands off its edge (to 1840
+-- A battle map is up to 2400 studs square (1700 to a corner) and the great dragon turtle stands off its edge (to 2080
 -- studs out), so its mid ground and first fog start past that and end before the landmarks. shortcut: fixed; raise near * midOut and the first fog ring for a bigger battle map.
-Background.BATTLE = { near = 320, midSpread = 0.5, midOut = 6, fog = { 2100, 3800, 12000, 23500 } }
+Background.BATTLE = { near = 360, midSpread = 0.5, midOut = 6, fog = { 2340, 3800, 12000, 23500 } }
 
 function Background.part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, shape: Enum.PartType?): Part
 	local p = Instance.new("Part")

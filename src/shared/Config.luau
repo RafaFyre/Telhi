@@ -1,5 +1,7 @@
--- All tuning in one place. Looks live in the models under src/shared/Models, not here. Enemy list follows the design doc's BH2 roster; stats are placeholders until we pull the real spawn tables.
-return {
+-- All tuning in one place. Looks live in the models under src/shared/Models, not here. The units are in Units.luau; their list follows the design doc's BH2 roster; stats are placeholders until we pull the real spawn tables.
+local Units = require(script.Parent.Units)
+
+local Config = {
 	AllyFaction = "Telhi",
 
 	-- Each server picks its maps at random from Models/Maps/<mode> (World.pickMap); a city server from its own
@@ -31,7 +33,7 @@ return {
 	-- A hero's creeps off a turtle form up in a platoon block of `size` by the stash, every other one ranged, then
 	-- go out to the hero together. Each platoon out shows as a card on that player's Strategic View track.
 	-- muster: studs out from the stash's edge it forms at; spacing: between creeps in a Strategic View formation
-	Platoon = { name = "Flea Platoon", size = 20, muster = 28, spacing = 3.5 },
+	Platoon = { name = "Platoon", size = 20, muster = 28, spacing = 3.5 },
 
 	-- The warband (Warband.luau lists its creeps): the first withYou slots come into a battle with the player; each of the
 	-- others rides in on a Warband Turtle, one at a time. The delivery turtles replace the fallen, in place of as many of
@@ -73,9 +75,9 @@ return {
 	} },
 
 	-- The stash's General: an allied bug that holds the stash and sends its creeps to intercept threats to the stash
-	-- and to rescue heroes in trouble (General.luau). Uses the Sword Flea model with a gold flag.
-	General = {
-		name = "General", keywords = { "Insect", "Small" }, model = "Sword Flea", flag = Color3.fromRGB(230, 180, 40),
+	-- and to rescue heroes in trouble (General.luau). A flea with a gold flag; ants and bees have their own (Generals, below).
+	General = Units.unit({
+		name = "General", model = "Flea", weapons = { right = "Sword" }, keywords = { "Insect", "Small" }, flag = Color3.fromRGB(230, 180, 40),
 		platform = 3, -- studs high; it stands on a dais by the stash so it's easy to spot
 		hp = 300, light = 3, heavy = 1, speed = 0, mass = 3, heft = 3, -- holds its platform; walking off would leave it floating
 		damage = 12, ap = 2, range = 4, aggro = 20, attackCooldown = 1, leash = 15,
@@ -84,7 +86,7 @@ return {
 		hurtRate = 0.08, -- a hero losing this share of max HP per second needs help
 		surrounded = 5, -- ...or one with this many enemies within 12 studs
 		heroWorth = 20, -- creeps a hero at full HP stands in for against a threat it's at (less as it's hurt)
-	},
+	}),
 
 	-- Blocks and their generals (Field.luau, cut down from Rafasconquest's land battles). Troops fight in blocks of
 	-- `size` bugs, `files` wide (so 2 ranks), `spacing` studs apart, `gap` studs between blocks side by side. An army's
@@ -164,7 +166,7 @@ return {
 	--   stash: a cache of food, coin or scrap waits at a POI; walk over it (within `pickup`) to carry it, bring it to
 	--          the stash. If the carrier falls, it drops where they fell. Coin also pays every player `coin`.
 	--   hold: a hero stands within `radius` of a POI with no Swarm bug there for `time` seconds.
-	--   outpost: `engineers` Engineer Fleas wait by the stash until a player right-clicks the General's dais, then walk
+	--   outpost: `engineers` of the side's engineers wait by the stash until a player right-clicks the General's dais, then walk
 	--            to a site `near` studs off a POI; there, with no enemy hero within `radius`, they build for `build`
 	--            seconds. All engineers dead or out of time: failed.
 	--   sabotage: Swarm engineers walk from a camp to a site and, with no hero within `radius`, build; kill them all.
@@ -250,6 +252,11 @@ return {
 	-- Team flag colors, painted on every Banner part at spawn.
 	Flags = { ally = Color3.fromRGB(40, 90, 220), enemy = Color3.fromRGB(190, 30, 30) },
 
+	-- Tint of every decal showing a flipbook frame. Their images have Blender's shading baked in (a yellow of 240 comes
+	-- out about 170) and the game lights them again, so over 1 cancels the first. shortcut: Roblox does not promise
+	-- tints over 1 work; render flat colors plus normal maps (Decal.NormalMapContent) if it stops, or for true shading.
+	FrameTint = Color3.new(1.4, 1.4, 1.4),
+
 	-- Seconds from a bug starting an attack to the hit landing. BugAnim's swing connects at exactly this moment.
 	AttackWindup = 0.2,
 	-- The same for a hero's slow overhead blow (Kingswrath).
@@ -260,124 +267,15 @@ return {
 	-- spawnTime: a whole wave arrives within about this many seconds, however big.
 	Waves = { firstDelay = 10, breakTime = 8, base = 8, perWave = 4, perExtraPlayer = 1, spawnRadius = 1000, spawnTime = 10 },
 
-	-- rise (optional): extra weight per wave past minWave, so later waves bring more elites.
-	-- Weights (Rules.luau, one scale, a Flea is 1): mass, how heavy the body is (heavier pushes lighter aside); heft,
-	-- its melee weapon (knocks back targets lighter than it); shell, its bullet, flying shellSpeed studs a second to
-	-- where the target stood when it fired (so a hero can dodge by moving). A shell can splash (radius), lob (arc
-	-- over) and stagger anything no heavier than itself; heavy ones crater (8+) and shake screens (5+).
-	Enemies = {
-		{
-			name = "Flea", keywords = { "Insect", "Small" }, minWave = 1, weight = 10, ally = true,
-			hp = 20, light = 0, heavy = 0, speed = 14, mass = 1, heft = 1, damage = 4, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			name = "Sword Flea", keywords = { "Insect", "Small" }, minWave = 2, weight = 5, rise = 1, ally = true,
-			hp = 28, light = 1, heavy = 0, speed = 13, mass = 1, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			-- Ranged, like the Flea Gunner: longer reach, slower shots.
-			name = "Rifle Flea", keywords = { "Insect", "Small", "Gunner" }, minWave = 3, weight = 3, rise = 0.5, ranged = true, ally = true,
-			hp = 16, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1, shellSpeed = 120, damage = 5, ap = 2, range = 26, aggro = 32, attackCooldown = 1.8,
-		},
-		{
-			name = "Hungry Bug", keywords = { "Insect", "Small" }, minWave = 2, weight = 3, stashOnly = true,
-			hp = 25, light = 0, heavy = 0, speed = 12, mass = 1.5, heft = 1, damage = 10, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			name = "Flea Shielder", keywords = { "Insect", "Small", "Armored" }, minWave = 3, weight = 4, rise = 1, ally = true,
-			hp = 35, light = 4, heavy = 0, speed = 10, mass = 2.5, heft = 2, damage = 5, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			name = "War Snail", keywords = { "Mollusk", "Large", "Heavily Armored" }, minWave = 5, weight = 1, rise = 0.4,
-			hp = 200, light = 2, heavy = 5, speed = 5, mass = 8, heft = 10, damage = 20, ap = 3, range = 5, aggro = 20, attackCooldown = 2,
-		},
-		{
-			-- Ranged: stops at range and shoots (a tracer, hit instantly).
-			name = "Flea Gunner", keywords = { "Insect", "Small", "Gunner" }, minWave = 4, weight = 3, rise = 0.6, ranged = true, ally = true,
-			hp = 18, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1.5, shellSpeed = 100, damage = 3, ap = 1, range = 22, aggro = 30, attackCooldown = 1.5,
-		},
-		{
-			-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
-			name = "Ant Warrior", keywords = { "Insect", "Medium", "Ant" }, minWave = 3, weight = 4, rise = 0.8, ally = true,
-			hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			-- Summoned only (the Ant Captain's Comrades), never in a wave: minWave is never reached. The Ant Warrior
-			-- holding the BasicRifle (tools/export-ant-gunner.js). range * 1.15 (We Hold Here) stays under aggro.
-			name = "Ant Gunner", keywords = { "Insect", "Medium", "Gunner", "Ant" }, minWave = math.huge, weight = 0, ranged = true,
-			hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
-		},
-		{
-			-- Artillery: lobs a heavy shell that splashes, craters and shakes the screen. Borrows the Gunner's model.
-			-- range and aggro stay at 32 or under: the target grid's cell is the longest aggro (Bugs.luau).
-			name = "Flea Mortar", keywords = { "Insect", "Small", "Mortar" }, model = "Flea Gunner", minWave = 6, weight = 1, rise = 0.3, ranged = true,
-			hp = 18, light = 0, heavy = 0, speed = 9, mass = 1.5, shell = 12, shellSpeed = 40, splash = 6, lob = true,
-			damage = 14, ap = 3, range = 30, aggro = 32, attackCooldown = 5,
-		},
-		{
-			-- Clash's outpost builders (Clash.luau), never in a wave: yellow-flagged Fleas. priority: enemy blocks near
-			-- one go for it first (Field.luau). Low aggro, so they keep walking to their site.
-			name = "Engineer Flea", keywords = { "Insect", "Small" }, model = "Flea", flag = Color3.fromRGB(240, 210, 40),
-			minWave = math.huge, weight = 0, priority = true,
-			hp = 60, light = 1, heavy = 0, speed = 10, mass = 1, heft = 1, damage = 2, ap = 0, range = 3.5, aggro = 6, attackCooldown = 1,
-		},
-		{
-			-- Clash's enemy heroes and its champion (Clash.luau), never in a wave.
-			-- shortcut: a big bug standing in for an enemy hero; make it a real HeroBody once heroes can fight for the Swarm.
-			name = "Enemy Hero", keywords = { "Insect", "Large" }, model = "Ant Warrior", flag = Color3.fromRGB(120, 0, 0),
-			minWave = math.huge, weight = 0, hero = true, -- hero: a War Turtle can't crush it, and Telhi blocks weigh it as a hero (Field.luau)
-			hp = 800, light = 4, heavy = 2, speed = 13, mass = 8, heft = 10, damage = 30, ap = 3, range = 5, aggro = 30, attackCooldown = 1.2, -- a champion has Missions.champion.hp
-		},
-		{
-			-- Bought only (the armory's Base > Creeps), never in a wave. A walking fortress (server/WarTurtle.luau, its guns
-			-- in WarTurtle above; its model, TurtleModel.luau, drawn by WarTurtles.client). girth: studs from its middle that
-			-- enemies' bites and shots reach it at. static: Bugs.step leaves it alone; WarTurtle.luau walks it.
-			name = "War Turtle", keywords = { "Reptile", "Gargantuan", "Heavily Armored" }, minWave = math.huge, weight = 0, static = true,
-			hp = 20000, light = 3, heavy = 4, speed = 14, mass = 1000, heft = 30, damage = 20, ap = 3, range = 6, aggro = 25, attackCooldown = 2,
-			girth = 30,
-		},
-		{
-			-- The same at a quarter the size, off the delivery turtles once it's bought. weight: in the General's creep pool.
-			name = "Baby War Turtle", keywords = { "Reptile", "Huge", "Heavily Armored" }, minWave = math.huge, weight = 2, static = true,
-			hp = 2000, light = 3, heavy = 4, speed = 12, mass = 1000, heft = 30, damage = 20, ap = 3, range = 6, aggro = 25, attackCooldown = 2,
-			girth = 8,
-		},
-		-- Faction units (Factions.luau), never in a wave: their faction heroes summon them (Heroes.luau).
-		-- shortcut: they borrow existing bug models; give each its own once the faction art exists.
-		{
-			name = "Queensguard", keywords = { "Insect", "Medium", "Armored", "Ant" }, model = "Ant Warrior", minWave = math.huge, weight = 0,
-			hp = 45, light = 3, heavy = 1, speed = 11, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			name = "Hive Drone", keywords = { "Insect", "Small", "Bee" }, model = "Sword Flea", minWave = math.huge, weight = 0,
-			hp = 24, light = 0, heavy = 0, speed = 16, mass = 1, heft = 2, damage = 9, ap = 3, range = 3.5, aggro = 28, attackCooldown = 1,
-		},
-		{
-			name = "Gnat Swarmer", keywords = { "Insect", "Small" }, model = "Flea", minWave = math.huge, weight = 0,
-			hp = 14, light = 0, heavy = 0, speed = 18, mass = 0.5, heft = 1, damage = 4, ap = 1, range = 3.5, aggro = 25, attackCooldown = 0.7,
-		},
-		{
-			name = "Thrall", keywords = { "Insect", "Small" }, model = "Hungry Bug", minWave = math.huge, weight = 0,
-			hp = 30, light = 1, heavy = 0, speed = 12, mass = 1.5, heft = 2, damage = 6, ap = 0, range = 3.5, aggro = 25, attackCooldown = 1,
-		},
-		{
-			name = "Rat Trooper", keywords = { "Mammal", "Medium", "Gunner" }, model = "Ant Gunner", minWave = math.huge, weight = 0, ranged = true,
-			hp = 30, light = 2, heavy = 0, speed = 12, mass = 2, shell = 2, shellSpeed = 160, damage = 8, ap = 3, range = 28, aggro = 32, attackCooldown = 1.2,
-		},
-		{
-			-- The Republic's melee (Sides.luau), so its army has a front rank.
-			name = "Rat Brawler", keywords = { "Mammal", "Medium", "Armored" }, model = "Ant Warrior", minWave = math.huge, weight = 0,
-			hp = 38, light = 2, heavy = 0, speed = 12, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1.1,
-		},
-		-- Escorts (Heroes.luau passives), never in a wave: they keep spawning at their hero. Their models are made at
-		-- start-up (StandIns.luau): a black Beetle holding the Pillbug's autocannon, and a yellow, winged Ant Warrior.
-		{
-			name = "Ant Major", keywords = { "Insect", "Large", "Armored", "Ant", "Gunner" }, minWave = math.huge, weight = 0, ranged = true,
-			hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, shell = 3, shellSpeed = 180, damage = 6, ap = 2, range = 30, aggro = 32, attackCooldown = 0.4,
-		},
-		{
-			name = "Bee Guard", keywords = { "Insect", "Medium", "Armored", "Bee" }, minWave = math.huge, weight = 0,
-			hp = 80, light = 3, heavy = 1, speed = 14, mass = 3, heft = 4, damage = 12, ap = 2, range = 3.5, aggro = 28, attackCooldown = 0.8,
-		},
-	},
+	Enemies = Units.list, -- every unit but the General
 }
+
+-- A faction's own general, in place of the flea: its flagbearer, under his gold flag. The others' is Config.General.
+Config.Generals = {}
+for id, name in { ant = "Ant", bee = "Bee" } do
+	local g = table.clone(Config.General) :: any
+	g.name, g.model, g.weapons, g.keywords, g.dot = name .. " General", name .. " Banner Bearer", nil, { "Insect", "Medium" }, 2.6
+	Config.Generals[id] = Units.unit(g)
+end
+
+return Config

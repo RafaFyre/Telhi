@@ -1,8 +1,9 @@
 -- Bug faces, posed each frame by BugAnim for models that have them. Pupils look around; the mouth line curves (smile,
 -- frown) and slants (smirk, scowl); a round mouth opens and shuts in its place while talking. A model needs an Eye per
 -- side; each Pupil and Mouth are optional, a Pupil going with the nearest Eye.
--- Eyelids aren't animated (they clipped through the eyeball): they stay welded where the model puts them. A new lid
--- rig is planned; each face's close/tilt/flat below are kept for it and unused until then.
+-- Bugs with a walk of their own (BugAnim) blink: a ball lid swells down over the eyeball, so it can't clip through it,
+-- and a lid shaped round the eyeball (it has a Joint) rolls down over it. On other models the lids stay welded where the
+-- model puts them. Faces don't move them: each face's close/tilt/flat below are unused.
 -- Other code can drive a face through attributes on the bug's Body:
 --   Face = "smile" | "smirk" | "frown" | "scowl" | "glare" | "squint" | "neutral"   holds that face until cleared
 --   TalkUntil = workspace:GetServerTimeNow() + seconds                               talks until then
@@ -34,6 +35,19 @@ end
 local SEGS = 4 -- the mouth line is drawn as this many short sticks along its curve
 local LOOK_YAW, LOOK_PITCH = 0.45, 0.3 -- how far the pupils roll around the eye, radians
 
+-- A blink: seconds to shut, stay shut and open; seconds from one to the next; how often a second follows at once.
+-- cover: a shut ball lid's size, in eyeballs; roll, swell: how far a fitted lid rolls (radians), and how much it grows; sink: how far the pupil draws in, out of the lid's way.
+local BLINK = { shut = 0.07, hold = 0.04, open = 0.13, every = 2.5, vary = 4, twice = 0.2, cover = 1.15, roll = 1.25, swell = 0.07, sink = 0.14 }
+local function shutAt(t: number): number -- 0 open .. 1 shut, t seconds into a blink
+	if t <= 0 or t >= BLINK.shut + BLINK.hold + BLINK.open then
+		return 0
+	elseif t < BLINK.shut then
+		return t / BLINK.shut
+	end
+	return math.min(1, 1 - (t - BLINK.shut - BLINK.hold) / BLINK.open)
+end
+assert(shutAt(0) == 0 and shutAt(BLINK.shut) == 1 and shutAt(BLINK.shut + BLINK.hold / 2) == 1 and shutAt(1) == 0, "a blink shuts and opens")
+
 -- The mouth's height at x (-1 left corner .. 1 right), in units of its bend.
 local function mouthY(p: Pose, x: number): number
 	return p.curve * x * x + p.slant * x
@@ -42,9 +56,13 @@ assert(mouthY(FACES.smile, -1) > 0 and mouthY(FACES.smile, 1) > 0 and mouthY(FAC
 assert(mouthY(FACES.smirk, -1) == 0 and mouthY(FACES.smirk, 1) > 0, "smirk lifts one corner")
 
 type Bit = { part: BasePart, rest: CFrame, eye: CFrame }
+type Lid = { part: BasePart, rest: CFrame, eye: CFrame, size: Vector3, shut: Vector3, rolls: boolean } -- shut: its size when shut
 export type Face = {
 	body: BasePart,
 	pupils: { Bit },
+	lids: { Lid },
+	shut: number, -- how far, and when the blink it's in (or the next one) starts
+	blinkAt: number,
 	mouth: CFrame?,
 	mouthW: number,
 	segs: { BasePart },
@@ -74,24 +92,24 @@ local function free(part: BasePart)
 	part.Anchored = true
 end
 
--- skip (optional): a group of m with a face of its own (the Ant Captain's Snail), left out of this one.
-function BugFace.new(m: Instance, body: BasePart, skip: Instance?): Face?
+-- skip (optional): a group of m with a face of its own (the Ant Captain's Snail), left out of this one. blinks: its lids move.
+function BugFace.new(m: Instance, body: BasePart, skip: Instance?, blinks: boolean?): Face?
 	local function mine(p: Instance): boolean
 		return p:IsA("BasePart") and not (skip and p:IsDescendantOf(skip))
 	end
 	local eyes = {}
 	for _, p in m:GetDescendants() do
 		if mine(p) and p.Name == "Eye" then
-			table.insert(eyes, body.CFrame:ToObjectSpace(p.CFrame))
+			table.insert(eyes, { at = body.CFrame:ToObjectSpace(p.CFrame), size = p.Size })
 		end
 	end
 	if #eyes == 0 then
 		return nil
 	end
-	local function nearestEye(at: Vector3): CFrame
+	local function nearestEye(at: Vector3): { at: CFrame, size: Vector3 }
 		local best, d = eyes[1], math.huge
 		for _, e in eyes do
-			local dd = (e.Position - at).Magnitude
+			local dd = (e.at.Position - at).Magnitude
 			if dd < d then
 				best, d = e, dd
 			end
@@ -99,7 +117,7 @@ function BugFace.new(m: Instance, body: BasePart, skip: Instance?): Face?
 		return best
 	end
 	local f: Face = {
-		body = body, pupils = {}, mouth = nil, mouthW = 0, segs = {}, segAt = {}, segCurve = math.huge, segSlant = math.huge, talking = false,
+		body = body, pupils = {}, lids = {}, shut = 0, blinkAt = os.clock() + math.random() * BLINK.vary, mouth = nil, mouthW = 0, segs = {}, segAt = {}, segCurve = math.huge, segSlant = math.huge, talking = false,
 		pose = table.clone(FACES.neutral), look = Vector2.zero, lookTo = Vector2.zero, lookAt = 0,
 		idle = "neutral", idleUntil = 0, hurtAt = -math.huge, seed = math.random() * 100,
 	}
@@ -110,7 +128,12 @@ function BugFace.new(m: Instance, body: BasePart, skip: Instance?): Face?
 		local rest = body.CFrame:ToObjectSpace(p.CFrame)
 		if p.Name == "Pupil" then
 			free(p)
-			table.insert(f.pupils, { part = p, rest = rest, eye = nearestEye(rest.Position) })
+			table.insert(f.pupils, { part = p, rest = rest, eye = nearestEye(rest.Position).at })
+		elseif blinks and p.Name:find("Eyelid") then
+			free(p)
+			local eye, rolls = nearestEye(rest.Position), p:FindFirstChild("Joint") ~= nil
+			table.insert(f.lids, { part = p, rest = rest, eye = eye.at, size = p.Size, rolls = rolls,
+				shut = if rolls then p.Size * (1 + BLINK.swell) else eye.size * BLINK.cover })
 		elseif p.Name == "Mouth" and not f.mouth then
 			f.mouth, f.mouthW = rest, p.Size.X
 			p.Transparency = 1 -- stays as the rest pose; the sticks below draw the line
@@ -182,9 +205,31 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 	end
 	f.look += (f.lookTo - f.look) * math.min(1, dt * 25)
 	local roll = CFrame.Angles(f.look.Y, f.look.X, 0) -- + pitch looks up, + yaw looks to the model's left
+	if #f.lids > 0 then
+		if now - f.blinkAt > BLINK.shut + BLINK.hold + BLINK.open then
+			f.blinkAt = now + (if math.random() < BLINK.twice then 0.06 else BLINK.every + math.random() * BLINK.vary)
+		end
+		local shut = shutAt(now - f.blinkAt)
+		for _, b in f.lids do
+			local at
+			if b.rolls then
+				local off = b.eye:ToObjectSpace(b.rest)
+				at = b.eye * CFrame.Angles(-BLINK.roll * shut, 0, 0) * (off.Rotation + off.Position * (1 + BLINK.swell * shut))
+			else
+				at = b.rest.Rotation + b.rest.Position:Lerp(b.eye.Position, shut)
+			end
+			if shut ~= f.shut then
+				b.part.Size = b.size:Lerp(b.shut, shut)
+			end
+			table.insert(parts, b.part)
+			table.insert(cframes, cf * at)
+		end
+		f.shut = shut
+	end
 	for _, b in f.pupils do
+		local rest = if f.shut > 0 then b.rest + (b.eye.Position - b.rest.Position) * BLINK.sink * f.shut else b.rest
 		table.insert(parts, b.part)
-		table.insert(cframes, cf * aboutEye(b.eye, roll) * b.rest)
+		table.insert(cframes, cf * aboutEye(b.eye, roll) * rest)
 	end
 
 	local mouth = f.mouth

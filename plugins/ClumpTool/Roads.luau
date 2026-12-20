@@ -1,6 +1,7 @@
 -- Roads between every home clump, clump node, the stash and the hero spawn of a map: the shortest network that joins
 -- them all plus a few loops, each road going round whatever solid stands in the way and running along roads already laid.
--- Roads are for looks: thin strips that don't collide, so Nav and Surfaces don't see them.
+-- Roads are for looks: thin strips that don't collide, so Nav and Surfaces don't see them. On a map
+-- with Hills they're only guides: Hills.luau draws the roads into the Terrain along them, and they're hidden in play.
 local Roads = {}
 
 Roads.ORDER = { "path", "road", "avenue" }

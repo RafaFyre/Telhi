@@ -10,10 +10,11 @@
 -- Character and not a hero's, so its blocks can sleep as numbers away from heroes (docs/band-plan.md).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
-local Keywords = require(ReplicatedStorage.Shared.Keywords)
+local Traits = require(ReplicatedStorage.Shared.Traits)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Mass = require(script.Parent.Mass)
+local BattleSound = require(script.Parent.BattleSound)
 
 local F = Config.Field
 local ALLY = Config.AllyFaction
@@ -50,13 +51,6 @@ function Wing.order(king, at: Vector3?)
 	end
 end
 
-local function kindOf(stats): string
-	if Keywords.has(stats, "Armored") or Keywords.has(stats, "Heavily Armored") then
-		return "shield"
-	end
-	return if stats.ranged then "ranged" else "melee"
-end
-
 -- A new creep of `stats` for king's army (hero.army at most), standing at `at` and mustering into its kind's block at
 -- `muster`, the block facing (fx, fz). Returns the creep, or nil if there was no room.
 function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number, fz: number): any?
@@ -72,7 +66,7 @@ end
 
 -- A creep of army a's falls in at `muster`, in its kind's block there, the block facing (fx, fz).
 function Wing.muster(a, bug, muster: Vector3, fx: number, fz: number)
-	local kind = kindOf(bug.stats)
+	local kind = bug.stats.traits.line
 	local id = `{kind}@{muster.X // 4},{muster.Z // 4}`
 	local k = a.musters[id]
 	if k and #k.members >= F.size then -- full, and off on the next think: the rest of a big summons start another
@@ -157,6 +151,11 @@ function Wing.command(king, id: number, order, across: number?)
 			end
 			u.order, u.fx = order, nil -- (no fx: it turns exactly as told)
 			obey(u)
+			local troops = {}
+			for _, b in u.blocks do
+				table.move(b.members, 1, #b.members, #troops + 1, troops)
+			end
+			BattleSound.marchOff(troops, order.pos)
 			return
 		end
 	end
@@ -314,7 +313,7 @@ function Wing.think()
 		for id, k in a.musters do
 			if #k.members >= F.size or (#k.members > 0 and now - k.since > F.formTime) then
 				k.forming, k.started = nil, #k.members
-				k.ranged, k.shield = k.kind == "ranged", k.kind == "shield"
+				Traits.mark(k, k.kind)
 				table.insert(a.blocks, k)
 				a.musters[id] = nil
 			elseif #k.members == 0 and now - k.since > STALE then

@@ -62,8 +62,10 @@ local function alive(k): boolean
 	return not k.gone and #k.members > 0
 end
 
-local function kindRank(k): number -- shields in front, shooters at the back
-	return if k.shield then 1 elseif k.ranged then 3 else 2
+-- Which rank a block takes in a big one, by its line (Traits), from the front.
+local RANK = { shield = 1, heavy = 2, shock = 3, melee = 4, flank = 5, ranged = 6, sniper = 7, bomber = 8 }
+local function kindRank(k): number
+	return RANK[k.line or (if k.ranged then "ranged" else "melee")]
 end
 
 -- Worn blocks of a kind become one where they fit (the troops behind join the one in front).
@@ -113,6 +115,55 @@ local function usual(n: number): number -- blocks across: 10 stand 2 wide and 5 
 	return math.ceil(math.sqrt(n) / 2)
 end
 
+local BIG_ROWS = F.big / F.size / 2 -- a big block is two blocks across
+-- The rows at the middles of the big blocks that `rows` rows of blocks make, from the front.
+function Mass.middles(rows: number): { number }
+	local n = math.max(1, rows // BIG_ROWS)
+	local out = {}
+	for i = 1, n do
+		out[i] = math.ceil((i - 0.5) / n * rows)
+	end
+	return out
+end
+
+function Mass.bears(k): boolean
+	return k.bearer ~= nil and k.bearer.hp > 0
+end
+
+-- Flagbearers to the centres of their big blocks: the blocks they're in trade places with those there.
+function Mass.centre(blocks, across: number)
+	local bearing = {}
+	for _, k in blocks do
+		if Mass.bears(k) then
+			table.insert(bearing, k)
+		end
+	end
+	if #bearing == 0 then
+		return
+	end
+	local centres, free = {}, {}
+	for _, row in Mass.middles(math.ceil(#blocks / across)) do
+		for col = 1, across, 2 do
+			local i = (row - 1) * across + col
+			if i <= #blocks then
+				centres[i] = true
+				if not Mass.bears(blocks[i]) then
+					table.insert(free, i)
+				end
+			end
+		end
+	end
+	for _, k in bearing do
+		local i = table.find(blocks, k) :: number
+		if not centres[i] and #free > 0 then
+			local to = table.remove(free, 1) :: number
+			blocks[i], blocks[to] = blocks[to], k
+			i = to
+		end
+		Mass.seat(k, (i - 1) % across + 1, across)
+	end
+end
+
 local nextId = 0
 -- The units of an army's living blocks, each block on its own to begin with, consolidated. A unit: { id, tier, blocks
 -- (front rank first), across, n, x, z (its middle), fx, fz (as last placed), order? }; every block keeps its `unit`.
@@ -157,6 +208,9 @@ function Mass.units(blocks): { any }
 		end)
 		u.across = usual(#u.blocks)
 	end
+	for _, u in units do
+		Mass.centre(u.blocks, u.across)
+	end
 	return units
 end
 
@@ -175,14 +229,33 @@ function Mass.place(u, at: Vector3, fx: number, fz: number)
 	end
 	u.fx, u.fz = fx, fz
 	local across = math.min(u.across, #u.blocks)
-	for i, k in u.blocks do
+	local over = 0
+	for n, k in u.blocks do
+		local i = n
+		if k.air then -- shooters on the wing (Bugs.step): over its front ranks, not behind with the rest
+			over += 1
+			i = over
+		end
 		local right, back = ((i - 1) % u.across - (across - 1) / 2) * COL, (i - 1) // u.across * ROW
 		k.tx, k.tz, k.fx, k.fz = at.X - fz * right - fx * back, at.Z + fx * right - fz * back, fx, fz
 	end
 end
 
--- Units side by side on a front centred on `at`, facing (fx, fz), up to ten blocks' width to a row.
+-- Units side by side on a front centred on `at`, facing (fx, fz), up to ten blocks' width to a row. Blocks of shooters on
+-- the wing take no room in it: they go over the others, those that fight hand to hand if there are any.
 function Mass.line(list, at: Vector3, fx: number, fz: number)
+	local air, ground, melee = {}, {}, {}
+	for _, u in list do
+		local k = u.blocks[1]
+		table.insert(if k.air then air else ground, u)
+		if not k.ranged then
+			table.insert(melee, u)
+		end
+	end
+	if #ground == 0 then
+		air, ground = {}, list
+	end
+	list = ground
 	local i, back = 1, 0
 	while i <= #list do
 		local j, width, depth = i, 0, 0
@@ -200,6 +273,11 @@ function Mass.line(list, at: Vector3, fx: number, fz: number)
 		end
 		back += depth + F.lineGap
 		i = j
+	end
+	local under = if #melee > 0 then melee else ground
+	for n, u in air do
+		local k = under[(n - 1) % #under + 1].blocks[1]
+		Mass.place(u, Vector3.new(k.tx, at.Y, k.tz), fx, fz)
 	end
 end
 
@@ -219,11 +297,16 @@ function Mass.ring(list, at: Vector3, clear: number)
 	end
 end
 
+-- A general sends the units led by shocktroops first, and by snipers last: their distance, squared, counts this many times.
+local EAGER = { shock = 0.25, sniper = 4 }
+
 -- Takes the units of `free` nearest `at` until they number `need` troops, out of `free`. One at least, if there is one.
 function Mass.take(free, at: Vector3, need: number): { any }
 	local dist = {}
 	for _, u in free do
 		dist[u] = (u.x - at.X) ^ 2 + (u.z - at.Z) ^ 2
+		local front = u.blocks and u.blocks[1]
+		dist[u] *= front and EAGER[front.line] or 1
 	end
 	table.sort(free, function(a, b)
 		return dist[a] > dist[b] -- nearest last, to take them off the end
@@ -241,6 +324,8 @@ end
 function Mass.move(k, m)
 	table.insert(k.members, m)
 end
+-- Says where in its block a flagbearer stands (Bugs.seat; likewise).
+function Mass.seat(_k, _col: number, _across: number) end
 
 -- Self-check (runs on server start).
 do
@@ -279,8 +364,26 @@ do
 	assert(#two == 1 and two[1].tier == 2 and two[1].n == 210, "Mass: a worn big block is gathered up again")
 	two = Mass.gather({ { tier = 1, n = 120, x = 0, z = 0, order = {} }, { tier = 1, n = 120, x = 0, z = 0 } }, function() end)
 	assert(#two == 2, "Mass: units under orders aren't merged")
+	local ten = {}
+	for i = 1, 10 do
+		ten[i] = block(i, 20, 0)
+	end
+	local flag = ten[1]
+	flag.bearer = { hp = 1 }
+	Mass.centre(ten, 2)
+	assert(ten[5] == flag and ten[1].id == 5, "Mass: the flag in the middle row of a big block")
+	local sword, wing = block(1, 20, 0), block(2, 20, 0, true)
+	wing.air = true
+	Mass.line({ { blocks = { wing }, across = 1 }, { blocks = { sword }, across = 1 } }, Vector3.new(7, 0, 9), 0, 1)
+	assert(sword.tx == 7 and sword.tz == 9 and wing.tx == 7 and wing.tz == 9, "Mass: shooters on the wing over the melee")
+	local rows = Mass.middles(20)
+	assert(#rows == 4 and rows[1] == 3 and rows[4] == 18 and Mass.middles(1)[1] == 1, "Mass: a middle to every big block")
+	local near = { x = 30, z = 0, n = 20, blocks = { { line = "melee" } } }
+	local shock = { x = 50, z = 0, n = 20, blocks = { { line = "shock" } } }
+	assert(Mass.take({ shock, near }, Vector3.zero, 20)[1] == shock, "Mass: shocktroops go first")
 end
 
-Mass.move = require(script.Parent.Bugs).join
+local Bugs = require(script.Parent.Bugs)
+Mass.move, Mass.seat = Bugs.join, Bugs.seat
 
 return Mass

@@ -147,12 +147,14 @@ end
 -- server puts your hero there). Returns where the turtle stands, so where the ground is, the Room it needs, and its walk cycle.
 -- Room: side: how much wider it is each side than a War Turtle. grow: how many times bigger than that calls for the
 -- scrolling area is. clear: studs further out, all round, the convoy keeps, or nil to just clear its sides: from the
--- lobby floor the great dragon's own shell hides the ground nearer than about 800 studs.
+-- lobby floor the great dragon's own shell hides the ground nearer than about 1120 studs.
 type Room = { side: number, grow: number, clear: number? }
-local GREAT = { grow = 2, clear = 780 }
+local GREAT = { grow = 2, clear = 1100 }
 local function buildCaravan(parent: Model, name: string): (Vector3, Room, (number) -> ())
 	local m, legs, head, s, floor = TurtleModel.caravan(name)
 	local G = O + Vector3.new(0, DECK * S, 0) - floor
+	local swing = if TurtleModel.dragons[name] then 0.25 else 0.35 -- radians each way: any more and a dragon's front and back feet meet
+	local stride = legs[1].hip.Y * swing -- studs walked per radian of its legs' swing: the longer they are, the slower they swing
 	m:TranslateBy(G)
 	for _, l in legs do
 		l.hip += G
@@ -161,18 +163,30 @@ local function buildCaravan(parent: Model, name: string): (Vector3, Room, (numbe
 		part(m, Vector3.new(26 * S, 4 * s, 22 * S), CFrame.new(O + Vector3.new(0, DECK * S - 1 - 2 * s, 0)), DARKWOOD)
 	end
 	m.Parent = parent
-	local nods = { { p = head, home = head.CFrame } } -- a dragon's horn nods with its head
+	local nods = { { p = head, home = head.CFrame } } -- a dragon's face and horn nod with its head
 	for _, p in head:GetChildren() do
 		if p:IsA("BasePart") then
 			table.insert(nods, { p = p, home = p.CFrame })
 		end
 	end
+	local feet = {} -- and its thighs, feet and claws swing with its legs
+	for _, l in legs do
+		for _, p in l.p:GetChildren() do
+			if p:IsA("BasePart") then
+				table.insert(feet, { p = p, leg = l.p, at = l.p.CFrame:ToObjectSpace(p.CFrame) })
+			end
+		end
+	end
 	local great = name == "Great Dragon War Turtle"
-	local room = { side = math.max(0, 15 * (s - S)), grow = if great then GREAT.grow else 1, clear = if great then GREAT.clear else nil }
+	local deep = if TurtleModel.dragons[name] then 8 * s else 0 -- a dragon's long legs put the ground further down, so its shell hides more of it
+	local room = { side = math.max(0, 15 * (s - S)) + deep, grow = if great then GREAT.grow else 1, clear = if great then GREAT.clear else nil }
 	return G, room, function(t: number)
-		local at = t * Config.Hub.speed / (3 * s) -- stride rate follows walking speed: the bigger, the slower
+		local at = t * Config.Hub.speed / stride
 		for _, l in legs do
-			l.p.CFrame = l.hip * CFrame.Angles(0, 0, math.sin(at + l.phase) * 0.35) * CFrame.new(0, -4.5 * s, 0)
+			l.p.CFrame = l.hip * CFrame.Angles(0, 0, math.sin(at + l.phase) * swing) * CFrame.new(0, -4.5 * s, 0)
+		end
+		for _, f in feet do
+			f.p.CFrame = f.leg.CFrame * f.at
 		end
 		for _, n in nods do
 			n.p.CFrame = n.home + Vector3.new(0, math.sin(at * 2) * 0.4 * s, 0)
@@ -225,7 +239,7 @@ local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string })
 	-- Puts an army in `m`, its front rank real models, and returns how high its name goes.
 	local function army(m: Model, g, id: string): number
 		local creep = Warband.byId[id]
-		local rig = Heroes.buildModel({ model = creep.stats.model or id })
+		local rig = Heroes.buildModel(creep.stats)
 		rig.PrimaryPart = nil -- it's its Body, which would be the pivot; it stands at the origin facing -Z, so turn it about that
 		rig.WorldPivot = CFrame.identity
 		local size = rig:GetExtentsSize()
@@ -246,7 +260,7 @@ local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string })
 			local p = part(m, Vector3.new(cardSize, cardSize, 0.05), CFrame.new(-rank * GAP, cardY, (file - (FILES - 1) / 2) * GAP), Color3.new())
 			p.Transparency, p.CastShadow = 1, false
 			local decal = Instance.new("Decal")
-			decal.Face = Enum.NormalId.Back -- the side that faces the camera below
+			decal.Face, decal.Color3 = Enum.NormalId.Back, Config.FrameTint -- the side that faces the camera below
 			decal.Parent = p
 			g.cards[p] = { decal = decal, k = k, frame = "" }
 		end

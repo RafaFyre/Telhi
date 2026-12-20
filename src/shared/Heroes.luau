@@ -2,6 +2,8 @@
 local Config = require(script.Parent.Config)
 local Keywords = require(script.Parent.Keywords)
 local Progression = require(script.Parent.Progression)
+local Gear = require(script.Parent.Gear)
+local Units = require(script.Parent.Units)
 
 local Heroes = {}
 
@@ -44,15 +46,10 @@ Heroes.list = {
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
 		keywords = { "Insect", "Large", "Armored" },
 		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 12, heft = 5,
-		model = "Beetle",
-		voice = BEETLE_VOICE,
-		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Beetle.luau. The
+		voice = BEETLE_VOICE, -- his model and swing are built by tools/build-beetle.py
+		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Kett.luau. The
 		-- branch is the hitbox, from mid to finish; it holds the end until hold and is back in idle by back.
-		poses = { name = "Beetle", windup = 0.22, mid = 0.32, finish = 0.42, hold = 0.55, back = 1.0 },
-		-- Walking chest first (BugAnim): these parts lean forward (radians), and in step with the legs the shoulders
-		-- swing back and forth (swing, about the vertical) and the chest sways left and right (sway). The arms ride it.
-		-- tempo: how fast he steps (legs, chest and arms together), as a fraction of the usual walk.
-		chest = { parts = { "LowerBack", "Back", "LeftShoulder", "RightShoulder" }, lean = 0.12, swing = 0.15, sway = 0.06, tempo = 0.5 },
+		poses = { name = "Kett", windup = 0.22, mid = 0.32, finish = 0.42, hold = 0.55, back = 1.0 },
 		color = Color3.fromRGB(70, 110, 60), -- tints ability effects
 		sway = { twist = 0.024, roll = 0.008 },
 	},
@@ -101,12 +98,12 @@ Heroes.list = {
 	-- Ranged heroes: gun replaces the sword. Each click shoots where you point (Abilities.shoot): shell, shellSpeed,
 	-- splash and lob as for bugs (Config.Enemies), out to `range` studs, every `rate` seconds, `clip` shots and
 	-- then `reload` seconds to refill. Damage and armor piercing are the hero's.
-	-- model: borrows a bug's model (Models/Bugs), at its own size.
+	-- model: the character model he borrows (Models/Bugs), at its own size. weapons, armor: as a unit's (Units.luau).
 	{
 		id = "ace", name = "Ace", title = "Ant Gunner", tier = "free",
 		keywords = { "Insect", "Medium", "Gunner" },
 		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
-		model = "Ant Warrior",
+		model = "Ant", weapons = { right = "Gun" },
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(200, 170, 60),
 		sway = { twist = 0.024, roll = 0.008 },
@@ -116,7 +113,7 @@ Heroes.list = {
 		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
 		keywords = { "Insect", "Medium", "Mortar" },
 		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
-		model = "Ant Warrior",
+		model = "Ant", weapons = { right = "Gun" },
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(110, 90, 70),
 		sway = { twist = 0.024, roll = 0.008 },
@@ -165,12 +162,12 @@ Heroes.list = {
 	-- ground beside him); presence, Ant creeps within
 	-- `radius` deal and move +presence (a fraction) more and mend `mend` HP a second up to +presence of their HP;
 	-- leap (Leap.client, Abilities), jump `height` up and `time` seconds to a spot out to `range` with your escorts, a
-	-- shockwave where each lands. It replaces his jump: a tap leaps where you point, holding picks the spot from above.
+	-- shockwave where each lands; `crouch` seconds down before takeoff, `land` held where he lands. It replaces his jump: a tap leaps where you point, holding picks the spot from above.
 	{
 		id = "dalgo", name = "Dalgo", title = "Fire Moth", tier = "free",
 		keywords = { "Insect", "Medium" },
 		hp = 120, damage = 14, ap = 3, lightArmor = 1, heavyArmor = 0, mass = 4,
-		model = "Ant Warrior", voice = ANT_VOICE,
+		model = "Ant", voice = ANT_VOICE,
 		look = { color = Color3.fromRGB(190, 40, 30), wings = Color3.fromRGB(255, 150, 60) },
 		color = Color3.fromRGB(255, 110, 30),
 		sway = { twist = 0.024, roll = 0.008 },
@@ -182,11 +179,7 @@ Heroes.list = {
 		id = "kleet", name = "Kleet", title = "RumbleBee", tier = "free",
 		keywords = { "Insect", "Large", "Bee" },
 		hp = 190, damage = 22, ap = 2, lightArmor = 2, heavyArmor = 1, mass = 9, heft = 9,
-		model = "Beetle", voice = BEETLE_VOICE,
-		look = {
-			color = Color3.fromRGB(240, 200, 40), wings = Color3.fromRGB(220, 230, 255), drop = { "Weapon" }, -- he punches
-			colors = { Head = Color3.fromRGB(25, 25, 25), ["Left Eyelid"] = Color3.fromRGB(25, 25, 25), ["Right Eyelid"] = Color3.fromRGB(25, 25, 25) },
-		},
+		voice = BEETLE_VOICE, -- his model is built by tools/build-bumblebee.py; he punches
 		color = Color3.fromRGB(240, 200, 40),
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = { { name = "Flight", flight = { time = 30, speed = 20 } }, { name = "Brawler", toughness = 0.9, splash = 5 } },
@@ -196,8 +189,8 @@ Heroes.list = {
 		id = "sara", name = "Sara", title = "Bee Captain", tier = "free",
 		keywords = { "Insect", "Large", "Bee" },
 		hp = 200, damage = 22, ap = 2, lightArmor = 0, heavyArmor = 0, mass = 8, heft = 7,
-		model = "Ant Warrior", voice = ANT_VOICE,
-		look = { color = Color3.fromRGB(240, 200, 40), colors = { Head = Color3.fromRGB(25, 25, 25) }, wings = Color3.fromRGB(220, 230, 255), sword = true, gun = true },
+		model = "Bee", voice = ANT_VOICE,
+		weapons = { right = "Sword", left = "Gun" }, -- the arm with the one she's using strikes
 		color = Color3.fromRGB(240, 200, 40),
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = {
@@ -212,11 +205,8 @@ Heroes.list = {
 		id = "kaido", name = "Kaido", title = "Bee Prince", tier = "free",
 		keywords = { "Insect", "Large", "Armored", "Bee", "Royalty" },
 		hp = 360, damage = 30, ap = 3, lightArmor = 6, heavyArmor = 4, mass = 12, heft = 10,
-		model = "Beetle", voice = BEETLE_VOICE,
-		look = {
-			scale = 1.5, color = Color3.fromRGB(240, 200, 40), wings = Color3.fromRGB(220, 230, 255), drop = { "Weapon" },
-			colors = { Head = Color3.fromRGB(25, 25, 25), ["Left Eyelid"] = Color3.fromRGB(25, 25, 25), ["Right Eyelid"] = Color3.fromRGB(25, 25, 25) },
-		},
+		model = "Bumblebee", weapons = {}, voice = BEETLE_VOICE, -- he punches
+		look = { scale = 1.7 },
 		color = Color3.fromRGB(120, 200, 255), bolts = true,
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = {
@@ -243,16 +233,16 @@ Heroes.list = {
 		passives = {
 			{ name = "Major Escorts", escort = "Ant Major", max = 5, every = 20, burrow = true },
 			{ name = "Royal Presence", radius = 100, presence = 0.1, mend = 1 },
-			{ name = "Leap", leap = { kind = "leap", name = "Leap", cooldown = 12, range = 400, height = 180, time = 2.5, radius = 12, damage = 50, ap = 3, heft = 20 } },
+			{ name = "Leap", leap = { kind = "leap", name = "Leap", cooldown = 12, range = 400, height = 180, crouch = 0.5, time = 2.5, land = 0.5, move = "leap", radius = 12, damage = 50, ap = 3, heft = 20 } },
 		},
 	},
 	-- Faction heroes (Factions.luau): only members of `faction` may pick them. Each summons its faction's unit.
-	-- shortcut: all borrow the Ant Warrior model and a gun kit; give each its own model and kit with the faction art.
+	-- shortcut: all borrow the Ant model and a gun kit; give each its own model and kit with the faction art.
 	{
 		id = "vashka", name = "Vashka", title = "Queensguard Captain", tier = "free", faction = "ant",
 		keywords = { "Insect", "Medium", "Gunner" },
 		hp = 140, damage = 10, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 5,
-		model = "Ant Warrior", voice = ANT_VOICE, color = Color3.fromRGB(60, 50, 60),
+		model = "Ant", weapons = { right = "Gun" }, voice = ANT_VOICE, color = Color3.fromRGB(60, 50, 60),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
 	},
@@ -260,7 +250,7 @@ Heroes.list = {
 		id = "zell", name = "Zell", title = "Royal Lancer", tier = "free", faction = "bee",
 		keywords = { "Insect", "Medium", "Gunner" },
 		hp = 110, damage = 12, ap = 4, lightArmor = 1, heavyArmor = 0, mass = 3,
-		model = "Ant Warrior", color = Color3.fromRGB(230, 180, 30),
+		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(230, 180, 30),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 2, shellSpeed = 200, range = 45, rate = 0.3, clip = 10, reload = 2 },
 	},
@@ -268,7 +258,7 @@ Heroes.list = {
 		id = "nim", name = "Nim", title = "Kaiju Rider", tier = "free", faction = "flea",
 		keywords = { "Insect", "Small", "Gunner" },
 		hp = 100, damage = 8, ap = 1, lightArmor = 0, heavyArmor = 0, mass = 2,
-		model = "Ant Warrior", color = Color3.fromRGB(150, 90, 60),
+		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(150, 90, 60),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 1.5, shellSpeed = 140, range = 35, rate = 0.2, clip = 15, reload = 2 },
 	},
@@ -276,7 +266,7 @@ Heroes.list = {
 		id = "silk", name = "Silk", title = "Conclave Puppeteer", tier = "free", faction = "spider",
 		keywords = { "Insect", "Medium", "Gunner" },
 		hp = 115, damage = 11, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4,
-		model = "Ant Warrior", color = Color3.fromRGB(110, 40, 120),
+		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(110, 40, 120),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.3, clip = 10, reload = 2 },
 	},
@@ -284,12 +274,13 @@ Heroes.list = {
 		id = "brask", name = "Brask", title = "Republic Engineer", tier = "free", faction = "rodent",
 		keywords = { "Mammal", "Medium", "Gunner" },
 		hp = 130, damage = 12, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
-		model = "Ant Warrior", color = Color3.fromRGB(120, 120, 130),
+		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(120, 120, 130),
 		sway = { twist = 0.024, roll = 0.008 },
 		gun = { shell = 2, shellSpeed = 180, range = 45, rate = 0.25, clip = 12, reload = 2.5 },
 	},
 }
 
+-- move (optional): the keyed move (Moves.luau) he makes as he uses it, in place of a swing; for heroes with a keyed walk.
 -- Abilities: one per hero, or a list (slot 1 on E or 1, the rest on 2, 3, 4; Hero.client). Kinds:
 -- charge: dash forward `distance`, hitting bugs along the way; whirl: hit everything within `radius` around you;
 -- flare: hit everything within `radius` of a spot `distance` ahead. heft: how hard it knocks bugs back (Rules.knockback).
@@ -313,7 +304,7 @@ local ABILITIES = {
 	drum = { kind = "charge", name = "Dung Roll", cooldown = 8, distance = 24, damage = 24, ap = 1, heft = 14 },
 	nix = { kind = "flare", name = "Acid Bomb", cooldown = 7, distance = 16, radius = 6, damage = 30, ap = 8, heft = 8 },
 	oru = { kind = "whirl", name = "Mandible Sweep", cooldown = 8, radius = 11, damage = 34, ap = 4, heft = 11 },
-	ace = { kind = "summon", name = "Rifle Block", cooldown = 25, unit = "Rifle Flea", count = 20, life = 30 },
+	ace = { kind = "summon", name = "Rifle Block", cooldown = 25, unit = "Ant Gunner", count = 20, life = 30 },
 	maus = { kind = "barrage", name = "Barrage", cooldown = 18, shots = 8 },
 	captain = {
 		{ kind = "summon", name = "Comrades", cooldown = 30, units = { "Ant Gunner", "Ant Warrior" }, count = Config.Platoon.size },
@@ -329,7 +320,7 @@ local ABILITIES = {
 	},
 	lumen = { kind = "flare", name = "Moonbeam", cooldown = 6, distance = 24, radius = 9, damage = 28, ap = 5, heft = 7 },
 	vashka = { kind = "summon", name = "Call the Queensguard", cooldown = 25, unit = "Queensguard", count = 15, life = 30 },
-	zell = { kind = "summon", name = "Drone Flight", cooldown = 25, unit = "Hive Drone", count = 20, life = 30 },
+	zell = { kind = "summon", name = "Drone Flight", cooldown = 25, unit = "Bee Swordsman", count = 20, life = 30 },
 	nim = { kind = "summon", name = "Shake the Fur", cooldown = 25, unit = "Gnat Swarmer", count = 30, life = 30 },
 	silk = { kind = "summon", name = "Pull the Strings", cooldown = 25, unit = "Thrall", count = 20, life = 30 },
 	brask = { kind = "summon", name = "Muster the Troopers", cooldown = 25, unit = "Rat Trooper", count = 15, life = 30 },
@@ -373,8 +364,8 @@ local ABILITIES = {
 	-- torrent: his slash is a travelling wedge of green spikes, whose widest part stands this many seconds at the end
 	-- while the rest catches up to it (Fx.torrent).
 	mereum = {
-		{ kind = "summon", art = "Royal Comrades", name = "Comrades", cooldown = 60, unit = "Ant Warrior", count = 100, burrow = true },
-		{ kind = "hole", name = "Ant Hole", cooldown = 15, range = 60, life = 120, every = 4, per = 2, max = 3, unit = "Ant Warrior" },
+		{ kind = "summon", art = "Royal Comrades", name = "Comrades", cooldown = 60, unit = "Ant Warrior", count = 100, burrow = true, move = "raise" },
+		{ kind = "hole", name = "Ant Hole", cooldown = 15, range = 60, life = 120, every = 4, per = 2, max = 3, unit = "Ant Warrior", move = "tap" },
 		{
 			kind = "wrath", name = "Kingswrath", cooldown = 10, radius = 100, ap = 3, charge = 1,
 			levels = {
@@ -496,6 +487,7 @@ end
 for _, h in Heroes.list do
 	local m = template(h)
 	assert(m and m:FindFirstChild("Body"), "missing hero model with a Body part: " .. (h.model or h.id))
+	Gear.check(h.id, h.weapons, h.armor)
 end
 
 -- The back banner (hero.banner, Progression.banners): a copy of one of the Ant Captain's, standing on the hero's back. The
@@ -546,16 +538,19 @@ function Heroes.buildBanner(color: Color3): (Model, BasePart)
 	return flag, cloth
 end
 
--- A fresh copy of the hero's model (src/shared/Models/Heroes/<id>.rbxmx, or its borrowed bug model): standing on
+-- A fresh copy of the hero's model (src/shared/Models/Heroes/<id>.rbxmx, or its borrowed bug model; a unit's too): standing on
 -- y = 0, facing -Z, all parts anchored.
 function Heroes.buildModel(hero): Model
-	local m = (template(hero) :: Model):Clone()
-	if hero.look then
-		require(script.Parent.StandIns).dress(m, hero.look)
+	local m
+	if hero.model then
+		m = Units.build(hero)
+	else
+		m = (template(hero) :: Model):Clone()
+		Gear.equip(m, hero.weapons, hero.armor)
 	end
 	m.PrimaryPart = m.Body -- hero select spins the model around its pivot
 	if hero.model then
-		-- A bug model isn't saved at the origin (the Ant Warrior's sits at 60, 0, 48): centre its Body there, feet on y = 0.
+		-- A bug model isn't saved at the origin (the Flea's sits at 54, 0, 48): centre its Body there, feet on y = 0.
 		-- Lowest point over every part in world space: GetBoundingBox leans with the tilted Body, which sank the feet.
 		local bottom = math.huge
 		for _, p in m:GetDescendants() do

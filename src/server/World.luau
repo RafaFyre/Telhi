@@ -13,12 +13,12 @@ local Routes = require(script.Parent.Routes)
 
 local World = {}
 
--- Each ClumpNode part (placed with the Clump Tool plugin) becomes a random saved clump (or rock, flower, grass) of its Type attribute,
+-- Each ClumpNode part under root (placed with the Clump Tool plugin) becomes a random saved clump (or rock, flower, grass) of its Type attribute,
 -- from Models/Clumps (the saved file) and ServerStorage.Clumps (saved in this place, not yet in a file), at a random
 -- turn. Hand-placed clumps are left as they are.
-function World.fillClumpNodes()
+function World.fillClumpNodes(root: Instance)
 	local stores = { ReplicatedStorage.Shared.Models, game:GetService("ServerStorage") }
-	for _, node in workspace:GetDescendants() do
+	for _, node in root:GetDescendants() do
 		if node.Name == "ClumpNode" and node:IsA("BasePart") then
 			local choices = {}
 			for _, store in stores do
@@ -150,6 +150,7 @@ function World.build(cityId: string?): BasePart -- returns the stash
 			end
 		end
 	end
+	World.fillClumpNodes(map) -- before painting, which wears the ground round their homes
 	anchor()
 	if Hills.of(map) then
 		local t = os.clock()
@@ -158,10 +159,14 @@ function World.build(cityId: string?): BasePart -- returns the stash
 		if missed > 0 then
 			warn("Telhi: couldn't measure the hills at", missed, "spots, so things may stand in the ground there")
 		end
+		for _, p in map:GetDescendants() do
+			if p:IsA("BasePart") and p.Name == "Road" then -- in the Terrain now; kept for the battle map (BattleMap.client.luau)
+				p.Transparency = 1
+			end
+		end
 	end
 	map.Parent = workspace
-	World.fillClumpNodes()
-	anchor() -- the clumps just put in
+	World.fillClumpNodes(workspace) -- loose ones, outside the map
 	local stash = map:FindFirstChild("FoodStash") :: BasePart?
 	Nav.fromMap(map, stash and stash.Position) -- after the clumps are in: they're the walls
 	-- Surfaces are made from the packed boxes here too, so the server and clients start from the same numbers.

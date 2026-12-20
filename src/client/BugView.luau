@@ -4,13 +4,11 @@
 -- (BugFrames.luau) to show it walking or attacking, seen from its front, side or back, FLIP_RATE times a second.
 -- The rest (kinds with no frames yet) are sprites: a clear card with the decal on both faces, moved DOT_RATE times a second (or when the
 -- camera turns).
--- shortcut: three of the doc's five tiers; simple rigs and regiment blobs slot in later.
+-- shortcut: the doc's simple rigs tier slots in later.
 -- The band plan (docs/band-plan.md section 7): the server sends live bugs one by one and blocks as layouts. A block's
 -- members without a live record are drawn at their places in its ranks (layout entries, in BugView.bugs under
--- negative keys) up to the Model distance cap, nearest blocks first; past it, and past band 4, a block draws whole as
--- one block mesh, and a regiment (band 6) as one card along its front line.
--- shortcut: the bug and block meshes aren't baked yet (Blender); layout entries use the flipbooks and sprites, block
--- meshes are a slab with the team's sprite tiled on top, cards a wall of it. Swap in the MeshParts when they exist.
+-- negative keys) up to the Model distance cap, nearest blocks first; past it, and past band 4, a block draws whole, and
+-- so does a regiment (band 6): as rows of soldiers, the flipbook frames tiled (drawRows).
 -- Strategic View reads BugView.bugs to select your creeps.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +19,9 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local BugNet = require(ReplicatedStorage.Shared.BugNet)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Units = require(ReplicatedStorage.Shared.Units)
+local Traits = require(ReplicatedStorage.Shared.Traits)
+local Sides = require(ReplicatedStorage.Shared.Sides)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces) -- filled by SurfaceView once the server's boxes arrive
 
 -- Full models at once: your Nearby detail setting (Settings.client.luau, the bugs the server sends at 10 Hz), but
@@ -52,10 +53,11 @@ local FRAMES = require(script.Parent.BugFrames)
 local VIEWS = { "front", "left", "back", "right" } -- viewOf's order
 local COLS = 4
 local WALK_FPS = 8 -- walk frames a second: one cycle in half a second, about BugAnim's stride
+local FLAG_FPS = COLS * 6 / (2 * math.pi) -- a flag's frames a second: its wave at BugAnim's FLAP.rate
 local ATTACK_TIME = 0.4 -- seconds an attack takes to play through its four frames
 
--- A kind's frame ids per team, by cell + 1; nil if any is missing, so the kind draws as a dot in the flipbook band.
-local function framesOf(name: string): { [string]: { string } }?
+-- A kind's frame ids per team, by cell + 1 (a flag's, under <team>Flag, by view * COLS + frame + 1); nil if any is missing, so the kind draws as a dot in the flipbook band.
+local function framesOf(name: string, flag: boolean): { [string]: { string } }?
 	local base = name:gsub(" ", "_")
 	local out = {}
 	for _, team in { "ally", "enemy" } do
@@ -71,23 +73,96 @@ local function framesOf(name: string): { [string]: { string } }?
 			end
 		end
 		out[team] = list
+		if flag then
+			local cloth = {}
+			for i = 0, #VIEWS * COLS - 1 do
+				local id = FRAMES[`{base}_{team}_{VIEWS[i // COLS + 1]}_flag_{i % COLS}`]
+				if not id then
+					return nil
+				end
+				cloth[i + 1] = id
+			end
+			out[team .. "Flag"] = cloth
+		end
 	end
 	return out
+end
+
+-- Cards that don't just cover the bug: studs across its frames, and how far over its Body their middle is. Printed by
+-- tools/render-frames.py, for each bug with a walk of its own.
+-- flies: its walk frames are a wingbeat, its legs hanging.
+-- flag (optional): the cloth, on a card of its own so it flaps at its own pace: studs across its frames, and where its middle
+-- goes on the bug's card, a row a view: for each walk frame, then standing (a flyer's: each attack frame): studs right, studs up, radians turned.
+type Card = { size: number, lift: number, flies: boolean?, flag: { size: number, at: { { { number } } } }? }
+local CARDS: { [string]: Card } = {
+	["Ant"] = { size = 5.10, lift = 0.06 },
+	["Ant Banner Bearer"] = {
+		size = 11.82, lift = 3.79,
+		flag = { size = 6.81, at = {
+			{ { 0.65, 2.63, -0.045 }, { 0.82, 2.61, -0.089 }, { 0.15, 2.21, -0.020 }, { 0.03, 2.57, 0.016 }, { 0.36, 3.33, 0.000 } }, -- front
+			{ { -0.01, 2.50, 0.141 }, { -0.44, 2.64, 0.198 }, { -0.77, 2.82, 0.222 }, { -0.39, 3.03, 0.173 }, { 0.87, 2.75, 0.000 } }, -- left
+			{ { -0.56, 2.33, 0.006 }, { -0.64, 2.59, 0.028 }, { -0.14, 2.48, -0.034 }, { -0.09, 2.60, -0.051 }, { -0.36, 2.46, 0.000 } }, -- back
+			{ { -0.25, 3.00, -0.103 }, { 0.07, 3.19, -0.138 }, { 0.36, 2.87, -0.176 }, { 0.07, 3.06, -0.143 }, { -0.87, 3.11, 0.000 } }, -- right
+		} },
+	},
+	["Ant Major"] = { size = 8.46, lift = -0.44 },
+	["Beetle"] = { size = 7.27, lift = -0.39 },
+	["Bee"] = { size = 8.45, lift = 1.35, flies = true },
+	["Bee Banner Bearer"] = {
+		size = 12.45, lift = 4.27, flies = true,
+		flag = { size = 6.93, at = {
+			{ { 0.94, 2.26, 0.000 }, { 0.94, 2.26, 0.000 }, { 0.94, 2.26, 0.000 }, { 0.94, 2.26, 0.000 }, { 0.94, 2.26, 0.000 }, { -0.23, 1.76, 0.104 }, { 1.42, 2.71, -0.037 }, { 1.36, 2.46, -0.037 } }, -- front
+			{ { -1.05, 2.31, 0.000 }, { -1.05, 2.31, 0.000 }, { -1.05, 2.31, 0.000 }, { -1.05, 2.31, 0.000 }, { -1.05, 2.31, 0.000 }, { -1.69, 2.83, 0.018 }, { -0.44, 2.19, 0.005 }, { -0.77, 2.15, 0.010 } }, -- left
+			{ { -0.94, 3.36, 0.000 }, { -0.94, 3.36, 0.000 }, { -0.94, 3.36, 0.000 }, { -0.94, 3.36, 0.000 }, { -0.94, 3.36, 0.000 }, { 0.01, 3.52, -0.080 }, { -1.34, 3.17, 0.027 }, { -1.28, 3.25, 0.026 } }, -- back
+			{ { 1.05, 3.35, 0.000 }, { 1.05, 3.35, 0.000 }, { 1.05, 3.35, 0.000 }, { 1.05, 3.35, 0.000 }, { 1.05, 3.35, 0.000 }, { 1.67, 2.98, -0.049 }, { 0.43, 3.61, 0.007 }, { 0.76, 3.50, 0.004 } }, -- right
+		} },
+	},
+	["Bumblebee"] = { size = 7.39, lift = 0.23, flies = true },
+}
+
+-- Whose frames a character model without any of its own is drawn with, far off.
+local DRAWN_AS = {
+	["War Snail"] = "Beetle", ["Ant Captain"] = "Ant Major",
+}
+-- The frames a unit is drawn with far off, and their card. (The ant's feet stay on the ground, whoever borrows it.)
+local function drawnAs(s, bodyY: number): ({ [string]: { string } }?, Card?)
+	local model: string = s.model
+	if s.flag then -- one with a flag of his own (a general): without it, as a frame's would be the team's
+		if model == "Flea" then
+			return nil, nil
+		end
+		model = model:gsub(" Banner Bearer", "")
+	end
+	for _, name in { model, DRAWN_AS[model] } do
+		local card = CARDS[name]
+		local frames = framesOf(name, card ~= nil and card.flag ~= nil)
+		if frames then
+			if card and name ~= s.model then
+				card = table.clone(card)
+				card.lift += ((templates:WaitForChild(name) :: Model):WaitForChild("Body") :: BasePart).Position.Y - bodyY
+			end
+			return frames, card
+		end
+	end
+	return nil, nil
 end
 
 -- Per kind: model, height its Body stands at, color and dot size.
 local looks = {}
 for i, s in BugNet.kinds do
-	local m = templates:WaitForChild(s.model or s.name) :: Model
-	local body = m:WaitForChild("Body") :: BasePart
-	local ext = m:GetExtentsSize()
+	local character = templates:WaitForChild(s.model) :: Model -- (the War Turtles' come from the server)
+	character:WaitForChild("Body")
+	local ext = character:GetExtentsSize() -- without its gear: a long spear doesn't make a bigger dot
+	local m = Units.build(s)
+	local body = m.Body :: BasePart
+	local frames, card = drawnAs(s, body.Position.Y)
 	looks[i] = {
 		-- tilt: the Body's own lean in its model (the Ant's tips forward), kept when it's turned to face its way
-		model = m, stats = s, y = body.Position.Y + (s.platform or 0), tilt = body.CFrame.Rotation, color = body.Color, dot = math.max(ext.X, ext.Y, ext.Z) * 0.6,
+		model = m, stats = s, y = body.Position.Y + (s.platform or 0), tilt = body.CFrame.Rotation, color = body.Color, dot = s.dot or math.max(ext.X, ext.Y, ext.Z) * 0.6,
 		radius = math.max(body.Size.X, body.Size.Z) / 2 + Config.Field.hitboxPad, -- its hitbox, as on the server (Bugs.spawn)
-		ranged = s.ranged == true, flea = (s.model or s.name):find("Flea") ~= nil,
-		-- Not for a kind with its own flag (the General): its frames would fly the team's.
-		frames = if s.flag then nil else framesOf(s.model or s.name),
+		ranged = s.ranged == true, flea = s.model:find("Flea") ~= nil,
+		frames = frames, card = card,
+		fly = s.traits.fly, -- studs up it flies, when it does (Traits)
 	}
 end
 
@@ -148,7 +223,7 @@ dotFolder.Parent = workspace
 local quad = Instance.new("Part")
 for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 	local d = Instance.new("Decal")
-	d.Face = face
+	d.Face, d.Color3 = face, Config.FrameTint
 	d.Parent = quad
 end
 quad.Transparency = 1
@@ -157,11 +232,16 @@ local freeDots = {}
 local SELECT_COLOR = Color3.fromRGB(120, 255, 120)
 -- Renders of the Flea (tools/render-bug.js), one per team flag. Upload assets/sprites/Flea_*.png
 -- (Studio: Asset Manager > Bulk Import) and paste each image's id here.
--- shortcut: every kind draws as the Flea; render the others and key this by kind when they need to differ.
+-- Only a kind with no frames draws as the Flea (spriteOf).
 local SPRITES = {
 	ally = "rbxassetid://81894306400900",
 	enemy = "rbxassetid://140573071914517",
 }
+local function spriteOf(ally: boolean, kind: number?): string -- a kind standing, from the front
+	local team = if ally then "ally" else "enemy"
+	local frames = kind and looks[kind] and looks[kind].frames
+	return if frames then frames[team][COLS + 1] else SPRITES[team]
+end
 -- Fetch every sprite and frame now, so a bug entering a band isn't blank while its image downloads.
 task.spawn(function()
 	local ids = { SPRITES.ally, SPRITES.enemy }
@@ -197,16 +277,22 @@ end
 local camCF = workspace.CurrentCamera.CFrame
 local camRot = camCF.Rotation
 
--- Faces the camera's way, like a billboard (the quad is double-sided and faces +Z).
+-- Where a card (a dot's or a flipbook's) goes for a bug at p: facing the camera's way, like a billboard (the quad is
+-- double-sided and faces +Z).
+local function flipFrame(v, p: Vector3): CFrame
+	local card = looks[v.kind].card
+	return CFrame.new(if card then p + Vector3.yAxis * card.lift else p) * camRot
+end
 local function dotFrame(v, now: number): CFrame
-	return CFrame.new(BugView.position(v, now)) * camRot
+	return flipFrame(v, BugView.position(v, now))
 end
 
 local function takeDot(v)
 	local p = table.remove(freeDots) or quad:Clone()
-	local s = looks[v.kind].dot * 1.5
+	local look = looks[v.kind]
+	local s = if look.card then look.card.size else look.dot * 1.5
 	p.Size = Vector3.new(s, s, 0.05)
-	local tex = if v.ally then SPRITES.ally else SPRITES.enemy
+	local tex = spriteOf(v.ally, v.kind)
 	for _, d in p:GetChildren() do
 		if d:IsA("Decal") then
 			d.Texture = tex
@@ -233,7 +319,7 @@ local flipBase = Instance.new("Part")
 flipBase.Transparency = 1
 flipBase.Anchored, flipBase.CanCollide, flipBase.CanQuery, flipBase.CanTouch, flipBase.CastShadow = true, false, false, false, false
 local flipDecal = Instance.new("Decal")
-flipDecal.Face = Enum.NormalId.Back
+flipDecal.Face, flipDecal.Color3 = Enum.NormalId.Back, Config.FrameTint
 flipDecal.Parent = flipBase
 local freeFlips = {}
 
@@ -250,7 +336,9 @@ end
 assert(viewOf(0, 0, -10) == 0 and viewOf(0, 0, 10) == 2 and viewOf(0, 10, 0) == 3 and viewOf(0, -10, 0) == 1)
 assert(viewOf(math.pi / 2, -10, 0) == 0) -- turned to face -X, seen from -X: its front
 
--- The sheet cell a flipbook shows now: an attack plays once from its start, a moving bug walks, a still one stands.
+-- The sheet cell a flipbook shows now: an attack plays once from its start, a moving bug walks, a still one stands (the
+-- attack's first frame: a walk's may be mid-run). A flyer with frames of its own
+-- beats its wings (its walk) in the air and, with no frames of it walking, on the march.
 -- at: where it is now, if the caller has it already.
 local function cellOf(v, now: number, at: Vector3?): (number, number)
 	local p = at or BugView.position(v, now)
@@ -260,14 +348,23 @@ local function cellOf(v, now: number, at: Vector3?): (number, number)
 		return math.floor((now - v.attackAt) / ATTACK_TIME * COLS), view * 2 + 1
 	end
 	local walking
+	local look = looks[v.kind]
+	local up = look.fly ~= nil and (if v.layout then v.layout.aloft == true else v.h1 > 1)
 	if v.layout then -- a layout entry walks while its block marches
 		walking = v.layout.vx * v.layout.vx + v.layout.vz * v.layout.vz > 0.01
 	else
 		local mx, mz = v.x1 - v.x0, v.z1 - v.z0
 		walking = now < v.t1 and mx * mx + mz * mz > 0.01
 	end
-	local col = if walking then math.floor(now * WALK_FPS + v.id) % COLS else 0
-	return col, view * 2
+	if look.card and look.card.flies and (up or walking) then
+		return math.floor(now / FLIP_RATE + v.id) % COLS, view * 2 -- as fast as cards change: wings blur
+	elseif up then
+		walking = false -- in a walker's frames: its legs hang still
+	end
+	if not walking then
+		return 0, view * 2 + 1
+	end
+	return math.floor(now * WALK_FPS + v.id) % COLS, view * 2
 end
 
 local function showCell(v, now: number, p: Vector3?)
@@ -279,15 +376,39 @@ local function showCell(v, now: number, p: Vector3?)
 	end
 end
 
-local function takeFlip(v)
+-- Shows a flag's frame for now and says where it goes: on its bearer's card (at cf, showing v.cell), just behind the pole.
+local function flagFrame(v, now: number, cf: CFrame): CFrame
+	local look = looks[v.kind]
+	local row, col = v.cell // COLS, v.cell % COLS
+	local view = row // 2
+	local cell = view * COLS + math.floor(now * FLAG_FPS + v.id * 0.37) % COLS -- (so a crowd's don't flap in step)
+	if cell ~= v.flagCell then
+		v.flagCell = cell
+		v.flagDecal.Texture = look.frames[if v.ally then "allyFlag" else "enemyFlag"][cell + 1]
+	end
+	local spots = look.card.flag.at[view + 1]
+	local at = if row % 2 == 0 then spots[col + 1] else spots[COLS + 1 + col] or spots[COLS + 1]
+	return cf * CFrame.new(at[1], at[2], -0.1) * CFrame.Angles(0, 0, at[3])
+end
+
+local function takeFlip(v, at: Vector3?)
 	local p = table.remove(freeFlips) or flipBase:Clone()
-	local s = looks[v.kind].dot * 1.5
+	local look = looks[v.kind]
+	local s = if look.card then look.card.size else look.dot * 1.5
 	p.Size = Vector3.new(s, s, 0.05)
 	v.flip, v.flipDecal, v.cell = p, p.Decal, nil
-	showCell(v, os.clock())
-	p.CFrame = dotFrame(v, os.clock())
+	at = at or BugView.position(v, os.clock())
+	showCell(v, os.clock(), at)
+	p.CFrame = flipFrame(v, at)
 	mark(p, v.selected == true)
 	p.Parent = dotFolder
+	if look.card and look.card.flag then
+		local f = table.remove(freeFlips) or flipBase:Clone()
+		f.Size = Vector3.new(look.card.flag.size, look.card.flag.size, 0.05)
+		v.flag, v.flagDecal, v.flagCell = f, f.Decal, nil
+		f.CFrame = flagFrame(v, os.clock(), p.CFrame)
+		f.Parent = dotFolder
+	end
 end
 
 local function dropFlip(v)
@@ -296,6 +417,11 @@ local function dropFlip(v)
 		v.flip.Parent = nil
 		table.insert(freeFlips, v.flip)
 		v.flip, v.flipDecal = nil, nil
+		if v.flag then
+			v.flag.Parent = nil
+			table.insert(freeFlips, v.flag)
+			v.flag, v.flagDecal = nil, nil
+		end
 	end
 end
 
@@ -327,6 +453,7 @@ local function rigKey(v): number
 	return v.kind * 2 + (if v.ally then 1 else 0)
 end
 
+local rigged = {} -- the bugs drawn as rigs now, as keys: the only ones moved every frame
 local rigFrame -- (v, now) -> CFrame, with the surface helpers below
 local function makeRig(v)
 	local look = looks[v.kind]
@@ -336,7 +463,6 @@ local function makeRig(v)
 		body = m.Body :: BasePart
 	else
 		m = look.model:Clone()
-		m.Name = look.stats.name -- a borrowed model goes by its unit's name: BugAnim reads it (the Ant Gunner shoots)
 		body = m.Body :: BasePart
 		-- Weld every part to Body so the model moves as one (welds, not WeldConstraints: BugAnim poses legs and weapons).
 		for _, q in m:GetDescendants() do
@@ -353,7 +479,8 @@ local function makeRig(v)
 		end
 		body.Anchored = true
 	end
-	v.model, v.body = m, body
+	v.model, v.body, v.aloft = m, body, nil
+	rigged[v] = true
 	if v.hp < 1 then
 		v.bar = healthBar(v)
 		v.bar.Size = UDim2.fromScale(v.hp, 1)
@@ -384,6 +511,7 @@ local function dropRig(v)
 			v.model:Destroy()
 		end
 		v.model, v.body, v.bar = nil, nil, nil
+		rigged[v] = nil
 	end
 end
 
@@ -420,9 +548,9 @@ local function remove(id: number)
 end
 
 -- Blocks, by id: their last record (BugNet) and when it came (os.clock), moved on by their velocity in between.
--- { id, ally, alive, kind, kind2, x, z, vx, vz, facing, state, at, synth = { [slot]: key }, mesh: Part? }
+-- { id, ally, alive, kind, kind2, x, z, vx, vz, facing, state, at, synth = { [slot]: key }, rows = drawn whole: { part, texture }, flags = its flagbearers then }
 BugView.blocks = {} :: { [number]: any }
--- Regiments, by id: { ..., at, card: Part? }.
+-- Regiments, by id: { ..., at, rows, flags, kind: its commonest troop's, kind2: its flagbearers' or 0 }.
 BugView.regiments = {} :: { [number]: any }
 local STALE_BLOCK = 35 -- seconds without a record: a block the server stopped telling us about (refreshes are 30 s)
 local F = Config.Field
@@ -434,14 +562,18 @@ end
 
 -- A slot's place in a block's ranks, as Bugs.spot on the server (Surfaces.place: wrapped over edges, single file on a
 -- wire): its surface (0 the ground) and u, v there (world x, z on the ground).
+-- A block in the air is a swarm: each is off its place by its Traits.drift. One on foot keeps its ranks.
+local function seedOf(b, slot: number): number
+	return b.id * F.size + slot
+end
 -- Cached per block until it moves or turns (a block standing still is placed once, not every frame).
 local function spotOf(b, slot: number, now: number): (number, number, number)
 	local x, z = blockXZ(b, now)
 	local c = b.spots
-	if not c or c.list ~= Surfaces.list or c.x ~= x or c.z ~= z or c.facing ~= b.facing or c.s ~= b.s then
+	if not c or c.list ~= Surfaces.list or c.x ~= x or c.z ~= z or c.facing ~= b.facing or c.s ~= b.s or c.aloft ~= b.aloft then
 		c = c or {}
 		table.clear(c) -- a marching block comes here every move: the same table again, not a new one
-		c.list, c.x, c.z, c.facing, c.s = Surfaces.list, x, z, b.facing, b.s
+		c.list, c.x, c.z, c.facing, c.s, c.aloft = Surfaces.list, x, z, b.facing, b.s, b.aloft
 		b.spots = c
 	end
 	local i = slot * 3
@@ -449,6 +581,10 @@ local function spotOf(b, slot: number, now: number): (number, number, number)
 	if s == nil then
 		local u, v
 		s, u, v = Surfaces.place(b.s or 0, x, z, math.sin(b.facing), math.cos(b.facing), slot, F.files, F.spacing)
+		if s == 0 and b.aloft then
+			local dx, _, dz = Traits.drift(seedOf(b, slot))
+			u, v = u + dx, v + dz
+		end
 		c[i - 2], c[i - 1], c[i] = s, u, v
 		return s, u, v
 	end
@@ -465,6 +601,28 @@ local function placeOf(b, slot: number, now: number): (number, number)
 	return p.X, p.Z
 end
 
+-- How high the middle of a block of flyers is drawn: up at its cruise, or on the ground while it's on foot (as
+-- Bugs.step has live ones), going from one to the other at RISE studs a second. 0 for a block on foot.
+-- shortcut: not over roofs, which only live bugs rise for; a far block goes through one taller than it flies.
+local RISE = 24
+local function altOf(b, now: number): number
+	local look = looks[b.kind]
+	local fly = look and look.fly
+	if not fly then
+		return 0
+	end
+	local want = if b.aloft then fly else 0 -- (a regiment has no aloft: far off, all march)
+	local up = b.alt or want
+	local most = RISE * math.max(0, now - (b.altAt or now)) -- the clock can step back a little
+	b.alt, b.altAt = up + math.clamp(want - up, -most, most), now
+	return b.alt
+end
+-- A layout entry's: at its own height in the swarm, bobbing at its own time.
+local function flightOf(v, now: number): number
+	local up = altOf(v.layout, now)
+	return if up > 0 then math.max(0, up + select(2, Traits.drift(seedOf(v.layout, v.slot))) + 0.5 * math.sin(now * 2.2 + v.slot * 1.7)) else 0
+end
+
 -- Where v is on its surface now: x, z (u, v off the ground) and its height off it, between its last two records.
 local function glide(v, now: number): (number, number, number)
 	local a = math.clamp((now - v.t0) / (v.t1 - v.t0), 0, 1)
@@ -478,7 +636,7 @@ local function surfaceFrame(v, now: number): CFrame
 	local cf
 	if v.layout then
 		local s, x, z = spotOf(v.layout, v.slot, now)
-		cf = Surfaces.frame(s, x, z, looks[v.kind].y)
+		cf = Surfaces.frame(s, x, z, looks[v.kind].y + flightOf(v, now))
 	else
 		local x, z, h = glide(v, now)
 		cf = Surfaces.frame(v.s, x, z, looks[v.kind].y + h)
@@ -489,8 +647,14 @@ local function surfaceFrame(v, now: number): CFrame
 	return cf
 end
 
+-- surfaceFrame's Position, without working out which way it's turned: asked for every bug.
 function BugView.position(v, now: number): Vector3
-	return surfaceFrame(v, now).Position
+	if v.layout then
+		local s, x, z = spotOf(v.layout, v.slot, now)
+		return Surfaces.stand(s, x, z, looks[v.kind].y + flightOf(v, now))
+	end
+	local x, z, h = glide(v, now)
+	return Surfaces.stand(v.s, x, z, looks[v.kind].y + h)
 end
 
 -- A rig's body: on its surface, turned to its heading there.
@@ -531,43 +695,184 @@ local function focusPoint(): Vector3
 end
 local focus = Vector3.zero
 
--- Block meshes and regiment cards: pooled Parts with the team's sprite tiled on them.
--- shortcut: stand-ins for the baked block meshes and crowd cards of the plan's asset list.
+-- Blocks and regiments drawn whole: rows of soldiers, each row one clear Part with the kind's flipbook frame tiled along
+-- it, a bug a tile. The rows stand across the camera's view (ranks from the front or back, files from the side), lean to
+-- face it like the flipbooks, and walk or fight as they do.
+-- Its flagbearers stand among them, so the team shows from afar: the one of a block that has him, a regiment's one in F.big.
+local REGIMENT_FLAGS = 10 -- most in one regiment
+local BLOCK_ROWS, REGIMENT_ROWS = 5, 24 -- most rows drawn for one: past that a deep one is thinned, not cut short
 local meshFolder = Instance.new("Folder")
 meshFolder.Name = "BugBlocks"
 meshFolder.Parent = workspace
-local function tiled(part: BasePart, faces: { Enum.NormalId }, tex: string, size: number)
-	for _, face in faces do
-		local t = Instance.new("Texture")
-		t.Face, t.Texture = face, tex
-		t.StudsPerTileU, t.StudsPerTileV = size, size
-		t.Parent = part
+local parts, cframes = {}, {} -- what to move this frame; reused each frame (cleared, not remade): less garbage
+local rowBase = flipBase:Clone()
+rowBase:ClearAllChildren()
+local rowTexture = Instance.new("Texture")
+rowTexture.Face, rowTexture.Color3 = Enum.NormalId.Back, Config.FrameTint -- the side facing the camera
+rowTexture.Parent = rowBase
+local freeRows = {}
+local function dropRows(c, keep: number)
+	for i = #c.rows, keep + 1, -1 do
+		local row = table.remove(c.rows)
+		row.part.Parent = nil
+		table.insert(freeRows, row)
+	end
+	if keep == 0 then
+		for _, v in c.flags do
+			dropFlip(v)
+		end
+		table.clear(c.flags)
 	end
 end
-local function slab(ally: boolean): Part
-	local p = Instance.new("Part")
-	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Material = Enum.Material.SmoothPlastic
-	p.Color = (if ally then Config.Flags.ally else Config.Flags.enemy):Lerp(Color3.fromRGB(70, 50, 35), 0.6)
-	return p
+
+-- How many bugs side by side fill `across` studs, and how many such rows `count` bugs make.
+local function rowsOf(count: number, across: number, size: number, most: number): (number, number)
+	local n = math.max(1, math.round(across / size))
+	return n, math.clamp(math.ceil(count / n), 1, most)
 end
-local freeMeshes = { [true] = {}, [false] = {} }
-local function takeMesh(b)
-	local p = table.remove(freeMeshes[b.ally])
-	if not p then
-		p = slab(b.ally)
-		tiled(p, { Enum.NormalId.Top }, if b.ally then SPRITES.ally else SPRITES.enemy, F.spacing)
+do
+	local n, rows = rowsOf(20, 50, 5.1, 5)
+	assert(n == 10 and rows == 2, "a block of ants: its two ranks")
+	n, rows = rowsOf(20, 50, 8.45, 5)
+	assert(n == 6 and rows == 4, "bees are wider: fewer a row, more rows")
+	n, rows = rowsOf(20, 10, 5.1, 5)
+	assert(n == 2 and rows == 5, "from the side: its files, thinned")
+end
+
+-- The kinds its rows take turns at. Not a flagbearer's: a block has one (drawFlags), not a row of them.
+local function rowKinds(c): (number, number)
+	local a = if looks[c.kind] then c.kind else BugNet.kindOf["Flea"]
+	return a, if looks[c.kind2] and not BugNet.bears[c.kind2] then c.kind2 else a
+end
+
+-- The frame a row shows now (as cellOf for one bug). i: so the rows aren't in step.
+local function rowFrame(c, look, kind: number, view: number, i: number, now: number): string
+	if not look.frames then
+		return spriteOf(c.ally, kind)
 	end
-	p.Parent = meshFolder
-	b.mesh = p
+	local col, row = 0, view * 2 + 1 -- standing
+	local phase = c.id + i * 1.3
+	if c.state == BugNet.STATE.fighting and (now + phase * 0.37) % 1 < ATTACK_TIME then
+		col = math.floor((now + phase * 0.37) % 1 / ATTACK_TIME * COLS)
+	elseif look.card and look.card.flies and (c.aloft or c.vx * c.vx + c.vz * c.vz > 0.01) then
+		col, row = math.floor(now / FLIP_RATE + phase) % COLS, view * 2
+	elseif not c.aloft and c.vx * c.vx + c.vz * c.vz > 0.01 then
+		col, row = math.floor(now * WALK_FPS + phase) % COLS, view * 2
+	end
+	return look.frames[if c.ally then "ally" else "enemy"][row * COLS + col + 1]
 end
-local function dropMesh(b)
-	if b.mesh then
-		b.mesh.Parent = nil
-		table.insert(freeMeshes[b.ally], b.mesh)
-		b.mesh = nil
+
+-- Draws c's flagbearers among its rows, turned as they are: the flipbook's card and flag, for a bug without a record.
+local function drawFlags(c, count: number, cf: CFrame, size: Vector3, turn: CFrame, drape: boolean, alt: number, now: number)
+	local look = looks[c.kind2]
+	if not (BugNet.bears[c.kind2] and (drape or c.flag > 0) and look and look.card and look.card.flag) then
+		for _, v in c.flags do
+			dropFlip(v)
+		end
+		table.clear(c.flags)
+		return
+	end
+	local n = if drape then math.clamp(math.round(count / F.big), 1, REGIMENT_FLAGS) else 1
+	for i = #c.flags, n + 1, -1 do
+		dropFlip(table.remove(c.flags))
+	end
+	local face = cf.LookVector
+	for i = 1, n do
+		local p
+		if drape then -- down the middle, each at the centre of his 200
+			p = cf * Vector3.new(0, 0, ((i - 0.5) / n - 0.5) * size.Z)
+			p = Vector3.new(p.X, Surfaces.ground(p.X, p.Z) + 0.6 + alt, p.Z)
+		else
+			local file, rank = (c.flag - 1) % F.files, (c.flag - 1) // F.files -- as spotOf has him up close
+			p = cf * Vector3.new((file - (F.files - 1) / 2) * F.spacing, 0, (rank + 0.5) * F.spacing - size.Z / 2)
+		end
+		if c.aloft then
+			p += Vector3.new(Traits.drift(seedOf(c, if drape then i else c.flag)))
+		end
+		p += cf.UpVector * (look.y - 0.6)
+		local v = c.flags[i]
+		if v and (v.kind ~= c.kind2 or v.ally ~= c.ally) then
+			dropFlip(v)
+			v = nil
+		end
+		if not v then
+			v = { id = c.id + i, kind = c.kind2, ally = c.ally, layout = c }
+			c.flags[i] = v
+		end
+		v.layout, v.yaw = c, math.atan2(-face.X, -face.Z) -- the newest record
+		if not v.flip then
+			takeFlip(v, p)
+		end
+		showCell(v, now, p)
+		local at = turn + (p + Vector3.yAxis * look.card.lift)
+		parts[#parts + 1], cframes[#cframes + 1] = v.flip, at
+		parts[#parts + 1], cframes[#cframes + 1] = v.flag, flagFrame(v, now, at)
 	end
 end
+
+-- A row's right, in its block's space, by the view of it (viewOf).
+local ROW_RIGHT = { -Vector3.xAxis, Vector3.zAxis, Vector3.xAxis, -Vector3.zAxis }
+-- Draws c (a block or regiment) over the ground cf and size cover, cf 0.6 over it and facing c's way.
+-- drape: each row stands on the ground under it (a regiment is deep enough to span a hill).
+local function drawRows(c, count: number, cf: CFrame, size: Vector3, most: number, drape: boolean, now: number)
+	local toCam = camCF.Position - cf.Position
+	local l = cf:VectorToObjectSpace(toCam)
+	local view = viewOf(0, l.X, l.Z)
+	local right = cf:VectorToWorldSpace(ROW_RIGHT[view + 1])
+	local back = (toCam - right * toCam:Dot(right)).Unit
+	local turn = CFrame.fromMatrix(Vector3.zero, right, back:Cross(right), back)
+	local ranks = view % 2 == 0
+	local across, deep = if ranks then size.X else size.Z, if ranks then size.Z else size.X
+	local away = cf:VectorToWorldSpace(if ranks then Vector3.zAxis else Vector3.xAxis)
+	local kindA, kindB = rowKinds(c)
+	local function sizeOf(look): number
+		return if look.card then look.card.size else look.dot * 1.5
+	end
+	local _, rows = rowsOf(count, across, sizeOf(looks[kindA]), most)
+	local alt = if drape then altOf(c, now) else 0 -- (a block's is in its cf)
+	dropRows(c, rows)
+	drawFlags(c, count, cf, size, turn, drape, alt, now)
+	for i = 1, rows do
+		local kind = if i % 2 == 1 then kindA else kindB
+		local look = looks[kind]
+		local s = sizeOf(look)
+		local p = cf.Position + away * ((i - 0.5) / rows - 0.5) * deep
+		if rows > 1 then -- each row in the gaps of the one before
+			p += right * (if i % 2 == 1 then -s / 4 else s / 4)
+		end
+		if drape then
+			p = Vector3.new(p.X, Surfaces.ground(p.X, p.Z) + 0.6 + alt, p.Z)
+		end
+		if c.aloft then -- a swarm: each row at its own height (shortcut: level along the row; only far blocks draw as rows)
+			p += Vector3.yAxis * select(2, Traits.drift(c.id * F.size + i))
+		end
+		p += cf.UpVector * (look.y - 0.6) + Vector3.yAxis * (if look.card then look.card.lift else 0)
+		local at = turn + p
+		local row = c.rows[i]
+		if not row then
+			row = table.remove(freeRows)
+			if not row then
+				local part = rowBase:Clone()
+				row = { part = part, texture = part:FindFirstChildOfClass("Texture") }
+			end
+			row.part.CFrame = at
+			row.part.Parent = meshFolder
+			c.rows[i] = row
+		end
+		local n = rowsOf(count, across, s, most)
+		local want = Vector3.new(n * s, s, 0.05)
+		if row.size ~= want then
+			row.size, row.part.Size = want, want
+			row.texture.StudsPerTileU, row.texture.StudsPerTileV = s, s
+		end
+		local frame = rowFrame(c, look, kind, view, i, now)
+		if row.frame ~= frame then
+			row.frame, row.texture.Texture = frame, frame
+		end
+		parts[#parts + 1], cframes[#cframes + 1] = row.part, at
+	end
+end
+
 local function meshFrame(b, now: number): (CFrame, Vector3)
 	local s = Surfaces.list[b.s or 0]
 	local wire = s ~= nil and s.kind == Surfaces.WIRE
@@ -578,24 +883,28 @@ local function meshFrame(b, now: number): (CFrame, Vector3)
 	local cx, cz = x - fx * (depth - F.spacing) / 2, z - fz * (depth - F.spacing) / 2
 	local cf = CFrame.lookAt(Vector3.new(cx, 0.6, cz), Vector3.new(cx + fx, 0.6, cz + fz))
 	if s and s.kind ~= Surfaces.GROUND then
-		cf = s.cf * cf -- in its surface's plane (shortcut: a slab doesn't bend over an edge as its members do)
+		cf = s.cf * cf -- in its surface's plane (shortcut: its rows don't bend over an edge as its members do)
 	else -- on the ground, leaning as its slope does
-		cf = Surfaces.frame(0, cx, cz, 0) * CFrame.new(-cx, 0, -cz) * cf
+		cf = Surfaces.frame(0, cx, cz, altOf(b, now)) * CFrame.new(-cx, 0, -cz) * cf
 	end
 	return cf, Vector3.new(width, if wire then 0.6 else 1.2, depth)
 end
 
 BugView.blockFrame = meshFrame -- (block, now) -> the CFrame and size it covers: Strategic View picks and marks a king's blocks by it
 
-local function cardFrame(r, now: number): (CFrame, Vector3)
+-- The ground a regiment covers: its blocks as Blocks.split would lay them out behind its front line.
+local function regimentFrame(r, now: number): (CFrame, Vector3)
 	local t = math.min(now - r.at, STALE_BLOCK)
-	local x1, z1, x2, z2 = r.x1 + r.vx * t, r.z1 + r.vz * t, r.x2 + r.vx * t, r.z2 + r.vz * t
-	local mx, mz = (x1 + x2) / 2, (z1 + z2) / 2
-	local len = math.max(4, math.sqrt((x2 - x1) ^ 2 + (z2 - z1) ^ 2))
-	local along = if len > 4 then Vector3.new(x2 - x1, 0, z2 - z1).Unit else Vector3.xAxis
-	local at = Vector3.new(mx, Surfaces.ground(mx, mz) + 2.5, mz)
-	-- shortcut: stands along its front line, not turned to the camera as the plan has it.
-	return CFrame.fromMatrix(at, along, Vector3.yAxis), Vector3.new(len, 5, 0.2)
+	local a, b = Vector3.new(r.x1, 0, r.z1), Vector3.new(r.x2, 0, r.z2)
+	local len = (b - a).Magnitude
+	local along = if len > 4 then (b - a).Unit else Vector3.xAxis -- its right: files go left to right (Field.army)
+	local deep = math.ceil(r.count / (F.size * F.filesPerWing)) * F.lineGap
+	local cf = CFrame.fromMatrix((a + b) / 2 + Vector3.new(r.vx, 0, r.vz) * t, along, Vector3.yAxis) * CFrame.new(0, 0, deep / 2)
+	cf += Vector3.yAxis * (Surfaces.ground(cf.X, cf.Z) + 0.6)
+	if r.state == BugNet.STATE.routed then -- running for home
+		cf *= CFrame.Angles(0, math.pi, 0)
+	end
+	return cf, Vector3.new(len + F.files * F.spacing, 1.2, deep)
 end
 
 local function dropBlock(id: number)
@@ -604,7 +913,7 @@ local function dropBlock(id: number)
 		for _, key in b.synth do
 			remove(key)
 		end
-		dropMesh(b)
+		dropRows(b, 0)
 		BugView.blocks[id] = nil
 		liveBySlot[id] = nil
 	end
@@ -613,9 +922,7 @@ end
 local function dropRegiment(id: number)
 	local r = BugView.regiments[id]
 	if r then
-		if r.card then
-			r.card:Destroy()
-		end
+		dropRows(r, 0)
 		BugView.regiments[id] = nil
 	end
 end
@@ -651,15 +958,14 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 	end
 	for _, r in p.blocks do
 		local b = BugView.blocks[r.id]
-		r.at, r.synth = now, {}
+		r.at, r.synth, r.rows, r.flags = now, {}, {}, {}
 		if b then
-			r.synth, r.mesh = b.synth, b.mesh
+			r.synth, r.rows, r.flags, r.members, r.alt, r.altAt = b.synth, b.rows, b.flags, b.members, b.alt, b.altAt
 			if b.ally ~= r.ally then -- the id went to a block of the other side
 				for _, key in b.synth do
 					remove(key)
 				end
-				dropMesh(b)
-				r.synth, r.mesh = {}, nil
+				r.synth = {}
 			end
 		end
 		BugView.blocks[r.id] = r
@@ -672,8 +978,10 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 	end
 	for _, r in p.regiments do
 		local old = BugView.regiments[r.id]
-		r.at = now
-		r.card = old and old.card
+		r.at, r.rows, r.flags = now, {}, {}
+		if old then
+			r.rows, r.flags, r.kind, r.kind2, r.alt, r.altAt = old.rows, old.flags, old.kind, old.kind2, old.alt, old.altAt
+		end
 		BugView.regiments[r.id] = r
 	end
 	if now - volleyAt >= 1 then
@@ -689,7 +997,7 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 				volleysLeft -= 1
 				local ax, az = placeOf(from, math.random(1, math.max(1, from.alive)), now)
 				local bx, bz = placeOf(at, math.random(1, math.max(1, at.alive)), now)
-				tracer(Vector3.new(ax, Surfaces.ground(ax, az) + 2, az), Vector3.new(bx, Surfaces.ground(bx, bz) + 1.5, bz))
+				tracer(Vector3.new(ax, Surfaces.ground(ax, az) + 2 + altOf(from, now), az), Vector3.new(bx, Surfaces.ground(bx, bz) + 1.5 + altOf(at, now), bz))
 			end
 			attackSound(looks[v.kind] or looks[1], from.x, from.z, false, now)
 		end
@@ -740,7 +1048,7 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 				v.s, qx, qz, qh = s, x, z, h
 			end
 			local mx, mz = x - qx, z - qz
-			if mx * mx + mz * mz > 0.01 and h == 0 and v.h1 == 0 then
+			if mx * mx + mz * mz > 0.01 and (looks[kind].fly or h == 0 and v.h1 == 0) then
 				v.yaw = math.atan2(-mx, -mz) -- face where it's walking; models face -Z (not where it's thrown)
 			end
 			v.x0, v.z0, v.h0, v.t0, v.x1, v.z1, v.h1, v.t1 = qx, qz, qh, now, x, z, h, now + gap
@@ -821,7 +1129,7 @@ readSettings()
 local bumpable = {} -- bugs near your hero, for its hitbox (Heartbeat below); refreshed with the tiers
 local BUMP_NEAR = 15 -- studs: covers a hero and a bug closing on each other until the next refresh
 local LIVE_NEAR = Config.Bands.edges[2][1]
-local MESH_NEAR = Config.Bands.edges[3][2] -- past band 4: block meshes only
+local MESH_NEAR = Config.Bands.edges[3][2] -- past band 4: blocks only draw whole
 local WORN = F.size / 4 -- a block this worn draws as members if the cap has room
 
 -- Which blocks draw their members one by one (nearest first, up to meshCap members), and which draw whole.
@@ -858,13 +1166,13 @@ local function layoutBlocks(now: number)
 	for _, b in order do
 		if not b.members and b.alive <= WORN and wantMembers(b) then
 			used += b.alive
-			b.members = true -- worn blocks come back to members once there's room (no worn block meshes yet)
+			b.members = true -- worn blocks come back to members once there's room
 		end
 	end
 	for _, b in order do
 		local slots = liveBySlot[b.id]
 		if b.members then
-			dropMesh(b)
+			dropRows(b, 0)
 			local top = b.alive
 			for slot in b.synth do
 				top = math.max(top, slot)
@@ -872,9 +1180,14 @@ local function layoutBlocks(now: number)
 			for slot = 1, top do
 				local key = b.synth[slot]
 				local want = slot <= b.alive and not (slots and slots[slot])
+				local kind = if slot == b.flag or (b.kind2 ~= 0 and not BugNet.bears[b.kind2] and slot % 2 == 0) then b.kind2 else b.kind
+				local was = key and BugView.bugs[key]
+				if was and BugNet.bears[was.kind] ~= BugNet.bears[kind] then -- the flagbearer moved
+					remove(key)
+					b.synth[slot], key = nil, nil
+				end
 				if want and not key then
 					key = -(b.id * 256 + slot)
-					local kind = if b.kind2 ~= 0 and slot % 2 == 0 then b.kind2 else b.kind
 					if looks[kind] then
 						local v = {
 							id = key, kind = kind, owner = 0, ally = b.ally, layout = b, slot = slot, hp = 1, attacks = 0,
@@ -901,23 +1214,26 @@ local function layoutBlocks(now: number)
 				remove(key)
 				b.synth[slot] = nil
 			end
-			if b.alive > 0 then
-				if not b.mesh then
-					takeMesh(b)
-				end
-			else
-				dropMesh(b)
+			if b.alive == 0 then
+				dropRows(b, 0)
 			end
 		end
 	end
 	for id, r in BugView.regiments do
 		if now - r.at > STALE_BLOCK then
 			dropRegiment(id)
-		elseif not r.card then
-			local p = slab(r.ally)
-			tiled(p, { Enum.NormalId.Front, Enum.NormalId.Back }, if r.ally then SPRITES.ally else SPRITES.enemy, 4)
-			p.Parent = meshFolder
-			r.card = p
+		elseif not r.kind then
+			-- (its record doesn't say who's in it: its faction's commonest troop)
+			local side = Sides.byId[ReplicatedStorage:GetAttribute(if r.ally then "BattleFaction" else "BattleEnemy") or ""]
+			local most = nil
+			r.kind2 = 0
+			for _, s in if side then side.line else {} do
+				most = if most and most.weight >= s.weight then most else s
+				if BugNet.bears[BugNet.kindOf[s.name]] then
+					r.kind2 = BugNet.kindOf[s.name]
+				end
+			end
+			r.kind = most and BugNet.kindOf[most.name] or BugNet.kindOf["Flea"]
 		end
 	end
 end
@@ -943,6 +1259,27 @@ do
 	assert(onScreen(CFrame.identity, t, 16 / 9, Vector3.new(13, 0, -10)), "just past the right edge keeps its tier")
 end
 
+-- How far the nth nearest is: math.huge if there are no more than n. (Sorts plain numbers, not bugs by a function: far quicker.)
+local function cut(dists: { number }, n: number): number
+	if #dists <= n then
+		return math.huge
+	elseif n <= 0 then
+		return -math.huge
+	end
+	local sorted = table.clone(dists)
+	table.sort(sorted)
+	return sorted[n]
+end
+assert(cut({ 5, 1, 3 }, 2) == 3 and cut({ 5, 1 }, 2) == math.huge and cut({ 5 }, 0) == -math.huge, "cut: the nth nearest")
+
+local live, liveD, laid, laidD = {}, {}, {}, {} -- sortTiers' scratch: live bugs, layout entries, and how far each is
+local function setTier(v, want: string)
+	local have = if v.model then "rig" elseif v.flip then "flip" else "dot"
+	if want ~= have then
+		if have == "rig" then dropRig(v) elseif have == "flip" then dropFlip(v) else dropDot(v) end
+		if want == "rig" then makeRig(v) elseif want == "flip" then takeFlip(v) else takeDot(v) end
+	end
+end
 local function sortTiers()
 	local camera = workspace.CurrentCamera
 	local cf = camera.CFrame
@@ -952,10 +1289,14 @@ local function sortTiers()
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hx, hz = if root then root.Position.X else math.huge, if root then root.Position.Z else math.huge
 	local now = os.clock()
-	local live, laid, dist = {}, {}, {} -- live bugs, and layout entries: those rank after every live one, never a rig
+	table.clear(live)
+	table.clear(liveD)
+	table.clear(laid)
+	table.clear(laidD)
 	table.clear(bumpable)
 	for id, v in BugView.bugs do
 		local p = BugView.position(v, now)
+		v.at = p -- for a hero's gaze (BugAnim), which needn't be exact
 		-- A live bug the server stopped sending: dead to us once its records are this late (past band 3 sooner,
 		-- where its block's layout takes over).
 		if not v.layout and v.recvAt then
@@ -974,45 +1315,38 @@ local function sortTiers()
 		end
 		local d = p - cam
 		-- A rig holds against flipbooks and a flipbook against dots by KEEP (squared distances, so rigs' KEEP^2).
-		dist[v] = d:Dot(d) * (if v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
+		local dist = d:Dot(d) * (if v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
 		-- Off-screen bugs rank after every visible one, so they can't take the rig and flipbook slots.
 		v.off = not onScreen(cf, tanY, aspect, p) -- its card isn't moved meanwhile (Heartbeat below)
 		if v.off then
-			dist[v] += 1e12
+			dist += 1e12
 		end
-		local list = if v.layout then laid else live
-		list[#list + 1] = v
+		if v.layout then
+			laid[#laid + 1] = v
+			laidD[#laidD + 1] = dist
+		else
+			live[#live + 1] = v
+			liveD[#liveD + 1] = dist
+		end
 		local bx, bz = p.X - hx, p.Z - hz
 		if bx * bx + bz * bz < BUMP_NEAR * BUMP_NEAR then
 			bumpable[#bumpable + 1] = v
 		end
 	end
-	local function nearer(a, b)
-		return dist[a] < dist[b]
+	-- Layout entries get the flipbooks every live bug has left over, and never a rig.
+	local rigCut, flipCut, laidCut = cut(liveD, RIGS), cut(liveD, RIGS + FLIPS), cut(laidD, RIGS + FLIPS - #live)
+	for i, v in live do
+		setTier(v, if liveD[i] <= rigCut then "rig" elseif liveD[i] <= flipCut and looks[v.kind].frames then "flip" else "dot")
 	end
-	-- Each list is sorted only if a tier's cut falls inside it.
-	if #live > RIGS then
-		table.sort(live, nearer)
-	end
-	if #live < RIGS + FLIPS and #live + #laid > RIGS + FLIPS then
-		table.sort(laid, nearer)
-	end
-	local order = table.move(laid, 1, #laid, #live + 1, live)
-	for rank, v in order do
-		local want = if rank <= RIGS and not v.layout then "rig" elseif rank <= RIGS + FLIPS and looks[v.kind].frames then "flip" else "dot"
-		local have = if v.model then "rig" elseif v.flip then "flip" else "dot"
-		if want ~= have then
-			if have == "rig" then dropRig(v) elseif have == "flip" then dropFlip(v) else dropDot(v) end
-			if want == "rig" then makeRig(v) elseif want == "flip" then takeFlip(v) else takeDot(v) end
-		end
+	for i, v in laid do
+		setTier(v, if laidD[i] <= laidCut and looks[v.kind].frames then "flip" else "dot")
 	end
 end
 
 BugView.rigs, BugView.flips = 0, 0
 local tierAt, dotAt, dotLook, flipAt, flipLook = 0, 0, Vector3.zero, 0, Vector3.zero
 local meshAt, farAt = 0, 0
-local MESH_RATE, FAR_RATE = 1 / 15, 1 / 3 -- block meshes in band 4, and past it (and cards)
-local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
+local MESH_RATE, FAR_RATE = 1 / 15, 1 / 3 -- whole blocks in band 4, and past it (and regiments)
 -- Heartbeat, so bodies are placed before BugAnim poses their limbs in the next frame's PreRender.
 RunService.Heartbeat:Connect(function()
 	if player:GetAttribute("InHub") then
@@ -1040,27 +1374,42 @@ RunService.Heartbeat:Connect(function()
 	if moveFlips then
 		flipAt, flipLook = now + FLIP_RATE, look
 	end
-	local rigs, flips = 0, 0
-	for _, v in BugView.bugs do
-		if v.body then
-			rigs += 1
-			parts[#parts + 1] = v.body
-			cframes[#cframes + 1] = rigFrame(v, now)
-		elseif v.flip then
-			flips += 1
-			if moveFlips and (turnFlips or not v.off) then
-				local p = BugView.position(v, now) -- once, for both its cell and its place
-				showCell(v, now, p)
-				parts[#parts + 1] = v.flip
-				cframes[#cframes + 1] = CFrame.new(p) * camRot
-			end
-		elseif moveDots and v.dot and (turnDots or not v.off) then
-			parts[#parts + 1] = v.dot
-			cframes[#cframes + 1] = dotFrame(v, now)
+	local rigs = 0
+	for v in rigged do
+		rigs += 1
+		parts[#parts + 1] = v.body
+		cframes[#cframes + 1] = rigFrame(v, now)
+		local aloft = looks[v.kind].fly ~= nil and v.h1 > 1
+		if aloft ~= v.aloft then
+			v.aloft = aloft
+			v.body:SetAttribute("Aloft", aloft) -- BugAnim beats its wings
 		end
 	end
-	BugView.rigs, BugView.flips = rigs, flips
-	-- Block meshes: band 4 at 15 Hz, further out (and regiment cards) at 3 Hz, gliding along their velocity.
+	BugView.rigs = rigs
+	if moveFlips or moveDots then -- most frames neither is due: no pass over every bug
+		local flips = 0
+		for _, v in BugView.bugs do
+			if v.flip then
+				flips += 1
+				if moveFlips and (turnFlips or not v.off) then
+					local p = BugView.position(v, now) -- once, for both its cell and its place
+					showCell(v, now, p)
+					parts[#parts + 1] = v.flip
+					local cf = flipFrame(v, p)
+				cframes[#cframes + 1] = cf
+				if v.flag then
+					parts[#parts + 1] = v.flag
+					cframes[#cframes + 1] = flagFrame(v, now, cf)
+				end
+				end
+			elseif moveDots and v.dot and (turnDots or not v.off) then
+				parts[#parts + 1] = v.dot
+				cframes[#cframes + 1] = dotFrame(v, now)
+			end
+		end
+		BugView.flips = flips
+	end
+	-- Whole blocks: band 4 at 15 Hz, further out (and regiments) at 3 Hz, gliding along their velocity.
 	local near, far = now >= meshAt, now >= farAt
 	if near then
 		meshAt = now + MESH_RATE
@@ -1071,29 +1420,19 @@ RunService.Heartbeat:Connect(function()
 	if near or far then
 		local cam = workspace.CurrentCamera.CFrame.Position
 		for _, b in BugView.blocks do
-			if b.mesh then
+			if b.members == false and b.alive > 0 then -- (nil: new, not sorted by layoutBlocks yet)
 				local x, z = placeOf(b, 1, now)
 				local close = (x - cam.X) ^ 2 + (z - cam.Z) ^ 2 < MESH_NEAR * MESH_NEAR
-				if (close and near) or (not close and far) then
+				if (close and near) or (not close and far) or #b.rows == 0 then
 					local cf, size = meshFrame(b, now)
-					if b.mesh.Size ~= size then
-						b.mesh.Size = size
-					end
-					parts[#parts + 1] = b.mesh
-					cframes[#cframes + 1] = cf
+					drawRows(b, b.alive, cf, size, BLOCK_ROWS, false, now)
 				end
 			end
 		end
-		if far then
-			for _, r in BugView.regiments do
-				if r.card then
-					local cf, size = cardFrame(r, now)
-					if r.card.Size ~= size then
-						r.card.Size = size
-					end
-					parts[#parts + 1] = r.card
-					cframes[#cframes + 1] = cf
-				end
+		for _, r in BugView.regiments do
+			if r.kind and r.count > 0 and (far or #r.rows == 0) then
+				local cf, size = regimentFrame(r, now)
+				drawRows(r, r.count, cf, size, REGIMENT_ROWS, true, now)
 			end
 		end
 	end

@@ -39,7 +39,7 @@ while true do
 	for _, b in BugView.blocks do
 		blocks += 1
 		troops += b.alive
-		if b.mesh then
+		if #b.rows > 0 then
 			meshes += 1
 		end
 	end

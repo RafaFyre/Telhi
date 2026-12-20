@@ -9,7 +9,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
-local Rules = require(ReplicatedStorage.Shared.Rules)
 local Sides = require(ReplicatedStorage.Shared.Sides)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Bugs = require(script.Parent.Bugs)
@@ -21,13 +20,6 @@ local MS = Config.Missions
 local ALLY = Config.AllyFaction
 local rng = Random.new()
 
-local UNIT = {}
-for _, e in Config.Enemies do
-	UNIT[e.name] = e
-end
-local ENGINEER, HERO = assert(UNIT["Engineer Flea"]), assert(UNIT["Enemy Hero"])
-local CHAMPION = table.clone(HERO)
-CHAMPION.hp = MS.champion.hp
 local WINGS = { "left wing", "center", "right wing" } -- Config.War.camps, left to right
 local ITEMS = {
 	{ name = "food", color = Color3.fromRGB(200, 150, 60) },
@@ -37,7 +29,6 @@ local ITEMS = {
 local TELHI, SWARM = Config.Flags.ally, Config.Flags.enemy
 
 local Missions = {}
-Missions.HERO = HERO
 
 local function flatDist2(a: Vector3, b: Vector3): number
 	local dx, dz = a.X - b.X, a.Z - b.Z
@@ -290,12 +281,12 @@ end
 function KINDS.outpost(host)
 	local m = MS.outpost
 	local site = siteNear(host, m.near)
-	local mark = beacon(host, site, ENGINEER.flag)
+	local mark = beacon(host, site, Sides.ours.engineer.flag)
 	local stash = (Bugs.stash :: any)
 	local crew = {}
 	for k = 1, m.engineers do
 		local at = ring(stash.pos, k, m.engineers, stash.radius + 14)
-		local b = Bugs.spawn(ALLY, ENGINEER, at, nil, nil, at)
+		local b = Bugs.spawn(ALLY, Sides.ours.engineer, at, nil, nil, at)
 		b.exact, b.hold = true, true -- walk where sent, fight only what reaches them
 		crew[k] = b
 	end
@@ -364,7 +355,7 @@ function KINDS.sabotage(host)
 	local camp = host.camps[rng:NextInteger(1, #host.camps)]
 	local crew = {}
 	for k = 1, m.engineers do
-		local b = Bugs.spawn("Enemy", ENGINEER, ring(camp, k, m.engineers, 6))
+		local b = Bugs.spawn("Enemy", Sides.theirs.engineer, ring(camp, k, m.engineers, 6))
 		b.march, b.hold = ring(site, k, m.engineers, 4), true -- march: Swarm bugs otherwise head for the stash
 		crew[k] = b
 	end
@@ -409,14 +400,14 @@ function KINDS.assassinate(host)
 	local stash = (Bugs.stash :: any).pos
 	local f = Vector3.new(stash.X - camp.X, 0, stash.Z - camp.Z).Unit
 	local pos = camp + f * m.out
-	local cmd = table.clone(Config.General)
+	local cmd = table.clone(Sides.theirs.general)
 	cmd.hp, cmd.speed = Config.War.commanderHp, Config.Field.generalSpeed
 	local general = Bugs.spawn("Enemy", cmd, pos)
 	-- Its guard: one wing that holds where it formed, and fights what comes.
 	local army = Field.army("Enemy", general, f.X, f.Z, { { at = pos + f * 20, goal = pos + f * 20, files = 1 } })
 	for _ = 1, m.guards do
 		local a, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 15)
-		Field.enlist(army, 1, Bugs.spawn("Enemy", Rules.pick(Sides.theirs.line, MS.tier, rng:NextNumber()), pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)))
+		Field.enlist(army, 1, Bugs.spawn("Enemy", Sides.pick(army, Sides.theirs.line, MS.tier, rng:NextNumber()), pos + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)))
 	end
 	arrow(host, general)
 	local aura2 = m.aura * m.aura
@@ -451,7 +442,9 @@ end
 
 function KINDS.champion(host)
 	local camp = host.camps[rng:NextInteger(1, #host.camps)]
-	local champ = Bugs.spawn("Enemy", CHAMPION, camp) -- marches on the stash like any loose Swarm bug
+	local stats = table.clone(Sides.theirs.hero)
+	stats.hp = MS.champion.hp
+	local champ = Bugs.spawn("Enemy", stats, camp) -- marches on the stash like any loose Swarm bug
 	table.insert(host.champions, champ)
 	arrow(host, champ)
 	return {

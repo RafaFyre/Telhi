@@ -4,21 +4,22 @@
 -- +AID with it, -AID/2 with each of its rivals. Lore text lives in Lore.luau.
 local Factions = {}
 
-Factions.MIN, Factions.MAX, Factions.JOIN = -100, 100, 50
+Factions.MIN, Factions.MAX, Factions.JOIN = -100, 100, 0
 Factions.AID = 10
 Factions.SAVES = 3 -- save slots per player
 
+-- house: who rises against it in a civil struggle (Sides.luau); every faction that fields armies needs one.
 -- symbol: an emoji stand-in for the faction's emblem (shortcut: swap in ImageLabel art when it exists).
 Factions.list = {
 	{
-		id = "ant", name = "Black Ant Empire", symbol = "🐜", color = Color3.fromRGB(60, 50, 60),
+		id = "ant", name = "Black Ant Empire", house = "House Cindermaw", symbol = "🐜", color = Color3.fromRGB(60, 50, 60),
 		rule = "Empire: a High Queen over lesser queens",
 		members = "Every insect is welcome",
 		blurb = "The oldest power in the ruins. The Empire takes in any insect who will serve, and its lesser queens hold the provinces in the High Queen's name.",
 		rivals = { "spider", "rodent" },
 	},
 	{
-		id = "bee", name = "Bee Hive", symbol = "🐝", color = Color3.fromRGB(230, 180, 30),
+		id = "bee", name = "Bee Hive", house = "House Goldthorn", symbol = "🐝", color = Color3.fromRGB(230, 180, 30),
 		rule = "Monarchy: one queen and a royal family; the greater houses rule the hives",
 		members = "Bees only, for the most part",
 		blurb = "Every bee can fly, and the Hive never lets anyone forget it. It will fight beside allies without a second thought, but its alliances are fragile these days.",
@@ -89,7 +90,7 @@ do
 	local s = Factions.newSlot()
 	Factions.aid(s, "bee", 60)
 	assert(s.standing.bee == 60 and s.standing.spider == -30 and s.standing.ant == 0, "aid raises it, lowers rivals")
-	assert(Factions.canJoin(s, "bee") and not Factions.canJoin(s, "ant"), "join at JOIN or more")
+	assert(Factions.canJoin(s, "bee") and Factions.canJoin(s, "ant") and not Factions.canJoin(s, "spider"), "join at JOIN or more")
 	s.faction = "bee"
 	Factions.aid(s, "spider", 100)
 	assert(s.standing.bee == 10 and s.faction == "bee", "still a member at 10")

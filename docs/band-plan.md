@@ -318,8 +318,8 @@ Shortcuts taken (each has a `shortcut:` comment in the code):
 
 - Loose bugs (heroes' creeps, stash-runners, generals) aren't blocks of one: they stay live, but take a target from
   `Field.target` once a second like blocks do (nearest enemy block, loose bug or hero in aggro). No bug scans the area.
-- No bug or block meshes yet (Blender): layout members use the flipbooks and sprites, block meshes are slabs with the
-  team sprite tiled on top, regiment cards a wall of it along the front line (not camera-facing).
+- No bug or block meshes yet (Blender): layout members use the flipbooks and sprites; whole blocks and regiments
+  are rows of soldiers facing the camera, the flipbook frames tiled along each row, with their flagbearers' team flags over them.
 - Lanchester kills whole members instead of cutting every member's HP in proportion.
 - No per-block rout rule; Field's relief swaps worn fronts as before.
 - The hero grid is in (`Field.grid`: 300-stud cells for bands 2-4, 1,100 for 5-6 and regiment splits), but the

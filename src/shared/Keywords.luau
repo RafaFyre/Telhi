@@ -1,7 +1,7 @@
--- Unit keywords: what a unit or hero is (one type), how big (one size), and any roles. Each unit in Config (Enemies,
--- General) and each hero in Heroes.luau lists its own in `keywords`. Game code asks Keywords.has(unit, "Insect").
+-- Unit keywords: what a unit or hero is (one type), how big (one size), and any roles. Each unit in Units.luau, the General
+-- (Config) and each hero in Heroes.luau lists its own in `keywords`. Game code asks Keywords.has(unit, "Insect").
 -- What they do so far: Insect, Reptile and Mollusk units can climb every surface (walls, roofs, ceilings, wires;
--- docs/mobility-plan.md). The rest are tags to build on.
+-- docs/mobility-plan.md). What the roles make a unit do is in Traits.luau.
 local Keywords = {}
 
 Keywords.TYPES = { "Insect", "Mammal", "Robot", "Reptile", "Mollusk" }
@@ -17,12 +17,17 @@ Keywords.ROLES = {
 	"Cavalry",
 	"Shocktroop",
 	"Mortar",
+	"Flyer", -- can fly, when its general has it fly (Traits); it never climbs
+	"Flanker", -- goes round the enemy's line to what's behind it
+	"Bomber", -- flies high over the enemy and drops its shells
 	-- Kin and rank (the bee and ant heroes, Heroes.luau): Royal Will spares Bee and Royalty; Royal Presence and Royal
 	-- Claim work on Ant.
 	"Bee",
 	"Ant",
 	"Royalty",
-	"Vulnerable", -- worn out: a hero has it only for a while (Kingswrath's third charge, Abilities)
+	-- Vulnerable: shooters reach it from 3 times as far. A unit has it while it's in the air (Bugs.aloft, Traits.exposed),
+	-- not in its list.
+	"Vulnerable", -- and worn out: a hero has it only for a while (Kingswrath's third charge, Abilities)
 }
 
 local group = {} -- keyword -> "type", "size" or "role"
@@ -54,8 +59,18 @@ function Keywords.has(unit, keyword: string): boolean
 end
 
 -- Climbs walls, roofs, ceilings and wires. Not a Gargantuan one (the War Turtle): too heavy.
+local climbers = setmetatable({}, { __mode = "k" }) -- a unit's keyword list -> whether it climbs: asked per bug per tick
 function Keywords.climbs(unit): boolean
-	return not Keywords.has(unit, "Gargantuan") and (Keywords.has(unit, "Insect") or Keywords.has(unit, "Reptile") or Keywords.has(unit, "Mollusk"))
+	local list = unit.keywords
+	local known = list and climbers[list]
+	if known ~= nil then
+		return known
+	end
+	local climbs = not Keywords.has(unit, "Gargantuan") and not Keywords.has(unit, "Flyer") and (Keywords.has(unit, "Insect") or Keywords.has(unit, "Reptile") or Keywords.has(unit, "Mollusk"))
+	if list then
+		climbers[list] = climbs
+	end
+	return climbs
 end
 
 -- Every keyword known, exactly one type and one size.
@@ -70,14 +85,10 @@ function Keywords.check(name: string, list: { string }?)
 end
 
 do
-	local Config = require(script.Parent.Config)
-	Keywords.check(Config.General.name, Config.General.keywords)
-	for _, u in Config.Enemies do
-		Keywords.check(u.name, u.keywords)
-	end
 	local flea, lizard = { keywords = { "Insect", "Small" } }, { keywords = { "Reptile", "Large", "Heavily Armored" } }
 	assert(Keywords.has(flea, "Small") and not Keywords.has(flea, "Armored"), "has reads the list")
 	assert(not Keywords.climbs({ keywords = { "Reptile", "Gargantuan" } }), "a war turtle stays on the ground")
+	assert(not Keywords.climbs({ keywords = { "Insect", "Medium", "Flyer" } }), "a flyer goes over, not up")
 	assert(Keywords.climbs(flea) and Keywords.climbs(lizard) and Keywords.climbs({ keywords = { "Mollusk", "Large" } }) and not Keywords.climbs({ keywords = { "Robot", "Huge" } }), "insects, reptiles and mollusks climb")
 end
 

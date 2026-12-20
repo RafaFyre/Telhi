@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Bugs off the ground (docs/mobility-plan.md sections 2 and 3): climbers (Keywords.climbs) that walk into a wall
 -- climb it, cross each edge they reach onto the surface it links to, and drop off when knocked (Bugs.knock).
 -- A bug off the ground has b.s (its surface), b.u, b.v (its spot there), and still b.x, b.z: its world x, z, kept up

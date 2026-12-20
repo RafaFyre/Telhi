@@ -3,7 +3,8 @@
 -- to walk on (client/WarTurtles.client.luau draws it), in the `sizes` below. Each size's `guns` is where its tower's guns
 -- are, for the model and for the server that fires them (server/WarTurtle.luau). `facility` is the Warband Turtle, the base
 -- with four levels of barracks: each equipped warband has one, round yours in the hub and bringing it to battle.
--- `dragon` is the two dragon turtles, clumps on their backs: the Onslaught attackers pour off their ramps (server/Turtles.luau).
+-- `dragon` is the two dragon turtles, snapping turtles with a horn (dragonBase), clumps on their backs: the Onslaught
+-- attackers pour off their ramps (server/Turtles.luau).
 -- `caravan` is any of the four without its tower, for the hub's to stand on (Warband.FORTRESSES).
 local TurtleModel = {}
 
@@ -14,29 +15,15 @@ local DARKWOOD = Color3.fromRGB(80, 52, 30)
 local IRON = Color3.fromRGB(60, 62, 68)
 
 -- The turtle round `o`, facing +x, its feet at o's height. part, blob: (parent, size, cframe, color) -> Part, blob's an
--- ellipsoid. Returns its legs (with their hip CFrames) and head for the walk cycle. dragon: its colours, { shell, skin },
--- if it's a dragon turtle: it has a long tail and a horn too (in its head, to nod with it).
-function TurtleModel.base(model: Model, o: Vector3, part, blob, dragon: { shell: Color3, skin: Color3 }?): ({ { p: Part, hip: CFrame, phase: number } }, Part)
-	local SHELL, SKIN = if dragon then dragon.shell else SHELL, if dragon then dragon.skin else SKIN
+-- ellipsoid. Returns its legs (with their hip CFrames) and head for the walk cycle.
+function TurtleModel.base(model: Model, o: Vector3, part, blob): ({ { p: Part, hip: CFrame, phase: number } }, Part)
 	blob(model, Vector3.new(34, 16, 28), CFrame.new(o + Vector3.new(0, 12, 0)), SHELL)
 	part(model, Vector3.new(36, 2.4, 30), CFrame.new(o + Vector3.new(0, 8, 0)), SHELL:Lerp(Color3.new(0, 0, 0), 0.3)) -- the rim, its top just over the legs' (level, they z-fight)
 	for i = -1, 1 do -- plates on the shell
 		blob(model, Vector3.new(9, 3, 9), CFrame.new(o + Vector3.new(i * 10, 18, 0)), SHELL:Lerp(Color3.new(1, 1, 0.6), 0.15))
 	end
 	local head = blob(model, Vector3.new(10, 8, 8), CFrame.new(o + Vector3.new(22, 10, 0)), SKIN)
-	if dragon then
-		for i = 0, 3 do -- the tail tapers to the ground
-			blob(model, Vector3.new(10 - i, 4.8 - i, 4.8 - i), CFrame.new(o + Vector3.new(-20 - i * 6.5, 8 - i * 1.8, 0)) * CFrame.Angles(0, 0, math.rad(15)), SKIN)
-		end
-		local at = CFrame.new(o + Vector3.new(24, 12.5, 0)) * CFrame.Angles(0, 0, math.rad(20))
-		for i = 0, 2 do -- the horn curves up, thinner each joint
-			at *= CFrame.Angles(0, 0, math.rad(25))
-			part(head, Vector3.new(4, 2.6 - i * 0.8, 2.6 - i * 0.8), at * CFrame.new(2, 0, 0), Color3.fromRGB(225, 215, 185))
-			at *= CFrame.new(3.5, 0, 0)
-		end
-	else
-		part(model, Vector3.new(3, 2, 2), CFrame.new(o + Vector3.new(-19, 8, 0)), SKIN) -- tail
-	end
+	part(model, Vector3.new(3, 2, 2), CFrame.new(o + Vector3.new(-19, 8, 0)), SKIN) -- tail
 	local legs = {}
 	for _, at in { { 10, 9, 0 }, { 10, -9, math.pi }, { -10, 9, math.pi }, { -10, -9, 0 } } do
 		local hip = CFrame.new(o + Vector3.new(at[1], 9, at[2]))
@@ -76,8 +63,9 @@ TurtleModel.dragons = {
 }
 -- A dragon's ramps, as steep as a delivery turtle's (TurtleRun.HINGE, REACH) and, whatever its size, as wide: only longer.
 -- At s = 1: y, z: a ramp's top, at a doorway in the rim's side; reach: how far out from there it touches the ground.
--- width: in studs. (BugNet can't show a troop over 119 studs up: the great one's ramps start at 112.)
-TurtleModel.RAMP = { y = 7, z = 15, reach = 7 * 32 / 18, width = 14 }
+-- width: in studs. (BugNet can't show a troop over 418 studs up: the great one's ramps start at 320.)
+local RISE = 13 -- how much taller its legs are than `base`'s. It's built with its shell at `base`'s height, then raised (dragon)
+TurtleModel.RAMP = { y = 7 + RISE, z = 15, reach = (7 + RISE) * 32 / 18, width = 14 }
 
 -- Only its big parts cast shadows: dozens of these turtles can be out at once, and a rail's shadow is lost under them.
 local SHADOW = 16 -- studs along its longest side
@@ -194,9 +182,138 @@ local function ramp(m: Model, a: Vector3, b: Vector3, width: number)
 	part(m, Vector3.new(width, 1, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, -0.5, 0), DARKWOOD)
 end
 
--- The shell's height at (x, z), at s = 1: `base`'s ellipsoid, or the rim round it.
+local TAN, BONE = Color3.fromRGB(176, 150, 84), Color3.fromRGB(225, 215, 185)
+
+-- How high a dragon's shell is at (x, z), at s = 1: a half sphere, squarish from above, whose edge is inside the rim, or the
+-- rim's top round it. The same surface as dome() in tools/build-dragon-shell.py: change both.
 local function shellTop(x: number, z: number): number
-	return math.max(9.2, 12 + 8 * math.sqrt(math.max(0, 1 - (x / 17) ^ 2 - (z / 14) ^ 2)))
+	local ax, az = math.abs(x) / 18.5, math.abs(z) / 13.8
+	local r = (ax ^ 3 + az ^ 3) ^ (1 / 3)
+	if r >= 1 then
+		return 9.2
+	end
+	local edge = 8.2 + (if x > 0 then 7 else 5.1) * (ax / math.max(r, 1e-6)) ^ 6 -- it rises to the rim's tips, front and back
+	return edge + (20 - edge) * math.sqrt(1 - r * r)
+end
+
+-- A plate (an ellipsoid: across, along `up`, thick) lying on the shell at (x, z), sunk in it by `sink`, its lower edge lifted
+-- by `lift` degrees.
+local function plate(m: Model, x: number, z: number, size: Vector3, up: Vector3, sink: number, lift: number, color: Color3)
+	local at, e = Vector3.new(x, shellTop(x, z), z), 0.05
+	local out = Vector3.new(shellTop(x - e, z) - shellTop(x + e, z), 2 * e, shellTop(x, z - e) - shellTop(x, z + e))
+	blob(m, size, CFrame.lookAt(at, at + out, up) * CFrame.new(0, 0, sink) * CFrame.Angles(math.rad(lift), 0, 0), color)
+end
+
+-- The shell's rim out of blocks: a plate at a time, arched over the neck, saw-toothed at the back. Where plates overlap their
+-- tops differ, or they z-fight. Only drawn, with two balls for the dome, until Models has the molded ones (DragonShell, tools/build-dragon-shell.py).
+local function blockRim(m: Model, rim: Color3)
+	for _, side in { -1, 1 } do
+		for i = -2, 2 do
+			part(m, Vector3.new(5.4, 2.4, 3.5), CFrame.new(i * 5.6, 8, side * 13.25), rim)
+		end
+		for _, fore in { -1, 1 } do
+			for _, i in { -1, 1 } do
+				part(m, Vector3.new(4, 2.2, 3.5), CFrame.new(fore * 14.7, 8, side * 10.55) * CFrame.Angles(0, math.rad(58) * side * fore, 0) * CFrame.new(i * 2.1, 0, 0), rim)
+			end
+		end
+		part(m, Vector3.new(3.5, 2.2, 5.4), CFrame.new(16.4, 9.5, side * 5.2) * CFrame.Angles(math.rad(20) * side, 0, 0), rim)
+	end
+	part(m, Vector3.new(3.5, 2.2, 6), CFrame.new(16.8, 10.6, 0), rim)
+	part(m, Vector3.new(3.5, 2, 16), CFrame.new(-16.4, 8, 0), rim)
+	for i = -2, 2 do
+		part(m, Vector3.new(3.6, 1.4, 3.6), CFrame.new(-17.8, 8.6, i * 3.6) * CFrame.Angles(0, 0, math.rad(-12)) * CFrame.Angles(0, math.rad(45), 0), rim)
+	end
+end
+
+-- A dragon turtle's body at s = 1, after a snapping turtle: round the origin, facing +x, feet at y = -RISE. Returns what `base`
+-- does, but its head and legs are each several parts, the rest in the one returned: they move with it.
+-- The shell is a dome (shellTop), and the rim's sides reach z = 15 as far as the ramps go (RAMP, dragons).
+local function dragonBase(m: Model, shell: Color3, skin: Color3): ({ { p: Part, hip: CFrame, phase: number } }, Part)
+	local rim, scute = shell:Lerp(Color3.new(0, 0, 0), 0.3), shell:Lerp(Color3.new(1, 1, 0.6), 0.15)
+	local fold = skin:Lerp(Color3.new(0, 0, 0), 0.25)
+	blob(m, Vector3.new(31, 10, 23), CFrame.new(0, 6.5, 0), skin)
+	part(m, Vector3.new(20, 1.2, 12), CFrame.new(0, 1.9, 0), TAN) -- the belly plate
+	for _, at in { { -12, 0 }, { -6, 0 }, { 0, 0 }, { 6, 0 }, { 12, 0 }, { -9, 8.5 }, { -3, 8.5 }, { 3, 8.5 }, { 9, 8.5 }, { -9, -8.5 }, { -3, -8.5 }, { 3, -8.5 }, { 9, -8.5 } } do -- the big plates on top
+		plate(m, at[1], at[2], Vector3.new(10.5, 8.4, 2.4), Vector3.new(1, 0, 0), 0.5, 0, scute)
+	end
+	for row, at in { { 55, 5.8, 0.2 }, { 69, 5.2, 0.4 }, { 81, 4.8, 0.6 } } do -- three rows down into the rim: how far down the dome (degrees), how tall, how dark
+		for i = 1, 16 do
+			local a = math.rad((i + row / 2) * 22.5)
+			local c, s = math.cos(a), math.sin(a)
+			local k = math.sin(math.rad(at[1])) / (math.abs(c) ^ 3 + math.abs(s) ^ 3) ^ (1 / 3)
+			if row < 3 or math.abs(c) < 0.8 then -- the dome is shallower at the front and back: no room for the third, the rest shorter
+				local x, z = 18.5 * c * k, 13.8 * s * k
+				plate(m, x, z, Vector3.new(8.6, at[2] * (1 - 0.4 * c ^ 4), 1.6), Vector3.new(-x, 14, -z), 0.3, 6, scute:Lerp(rim, at[3]))
+			end
+		end
+	end
+
+	part(m, Vector3.new(28, 1.6, 29.6), CFrame.new(0, 8, 0), rim) -- closes the gap between the rim and the shell, and it's the floor there
+	part(m, Vector3.new(29.4, 1.5, 17), CFrame.new(0, 8, 0), rim)
+	for _, side in { -1, 1 } do
+		part(m, Vector3.new(27, 0.9, 3), CFrame.new(0, 6.5, side * 12.9), TAN)
+	end
+	local molded = script.Parent.Models:FindFirstChild("DragonShell")
+	if molded then
+		for name, color in { Rim = rim, Dome = shell } do
+			local p = molded[name]:Clone()
+			p.Color, p.CanQuery = color, false
+			p.Parent = m
+		end
+	else
+		blob(m, Vector3.new(34, 15, 27.2), CFrame.new(0, 11.6, 0), shell)
+		blob(m, Vector3.new(36, 9, 20), CFrame.new(0, 11.5, 0), shell) -- under the plates at the front and back
+		blockRim(m, rim)
+	end
+
+	-- The neck, then the head: a wedge with a hooked beak, and the horn.
+	blob(m, Vector3.new(12, 8, 13), CFrame.new(15.5, 6.4, 0), skin)
+	for i, n in { { 19.3, 8.4, 30 }, { 21.3, 9.9, 40 }, { 23.1, 11.7, 47 }, { 24.6, 13.6, 53 }, { 25.7, 15.6, 62 }, { 26.2, 17.7, 72 } } do -- x, y, tilt: it curves up into the head from below, thinner each time, every other one a fold
+		blob(m, Vector3.new(5.5, 8 - i * 0.45, 9.5 - i * 0.5), CFrame.new(n[1], n[2], 0) * CFrame.Angles(0, 0, math.rad(n[3])), if i % 2 == 1 then fold else skin)
+	end
+	local face = CFrame.new(28.1, 20.1, 0)
+	local head = blob(m, Vector3.new(9, 6.4, 7.6), face, skin)
+	blob(head, Vector3.new(7, 4.4, 5.4), face * CFrame.new(3.2, -0.2, 0) * CFrame.Angles(0, 0, math.rad(-8)), skin) -- snout
+	part(head, Vector3.new(5.6, 0.9, 4.4), face * CFrame.new(3.2, -1.5, 0), skin)
+	part(head, Vector3.new(1.2, 2.2, 1.6), face * CFrame.new(6, -1.6, 0) * CFrame.Angles(0, 0, math.rad(-12)), skin) -- the beak's hook
+	part(head, Vector3.new(6.4, 1.2, 4), face * CFrame.new(2, -2.9, 0) * CFrame.Angles(0, 0, math.rad(-6)), skin) -- jaw
+	for _, side in { -1, 1 } do
+		blob(head, Vector3.new(1.7, 1.7, 1.2), face * CFrame.new(2.8, 1, side * 2.5), Color3.fromRGB(235, 165, 40))
+		blob(head, Vector3.new(0.7, 1.2, 0.6), face * CFrame.new(3.1, 1, side * 2.95), Color3.new(0, 0, 0))
+		part(head, Vector3.new(4, 0.9, 1.8), face * CFrame.new(2.2, 2.1, side * 2.3) * CFrame.Angles(0, 0, math.rad(-14)), fold) -- brow
+	end
+	local at = face * CFrame.new(5, 0.5, 0) * CFrame.Angles(0, 0, math.rad(20))
+	for i = 0, 2 do -- the horn curves up off the snout, as a rhino's, thinner each joint
+		at *= CFrame.Angles(0, 0, math.rad(25))
+		part(head, Vector3.new(4, 2.6 - i * 0.8, 2.6 - i * 0.8), at * CFrame.new(2, 0, 0), BONE)
+		at *= CFrame.new(3.5, 0, 0)
+	end
+
+	for _, t in { { -17, 7, 8.4, 22 }, { -21.5, 5.2, 7, 22 }, { -26, 3.6, 5.6, 18 }, { -30.5, 2.4, 4.3, 14 }, { -35, 1.6, 3, 8 }, { -39.5, 1.1, 1.9, 4 } } do -- the tail: x, y, how thick, its tilt
+		local cf = CFrame.new(t[1], t[2], 0) * CFrame.Angles(0, 0, math.rad(t[4]))
+		blob(m, Vector3.new(7.4, t[3], t[3]), cf, skin)
+		part(m, Vector3.new(0.4 * t[3], 0.4 * t[3], 0.8), cf * CFrame.new(-1, 0.46 * t[3], 0) * CFrame.Angles(0, 0, math.rad(45)), rim) -- its crest
+	end
+
+	local legs = {}
+	for _, at in { { 11, 9, 0 }, { 11, -9, math.pi }, { -11, 9, math.pi }, { -11, -9, 0 } } do -- columns, set a little outward at the foot
+		local hip = CFrame.new(at[1], 9, at[2])
+		local fore, side = math.sign(at[1]), math.sign(at[2])
+		local leg = blob(m, Vector3.new(9, 14, 8), hip * CFrame.new(0, -4.5, 0), skin) -- the thigh
+		blob(leg, Vector3.new(7.4, 13, 7.4), hip * CFrame.new(fore * 0.5, -8.5, side * 0.2), skin) -- knee
+		blob(leg, Vector3.new(6.8, 13, 7), hip * CFrame.new(fore * 0.8, -15, side * 0.3), skin) -- shin
+		for _, y in { -11, -16 } do -- wrinkles, under the knee and over the foot
+			for i = 0, 2 do
+				blob(leg, Vector3.new(6.9 - i * 0.2, 2, 7.1 - i * 0.2), hip * CFrame.new(fore * (0.8 + i * 0.1), y - i * 1.5, side * 0.3), if i == 1 then skin else fold)
+			end
+		end
+		blob(leg, Vector3.new(8.6, 3.6, 8), hip * CFrame.new(fore + 0.6, -20.2, side * 0.4), skin) -- foot
+		for i = -1.5, 1.5 do
+			part(leg, Vector3.new(2.4, 1, 1), hip * CFrame.new(fore + 4.6, -21.2, side * 0.4 + i * 1.7) * CFrame.Angles(0, 0, math.rad(-15)), BONE) -- claws
+		end
+		table.insert(legs, { p = leg, hip = hip, phase = at[3] })
+	end
+	return legs, head
 end
 
 -- A huge clump (the Clump Tool's, at its own size) with its middle at `ground` (a row of `clumps`), its homes standing on the shell.
@@ -237,18 +354,23 @@ function TurtleModel.dragon(name: string, caravan: boolean?): (Model, { { p: Par
 	local d, R = TurtleModel.dragons[name], TurtleModel.RAMP
 	local m = Instance.new("Model")
 	m.Name = name
-	local legs, head = TurtleModel.base(m, Vector3.zero, part, blob, d)
+	local legs, head = dragonBase(m, d.shell, d.skin)
 	TurtleModel.grow(m, Vector3.zero, d.scale, legs)
-	local y, z, reach = R.y * d.scale, R.z * d.scale, R.reach * d.scale
+	local rise = RISE * d.scale
+	local y, z, reach = R.y * d.scale - rise, R.z * d.scale, R.reach * d.scale
 	for _, at in d.ramps do
 		local x = at * d.scale
 		part(m, Vector3.new(R.width + 2, 14, 3), CFrame.new(x, y + 7, z), Color3.fromRGB(30, 22, 16)) -- the doorway
 		if not caravan then
-			ramp(m, Vector3.new(x, y, z), Vector3.new(x, 0, z + reach), R.width)
+			ramp(m, Vector3.new(x, y, z), Vector3.new(x, -rise, z + reach), R.width)
 		end
 	end
 	for i, ground in if caravan then d.caravan else d.clumps do
 		settle(m, ground, d.scale, i)
+	end
+	m:TranslateBy(Vector3.new(0, rise, 0)) -- up onto its feet
+	for _, l in legs do
+		l.hip += Vector3.new(0, rise, 0)
 	end
 	TurtleModel.fewShadows(m)
 	return m, legs, head
@@ -272,7 +394,7 @@ function TurtleModel.caravan(name: string): (Model, { { p: Part, hip: CFrame, ph
 			p.CanCollide, p.CanQuery = false, false -- the camera passes through it
 		end
 	end
-	return m, legs, head, s, if d then Vector3.new(d.tower * s, 20 * s + 1, 0) else Vector3.new(0, DECK * s, 0)
+	return m, legs, head, s, if d then Vector3.new(d.tower * s, (20 + RISE) * s + 1, 0) else Vector3.new(0, DECK * s, 0)
 end
 
 -- The model of a War Turtle creep (a name in `sizes`), standing on y = 0 facing -Z, and its legs as `base` gives them,

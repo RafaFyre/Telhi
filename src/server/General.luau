@@ -11,7 +11,8 @@ local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Mass = require(script.Parent.Mass)
 local Tactics = require(script.Parent.Tactics)
-local Keywords = require(ReplicatedStorage.Shared.Keywords)
+local Traits = require(ReplicatedStorage.Shared.Traits)
+local Sides = require(ReplicatedStorage.Shared.Sides)
 
 local G = Config.General
 local F = Config.Field
@@ -34,8 +35,12 @@ end
 
 -- Keeps the General itself alive at the stash. Called on every allied creep wave.
 function General.ensure()
+	local who = Sides.ours.general
 	if bug and bug.hp > 0 then
-		return
+		if bug.stats == who then
+			return
+		end
+		bug.hp = 0 -- another faction defends now: its own takes over
 	end
 	local stash = Bugs.stash :: any
 	local post = stash.pos + Vector3.new(0, 0, stash.radius + 4)
@@ -49,7 +54,7 @@ function General.ensure()
 		dais.Material = Enum.Material.Slate
 		dais.Parent = workspace
 	end
-	bug = Bugs.spawn(ALLY, G, post, nil, nil, post)
+	bug = Bugs.spawn(ALLY, who, post, nil, nil, post)
 	bug.exact = true
 	bug.y += G.platform -- Bugs.step keeps every bug at its own y
 end
@@ -59,16 +64,9 @@ local history = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: { number } }
 local HISTORY = 3 -- seconds (one sample per think)
 local quietCount = nil :: string? -- units and blocks last guarding with nothing to do; same count and still quiet = nothing to redo
 local lastObjective = nil -- a new objective (or none) is something to redo too: shields go to its alley (Tactics)
--- The blocks its newest creeps gather in, by the stash, one per kind (Tactics sends shields and shooters apart).
+-- The blocks its newest creeps gather in, by the stash, one per line (Traits; Tactics sends shields and shooters apart).
 local forming = {} :: { [string]: any }
 local blocks = {} -- its blocks that have taken the field
-
-local function kindOf(b): string
-	if Keywords.has(b.stats, "Armored") or Keywords.has(b.stats, "Heavily Armored") then
-		return "shield"
-	end
-	return if b.stats.ranged then "ranged" else "melee"
-end
 
 function General.think()
 	local stash = Bugs.stash
@@ -118,7 +116,7 @@ function General.think()
 	for _, c in creeps do
 		-- (one off a turtle is still on its way: Turtles.luau; a Baby War Turtle fights alone: WarTurtle.luau)
 		if not c.block and not c.running and not c.stats.girth then
-			local kind = kindOf(c)
+			local kind = c.stats.traits.line
 			forming[kind] = forming[kind] or Bugs.newBlock(ALLY, stash.pos - Vector3.new(0, 0, stash.radius + 10), 0, -1, true)
 			Bugs.join(forming[kind], c)
 		end
@@ -126,7 +124,7 @@ function General.think()
 	for kind, k in forming do
 		if #k.members >= F.size or (#k.members > 0 and now - k.since > F.formTime) then
 			k.forming, k.started = nil, #k.members
-			k.ranged, k.shield = kind == "ranged", kind == "shield"
+			Traits.mark(k, kind)
 			table.insert(blocks, k)
 			forming[kind] = Bugs.newBlock(ALLY, Vector3.new(k.cx, 0, k.cz), 0, -1, true)
 		elseif #k.members == 0 then

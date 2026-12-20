@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Routes across surfaces (docs/mobility-plan.md section 4, step 4): which way a climber goes to the stash, round a
 -- clump on the ground or up and over it.
 -- Portals are the surfaces' links (Surfaces.luau), each at the middle of its stretch of edge, joining two surfaces.

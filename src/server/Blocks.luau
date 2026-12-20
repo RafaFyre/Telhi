@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- The band plan's server side (docs/band-plan.md sections 2-4): twice a second, every block's band from its distance
 -- to the nearest hero, which members are live bugs (the live cap, shared evenly by heroes, woken and put back at
 -- Config.Bands.wakeRate), and the fights of blocks kept as numbers:
@@ -9,9 +11,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local Traits = require(ReplicatedStorage.Shared.Traits)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local BattleSound = require(script.Parent.BattleSound)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local BugNet = require(ReplicatedStorage.Shared.BugNet)
 
 local B = Config.Bands
 local F = Config.Field
@@ -300,6 +305,15 @@ local function split(r)
 	table.sort(members, function(a, b)
 		return a.kind < b.kind -- shooters and swords in blocks of their own
 	end)
+	local bearers = {}
+	for i = n, 1, -1 do
+		if BugNet.bears[members[i].kind] then
+			table.insert(bearers, table.remove(members, i))
+		end
+	end
+	for j, m in bearers do -- and a flagbearer to each big block, not all in one
+		table.insert(members, math.min((j - 1) * F.big + F.big // 2, #members + 1), m)
+	end
 	for _, file in wingFiles(r.army, r.wing) do
 		file.regiment = nil
 	end
@@ -537,7 +551,7 @@ function Blocks.think()
 			continue
 		end
 		local lead = k.members[1]
-		local reach = if k.ranged then lead.stats.range + F.files * F.spacing / 2 else CONTACT
+		local reach = if k.ranged then lead.stats.range * Traits.exposed(lead.stats, t.flies) + F.files * F.spacing / 2 else CONTACT
 		if k.ranged and (k.s ~= 0 or t.s ~= 0) then -- shooting down from a roof reaches further, as for bugs (section 6)
 			reach *= 1 + 0.5 * math.min(1, math.max(0, frontY(k) - frontY(t)) / 20)
 		end
@@ -604,6 +618,7 @@ function Blocks.think()
 		end
 	end
 	stepRegiments(now, farCells)
+	BattleSound.step(now)
 end
 
 -- Self-check (runs on server start).

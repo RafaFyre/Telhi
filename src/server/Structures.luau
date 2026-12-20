@@ -96,7 +96,7 @@ local function fire()
 		for i = 1, math.min(TRIES, #near) do
 			local f = near[i].foe
 			local target = f.bug or f.block.members[math.random(#f.block.members)]
-			local aim = Bugs.posOf(target)
+			local aim = Bugs.aimOf(target)
 			if target.hp > 0 and Surfaces.clear(t.at, aim) then
 				t.head:PivotTo(CFrame.lookAt(t.at, aim))
 				Bugs.shoot(T, ALLY, t.at, aim, target, true)

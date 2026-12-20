@@ -166,7 +166,7 @@ end
 local function finish(won: boolean)
 	local o = opts
 	Director.stop()
-	status.Value = if won then `Victory! We've driven out the {Sides.theirs.name}.` else if Bugs.fort then "Defeat. The fortress has fallen." else "Defeat. The stash has been eaten."
+	status.Value = if won then `Victory! We've driven out {Sides.theirs.the}.` else if Bugs.fort then "Defeat. The fortress has fallen." else "Defeat. The stash has been eaten."
 	task.delay(4, function() -- let players read the result
 		Bugs.clear()
 		o.onEnd(won)
@@ -185,7 +185,7 @@ local function runRound(myRound: number, o)
 			if round ~= myRound then
 				return
 			end
-			local e = Rules.pick(Sides.theirs.pool, wave, rng:NextNumber())
+			local e = Sides.pick(Sides.theirs, Sides.theirs.pool, wave, rng:NextNumber())
 			local a = rng:NextNumber(0, 2 * math.pi)
 			Bugs.spawn("Enemy", e, Vector3.new(math.cos(a), 0, math.sin(a)) * W.spawnRadius)
 			if i % perBurst == 0 then
@@ -277,7 +277,7 @@ local function raiseCamps()
 	local stash = (Bugs.stash :: any).pos
 	for _, camp in camps do
 		local f = Vector3.new(stash.X - camp.X, 0, stash.Z - camp.Z).Unit
-		local cmd = table.clone(Config.General)
+		local cmd = table.clone(Sides.theirs.general)
 		cmd.hp, cmd.speed = WAR.commanderHp, Config.Field.generalSpeed
 		local general = Bugs.spawn("Enemy", cmd, camp - f * Config.Field.generalBack)
 		table.insert(war.armies, Field.army("Enemy", general, f.X, f.Z, { { at = camp, goal = stash, files = WAR.campFiles } }))
@@ -299,7 +299,7 @@ local function deploy(n: number)
 	for _ = 1, n do
 		local i = standing[rng:NextInteger(1, #standing)]
 		local army = war.armies[i]
-		Turtles.pour(dragons[i], Rules.pick(Sides.theirs.pool, wave, rng:NextNumber()), function(b)
+		Turtles.pour(dragons[i], Sides.pick(army, Sides.theirs.pool, wave, rng:NextNumber()), function(b)
 			if army.routed then
 				b.retreat = camps[i] -- its general fell while it was on the ramp
 			elseif not (b.retreat or b.stats.stashOnly) then
@@ -421,13 +421,13 @@ end
 -- side = { faction, name, pool, left, armies = { { commander, routed, wings = { { at, to, reserve, alive } } } } }
 local CAR = Config.Carnage
 
-local function newSide(faction: string, name: string, pool, line: number, toward: number, back: number)
+local function newSide(faction: string, who, line: number, toward: number, back: number)
 	local s = (Bugs.stash :: any).pos
 	local perWing = math.ceil(CAR.armySize / (#CAR.armies * 3))
-	local side = { faction = faction, name = name, pool = pool, left = CAR.armySize, armies = {} }
+	local side = { faction = faction, name = who.name, pool = who.line, left = CAR.armySize, armies = {} }
 	local fz = math.sign(toward - line)
 	for _, x in CAR.armies do
-		local cmd = table.clone(Config.General)
+		local cmd = table.clone(who.general)
 		cmd.hp, cmd.speed = CAR.commanderHp, Config.Field.generalSpeed
 		local army = { commander = Bugs.spawn(faction, cmd, s + Vector3.new(x, 0, line + back)), routed = false, wings = {} }
 		local plan = {}
@@ -456,8 +456,8 @@ local function endCarnage(loser)
 		rout(a)
 	end
 	status.Value = if loser.faction == ALLY
-		then `Defeat. Our army sounds the retreat. The field goes to the {Sides.theirs.name}.`
-		else `Victory! We've broken the {Sides.theirs.name}. The field is ours.`
+		then `Defeat. Our army sounds the retreat. The field goes to {Sides.theirs.the}.`
+		else `Victory! We've broken {Sides.theirs.the}. The field is ours.`
 	if loser.faction ~= ALLY then
 		Standing.win()
 	end
@@ -503,7 +503,7 @@ local function runCarnage(myRound: number)
 						local n = math.max(0, math.min(CAR.burst, w.reserve, perWingCap - w.alive))
 						for _ = 1, n do
 							local ang, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 18)
-							local b = Bugs.spawn(side.faction, Rules.pick(side.pool, CAR.tier, rng:NextNumber()), w.at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r))
+							local b = Bugs.spawn(side.faction, Sides.pick(w, side.pool, CAR.tier, rng:NextNumber()), w.at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r))
 							b.wing, b.march = w, w.to -- march: only if it ever leaves its block
 							Field.enlist(a.field, wi, b)
 						end
@@ -578,8 +578,8 @@ function Director.start(o)
 		local telhiLine = math.min(CAR.telhiLine, home.pos.Z - home.radius - (Bugs.stash :: any).pos.Z - CAR.back)
 		local s = CAR.swarmLine - telhiLine
 		carnage = { phase = "muster", startAt = 0, sides = {
-			newSide(ALLY, Sides.ours.name, Sides.ours.line, telhiLine, CAR.swarmLine, CAR.back * math.sign(-s)),
-			newSide("Enemy", Sides.theirs.name, Sides.theirs.line, CAR.swarmLine, telhiLine, CAR.back * math.sign(s)),
+			newSide(ALLY, Sides.ours, telhiLine, CAR.swarmLine, CAR.back * math.sign(-s)),
+			newSide("Enemy", Sides.theirs, CAR.swarmLine, telhiLine, CAR.back * math.sign(s)),
 		} }
 		-- shortcut: one front for every AI hero (the field's center); give each AI an army to fight with if they bunch up.
 		Bugs.front = (Bugs.stash :: any).pos + Vector3.new(0, 0, (telhiLine + CAR.swarmLine) / 2)
@@ -590,7 +590,7 @@ function Director.start(o)
 		local r = round
 		Clash.start({ camps = camps, dragons = dragons, pois = pois, onEnd = function(won: boolean)
 			ending = true
-			status.Value = if won then `Victory! No tickets left for the {Sides.theirs.name}.` else "Defeat. We've run out of tickets."
+			status.Value = if won then `Victory! No tickets left for {Sides.theirs.the}.` else "Defeat. We've run out of tickets."
 			if won then
 				Standing.win()
 			end

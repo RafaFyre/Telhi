@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Where bugs can walk: a grid of CELL-stud cells over the battle map, built once when the map loads (Nav.fromMap).
 -- A cell is blocked when a solid part stands on it more than CLIMB studs tall (homes in clumps; low ruins are walked
 -- over), so clumps become walls and the gaps between them chokepoints. Everything else stays 2D and cheap:
@@ -23,6 +25,7 @@ local grid: buffer? = nil -- u8 per cell: 1 = blocked
 local mapGrid: buffer? = nil -- the grid as the map alone has it, kept while structures are built on it (Nav.add)
 local field: buffer? = nil -- u16 per cell: steps to the stash (65535 = can't get there)
 local stashX, stashZ = 0, 0
+local heap, keys = {}, {} -- A* scratch too: its open cells, a binary heap by key (each search keeps its own count, so nothing is cleared)
 local gBuf, parent, seen, closed -- A* scratch, per cell; `seen`/`closed` hold the search's stamp, so nothing is cleared
 local stamp = 0
 local budget = BUDGET
@@ -149,51 +152,56 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 		and (buffer.readu16(field, start * 2) == 65535) ~= (buffer.readu16(field, goal * 2) == 65535) then
 		return nil
 	end
+	if budget <= 0 and start ~= goal then
+		return nil -- the tick's budget is spent
+	end
 	stamp += 1
 	local stamp, gBuf, parent, seen, closed = stamp, gBuf, parent, seen, closed -- locals: read for every cell
-	local heap, keys = { start }, { 0 }
+	local heap, keys, size = heap, keys, 1
+	heap[1], keys[1] = start, 0
 	local function h(gx, gz)
 		local dx, dz = math.abs(gx - tx), math.abs(gz - tz)
 		return (math.max(dx, dz) + 0.4142 * math.min(dx, dz)) * 1.001 -- octile; a hair over, so ties go toward the goal
 	end
 	local function push(i, key)
-		local n = #heap + 1
-		heap[n], keys[n] = i, key
+		size += 1
+		local n = size
 		while n > 1 do
 			local p = n // 2
-			if keys[p] <= keys[n] then
+			if keys[p] <= key then
 				break
 			end
-			heap[p], heap[n], keys[p], keys[n] = heap[n], heap[p], keys[n], keys[p]
+			heap[n], keys[n] = heap[p], keys[p]
 			n = p
 		end
+		heap[n], keys[n] = i, key
 	end
 	local function pop(): number
-		local top, n = heap[1], #heap
-		heap[1], keys[1] = heap[n], keys[n]
-		heap[n], keys[n] = nil, nil
+		local top, last, key = heap[1], heap[size], keys[size]
+		size -= 1
 		local i = 1
 		while true do
-			local l, r, m = i * 2, i * 2 + 1, i
-			if l < n and keys[l] < keys[m] then
-				m = l
-			end
-			if r < n and keys[r] < keys[m] then
-				m = r
-			end
-			if m == i then
+			local m = i * 2
+			if m > size then
 				break
 			end
-			heap[m], heap[i], keys[m], keys[i] = heap[i], heap[m], keys[i], keys[m]
+			if m < size and keys[m + 1] < keys[m] then
+				m += 1
+			end
+			if keys[m] >= key then
+				break
+			end
+			heap[i], keys[i] = heap[m], keys[m]
 			i = m
 		end
+		heap[i], keys[i] = last, key
 		return top
 	end
 	buffer.writef32(gBuf, start * 4, 0)
 	buffer.writeu32(seen, start * 4, stamp)
 	buffer.writei32(parent, start * 4, -1)
 	local found = false
-	while #heap > 0 do
+	while size > 0 do
 		local cur = pop()
 		if cur == goal then
 			found = true

@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Server-side bugs (allied creeps and enemy waves), kept as data: the server never makes or replicates a bug model.
 -- A live bug's position is plain numbers (x, z, and y from its template); Bugs.posOf builds a Vector3 for callers
 -- that want one. Nothing replicates. After each tick the bugs go out as packed snapshots (BugNet) and each client
@@ -11,6 +13,8 @@ local Rules = require(ReplicatedStorage.Shared.Rules)
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local BugNet = require(ReplicatedStorage.Shared.BugNet)
+local Units = require(ReplicatedStorage.Shared.Units)
+local Traits = require(ReplicatedStorage.Shared.Traits)
 local Fx = require(script.Parent.Fx)
 local Nav = require(script.Parent.Nav)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
@@ -63,13 +67,15 @@ local folder = Instance.new("Folder")
 folder.Name = "Bugs"
 folder.Parent = workspace
 
-require(ReplicatedStorage.Shared.StandIns).makeTemplates() -- the escorts' models, before the check below
+require(ReplicatedStorage.Shared.StandIns).makeTemplates() -- the War Turtles' models, before the check below
 local templates = ReplicatedStorage.Shared.Models.Bugs
--- Every bug type needs a model (src/shared/Models/Bugs/<name>.rbxmx) with a part named Body.
+local bodies = {} -- a unit's name -> its model's Body, for its size, height and color
+-- Every unit needs a character model (src/shared/Models/Bugs/<model>.rbxmx) with a part named Body.
 for _, stats in BugNet.kinds do
-	local m = templates:FindFirstChild(stats.model or stats.name)
-	assert(m and m:FindFirstChild("Body"), "missing bug model with a Body part: " .. (stats.model or stats.name))
-	assert(stats.mass and (stats.heft or stats.shell), "bug needs a mass and a heft or shell (Config.Enemies): " .. stats.name)
+	local m = templates:FindFirstChild(stats.model)
+	assert(m and m:FindFirstChild("Body"), "missing bug model with a Body part: " .. stats.model)
+	bodies[stats.name] = Units.build(stats).Body
+	assert(stats.mass and (stats.heft or stats.shell), "bug needs a mass and a heft or shell (Units.luau): " .. stats.name)
 end
 
 -- Snapshots name a player's creeps by a small index (bit 7 of the record's owner byte is taken), 1-127.
@@ -140,6 +146,7 @@ local MARCH = {
 	"rbxassetid://126197648365138", -- march_loop_3
 	"rbxassetid://93074455384829", -- march_loop_4
 	"rbxassetid://122380218513848", -- march_loop_5
+	"rbxassetid://80242697393473", -- march_loop_6
 }
 local marchFolder = Instance.new("Folder")
 marchFolder.Name = "BlockSounds"
@@ -168,7 +175,7 @@ local function updateMarch(now: number)
 	end
 	for _, k in Bugs.blocks do
 		local near = false
-		if k.marching then
+		if k.marching and not k.flies then
 			for _, f in focusOf do
 				local dx, dz = f.X - k.cx, f.Z - k.cz
 				if dx * dx + dz * dz < MARCH_NEAR * MARCH_NEAR then
@@ -217,7 +224,7 @@ local function newBug(faction: string, stats, owner: any?, slot: number?, rally:
 	if not BugNet.kindOf[stats.name] then -- (not assert: it'd build the message for every bug spawned)
 		error("bug isn't General or in Config.Enemies, so snapshots can't name it: " .. stats.name, 2)
 	end
-	local body = templates[stats.model or stats.name].Body :: BasePart
+	local body = bodies[stats.name] :: BasePart
 	return {
 		id = 0,
 		live = false,
@@ -256,7 +263,6 @@ local function goLive(bug, x: number, z: number)
 end
 
 -- A new bug standing at position, facing -Z like its model. owner: a Player, an AI hero or the General's table.
--- stats.model (optional) borrows another bug's model.
 function Bugs.spawn(faction: string, stats, position: Vector3, owner: any?, slot: number?, rally: Vector3?)
 	local bug = newBug(faction, stats, owner, slot, rally)
 	goLive(bug, position.X, position.Z)
@@ -334,6 +340,15 @@ do
 end
 
 -- Puts a bug in the block's last place (leaving any block it was in).
+-- Where a block's flagbearer stands in it (Bugs.step keeps him there): its middle, or, with more blocks beside it, the edge
+-- that's the middle of its big block, as those are two blocks across. col: its place from the left in `across`.
+function Bugs.seat(k, col: number, across: number)
+	local slot = if col % 2 == 0 then F.files + 1 elseif col < across then F.files else F.files // 2
+	if k.seat ~= slot then
+		k.seat, k.dirty = slot, true
+	end
+end
+
 function Bugs.join(block, bug)
 	if bug.block and bug.block ~= block then
 		bug.block.dirty = true -- so the block it left drops it next tick, numbers or not
@@ -352,11 +367,12 @@ end
 function Bugs.spot(k, rank: number): (number, number, number)
 	local c = k.spots
 	if not c or c.list ~= Surfaces.list or c.s ~= k.s or c.cx ~= k.cx or c.cz ~= k.cz or c.fx ~= k.fx or c.fz ~= k.fz
-		or c.u ~= k.u or c.v ~= k.v or c.ufx ~= k.ufx or c.ufz ~= k.ufz then
+		or c.u ~= k.u or c.v ~= k.v or c.ufx ~= k.ufx or c.ufz ~= k.ufz or c.flies ~= k.flies then
 		c = c or {}
 		table.clear(c) -- a marching block comes here every tick: the same table again, not a new one
 		c.list, c.s, c.cx, c.cz, c.fx, c.fz = Surfaces.list, k.s, k.cx, k.cz, k.fx, k.fz
 		c.u, c.v, c.ufx, c.ufz = k.u, k.v, k.ufx, k.ufz
+		c.flies = k.flies
 		k.spots = c
 	end
 	local i = rank * 3
@@ -367,6 +383,10 @@ function Bugs.spot(k, rank: number): (number, number, number)
 			s, u, v = Surfaces.place(0, k.cx, k.cz, k.fx, k.fz, rank, F.files, F.spacing)
 		else
 			s, u, v = Surfaces.place(k.s, k.u, k.v, k.ufx, k.ufz, rank, F.files, F.spacing)
+		end
+		if s == 0 and k.flies then -- a swarm, not ranks (BugView's spotOf does the same)
+			local dx, _, dz = Traits.drift(k.id * F.size + rank)
+			u, v = u + dx, v + dz
 		end
 		c[i - 2], c[i - 1], c[i] = s, u, v
 		return s, u, v
@@ -397,6 +417,12 @@ function Bugs.posOf(b): Vector3
 		return Vector3.new(x, Surfaces.ground(x, z) + b.y, z)
 	end
 	return Vector3.zero
+end
+
+-- The same, as high as it's flying: where shots leave from and go to. (Blows and blasts go by posOf, so a hero on the
+-- ground still reaches a flyer over their head.)
+function Bugs.aimOf(b): Vector3
+	return Bugs.posOf(b) + Vector3.yAxis * math.max(0, b.live and b.hover or 0)
 end
 
 -- Every living bug: live ones, block members kept as numbers, and regiments' members. Builds a list: for once-a-
@@ -464,6 +490,10 @@ function Bugs.wake(m)
 		local p = Surfaces.frame(s, u, v, 0).Position
 		goLive(m, p.X, p.Z)
 		m.s, m.u, m.v = s, u, v
+	end
+	local t = m.stats.traits
+	if t.fly then -- already up, where the clients drew it (BugView), or on foot
+		m.hover = if k.flies then t.fly + select(2, Traits.drift(k.id * F.size + m.rank)) else nil
 	end
 	m.near, m.lastAttack = nil, 0
 	k.dirty = true
@@ -548,6 +578,8 @@ function Bugs.knock(bug, from: Vector3, dist: number, time: number?)
 		if out.X * out.X + out.Z * out.Z > 0.25 then
 			from = Vector3.new(bug.x - out.X, 0, bug.z - out.Z)
 		end
+	elseif bug.stats.traits.fly and not bug.air then -- knocked out of the sky: it takes off again once it lands
+		h0, bug.hover = bug.hover or 0, nil
 	end
 	local dx, dz = bug.x - from.X, bug.z - from.Z
 	local d = math.sqrt(dx * dx + dz * dz)
@@ -571,8 +603,11 @@ function Bugs.lift(bug, vy: number)
 	if not bug.live or bug.stats.static then
 		return
 	end
-	local air = bug.air
-	bug.air = { vx = 0, vz = 0, vy = vy, h = if air then air.h else 0, bowled = if air then air.bowled else {}, top = if air then air.top else 0 }
+	local air, h0 = bug.air, 0
+	if bug.stats.traits.fly and not air then
+		h0, bug.hover = bug.hover or 0, nil
+	end
+	bug.air = { vx = 0, vz = 0, vy = vy, h = if air then air.h else h0, bowled = if air then air.bowled else {}, top = if air then air.top else h0 }
 end
 
 -- Counter (Kleet, Abilities): by Humanoid, until when the next melee hit is struck back at `mul` its damage. Shots
@@ -854,16 +889,62 @@ local function xyzOf(o): (number?, number?, number?)
 	return nil, nil, nil
 end
 
+-- A sniper's pick (Traits.focus): of the members within reach (r2, squared) of (px, py, pz), the one with the most HP to
+-- its name, the nearest of equals; `near`, at near2, if none is.
+local function toughest(members, px: number, py: number, pz: number, r2: number, near, near2: number): (any, number)
+	local best, best2, most = near, near2, 0
+	for _, m in members do
+		local mx, my, mz
+		if m.hp > 0 and m.stats.hp >= most then
+			mx, my, mz = xyzOf(m)
+		end
+		if mx then
+			local d2 = (px - mx) ^ 2 + (py - (my :: number)) ^ 2 + (pz - (mz :: number)) ^ 2
+			if d2 <= r2 and (m.stats.hp > most or d2 < best2) then
+				best, best2, most = m, d2, m.stats.hp
+			end
+		end
+	end
+	return best, best2
+end
+
+-- How high a live bug flies now (its Traits.fly), or nil for one on foot: as its block does (k.flies). On its own, only a
+-- bomber and an escort of a hero in the air (b.aloft, Abilities) fly.
+local function wingsOf(b): number?
+	local t = b.stats.traits
+	if not t.fly or (b.aloft or 0) > 0 then
+		return t.fly
+	end
+	local up
+	if b.block then
+		up = b.block.flies
+	else
+		up = t.bomber
+	end
+	return if up then t.fly else nil
+end
+
+local CLEAR = 3 -- studs up from which a flyer bumps nobody on the ground, and is Vulnerable
+-- Whether a bug, live or numbers, is in the air on its wings, and so Vulnerable (Traits.exposed).
+function Bugs.aloft(o): boolean
+	if not o.stats.traits.fly then
+		return false
+	elseif o.live then
+		return (o.hover or 0) >= CLEAR
+	end
+	return o.block ~= nil and o.block.flies == true
+end
+
 -- Whether b can land a hit on target from where it stands (section 6): a shot needs a clear line to it, a bite the two
 -- on the same surface or on two linked across an edge.
 local function canHit(b, target, isBug: boolean): boolean
 	if b.stats.ranged then
-		local to = if isBug then Bugs.posOf(target) elseif target.root then target.root.Position else target.pos
-		return Surfaces.clear(Bugs.posOf(b), to)
-	elseif isBug then
+		local to = if isBug then Bugs.aimOf(target) elseif target.root then target.root.Position else target.pos
+		return Surfaces.clear(Bugs.aimOf(b), to)
+	elseif isBug and not wingsOf(b) then
 		return Surfaces.touching(b.s, if target.live then target.s elseif target.block then (Bugs.spot(target.block, target.rank)) else 0)
 	end
-	return true -- a hero or the stash: 3D reach is enough
+	return true -- a hero or the stash, or on the wing: 3D reach is enough
 end
 
 -- Swings landing: a bug's hit lands Config.AttackWindup after it starts its swing (when BugAnim's swing connects).
@@ -914,10 +995,20 @@ RunService.Heartbeat:Connect(function()
 	end
 end)
 
+-- Flyers (Traits.fly).
+local CLIMB = 24 -- studs a second they rise and drop
+local DIVE = 8 -- studs along the ground to its enemy from which one without a gun comes down to fight
+local LOOK = 8 -- studs ahead it looks for a roof to rise over
+local function topAt(x: number, z: number): number -- world height of the highest roof there, or the ground
+	local _, _, _, y = Surfaces.below(x, 1000, z)
+	return math.max(Surfaces.ground(x, z), y)
+end
+
 -- Runs at 10 Hz over every bug, so it's kept lean: no bug scans for targets (its general hands it one, Field.target),
 -- distances are compared squared (no Vector2s), and each owner's hero is looked up once per tick, not once per creep.
 local UPSTAIRS = 5 -- studs over the ground a goal must be for a bug to climb to it rather than walk round
 local stepCount = 0
+local airTurn = {} -- faction -> whether its last block of winged shooters was one that flies: they take turns
 local stepMs = 0 -- smoothed cost of a tick, shown by the stress-test readout
 
 -- Scratch tables kept from tick to tick and cleared, not rebuilt, so a big battle makes less garbage. Each is used
@@ -958,7 +1049,7 @@ function Bugs.step(dt: number, now: number)
 			b.px, b.pz = b.x, b.z
 			-- its feet's world height, for 3D reach (docs/mobility-plan.md section 6)
 			b.py = (if b.s == 0 then Surfaces.ground(b.x, b.z) else Surfaces.frame(b.s, b.u, b.v, 0).Y) + (if b.air then b.air.h else b.hover or 0)
-			if b.s == 0 then -- bugs off the ground bump no one yet (Climb.luau)
+			if b.s == 0 and not (b.stats.traits.fly and (b.hover or 0) >= CLEAR) then -- bugs off the ground bump no one yet (Climb.luau)
 				local h = cellIn(hits, hitPool, cellKey(b.x // HIT, b.z // HIT))
 				h[#h + 1] = b
 			end
@@ -1002,7 +1093,8 @@ function Bugs.step(dt: number, now: number)
 		-- A block of numbers whose members haven't changed keeps its ranks and speed: no pass over them.
 		if k.dirty or k.hasLive then
 			k.dirty = false
-			local live, slowest, any, climbs = {}, math.huge, false, true
+			local live, slowest, any, climbs, flies, bombs = {}, math.huge, false, true, true, true
+			local bearer = nil
 			for _, m in k.members do
 				if m.hp > 0 and m.block == k and (not m.retreat or not m.live) then
 					if m.retreat then
@@ -1010,19 +1102,46 @@ function Bugs.step(dt: number, now: number)
 					end
 					live[#live + 1] = m
 					m.rank = #live
+					if not bearer and BugNet.bears[m.kind] then
+						bearer = m
+					end
 					slowest = math.min(slowest, m.stats.speed)
 					any = any or m.live
 					climbs = climbs and Climb.climbs(m.stats)
+					flies = flies and m.stats.traits.fly ~= nil
+					bombs = bombs and m.stats.traits.bomber == true
 				end
 			end
+			if bearer then -- trades places with whoever has his
+				local from, to = bearer.rank, math.min(k.seat or F.files // 2, #live)
+				local other = live[to]
+				live[from], other.rank = other, from
+				live[to], bearer.rank = bearer, to
+			end
+			k.bearer = bearer
 			k.members = live
 			k.hasLive = any
+			k.winged, k.bombs = flies, bombs -- every member can fly; every one is a bomber
 			k.climbs = climbs -- every member climbs: it may take routes over surfaces (Routes.steer)
 			if #live > 0 then
 				k.speed = slowest * 0.9 -- a little slower, so stragglers catch up
 			end
 		end
 		local live = k.members
+		-- In the air or on foot (Traits): in the air it goes straight, over whatever is in the way.
+		local up = false
+		if k.winged and #live > 0 then
+			if k.ranged and not k.bombs and k.air == nil then
+				airTurn[k.faction] = not airTurn[k.faction]
+				k.air = airTurn[k.faction]
+			end
+			up = k.bombs or (k.ranged and k.air) or (k.leap and not k.retreat) or false
+		end
+		if k.flies and not up and k.s == 0 then -- landing: in its ranks, on open ground
+			k.cx, k.cz = Nav.free(k.cx, k.cz)
+			k.nav = nil
+		end
+		k.flies = up
 		k.marching, k.vx, k.vz = false, 0, 0
 		if #live > 0 then
 			if k.retreat then
@@ -1034,7 +1153,7 @@ function Bugs.step(dt: number, now: number)
 				k.marching = over
 			else
 				local tx, tz = k.tx, k.tz
-				if Nav.blocked(tx, tz) then
+				if not k.flies and Nav.blocked(tx, tz) then
 					tx, tz = Nav.free(tx, tz) -- sent into a wall: to the open ground beside it, so it can arrive
 					if not k.ts then -- (sent onto a roof: it keeps that goal, and walks to beside it first)
 						k.tx, k.tz = tx, tz
@@ -1044,8 +1163,14 @@ function Bugs.step(dt: number, now: number)
 				local d = math.sqrt(dx * dx + dz * dz)
 				k.marching = d > 0.01
 				if d > 0.01 then
-					k.nav = k.nav or {}
-					local nx, nz = Nav.along(k.nav, k.cx, k.cz, tx, tz, k.speed * dt) -- round clumps in its way
+					local nx, nz
+					if k.flies then
+						local a = math.min(1, k.speed * dt / d)
+						nx, nz = k.cx + dx * a, k.cz + dz * a
+					else
+						k.nav = k.nav or {}
+						nx, nz = Nav.along(k.nav, k.cx, k.cz, tx, tz, k.speed * dt) -- round clumps in its way
+					end
 					k.vx, k.vz = (nx - k.cx) / dt, (nz - k.cz) / dt
 					k.cx, k.cz = nx, nz
 				elseif k.retreat then
@@ -1096,6 +1221,7 @@ function Bugs.step(dt: number, now: number)
 			continue
 		end
 		local s = b.stats
+		local wings = wingsOf(b)
 		local px, py, pz = b.px, b.py, b.pz
 		local ownerRoot = ownerRootOf(b.owner)
 		-- Its place in its block's ranks: `files` across, from the front rank back, on the block's surface.
@@ -1135,6 +1261,8 @@ function Bugs.step(dt: number, now: number)
 			-- A bug: that one. No bug scans the area. Distances are 3D (docs/mobility-plan.md section 6).
 			local t = if k then k.target or k.foe else b.foe
 			if t and not t.gone then
+				local far = Traits.exposed(s, if t.members then t.flies else Bugs.aloft(t)) -- a Vulnerable one: seen and shot from further off
+				near2 *= far * far
 				if t.members then
 					for _, m in t.members do
 						if m.hp > 0 then
@@ -1150,6 +1278,9 @@ function Bugs.step(dt: number, now: number)
 								end
 							end
 						end
+					end
+					if s.traits.focus and near then
+						near, near2 = toughest(t.members, px, py, pz, (s.range * far) ^ 2, near, near2)
 					end
 				elseif t.hp > 0 then
 					local mx, my, mz = xyzOf(t)
@@ -1175,6 +1306,7 @@ function Bugs.step(dt: number, now: number)
 				near, b.near = nil, nil -- died since; the next scan finds another
 			end
 		end
+		local far = if near then Traits.exposed(s, Bugs.aloft(near)) else 1
 		if free then
 			-- The hero its general sent it at, if any, and the stash (one point): checked every tick.
 			local ht = heroAt[if k then k.heroT else b.foeHero]
@@ -1199,7 +1331,8 @@ function Bugs.step(dt: number, now: number)
 				end
 			end
 			-- (a wall is always near to a bug on it: an enemy within reach comes before it)
-			if near and ((bestDist > 0 and near2 < bestDist * bestDist) or (best and best.fort and near2 <= s.range * s.range)) then
+			if near and ((bestDist > 0 and near2 < bestDist * bestDist) or (best and best.fort and near2 <= s.range * s.range)
+				or (not best and near2 < (s.aggro * far) ^ 2)) then
 				best, bestDist, bestIsBug = near, math.sqrt(near2), true
 			end
 		end
@@ -1207,10 +1340,13 @@ function Bugs.step(dt: number, now: number)
 		local goal: Vector3? = nil
 		local dmg = s.damage * (b.dmgMul or 1)
 		local reach = s.range * (b.rangeMul or 1)
-		if best and s.ranged then
+		if best and s.ranged and not wings then
 			-- High ground: shooting down reaches further, up to half again from 20 studs above (section 6).
 			local ty = if bestIsBug then select(2, xyzOf(best)) else best.py
 			reach *= 1 + 0.5 * math.min(1, math.max(0, py - (ty or py)) / 20)
+		end
+		if bestIsBug then
+			reach *= far
 		end
 		-- No line to it (a wall between, or on a surface its bite can't reach): close in instead, for a second.
 		local key = if not best or bestIsBug then best elseif best.root then best.root elseif best.fort then "fort" else "stash" -- (hero entries are new each tick)
@@ -1223,6 +1359,12 @@ function Bugs.step(dt: number, now: number)
 				b.lastAttack = now
 				-- Clients start the swing now (BugAnim); the hit lands when the swing connects, Config.AttackWindup later.
 				b.attacks += 1 -- goes out in the next snapshot
+				-- A shocktroop's first blow on each new target (Traits.charge).
+				-- shortcut: only while it's a live bug; far blocks fight by their numbers alone (Blocks.luau).
+				if s.traits.charge and b.charged ~= key then
+					b.charged = key
+					dmg *= s.traits.charge
+				end
 				swingTail += 1
 				swings[swingTail] = { at = os.clock() + Config.AttackWindup, b = b, s = s, target = best, isBug = bestIsBug, dmg = dmg }
 			end
@@ -1241,7 +1383,7 @@ function Bugs.step(dt: number, now: number)
 			-- Waves march on the stash (and creeps off a turtle run to it, Turtles.luau), round clumps, or over them when climbers save time that way (Routes).
 			local climb = Climb.climbs(s) and Routes.toStash(b)
 			over = climb ~= nil and climb ~= false
-			goal = stash and (climb or Nav.toStash(b, stash.pos))
+			goal = stash and (if wings then stash.pos else climb or Nav.toStash(b, stash.pos))
 		elseif b.rally then
 			goal = if b.exact then b.rally else b.rally + slotOffset(b.slot)
 		elseif ownerRoot then
@@ -1249,7 +1391,48 @@ function Bugs.step(dt: number, now: number)
 			goal = Surfaces.over(ownerRoot.CFrame:PointToWorldSpace(slotOffset(b.slot) + Vector3.new(0, 0, ownerRoot.Size.Z / 2)), ownerRoot.Position)
 		end
 
-		local shut = goal ~= nil and b.s == 0 and Nav.blocked(b.x, b.z) -- it doesn't move before the wall rule below asks again
+		if best and s.traits.bomber and not b.hold then
+			-- A bomber never stops over its enemy: on with its block, or round and round above it on its own.
+			local a = now * 1.5 + b.id
+			goal = slot or (if bestIsBug then Bugs.posOf(best) else best.pos) + Vector3.new(math.cos(a), 0, math.sin(a)) * 10
+		end
+		if wings then
+			-- Its height: well over whatever is under it and just ahead; near its enemy, down at that one's level.
+			if not b.top or (b.phase + stepCount) % 2 == 0 then
+				b.top = topAt(b.x, b.z)
+				if goal then
+					local dx, dz = goal.X - b.x, goal.Z - b.z
+					local d = math.sqrt(dx * dx + dz * dz)
+					if d > 1 then
+						local a = math.min(d, LOOK) / d
+						b.top = math.max(b.top, topAt(b.x + dx * a, b.z + dz * a))
+					end
+				end
+			end
+			local _, rise = Traits.drift(if k then k.id * F.size + b.rank else b.id) -- its own height in the swarm
+			local want = b.top + math.max(wings, b.aloft or 0) + rise
+			if best and not s.ranged then -- (shooters stay up, over their own line)
+				local tx, ty, tz
+				if bestIsBug then
+					tx, ty, tz = xyzOf(best)
+					local t = best.stats.traits
+					if t.fly and not t.bomber then
+						ty = (py + (ty or py)) / 2 - Traits.LOW -- they meet halfway, so swarms fight in the air
+					end
+				else
+					tx, ty, tz = best.pos.X, best.py, best.pos.Z
+				end
+				if tx and (tx - px) ^ 2 + ((tz :: number) - pz) ^ 2 < DIVE * DIVE then
+					want = math.max(b.top, ty or b.top) + Traits.LOW
+				end
+			end
+			local up = b.hover or 0
+			b.hover = math.max(0, up + math.clamp(want - Surfaces.ground(b.x, b.z) - up, -CLIMB * dt, CLIMB * dt))
+		elseif s.traits.fly and (b.hover or 0) > 0 then -- landing
+			b.hover = math.max(0, b.hover - CLIMB * dt)
+		end
+
+		local shut = goal ~= nil and b.s == 0 and not wings and Nav.blocked(b.x, b.z) -- it doesn't move before the wall rule below asks again
 		if goal and shut then
 			-- Inside a home (set down there, or shoved in): out to open ground first. The wall rule below only stops
 			-- steps from open ground in, so a bug already inside would walk on through.
@@ -1290,7 +1473,7 @@ function Bugs.step(dt: number, now: number)
 				-- bug shoves light ones out of its way, a light one slides round a heavy one. A hero's share of it
 				-- is moved in the hero pass below. Checked every other tick (opposite the target scan), which is
 				-- enough at a bug's pace to keep them apart.
-				if (b.phase + stepCount) % 2 == 1 then
+				if (b.phase + stepCount) % 2 == 1 and not (wings and b.hover >= CLEAR) then
 					local hx, hz = nx // HIT, nz // HIT
 					for gx = hx - 1, hx + 1 do
 						for gz = hz - 1, hz + 1 do
@@ -1325,7 +1508,7 @@ function Bugs.step(dt: number, now: number)
 				end
 				-- Never from open ground into a wall: a climber whose way is up there (or who finds no way round)
 				-- climbs it, anyone else slides along it on whichever axis is still open, and walks round from now on.
-				if not shut and Nav.blocked(nx, nz) then
+				if not shut and not wings and Nav.blocked(nx, nz) then
 					if not over and not b.roundUntil then
 						b.round, b.roundUntil = {}, now + 1
 					end
@@ -1411,7 +1594,7 @@ function Bugs.step(dt: number, now: number)
 				corpses[#corpses + 1] = b
 			else
 				if b.killed then
-					Fx.puff(Bugs.posOf(b), b.color)
+					Fx.puff(Bugs.aimOf(b), b.color)
 				end
 				Bugs.byId[b.id] = nil
 				table.insert(dead, b.id)
@@ -1434,6 +1617,7 @@ end
 -- Shots (Config.Enemies' shell, shellSpeed, splash, lob): a shot flies to where its target stood when it was fired
 -- and lands after its flight; a hero who has moved off that spot by then dodges it. Its shell knocks back and
 -- staggers what it hits, by weight (Rules.knockback, Rules.stagger); heavy ones shake screens and leave craters.
+-- miss (optional): what goes off on the ground when the shot hits nothing, a shell as these; bugs dodge such a shot as heroes do.
 local SHAKE_SHELL, CRATER_SHELL = 5, 8
 local DODGE = 0.5 -- studs of slack around a hero a direct shot was aimed at
 local DIRT = Color3.fromRGB(90, 70, 50)
@@ -1441,7 +1625,7 @@ local BLAST = Color3.fromRGB(255, 140, 40)
 
 local function impact(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean)
 	local splash = s.splash or 0
-	local now = os.clock()
+	local now, missed = os.clock(), false
 	local function hitBug(o)
 		Bugs.hit(o, s.damage, s.ap, if splash > 0 then aim else from, s.shell)
 		local t = Rules.stagger(s.shell, o.stats.mass)
@@ -1480,8 +1664,17 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 	if splash > 0 then
 		-- shortcut: a splash walks every bug; give it the step's grid if artillery gets common.
 		for _, o in Bugs.list do
-			if o.hp > 0 and o.faction ~= faction and near(Bugs.posOf(o), splash + o.radius) then
-				hitBug(o)
+			if o.hp > 0 and o.faction ~= faction then
+				local x, z = o.x, o.z -- what posOf gives on the ground, without working out its height
+				if o.s ~= 0 then
+					local p = Bugs.posOf(o)
+					x, z = p.X, p.Z
+				end
+				local dx, dz, r = x - aim.X, z - aim.Z, splash + o.radius
+				local up = o.stats.traits.fly and (o.hover or 0) or 0
+				if dx * dx + dz * dz <= r * r and (up < CLEAR or math.abs(Bugs.aimOf(o).Y - aim.Y) <= r) then -- (a blast on the ground doesn't reach a flyer high over it)
+					hitBug(o)
+				end
 			end
 		end
 		if faction ~= ALLY then
@@ -1498,17 +1691,24 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 		Fx.puff(aim, DIRT)
 	elseif isBug then
 		-- Bugs don't dodge: a marching block would sidestep most shots by accident. Heroes do (below).
-		if target.hp > 0 then
+		if target.hp > 0 and not (s.miss and not near(Bugs.posOf(target), target.radius + DODGE)) then
 			hitBug(target)
+		else
+			missed = true
 		end
 	elseif not target then
-		-- a hero's shot at empty ground: a miss
+		missed = true -- a hero's shot at empty ground
 	elseif target.hum then
 		if target.root.Parent and near(target.root.Position, target.hit + DODGE) then
 			hitHero(target.hum, target.hero)
+		else
+			missed = true
 		end
 	elseif target.stash then
 		Bugs.onStashHit(s.damage)
+	end
+	if missed and s.miss then
+		impact(s.miss, faction, from, Vector3.new(aim.X, Surfaces.ground(aim.X, aim.Z) + 0.3, aim.Z), nil, false)
 	end
 	if s.shell >= SHAKE_SHELL then
 		impactRemote:FireAllClients(aim, s.shell)
@@ -1529,6 +1729,8 @@ function Bugs.shoot(s, faction: string, from: Vector3, aim: Vector3, target, isB
 		local ground = Vector3.new(aim.X, Surfaces.ground(aim.X, aim.Z) + 0.3, aim.Z)
 		Fx.lob(from, ground, time, s.color or DIRT)
 		Fx.mark(ground, s.splash or 1, time) -- where it'll land, so it can be dodged
+	elseif s.bolt then
+		Fx.bolt(from, aim, s.color) -- lightning
 	else
 		Fx.tracer(from, aim, s.color or Color3.fromRGB(255, 220, 120), s.shellSpeed) -- color: Dalgo's fireballs
 	end
@@ -1537,13 +1739,13 @@ end
 
 -- A bug's shot at what it's fighting.
 function Bugs.fire(b, target, isBug: boolean)
-	local aim = if isBug then Bugs.posOf(target) elseif target.root then target.root.Position else target.pos
+	local aim = if isBug then Bugs.aimOf(target) elseif target.root then target.root.Position else target.pos
 	local s = b.stats
 	if b.dmgMul then -- We Hold Here
 		s = table.clone(s)
 		s.damage *= b.dmgMul
 	end
-	Bugs.shoot(s, b.faction, Bugs.posOf(b), aim, target, isBug)
+	Bugs.shoot(s, b.faction, Bugs.aimOf(b), aim, target, isBug)
 end
 
 -- The band 2 budget (10 Hz records), shared out once a second: each player gets min(their Nearby detail, an even
@@ -1591,21 +1793,32 @@ local function blockRecord(k)
 			if kind == 0 then
 				kind = m.kind
 			elseif m.kind ~= kind then
-				kind2 = m.kind
-				break
+				if BugNet.bears[kind] then
+					kind, kind2 = m.kind, kind
+				elseif kind2 == 0 or BugNet.bears[m.kind] then
+					kind2 = m.kind
+				end
+				if BugNet.bears[kind2] then -- clients draw one of him, with the flag
+					break
+				end
 			end
+		end
+		if kind2 == 0 and BugNet.bears[kind] then -- he's the last of it
+			kind2 = kind
 		end
 		kc = { list = k.members, n = #k.members, kind = kind, kind2 = kind2 }
 		k.kinds = kc
 	end
 	local kind, kind2 = kc.kind, kc.kind2
+	local bearer = k.bearer
 	-- off the ground: its spot and facing on its surface, as live bugs' records (BugNet); vx, vz are along it then too
 	local on = k.s ~= 0
 	local facing = (if on then math.atan2(k.ufx, k.ufz) else math.atan2(k.fx, k.fz)) % (2 * math.pi)
 	return {
 		id = k.id, ally = k.faction == ALLY, alive = #k.members, kind = kind, kind2 = kind2,
+		flag = if bearer and bearer.hp > 0 and bearer.block == k then bearer.rank else 0,
 		x = if on then k.u else k.cx, z = if on then k.v else k.cz, s = k.s,
-		vx = k.vx, vz = k.vz, facing = facing, state = blockState(k),
+		vx = k.vx, vz = k.vz, facing = facing, state = blockState(k), aloft = k.flies == true,
 		-- what changes count: velocity and facing as the network rounds them
 		qvx = math.round(k.vx * 4), qvz = math.round(k.vz * 4), qf = math.round(facing / (2 * math.pi) * 256) % 256,
 	}
@@ -1773,7 +1986,7 @@ function Bugs.send(dead: { number })
 				if last then
 					local age = now - last.t
 					-- (a new surface counts: the one event a march over surfaces needs per portal, section 8)
-					local changed = r.qvx ~= last.qvx or r.qvz ~= last.qvz or r.qf ~= last.qf or r.state ~= last.state or r.kind ~= last.kind or r.s ~= last.s
+					local changed = r.qvx ~= last.qvx or r.qvz ~= last.qvz or r.qf ~= last.qf or r.state ~= last.state or r.aloft ~= last.aloft or r.kind ~= last.kind or r.flag ~= last.flag or r.s ~= last.s
 					local dx, dz = k.cx - fx, k.cz - fz
 					if dx * dx + dz * dz < BLOCK_NEAR * BLOCK_NEAR then
 						send = changed or r.alive ~= last.alive or age >= 2
@@ -1785,7 +1998,7 @@ function Bugs.send(dead: { number })
 					r = table.clone(r) -- this player's own: its t and full are set below
 					-- Short record if the client already has this block's facing, state and kinds; a full one at
 					-- least every 30 s, so a client that missed one catches up.
-					if last and r.s == last.s and r.qf == last.qf and r.state == last.state and r.kind == last.kind and r.kind2 == last.kind2 and now - last.full < 30 then
+					if last and r.s == last.s and r.qf == last.qf and r.state == last.state and r.aloft == last.aloft and r.kind == last.kind and r.kind2 == last.kind2 and r.flag == last.flag and now - last.full < 30 then
 						p.moved[#p.moved + 1] = r
 						r.full = last.full
 					else

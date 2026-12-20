@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Surfaces bugs can stand on (docs/mobility-plan.md sections 1 and 10, step 1): made from the map once when it loads,
 -- on the server and on every client alike from the server's list of part boxes (Surfaces.pack, ~60 bytes a part,
 -- sent once on join), so both agree on every surface's id without sending the surfaces.
@@ -94,6 +96,15 @@ function Surfaces.height(s, u: number, v: number): number
 		+ (buffer.readf32(h, k + down) * (1 - a) + buffer.readf32(h, k + down + right) * a) * b
 end
 
+-- World (x, z) as u, v on the ground s. Nearly every map's Ground is unturned (`square`, set in build): then it's a subtraction.
+local function groundUV(s, x: number, z: number): (number, number)
+	if s.square then
+		return x - s.x0, z - s.z0
+	end
+	local l = s.cf:PointToObjectSpace(Vector3.new(x, s.cf.Y, z))
+	return l.X, l.Z
+end
+
 -- The ground's world height at world (x, z): y = 0 with no surfaces made yet.
 function Surfaces.ground(x: number, z: number): number
 	local s = Surfaces.list[1]
@@ -102,8 +113,8 @@ function Surfaces.ground(x: number, z: number): number
 	elseif not s.heights then
 		return s.cf.Y
 	end
-	local l = s.cf:PointToObjectSpace(Vector3.new(x, s.cf.Y, z))
-	return s.cf.Y + Surfaces.height(s, l.X, l.Z)
+	local u, v = groundUV(s, x, z)
+	return s.cf.Y + Surfaces.height(s, u, v)
 end
 
 -- World point p, as high over its own ground as `from` is over the ground there: a spot in a formation spread from a
@@ -140,10 +151,25 @@ function Surfaces.frame(id: number, x: number, z: number, h: number): CFrame
 	elseif not s.heights then
 		return CFrame.new(x, s.cf.Y + h, z)
 	end
-	local l = s.cf:PointToObjectSpace(Vector3.new(x, s.cf.Y, z))
-	local n = Surfaces.normal(s, l.X, l.Z)
+	local u, v = groundUV(s, x, z)
+	local n = Surfaces.normal(s, u, v)
 	local along = (Vector3.xAxis - n * n.X).Unit
-	return CFrame.fromMatrix(Vector3.new(x, s.cf.Y + Surfaces.height(s, l.X, l.Z), z) + n * h, along, n)
+	return CFrame.fromMatrix(Vector3.new(x, s.cf.Y + Surfaces.height(s, u, v), z) + n * h, along, n)
+end
+
+-- Surfaces.frame's Position, without working out which way it's turned.
+function Surfaces.stand(id: number, x: number, z: number, h: number): Vector3
+	local s = Surfaces.list[id] or Surfaces.list[1]
+	if not s then
+		return Vector3.new(x, h, z)
+	elseif s.kind ~= Surfaces.GROUND then
+		return s.cf:PointToWorldSpace(Vector3.new(x, h, z))
+	elseif not s.heights then
+		return Vector3.new(x, s.cf.Y + h, z)
+	end
+	local u, v = groundUV(s, x, z)
+	local at = Vector3.new(x, s.cf.Y + Surfaces.height(s, u, v), z)
+	return if h == 0 then at else at + Surfaces.normal(s, u, v) * h
 end
 
 -- Squared distance from (u, v) to a link's stretch, and the nearest point on it.
@@ -392,6 +418,7 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 	if ground then
 		local top = ground.cf * CFrame.new(-ground.size.X / 2, ground.size.Y / 2, -ground.size.Z / 2)
 		local g = newSurface(Surfaces.GROUND, top, ground.size.X, ground.size.Z, GROUND_CELL)
+		g.square, g.x0, g.z0 = top.Rotation == CFrame.identity, top.X, top.Z
 		if typeof(sample) == "buffer" then
 			g.heights = sample -- the server's heights, as sent to a client
 		elseif sample then
@@ -756,8 +783,8 @@ function Surfaces.open(x: number, z: number): (number, number)
 	if not g or g.kind ~= Surfaces.GROUND then
 		return x, z
 	end
-	local l = g.cf:PointToObjectSpace(Vector3.new(x, g.cf.Y, z))
-	local gi, gj = math.clamp(l.X // g.cu, 0, g.nu - 1), math.clamp(l.Z // g.cv, 0, g.nv - 1)
+	local lu, lv = groundUV(g, x, z)
+	local gi, gj = math.clamp(lu // g.cu, 0, g.nu - 1), math.clamp(lv // g.cv, 0, g.nv - 1)
 	if buffer.readu8(g.cells, gj * g.nu + gi) == 0 or not shut(g, gi, gj) then
 		return x, z
 	end
@@ -768,9 +795,9 @@ function Surfaces.open(x: number, z: number): (number, number)
 				if math.max(math.abs(i - gi), math.abs(j - gj)) == r and i >= 0 and j >= 0 and i < g.nu and j < g.nv
 					and not shut(g, i, j) then
 					-- the point of that cell nearest (x, z), half a stud in from its sides
-					local pu = math.clamp(l.X, i * g.cu + 0.5, (i + 1) * g.cu - 0.5)
-					local pv = math.clamp(l.Z, j * g.cv + 0.5, (j + 1) * g.cv - 0.5)
-					local d = (pu - l.X) ^ 2 + (pv - l.Z) ^ 2
+					local pu = math.clamp(lu, i * g.cu + 0.5, (i + 1) * g.cu - 0.5)
+					local pv = math.clamp(lv, j * g.cv + 0.5, (j + 1) * g.cv - 0.5)
+					local d = (pu - lu) ^ 2 + (pv - lv) ^ 2
 					if d < bestD then
 						bu, bv, bestD = pu, pv, d
 					end
@@ -987,6 +1014,15 @@ do
 	assert(linksTo(wire, pole) and linksTo(pole, wire), "the wire's far end and the pole's top link both ways")
 	assert(linksTo(pole, Surfaces.list[1]) and linksTo(Surfaces.list[1], pole), "the pole's foot and the ground link both ways")
 	assert(#wire.links == 2 and #pole.links == 2, "wires link only at their ends")
+	-- On a slope, turned or not: the same ground and the same spot, quick way or not.
+	for _, turn in { CFrame.identity, CFrame.Angles(0, 0.5, 0) } do
+		Surfaces.build({}, { cf = CFrame.new(3, -0.5, -2) * turn, size = Vector3.new(40, 1, 40) }, false, function(x, z)
+			return x * 0.3 + z * 0.1
+		end)
+		assert(Surfaces.list[1].square == (turn == CFrame.identity), "square: an unturned ground only")
+		assert(math.abs(Surfaces.ground(5, 1) - 1.6) < 0.01, "the slope's height")
+		assert((Surfaces.stand(0, 5, 1, 2) - Surfaces.frame(0, 5, 1, 2).Position).Magnitude < 1e-3, "stand: where frame stands")
+	end
 	Surfaces.list = {}
 	assert(Surfaces.frame(0, 1, 2, 3) == CFrame.new(1, 3, 2), "no surfaces: the flat world")
 end

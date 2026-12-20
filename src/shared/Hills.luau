@@ -1,5 +1,5 @@
 -- A map's hills: a StringValue named Hills in it, beside its Ground part, which is then only the map's size and colour
--- (unseen, and nothing lands on it). World.luau paints them as Terrain when the map loads; what bugs stand on
+-- (unseen, and nothing lands on it). Its Road parts are only guides: roads are drawn into the Terrain along them. World.luau paints them as Terrain when the map loads; what bugs stand on
 -- (Surfaces.luau) and where they can walk (Nav.luau) read the same numbers.
 -- The value: "cell nu nv heights": a height every `cell` studs, nu by nv from the Ground's -x -z corner, a character each:
 -- its byte less BYTE is half studs over the Ground's top.
@@ -13,6 +13,11 @@ local CHUNK = 64 -- voxels painted at once, each way
 local PASSES = 2 -- times it's painted, each measured to set the next right
 local PATIENCE = 5 -- seconds to wait for painted Terrain to take raycasts
 local DEEP = 8 -- studs of ground under the lowest of a chunk
+-- The ground round homes: a stone foundation showing SLAB_OUT studs past their walls, then earth worn bare by feet, its
+-- edge wandering RAGGED studs either way of WORN_OUT.
+local SLAB, SLAB_COLOR, SLAB_OUT = Enum.Material.Limestone, Color3.fromRGB(158, 148, 132), 2
+local WORN, WORN_COLOR, WORN_OUT, RAGGED = Enum.Material.Mud, Color3.fromRGB(150, 120, 86), 12, 5
+local ROAD_OUT = 1 -- studs a road is widened each side, so the thinnest still joins up from voxel to voxel
 
 -- The hills' height at world (x, z), in world studs. top: the middle of the Ground's top.
 function Hills.read(text: string, top: Vector3): (number, number) -> number
@@ -41,7 +46,53 @@ function Hills.of(map: Instance): ((number, number) -> number)?
 	return Hills.read(value.Value, ground.Position + Vector3.new(0, ground.Size.Y / 2, 0))
 end
 
--- Paints a map's hills as Terrain, in its Ground's material and colour, in place of any there. Returns how far over
+-- How far world (x, z) is from a part seen from above, in studs; 0 or less under it. Roads' joints are cylinders on end.
+local function away(p: BasePart, x: number, z: number): number
+	if p:IsA("Part") and p.Shape == Enum.PartType.Cylinder then
+		return math.sqrt((x - p.Position.X) ^ 2 + (z - p.Position.Z) ^ 2) - p.Size.Z / 2
+	end
+	local o = p.CFrame:PointToObjectSpace(Vector3.new(x, p.Position.Y, z))
+	local dx, dz = math.max(0, math.abs(o.X) - p.Size.X / 2), math.max(0, math.abs(o.Z) - p.Size.Z / 2)
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+-- What covers the ground in place of its own material, by column (numbered as in Hills.paint), and those materials'
+-- colours: roads along the map's Road parts, in their material, and foundations and worn earth round its Home parts.
+local function cover(map: Instance, x0: number, x1: number, z0: number, z1: number): ({ [number]: Enum.Material }, { [Enum.Material]: Color3 })
+	local base = (map:FindFirstChild("Ground") :: BasePart).Material
+	local at, colors = {}, { [SLAB] = SLAB_COLOR, [WORN] = WORN_COLOR }
+	local roads, homes = {}, {}
+	for _, p in map:GetDescendants() do
+		if p:IsA("BasePart") and (p.Name == "Road" or p.Name == "Home") then
+			table.insert(if p.Name == "Road" then roads else homes, p)
+		end
+	end
+	local function lay(parts: { BasePart }, out: number, ragged: number, material: Enum.Material?)
+		for _, p in parts do
+			local m = material or p.Material
+			if m == base then -- Terrain has one colour per material, so the road's would go on all the ground
+				m = WORN
+			end
+			colors[m] = colors[m] or p.Color
+			local reach = p.Size.Magnitude / 2 + out + ragged
+			for i = math.max(x0, (p.Position.X - reach) // RES), math.min(x1 - 1, (p.Position.X + reach) // RES) do
+				for k = math.max(z0, (p.Position.Z - reach) // RES), math.min(z1 - 1, (p.Position.Z + reach) // RES) do
+					local x, z = (i + 0.5) * RES, (k + 0.5) * RES
+					if away(p, x, z) <= out + math.clamp(math.noise(x / 13, z / 13) * 2, -1, 1) * ragged then
+						at[(i - x0) * (z1 - z0) + k - z0 + 1] = m
+					end
+				end
+			end
+		end
+	end
+	lay(homes, WORN_OUT, RAGGED, WORN)
+	lay(roads, ROAD_OUT, 0)
+	lay(homes, SLAB_OUT, 0, SLAB)
+	return at, colors
+end
+
+-- Paints a map's hills as Terrain, in its Ground's material and colour with its roads and the ground round its homes
+-- drawn in (cover), in place of any there. Returns how far over
 -- the hills its surface came out, in studs: on average, and the worst; and how many of the columns it checked couldn't be
 -- measured. Yields.
 function Hills.paint(map: Instance): (number, number, number)
@@ -56,6 +107,10 @@ function Hills.paint(map: Instance): (number, number, number)
 	params.FilterDescendantsInstances = { terrain }
 	local nz0 = z1 - z0
 	local columns = (x1 - x0) * nz0
+	local covered, colors = cover(map, x0, x1, z0, z1)
+	for m, color in colors do
+		terrain:SetMaterialColor(m, color)
+	end
 	-- How far the Terrain's surface stands over the hills in column k (from 1); nil if there's none to hit.
 	local function off(k: number): number?
 		local x, z = (x0 + (k - 1) // nz0 + 0.5) * RES, (z0 + (k - 1) % nz0 + 0.5) * RES
@@ -127,7 +182,7 @@ function Hills.paint(map: Instance): (number, number, number)
 						for k = 1, nz do
 							local full = math.clamp((tops[i][k] - foot) / RES, 0, 1)
 							if full > 0 then
-								m[k], f[k] = ground.Material, full
+								m[k], f[k] = covered[(cx + i - 1 - x0) * nz0 + cz + k - z0] or ground.Material, full
 							end
 						end
 						ms[j], fs[j] = m, f
@@ -153,6 +208,21 @@ end
 do -- self-check: a 3 by 2 grid, 10 studs a cell, round (100, 0)
 	local h = Hills.read("10 3 2 #%##-#", Vector3.new(100, 5, 0)) -- 0 1 0 / 0 5 0
 	assert(h(100, -5) == 6 and h(100, 5) == 10 and h(90, 5) == 5, "Hills: the grid's own points")
+	local map = Instance.new("Model")
+	local function part(name: string, at: Vector3, size: Vector3, material: Enum.Material)
+		local p = Instance.new("Part")
+		p.Name, p.Size, p.Position, p.Material, p.Parent = name, size, at, material, map
+	end
+	part("Ground", Vector3.zero, Vector3.new(160, 2, 160), Enum.Material.Grass)
+	part("Road", Vector3.new(-40, 0, 0), Vector3.new(8, 0.2, 100), Enum.Material.Cobblestone)
+	part("Home", Vector3.new(42, 5, 2), Vector3.new(8, 10, 8), Enum.Material.Brick)
+	local at = cover(map, -20, 20, -20, 20)
+	local function on(x: number, z: number): Enum.Material? -- what covers world (x, z)
+		return at[(x // RES + 20) * 40 + z // RES + 21]
+	end
+	assert(on(-42, 2) == Enum.Material.Cobblestone and not on(-42, 62) and not on(2, 2), "Hills: a road along its guide only")
+	assert(on(42, 2) == SLAB and on(46, 2) == SLAB and on(50, 2) == WORN and not on(78, 2), "Hills: a foundation, then worn earth, then none")
+	map:Destroy()
 	assert(h(95, -5) == 5.5 and h(100, 0) == 8 and h(500, 500) == 5, "Hills: eased between them, the edge's height past it")
 end
 

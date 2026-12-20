@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Generals and their line of blocks, cut down from Rafasconquest's land battles (BattlePlan and FieldBattle there).
 -- An army fights as a line of blocks (Bugs.newBlock, Config.Field): one block per file at the front, the rest queued
 -- behind their file, shooters between the two. Once a second its general:
@@ -17,17 +19,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Bugs = require(script.Parent.Bugs)
+local Mass = require(script.Parent.Mass)
 local Nav = require(script.Parent.Nav)
 local Tactics = require(script.Parent.Tactics)
+local Traits = require(ReplicatedStorage.Shared.Traits)
 
 local F = Config.Field
 local ALLY = Config.AllyFaction
 local THINK = 1 -- seconds between a general's orders
 local SIGHT = 40 -- studs per cell of the enemy grid; a front block sees enemies in its 3x3 cells
-local GIRTH = 0 -- the widest unit's (the War Turtle's): how much further off its middle can be than its edge
-for _, e in Config.Enemies do
-	GIRTH = math.max(GIRTH, e.girth or 0)
-end
+local SORTIE = 300 -- studs from a bombing block that it goes for an enemy block (flankers: Tactics.FLANK)
 local ARRIVED = 4 -- a block this close to where it was sent is in place
 local ROW = F.size / F.files * F.spacing -- a block's depth: how far apart a mass's blocks queue
 local PITCH = (F.files - 1) * F.spacing + F.gap -- from one file's centre to the next
@@ -54,7 +55,7 @@ Field.absorb = function(_file, _block) end
 -- A new army facing (fx, fz), toward the enemy. general: a bug that commands it (or nil). wings: { { at = Vector3
 -- (its muster point and where its files start), goal = Vector3 (where it marches while it sees no enemy), files } }.
 function Field.army(faction: string, general, fx: number, fz: number, wings)
-	local army = { faction = faction, general = general, fx = fx, fz = fz, wings = {}, files = {}, routed = false }
+	local army = { faction = faction, general = general, fx = fx, fz = fz, wings = {}, files = {}, routed = false, sorties = { flank = {}, bomber = {} } }
 	for w, wing in wings do
 		army.wings[w] = { at = wing.at, goal = wing.goal }
 		local behind = wing.at - Vector3.new(fx, 0, fz) * F.lineGap
@@ -76,7 +77,8 @@ end
 local function release(army, w: number, kind: string)
 	local wing = army.wings[w]
 	local block = wing.forming[kind]
-	block.forming, block.started, block.ranged = nil, #block.members, kind == "ranged"
+	block.forming, block.started = nil, #block.members
+	Traits.mark(block, kind)
 	wing.forming[kind] = newForming(army, Vector3.new(block.cx, 0, block.cz))
 	Field.file(army, w, block)
 end
@@ -85,6 +87,12 @@ end
 -- one with no front, else the shortest queue). A wing that's a regiment takes it in (Field.absorb).
 function Field.file(army, w: number, block)
 	block.army, block.forming = army, nil
+	local out = army.sorties[block.line]
+	if out then -- never in the line: they go round it or over it (sorties, below)
+		block.wing = w
+		table.insert(out, block)
+		return
+	end
 	local best, bestN = nil, math.huge
 	for _, file in army.files do
 		if file.wing == w then
@@ -98,13 +106,20 @@ function Field.file(army, w: number, block)
 		Field.absorb(best, block)
 		return
 	end
-	table.insert(if block.ranged then best.shooters else best.queue, block)
+	local list = if block.ranged then best.shooters else best.queue
+	table.insert(list, if block.line == "shock" then 1 else #list + 1, block) -- shocktroops are next into the line
 end
 
 -- Adds a new bug to wing w's forming block.
 function Field.enlist(army, w: number, bug)
-	local kind = if bug.stats.ranged then "ranged" else "melee"
-	local block = army.wings[w].forming[kind]
+	-- By its line (Traits), but armored troops fall in with the rest here: an attacking army has no alley to hold.
+	local kind = bug.stats.traits.line
+	if kind == "shield" then
+		kind = if bug.stats.ranged then "ranged" else "melee"
+	end
+	local forming = army.wings[w].forming
+	forming[kind] = forming[kind] or newForming(army, army.wings[w].at)
+	local block = forming[kind]
 	Bugs.join(block, bug)
 	bug.army, bug.muster = army, army.wings[w].at
 	if #block.members >= F.size then
@@ -156,6 +171,14 @@ local function prune(list)
 	return out
 end
 
+-- The i-th block of a file's queue takes its front's place in the line, and the front goes to the back.
+local function swapFront(file, i: number)
+	local front, k = file.front, table.remove(file.queue, i)
+	table.insert(file.queue, front)
+	k.tx, k.tz, k.fx, k.fz = front.tx, front.tz, front.fx, front.fz
+	file.front = k
+end
+
 -- A worn front block swaps with the first fit block of its file's queue, which walks up to its place in the line.
 local function relieve(file)
 	local front = file.front
@@ -164,13 +187,37 @@ local function relieve(file)
 	end
 	for i, k in file.queue do
 		if #k.members >= k.started * F.fit then
-			table.remove(file.queue, i)
-			table.insert(file.queue, front)
-			k.tx, k.tz, k.fx, k.fz = front.tx, front.tz, front.fx, front.fz
-			file.front = k
+			swapFront(file, i)
 			return
 		end
 	end
+end
+
+-- Keeps a file's flagbearers at the middles of its big blocks: out of the front if a fit block can take it, then that
+-- deep in the queue (the shooters stand between the two).
+local function centreFlags(file)
+	if Mass.bears(file.front) then
+		for i, k in file.queue do
+			if not Mass.bears(k) and #k.members >= k.started * F.fit then
+				swapFront(file, i)
+				break
+			end
+		end
+	end
+	local bearing, rest = {}, {}
+	for _, k in file.queue do
+		table.insert(if Mass.bears(k) then bearing else rest, k)
+	end
+	if #bearing == 0 then
+		return
+	end
+	local ahead = 1 + #file.shooters
+	local rows, at = Mass.middles(ahead + #file.queue), 0
+	for j, k in bearing do
+		at = math.clamp((rows[j] or math.huge) - ahead, at + 1, #rest + 1)
+		table.insert(rest, at, k)
+	end
+	file.queue = rest
 end
 
 -- Living hostile bugs by faction, in cells of SIGHT, as flat {x, z, x, z, ...} lists; heroes count as Telhi.
@@ -319,7 +366,7 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 	front.fx, front.fz = hx, hz
 	if step > 0 then
 		local px, pz = front.tx + sx * step, front.tz + sz * step
-		if not Nav.clear(front.tx, front.tz, px, pz) then
+		if not front.flies and not Nav.clear(front.tx, front.tz, px, pz) then
 			-- A clump in the way: the same step along the way round it, toward what it's marching on.
 			tx, tz = Nav.free(tx, tz)
 			front.plan = front.plan or {}
@@ -459,14 +506,24 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 			file.front = table.remove(file.queue, 1) or table.remove(file.shooters, 1)
 			if file.front then
 				file.front.tx, file.front.tz = file.x, file.z
+				file.front.air = false -- shooters on the wing land: nobody is left in front for them to fly over
 			end
 		end
 		if file.front then
 			relieve(file)
+			centreFlags(file)
 		end
 	end
 	local groups = masses(army)
 	for _, files in groups do
+		for i, file in files do
+			if file.front then
+				Bugs.seat(file.front, i, #files)
+			end
+			for _, k in file.queue do
+				Bugs.seat(k, i, #files)
+			end
+		end
 		march(army, files, grids, hostileBlocks, heroes)
 	end
 	for _, file in army.files do
@@ -476,9 +533,15 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 			file.x, file.z = front.tx, front.tz
 			cx, cz, n = cx + front.tx, cz + front.tz, n + 1
 			local back = 0
+			local over = 0
 			for _, k in file.shooters do
-				back += F.shootBack
-				place(k, front, back)
+				if k.air then -- on the wing (Bugs.step): over the line, shooting at the enemy's front
+					place(k, front, over)
+					over += ROW
+				else
+					back += F.shootBack
+					place(k, front, back)
+				end
 			end
 			for _, k in file.queue do
 				back += if close then ROW else F.lineGap
@@ -497,6 +560,31 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 			x, z = x - army.fx * 10, z - army.fz * 10
 		end
 		g.post = Vector3.new(x, 0, z)
+	end
+end
+
+-- An army's flankers and bombers: each block out after the enemy, or behind its wing's line while there's none in reach.
+local function sorties(army)
+	for kind, list in army.sorties do
+		army.sorties[kind] = prune(list)
+		for _, k in army.sorties[kind] do
+			if k.retreat or Tactics.sortie(k, SORTIE) then
+				continue
+			end
+			local front, far = nil, false
+			for _, file in army.files do
+				if file.wing == k.wing then
+					front = front or file.front
+					far = far or file.regiment ~= nil
+				end
+			end
+			if front then
+				place(k, front, F.shootBack * 2)
+			elseif not far then -- the line has fallen: on to where it was going
+				local goal = army.wings[k.wing].goal
+				k.tx, k.tz = goal.X, goal.Z
+			end
+		end
 	end
 end
 
@@ -598,11 +686,16 @@ local function strength(k): number
 	return #k.members * (if m then m.stats.damage / m.stats.attackCooldown else 0)
 end
 
+-- Shooters see enemies in the air from further (Traits.exposed), and those on the wing themselves take the nearest: the
+-- enemy's front line. Blocks with no guns leave enemies in the air alone.
 local function pickTarget(k, cells, heroCells, load, looseCells)
 	local lead = k.members[1]
+	local guns = lead ~= nil and lead.stats.ranged == true
 	local range = if k.ranged and lead then lead.stats.range + F.files * F.spacing / 2 else nil
 	local reach = range or REACH
 	local reach2 = reach * reach
+	local far = if range then lead.stats.range * Traits.exposed(lead.stats, true) + F.files * F.spacing / 2 else reach
+	local far2 = far * far
 	local inLane, laneAhead = nil, math.huge
 	local near, nearD2 = nil, reach2
 	local strong, strongest = nil, 0
@@ -614,7 +707,10 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 		local ox, oz = ex - k.cx, ez - k.cz
 		local d2 = ox * ox + oz * oz
 		if range then
-			if d2 < reach2 and str > strongest then
+			if k.air then
+				str = 1 / (1 + d2)
+			end
+			if d2 < (if e.flies then far2 else reach2) and str > strongest then
 				strong, strongest = e, str
 			end
 		else
@@ -627,12 +723,12 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 			end
 		end
 	end
-	local cx, cz, span = k.cx // SIGHT, k.cz // SIGHT, math.ceil(reach / SIGHT)
+	local cx, cz, span = k.cx // SIGHT, k.cz // SIGHT, math.ceil(far / SIGHT)
 	for gx = cx - span, cx + span do
 		for gz = cz - span, cz + span do
 			local key = gx * 100003 + gz
 			for _, e in cells[key] or EMPTY do
-				if e.faction ~= k.faction and not e.gone and #e.members > 0 then
+				if e.faction ~= k.faction and not e.gone and #e.members > 0 and (guns or not e.flies) then
 					consider(e, e.cx, e.cz, if range then strength(e) else 0)
 				end
 			end
@@ -650,7 +746,7 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 					if e.bug.faction ~= k.faction then
 						local ox, oz = e.x - k.cx, e.z - k.cz
 						local d2 = Rules.edge2(ox * ox + oz * oz, e.bug.stats)
-						if d2 < looseD2 then
+						if d2 < (if not loose and range and Bugs.aloft(e.bug) then far2 else looseD2) then
 							loose, looseD2 = e.bug, d2
 						end
 						-- (only a block with live bugs: numbers fight blocks, never a lone bug, Blocks.luau)
@@ -678,8 +774,11 @@ end
 
 -- A loose bug's target (a hero's creep, a stash-runner, a general): the nearest enemy block, loose bug or hero within
 -- its aggro, plus how far it walks in a second. Returns a block, a bug, or a hero point (has `root`).
-local function pickLoose(b, cells, looseCells, heroCells)
+-- girth: the widest of those loose bugs' (a War Turtle's; 0 with none about): how much further off its middle can be than its edge.
+-- air: any of them is in the air. One of those counts as Traits.exposed times nearer to a shooter, and a block of them not at all to a blade.
+local function pickLoose(b, cells, looseCells, heroCells, girth: number, air: boolean?)
 	local s = b.stats
+	local see = Traits.exposed(s, air)
 	local px, pz = b.x, b.z
 	local r = s.aggro + s.speed * THINK
 	local best, bestD2 = nil, r * r
@@ -689,28 +788,42 @@ local function pickLoose(b, cells, looseCells, heroCells)
 		if e.stats then
 			d2 = Rules.edge2(d2, e.stats)
 		end
+		if air and (e.flies or (e.stats and Bugs.aloft(e))) then
+			if e.flies and not s.ranged then
+				return
+			end
+			d2 /= Traits.exposed(s, true) ^ 2
+		end
 		if d2 < bestD2 then
 			best, bestD2 = e, d2
 		end
 	end
-	local cx, cz, span = px // SIGHT, pz // SIGHT, math.ceil((r + GIRTH) / SIGHT)
+	local function visit(key: number)
+		for _, e in cells[key] or EMPTY do
+			if e.faction ~= b.faction and not e.gone and #e.members > 0 then
+				consider(e, e.cx, e.cz)
+			end
+		end
+		for _, e in looseCells[key] or EMPTY do
+			if e.bug.faction ~= b.faction then
+				consider(e.bug, e.x, e.z)
+			end
+		end
+		if b.faction ~= ALLY then
+			for _, h in heroCells[key] or EMPTY do
+				consider(h, h.x, h.z)
+			end
+		end
+	end
+	-- Its own cell first, then only those that could hold something nearer than the best so far.
+	local cx, cz, span = px // SIGHT, pz // SIGHT, math.ceil((r * see + girth) / SIGHT)
+	visit(cx * 100003 + cz)
 	for gx = cx - span, cx + span do
+		local dx = math.max(0, gx * SIGHT - px, px - (gx + 1) * SIGHT)
 		for gz = cz - span, cz + span do
-			local key = gx * 100003 + gz
-			for _, e in cells[key] or EMPTY do
-				if e.faction ~= b.faction and not e.gone and #e.members > 0 then
-					consider(e, e.cx, e.cz)
-				end
-			end
-			for _, e in looseCells[key] or EMPTY do
-				if e.bug.faction ~= b.faction then
-					consider(e.bug, e.x, e.z)
-				end
-			end
-			if b.faction ~= ALLY then
-				for _, h in heroCells[key] or EMPTY do
-					consider(h, h.x, h.z)
-				end
+			local dz = math.max(0, gz * SIGHT - pz, pz - (gz + 1) * SIGHT)
+			if (gx ~= cx or gz ~= cz) and (math.max(0, math.sqrt(dx * dx + dz * dz) - girth) / see) ^ 2 < bestD2 then
+				visit(gx * 100003 + gz)
 			end
 		end
 	end
@@ -739,18 +852,21 @@ function Field.target()
 	local function foes(faction: string)
 		local f = foesOf[faction]
 		if not f then
-			local ks, ps = {}, {}
+			local ks, ps, girth, air = {}, {}, 0, false
 			for _, k in fielded do
 				if k.faction ~= faction then
 					ks[#ks + 1] = k
+					air = air or k.flies == true
 				end
 			end
 			for _, p in points do
 				if p.bug.faction ~= faction then
 					ps[#ps + 1] = p
+					girth = math.max(girth, p.bug.stats.girth or 0)
+					air = air or Bugs.aloft(p.bug)
 				end
 			end
-			f = { cells = cellsOf(ks), loose = Field.grid(ps, SIGHT) }
+			f = { cells = cellsOf(ks), loose = Field.grid(ps, SIGHT), girth = girth, air = air }
 			foesOf[faction] = f
 		end
 		return f
@@ -794,7 +910,7 @@ function Field.target()
 			continue
 		end
 		local f = foes(b.faction)
-		local t = pickLoose(b, f.cells, f.loose, heroCells)
+		local t = pickLoose(b, f.cells, f.loose, heroCells, f.girth, f.air)
 		if t and t.root then
 			b.foe, b.foeHero = nil, t.root
 		else
@@ -832,6 +948,7 @@ function Field.think()
 				end
 			end
 			command(army, grids, hostile, if army.faction == ALLY then EMPTY else heroes, now)
+			sorties(army)
 			Tactics.army(army, army == pusher) -- shooters onto roofs, and up onto the clump by an objective
 		end
 	end
@@ -857,6 +974,11 @@ do
 	local file = { front = worn, queue = { spent, fresh } }
 	relieve(file)
 	assert(file.front == fresh and file.queue[2] == worn, "Field: a worn front block should swap with a fit one")
+	local flag, next = fake(20, 20), fake(20, 20)
+	flag.bearer = { hp = 1 }
+	file = { front = flag, queue = { next, fake(20, 20), fake(20, 20), fake(20, 20) }, shooters = {} }
+	centreFlags(file)
+	assert(file.front == next and #file.queue == 4 and file.queue[2] == flag, "Field: the flag in the middle of its file")
 	local merged = prune({ fake(6, 20), fake(8, 20) })
 	assert(#merged == 1 and #merged[1].members == 14, "Field: two worn blocks should merge")
 
@@ -902,11 +1024,32 @@ do
 	assert(pickTarget(guns, cellsOf({ ahead }), hc, {}) == hero, "Field: shooters take a hero stronger than the block")
 	hero.strength = 10
 	assert(pickTarget(guns, cellsOf({ ahead }), hc, {}) == ahead, "Field: shooters take a block stronger than the hero")
+	-- A block on the wing: shooters see it from 3 times as far, blades leave it alone, and it shoots the nearest itself.
+	local gunner = { damage = 4, attackCooldown = 1, range = 30, ranged = true }
+	guns.members[1].stats = gunner
+	local swarm = at("B", 0, 100)
+	assert(pickTarget(guns, cellsOf({ swarm })) == nil, "Field: on the ground, out of range")
+	swarm.flies = true
+	assert(pickTarget(guns, cellsOf({ swarm })) == swarm, "Field: in the air, in range")
+	swarm.cz = 20
+	assert(pickTarget(me, cellsOf({ swarm })) == nil, "Field: out of a blade's reach")
+	guns.air = true
+	local front, rear = at("B", 0, 10), at("B", 0, 30)
+	assert(pickTarget(guns, cellsOf({ rear, front })) == front, "Field: on the wing, they shoot the enemy's front")
 	local foe = { faction = "B", stats = { hero = true, hp = 20, damage = 30, attackCooldown = 1 } }
 	local lc = Field.grid({ { x = 0, z = 10, bug = foe } }, SIGHT)
 	me.hasLive = true
 	assert(select(2, pickTarget(me, cellsOf({ me, ahead }), nil, {}, lc)) == foe, "Field: an enemy hero in the lane")
 	assert(pickTarget(me, cellsOf({ me, ahead }), nil, { [foe] = 1 }, lc) == ahead, "Field: an enemy hero takes only its worth")
+	-- A loose bug: the nearest, though it's in the next cell; and a wide one by its edge, from further off.
+	local creep = { faction = "A", x = 39, z = 1, stats = { aggro = 60, speed = 10 } }
+	local function foeAt(x: number, girth: number?)
+		return { x = x, z = 1, bug = { faction = "B", stats = { girth = girth } } }
+	end
+	local here, next, wide = foeAt(20), foeAt(45), foeAt(139, 98)
+	assert(pickLoose(creep, {}, Field.grid({ here, next }, SIGHT), {}, 0) == next.bug, "Field: a loose bug takes the nearest, next cell or not")
+	assert(pickLoose(creep, {}, Field.grid({ here, next, wide }, SIGHT), {}, 98) == wide.bug, "Field: a wide one counts from its edge")
+	assert(pickLoose(creep, {}, Field.grid({ foeAt(200) }, SIGHT), {}, 0) == nil, "Field: nothing in reach")
 	local halfHurt = { root = { Position = Vector3.new(10, 0, 0) }, hum = { Health = 50, MaxHealth = 100 } }
 	assert(Field.heroCover({ halfHurt }, Vector3.zero) == Config.General.heroWorth / 2, "Field: a half-hurt hero covers half")
 	assert(Field.heroCover({ halfHurt }, Vector3.new(90, 0, 0)) == 0, "Field: a hero far off covers nothing")

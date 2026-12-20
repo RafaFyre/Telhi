@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Mace = require(ReplicatedStorage.Shared.Mace)
+local Moves = require(ReplicatedStorage.Shared.Moves)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local RunService = game:GetService("RunService")
@@ -177,8 +178,15 @@ local function setWalk(hum: Humanoid, v: number)
 end
 
 -- Moves a hero's root to `to` over `time` seconds, `arc` studs high at the middle (leaps, dives, dashes): anchored
--- meanwhile, so neither physics nor its player's client fights it, then handed back. Yields.
-local function travel(root: BasePart, to: Vector3, time: number, arc: number)
+-- meanwhile, so neither physics nor its player's client fights it, then handed back (unless `hold`: release it). Yields.
+local function release(root: BasePart)
+	root.Anchored = false
+	local plr = root.Parent and Players:GetPlayerFromCharacter(root.Parent)
+	if plr then
+		pcall(root.SetNetworkOwner, root, plr) -- anchoring took it back to the server
+	end
+end
+local function travel(root: BasePart, to: Vector3, time: number, arc: number, hold: boolean?)
 	local from, turn, t0 = root.Position, root.CFrame.Rotation, os.clock()
 	root.Anchored = true
 	while root.Parent do
@@ -189,10 +197,8 @@ local function travel(root: BasePart, to: Vector3, time: number, arc: number)
 		end
 		RunService.Heartbeat:Wait()
 	end
-	root.Anchored = false
-	local plr = root.Parent and Players:GetPlayerFromCharacter(root.Parent)
-	if plr then
-		pcall(root.SetNetworkOwner, root, plr) -- anchoring took it back to the server
+	if not hold then
+		release(root)
 	end
 end
 
@@ -323,8 +329,12 @@ task.spawn(function()
 						if b.stats.name == p.escort then
 							have += 1
 							if h.hero.flight then
-								b.hover = if lift > 0 then lift else math.max(0, (b.hover or 0) - ESCORT_GLIDE * TICK)
-								b.hover = if b.hover > 0 then b.hover else nil
+								if b.stats.traits.fly then
+									b.aloft = lift -- on its own wings (Bugs.step), up to his height
+								else
+									b.hover = if lift > 0 then lift else math.max(0, (b.hover or 0) - ESCORT_GLIDE * TICK)
+									b.hover = if b.hover > 0 then b.hover else nil
+								end
 								b.speedMul = if flying then h.hero.flight.speed / Config.Creep.speed else b.speedMul
 							end
 						end
@@ -509,7 +519,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		end
 	end
 	HeroBody.swing(root.Parent :: Model)
-	local at = if target then Bugs.posOf(target) elseif g.lob then spot else spot + Vector3.new(0, 1.5, 0)
+	local at = if target then Bugs.aimOf(target) elseif g.lob then spot else spot + Vector3.new(0, 1.5, 0)
 	Bugs.shoot(g, Config.AllyFaction, from, at, target, target ~= nil)
 	showAmmo(owner, g, st)
 	return true
@@ -570,7 +580,9 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		-- Block members kept as numbers within its reach become bugs it can hit (Smash reaches 100 studs).
 		Bugs.awaken(root0.Position.X, root0.Position.Z, math.max(a.distance or 0, a.radius or 0, if a.kind == "leap" then 0 else a.range or 0, 30)) -- (a leap wakes them where it lands)
 	end
-	if a.kind == "wrath" or (a.kind == "smash" and hero.slam) then
+	if a.move then
+		HeroBody.move(char :: Model, a.move)
+	elseif a.kind == "wrath" or (a.kind == "smash" and hero.slam) then
 		HeroBody.slam(char :: Model)
 	else
 		HeroBody.swing(char :: Model)
@@ -955,18 +967,24 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			return false
 		end
 		local at = spot()
-		local p = Instance.new("Part")
-		p.Name = "AntHole"
-		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new(1.5, 8, 8)
-		p.CFrame = CFrame.new(at + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2) -- standing up
-		p.Color, p.Material = Color3.fromRGB(100, 70, 45), Enum.Material.Ground
-		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-		p.Parent = workspace:FindFirstChild("Fx") or workspace
-		table.insert(holes, { owner = owner, hero = hero, pos = at, ahead = look, untilT = now + a.life, nextAt = now, a = a, part = p })
-		Fx.ring(at, 5, color)
+		task.delay(Moves.TAPPED, function() -- as his staff taps the ground the second time
+			if hum.Health <= 0 or not root.Parent then
+				return -- killed, or gone, before it did
+			end
+			local p = Instance.new("Part")
+			p.Name = "AntHole"
+			p.Shape = Enum.PartType.Cylinder
+			p.Size = Vector3.new(1.5, 8, 8)
+			p.CFrame = CFrame.new(at + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.pi / 2) -- standing up
+			p.Color, p.Material = Color3.fromRGB(100, 70, 45), Enum.Material.Ground
+			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
+			p.Parent = workspace:FindFirstChild("Fx") or workspace
+			local opened = os.clock()
+			table.insert(holes, { owner = owner, hero = hero, pos = at, ahead = look, untilT = opened + a.life, nextAt = opened, a = a, part = p })
+			Fx.ring(at, 5, color)
+		end)
 	elseif a.kind == "leap" then
-		-- He and his escorts jump at the spot; a shockwave wherever each lands.
+		-- He crouches, then he and his escorts jump at the spot; a shockwave wherever each lands.
 		local at = spot()
 		local here = Vector3.new(root.Position.X, 0, root.Position.Z)
 		for k = 10, 0, -1 do -- past the map's edge: back toward him until there's ground
@@ -977,32 +995,41 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				break
 			end
 		end
-		for _, b in Bugs.list do
-			if b.owner == owner and b.escort and b.hp > 0 and b.live then
-				local d = flat(at - Bugs.posOf(b))
-				local side = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 10 -- they land around him
-				local go = d + side
-				if go.Magnitude > 1 then
-					Bugs.knock(b, Bugs.posOf(b) - go.Unit, go.Magnitude, a.time)
-					task.delay(a.time, function()
-						if b.hp > 0 then
-							local land = Bugs.posOf(b)
-							Bugs.awaken(land.X, land.Z, a.radius)
-							Fx.ring(land, a.radius * 0.5, color)
-							around(land, a.radius * 0.5)
-						end
-					end)
-				end
-			end
-		end
 		task.spawn(function()
 			hum:SetAttribute("Flying", true) -- no fall damage (HeroBody.falls)
-			travel(root, at + Vector3.new(0, HeroBody.ROOT_Y, 0), a.time, a.height)
-			hum:SetAttribute("Flying", nil)
+			root.Anchored = true
+			task.wait(a.crouch)
+			if hum.Health <= 0 or not root.Parent then -- killed as he crouched
+				hum:SetAttribute("Flying", nil)
+				release(root)
+				return
+			end
+			for _, b in Bugs.list do
+				if b.owner == owner and b.escort and b.hp > 0 and b.live then
+					local d = flat(at - Bugs.posOf(b))
+					local side = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 10 -- they land around him
+					local go = d + side
+					if go.Magnitude > 1 then
+						Bugs.knock(b, Bugs.posOf(b) - go.Unit, go.Magnitude, a.time)
+						task.delay(a.time, function()
+							if b.hp > 0 then
+								local land = Bugs.posOf(b)
+								Bugs.awaken(land.X, land.Z, a.radius)
+								Fx.ring(land, a.radius * 0.5, color)
+								around(land, a.radius * 0.5)
+							end
+						end)
+					end
+				end
+			end
+			travel(root, at + Vector3.new(0, HeroBody.ROOT_Y, 0), a.time, a.height, true)
 			Bugs.awaken(at.X, at.Z, a.radius)
 			Fx.ring(at, a.radius, color)
 			Fx.crater(at, a.radius * 0.4)
 			around(at, a.radius)
+			task.wait(a.land)
+			hum:SetAttribute("Flying", nil)
+			release(root)
 		end)
 	elseif a.kind == "wrath" then
 		-- Kingswrath: he roars, lifts his weapon and brings it down; everything round him is struck and thrown, in red and
@@ -1039,9 +1066,9 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			task.delay(charged.slowFor, setWalk, hum, NORMAL_WALK)
 		end)
 	elseif a.kind == "claim" then
-		-- Royal Claim: enemy blocks of ants alone (no Majors or captains in them) within radius turn to his side.
+		-- Royal Claim: enemy blocks of ants alone (none of them loyal: Traits) within radius turn to his side.
 		local function claimable(b)
-			return Keywords.has(b.stats, "Ant") and b.stats.name ~= "Ant Major" and not b.stats.name:find("Captain")
+			return Keywords.has(b.stats, "Ant") and not b.stats.traits.loyal
 		end
 		local p = root.Position
 		for _, k in Bugs.blocks do

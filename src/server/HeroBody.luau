@@ -72,6 +72,15 @@ function HeroBody.slam(char: Model)
 	end
 end
 
+-- Plays a keyed move (Moves.luau: "leap", "raise", "tap") on every client. The count makes the same one play again.
+function HeroBody.move(char: Model, name: string)
+	local body = char:FindFirstChild("HeroBody") and char.HeroBody:FindFirstChild("Body")
+	if body then
+		local n = tonumber(string.match(body:GetAttribute("Move") or "", "%d+")) or 0
+		body:SetAttribute("Move", name .. " " .. n + 1)
+	end
+end
+
 -- A fresh `hero` character named `name` in the workspace, its root placed at `at`. AI heroes use this directly.
 function HeroBody.build(name: string, hero, at: CFrame): (Model, Humanoid)
 	local char = Instance.new("Model")

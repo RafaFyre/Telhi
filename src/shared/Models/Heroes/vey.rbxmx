@@ -11,7 +11,7 @@
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
           <X>0</X>
-          <Y>3.275</Y>
+          <Y>1.6375</Y>
           <Z>0</Z>
           <R00>1</R00>
           <R01>0</R01>
@@ -27,9 +27,9 @@
         <Color3uint8 name="Color3uint8">3945000</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>3</X>
-          <Y>3</Y>
-          <Z>3</Z>
+          <X>1.5</X>
+          <Y>1.5</Y>
+          <Z>1.5</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -46,9 +46,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>-0.66</X>
-          <Y>3.875</Y>
-          <Z>-1.26</Z>
+          <X>-0.33</X>
+          <Y>1.9375</Y>
+          <Z>-0.63</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -63,9 +63,9 @@
         <Color3uint8 name="Color3uint8">16777215</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>1.5</X>
-          <Y>1.5</Y>
-          <Z>1.5</Z>
+          <X>0.75</X>
+          <Y>0.75</Y>
+          <Z>0.75</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -82,9 +82,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>-0.78</X>
-          <Y>3.8</Y>
-          <Z>-1.83</Z>
+          <X>-0.39</X>
+          <Y>1.9</Y>
+          <Z>-0.915</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -99,9 +99,9 @@
         <Color3uint8 name="Color3uint8">0</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>0.675</X>
-          <Y>0.675</Y>
-          <Z>0.675</Z>
+          <X>0.3375</X>
+          <Y>0.3375</Y>
+          <Z>0.3375</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -117,11 +117,11 @@
         <string name="Name">Leg</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>-0.4997</X><Y>1.8083</Y><Z>-0.2042</Z><R00>0.9928</R00><R01>0.1144</R01><R02>-0.0353</R02><R10>-0.1197</R10><R11>0.9487</R11><R12>-0.2925</R12><R20>0</R20><R21>0.2946</R21><R22>0.9556</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>-0.24985</X><Y>0.90415</Y><Z>-0.1021</Z><R00>0.9928</R00><R01>0.1144</R01><R02>-0.0353</R02><R10>-0.1197</R10><R11>0.9487</R11><R12>-0.2925</R12><R20>0</R20><R21>0.2946</R21><R22>0.9556</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.26</X><Y>1.3865</Y><Z>0.26</Z></Vector3>
+        <Vector3 name="size"><X>0.13</X><Y>0.69325</Y><Z>0.13</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -130,11 +130,11 @@
         <string name="Name">Shin</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>-0.6403</X><Y>0.6417</Y><Z>-0.2042</Z><R00>0.9928</R00><R01>0.1144</R01><R02>0.0353</R02><R10>-0.1197</R10><R11>0.9487</R11><R12>0.2925</R12><R20>0</R20><R21>-0.2946</R21><R22>0.9556</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>-0.32015</X><Y>0.32085</Y><Z>-0.1021</Z><R00>0.9928</R00><R01>0.1144</R01><R02>0.0353</R02><R10>-0.1197</R10><R11>0.9487</R11><R12>0.2925</R12><R20>0</R20><R21>-0.2946</R21><R22>0.9556</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.26</X><Y>1.3865</Y><Z>0.26</Z></Vector3>
+        <Vector3 name="size"><X>0.13</X><Y>0.69325</Y><Z>0.13</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -144,9 +144,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>0.66</X>
-          <Y>3.875</Y>
-          <Z>-1.26</Z>
+          <X>0.33</X>
+          <Y>1.9375</Y>
+          <Z>-0.63</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -161,9 +161,9 @@
         <Color3uint8 name="Color3uint8">16777215</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>1.5</X>
-          <Y>1.5</Y>
-          <Z>1.5</Z>
+          <X>0.75</X>
+          <Y>0.75</Y>
+          <Z>0.75</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -180,9 +180,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>0.78</X>
-          <Y>3.8</Y>
-          <Z>-1.83</Z>
+          <X>0.39</X>
+          <Y>1.9</Y>
+          <Z>-0.915</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -197,9 +197,9 @@
         <Color3uint8 name="Color3uint8">0</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>0.675</X>
-          <Y>0.675</Y>
-          <Z>0.675</Z>
+          <X>0.3375</X>
+          <Y>0.3375</Y>
+          <Z>0.3375</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -215,11 +215,11 @@
         <string name="Name">Leg</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>0.4997</X><Y>1.8083</Y><Z>-0.2042</Z><R00>0.9928</R00><R01>-0.1144</R01><R02>0.0353</R02><R10>0.1197</R10><R11>0.9487</R11><R12>-0.2925</R12><R20>0</R20><R21>0.2946</R21><R22>0.9556</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>0.24985</X><Y>0.90415</Y><Z>-0.1021</Z><R00>0.9928</R00><R01>-0.1144</R01><R02>0.0353</R02><R10>0.1197</R10><R11>0.9487</R11><R12>-0.2925</R12><R20>0</R20><R21>0.2946</R21><R22>0.9556</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.26</X><Y>1.3865</Y><Z>0.26</Z></Vector3>
+        <Vector3 name="size"><X>0.13</X><Y>0.69325</Y><Z>0.13</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -228,11 +228,11 @@
         <string name="Name">Shin</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>0.6403</X><Y>0.6417</Y><Z>-0.2042</Z><R00>0.9928</R00><R01>-0.1144</R01><R02>-0.0353</R02><R10>0.1197</R10><R11>0.9487</R11><R12>0.2925</R12><R20>0</R20><R21>-0.2946</R21><R22>0.9556</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>0.32015</X><Y>0.32085</Y><Z>-0.1021</Z><R00>0.9928</R00><R01>-0.1144</R01><R02>-0.0353</R02><R10>0.1197</R10><R11>0.9487</R11><R12>0.2925</R12><R20>0</R20><R21>-0.2946</R21><R22>0.9556</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.26</X><Y>1.3865</Y><Z>0.26</Z></Vector3>
+        <Vector3 name="size"><X>0.13</X><Y>0.69325</Y><Z>0.13</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -241,11 +241,11 @@
         <string name="Name">FlagArm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>-1.6963</X><Y>3.0682</Y><Z>0.0112</Z><R00>0.6465</R00><R01>0.7325</R01><R02>0.2133</R02><R10>-0.7629</R10><R11>0.6207</R11><R12>0.1807</R12><R20>0</R20><R21>-0.2796</R21><R22>0.9601</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>-0.84815</X><Y>1.5341</Y><Z>0.0056</Z><R00>0.6465</R00><R01>0.7325</R01><R02>0.2133</R02><R10>-0.7629</R10><R11>0.6207</R11><R12>0.1807</R12><R20>0</R20><R21>-0.2796</R21><R22>0.9601</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>1.153</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.5765</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -254,11 +254,11 @@
         <string name="Name">FlagForearm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>-2.4206</X><Y>2.6701</Y><Z>0.0138</Z><R00>0.242</R00><R01>0.911</R01><R02>-0.334</R02><R10>-0.9703</R10><R11>0.2272</R11><R12>-0.0833</R12><R20>0</R20><R21>0.3442</R21><R22>0.9389</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>-1.2103</X><Y>1.33505</Y><Z>0.0069</Z><R00>0.242</R00><R01>0.911</R01><R02>-0.334</R02><R10>-0.9703</R10><R11>0.2272</R11><R12>-0.0833</R12><R20>0</R20><R21>0.3442</R21><R22>0.9389</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>0.9516</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.4758</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -267,11 +267,11 @@
         <string name="Name">WeaponArm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>1.6963</X><Y>3.0682</Y><Z>0.0112</Z><R00>0.6465</R00><R01>-0.7325</R01><R02>-0.2133</R02><R10>0.7629</R10><R11>0.6207</R11><R12>0.1807</R12><R20>0</R20><R21>-0.2796</R21><R22>0.9601</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>0.84815</X><Y>1.5341</Y><Z>0.0056</Z><R00>0.6465</R00><R01>-0.7325</R01><R02>-0.2133</R02><R10>0.7629</R10><R11>0.6207</R11><R12>0.1807</R12><R20>0</R20><R21>-0.2796</R21><R22>0.9601</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>1.153</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.5765</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -280,11 +280,11 @@
         <string name="Name">WeaponForearm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>2.4206</X><Y>2.6701</Y><Z>0.0138</Z><R00>0.242</R00><R01>-0.911</R01><R02>0.334</R02><R10>0.9703</R10><R11>0.2272</R11><R12>-0.0833</R12><R20>0</R20><R21>0.3442</R21><R22>0.9389</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>1.2103</X><Y>1.33505</Y><Z>0.0069</Z><R00>0.242</R00><R01>-0.911</R01><R02>0.334</R02><R10>0.9703</R10><R11>0.2272</R11><R12>-0.0833</R12><R20>0</R20><R21>0.3442</R21><R22>0.9389</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>0.9516</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.4758</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -293,11 +293,11 @@
         <string name="Name">Arm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>-1.5796</X><Y>2.3589</Y><Z>0.0861</Z><R00>0.8374</R00><R01>0.5402</R01><R02>0.0838</R02><R10>-0.5466</R10><R11>0.8275</R11><R12>0.1283</R12><R20>0</R20><R21>-0.1532</R21><R22>0.9882</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>-0.7898</X><Y>1.17945</Y><Z>0.04305</Z><R00>0.8374</R00><R01>0.5402</R01><R02>0.0838</R02><R10>-0.5466</R10><R11>0.8275</R11><R12>0.1283</R12><R20>0</R20><R21>-0.1532</R21><R22>0.9882</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>1.1241</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.56205</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -306,11 +306,11 @@
         <string name="Name">Forearm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>-1.9864</X><Y>1.6305</Y><Z>-0.078</Z><R00>0.9138</R00><R01>0.339</R01><R02>-0.2237</R02><R10>-0.4061</R10><R11>0.7627</R11><R12>-0.5034</R12><R20>0</R20><R21>0.5508</R21><R22>0.8346</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>-0.9932</X><Y>0.81525</Y><Z>-0.039</Z><R00>0.9138</R00><R01>0.339</R01><R02>-0.2237</R02><R10>-0.4061</R10><R11>0.7627</R11><R12>-0.5034</R12><R20>0</R20><R21>0.5508</R21><R22>0.8346</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>1.024</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.512</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -319,11 +319,11 @@
         <string name="Name">Arm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>1.5796</X><Y>2.3589</Y><Z>0.0861</Z><R00>0.8374</R00><R01>-0.5402</R01><R02>-0.0838</R02><R10>0.5466</R10><R11>0.8275</R11><R12>0.1283</R12><R20>0</R20><R21>-0.1532</R21><R22>0.9882</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>0.7898</X><Y>1.17945</Y><Z>0.04305</Z><R00>0.8374</R00><R01>-0.5402</R01><R02>-0.0838</R02><R10>0.5466</R10><R11>0.8275</R11><R12>0.1283</R12><R20>0</R20><R21>-0.1532</R21><R22>0.9882</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>1.1241</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.56205</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -332,11 +332,11 @@
         <string name="Name">Forearm</string>
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
-        <CoordinateFrame name="CFrame"><X>1.9864</X><Y>1.6305</Y><Z>-0.078</Z><R00>0.9138</R00><R01>-0.339</R01><R02>0.2237</R02><R10>0.4061</R10><R11>0.7627</R11><R12>-0.5034</R12><R20>0</R20><R21>0.5508</R21><R22>0.8346</R22></CoordinateFrame>
+        <CoordinateFrame name="CFrame"><X>0.9932</X><Y>0.81525</Y><Z>-0.039</Z><R00>0.9138</R00><R01>-0.339</R01><R02>0.2237</R02><R10>0.4061</R10><R11>0.7627</R11><R12>-0.5034</R12><R20>0</R20><R21>0.5508</R21><R22>0.8346</R22></CoordinateFrame>
         <bool name="CanCollide">false</bool>
         <Color3uint8 name="Color3uint8">2958878</Color3uint8>
         <token name="Material">272</token>
-        <Vector3 name="size"><X>0.2</X><Y>1.024</Y><Z>0.2</Z></Vector3>
+        <Vector3 name="size"><X>0.1</X><Y>0.512</Y><Z>0.1</Z></Vector3>
         <token name="TopSurface">0</token>
       </Properties>
     </Item>
@@ -346,9 +346,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>-2.854649</X>
-          <Y>4.268517</Y>
-          <Z>-0.15</Z>
+          <X>-1.427325</X>
+          <Y>2.134259</Y>
+          <Z>-0.075</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -363,9 +363,9 @@
         <Color3uint8 name="Color3uint8">3943715</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>0.16</X>
-          <Y>6.412966</Y>
-          <Z>0.16</Z>
+          <X>0.08</X>
+          <Y>3.206483</Y>
+          <Z>0.08</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -376,9 +376,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>-2.854649</X>
-          <Y>6.725</Y>
-          <Z>0.84</Z>
+          <X>-1.427325</X>
+          <Y>3.3625</Y>
+          <Z>0.42</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -393,9 +393,9 @@
         <Color3uint8 name="Color3uint8">12459550</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>0.08</X>
-          <Y>1.35</Y>
-          <Z>1.95</Z>
+          <X>0.04</X>
+          <Y>0.675</Y>
+          <Z>0.975</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>
@@ -406,9 +406,9 @@
         <bool name="Anchored">true</bool>
         <token name="BottomSurface">0</token>
         <CoordinateFrame name="CFrame">
-          <X>-2.854649</X>
-          <Y>6.725</Y>
-          <Z>0.84</Z>
+          <X>-1.427325</X>
+          <Y>3.3625</Y>
+          <Z>0.42</Z>
           <R00>1</R00>
           <R01>0</R01>
           <R02>0</R02>
@@ -423,9 +423,9 @@
         <Color3uint8 name="Color3uint8">15777320</Color3uint8>
         <token name="Material">272</token>
         <Vector3 name="size">
-          <X>0.12</X>
-          <Y>0.54</Y>
-          <Z>0.54</Z>
+          <X>0.06</X>
+          <Y>0.27</Y>
+          <Z>0.27</Z>
         </Vector3>
         <token name="TopSurface">0</token>
       </Properties>

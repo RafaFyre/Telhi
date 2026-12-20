@@ -1,3 +1,4 @@
+// The old, brown Ant Warrior's exporter: running it would overwrite the one tools/build-ant.py makes.
 // Exports the Ant Warrior from a saved place, mirroring its right limbs to the left (about the Body's centre plane).
 // Usage: node tools/export-ant.js assets/meshes/TelhiMain.rbxl
 // Reads the Workspace Model "Ant Warrior" (built with right limbs only) and writes src/shared/Models/Bugs/Ant Warrior.rbxmx:

@@ -1,3 +1,5 @@
+--!native
+--!optimize 2
 -- Wire format for bug snapshots, server Bugs.luau -> client BugView.luau (docs/band-plan.md section 6). The server keeps
 -- bugs as data and never replicates a bug model; each client draws them itself, so this is all that crosses the network.
 --
@@ -22,10 +24,12 @@ local BugNet = {}
 BugNet.LIVE, BugNet.BLOCK, BugNet.SHORT, BugNet.VOLLEY, BugNet.REGIMENT, BugNet.ONTO = 14, 16, 10, 6, 18, 4
 
 -- Bug kinds by index, the same list on server and client.
-BugNet.kinds = { Config.General, table.unpack(Config.Enemies) }
+BugNet.kinds = { Config.General, Config.Generals.ant, Config.Generals.bee, table.unpack(Config.Enemies) }
 BugNet.kindOf = {} :: { [string]: number }
+BugNet.bears = {} :: { [number]: boolean } -- kinds that carry their team's flag (a general's is his own)
 for i, s in BugNet.kinds do
 	BugNet.kindOf[s.name] = i
+	BugNet.bears[i] = s.model:find("Banner Bearer") ~= nil and not s.flag
 end
 assert(#BugNet.kinds <= 255, "a record's kind is one byte")
 
@@ -39,9 +43,18 @@ local function speed(v: number): number
 	return math.clamp(math.round(v * 4), -128, 127) -- quarter studs a second, +-32
 end
 
+-- A height in a byte: half studs from 8 underground (burrowing) to 20 up, then steps of 2 to 418 (a dragon turtle's ramp).
+local function packHeight(h: number): number
+	local v = (h + 8) * 2
+	return math.clamp(math.round(if v > 56 then 56 + (v - 56) / 4 else v), 0, 255)
+end
+local function unpackHeight(v: number): number
+	return (if v > 56 then 56 + (v - 56) * 4 else v) / 2 - 8
+end
+
 -- live: { id, kind, owner (BugOwner index, 0 none), ally, x, z, hp (share of max), attacks, h (height), block (id, 0
 -- none), slot (rank in its block) }. Layout: u16 id, u8 kind, u8 owner + 128 if allied, i16 x, i16 z, u8 hp (1-255
--- while alive), u8 attacks (wraps), u8 height (half studs, up to 127: a fall off a tall clump), u16 block, u8 slot.
+-- while alive), u8 attacks (wraps), u8 height (packHeight), u16 block, u8 slot.
 local function writeLive(buf: buffer, at: number, r)
 	buffer.writeu16(buf, at, r.id)
 	buffer.writeu8(buf, at + 2, r.kind)
@@ -50,7 +63,7 @@ local function writeLive(buf: buffer, at: number, r)
 	buffer.writei16(buf, at + 6, quarter(r.z))
 	buffer.writeu8(buf, at + 8, math.clamp(math.ceil(r.hp * 255), 1, 255))
 	buffer.writeu8(buf, at + 9, r.attacks % 256)
-	buffer.writeu8(buf, at + 10, math.clamp(math.round((r.h + 8) * 2), 0, 255))
+	buffer.writeu8(buf, at + 10, packHeight(r.h))
 	buffer.writeu16(buf, at + 11, r.block)
 	buffer.writeu8(buf, at + 13, math.clamp(r.slot, 0, 255))
 end
@@ -59,18 +72,18 @@ local function readLive(buf: buffer, at: number)
 	return {
 		id = buffer.readu16(buf, at), kind = buffer.readu8(buf, at + 2), owner = o % 128, ally = o >= 128,
 		x = buffer.readi16(buf, at + 4) / 4, z = buffer.readi16(buf, at + 6) / 4, hp = buffer.readu8(buf, at + 8) / 255,
-		attacks = buffer.readu8(buf, at + 9), h = buffer.readu8(buf, at + 10) / 2 - 8, -- from 8 studs underground (burrowing) to 119 up
+		attacks = buffer.readu8(buf, at + 9), h = unpackHeight(buffer.readu8(buf, at + 10)),
 	
 		block = buffer.readu16(buf, at + 11), slot = buffer.readu8(buf, at + 13),
 	}
 end
 
--- block: { id, ally, alive, kind, kind2 (0 none), x, z (front rank's centre), vx, vz, facing (radians, of (fx, fz)
--- as atan2(fx, fz)), state }. Layout: u16 id, u8 army (128 if allied), u8 alive, u8 kind, u8 kind2, i16 x, i16 z,
--- i8 vx, i8 vz, u8 facing (256 steps), u8 state, u16 ms (since the header's time; 0: the record is as of then).
+-- block: { id, ally, alive, kind, kind2 (0 none; its flagbearer's if it has one), flag (his slot, 0 none), x, z (front rank's centre), vx, vz, facing (radians, of (fx, fz)
+-- as atan2(fx, fz)), state, aloft (it's flying) }. Layout: u16 id, u8 army (128 if allied, + flag), u8 alive, u8 kind, u8 kind2, i16 x, i16 z,
+-- i8 vx, i8 vz, u8 facing (256 steps), u8 state (+ 128 if aloft), u16 ms (since the header's time; 0: the record is as of then).
 local function writeBlock(buf: buffer, at: number, r)
 	buffer.writeu16(buf, at, r.id)
-	buffer.writeu8(buf, at + 2, if r.ally then 128 else 0)
+	buffer.writeu8(buf, at + 2, math.clamp(r.flag, 0, 127) + (if r.ally then 128 else 0))
 	buffer.writeu8(buf, at + 3, math.clamp(r.alive, 0, 255))
 	buffer.writeu8(buf, at + 4, r.kind)
 	buffer.writeu8(buf, at + 5, r.kind2)
@@ -79,16 +92,16 @@ local function writeBlock(buf: buffer, at: number, r)
 	buffer.writei8(buf, at + 10, speed(r.vx))
 	buffer.writei8(buf, at + 11, speed(r.vz))
 	buffer.writeu8(buf, at + 12, math.round(r.facing / (2 * math.pi) * 256) % 256)
-	buffer.writeu8(buf, at + 13, r.state)
+	buffer.writeu8(buf, at + 13, r.state + (if r.aloft then 128 else 0))
 	buffer.writeu16(buf, at + 14, 0)
 end
 local function readBlock(buf: buffer, at: number)
 	return {
-		id = buffer.readu16(buf, at), ally = buffer.readu8(buf, at + 2) >= 128, alive = buffer.readu8(buf, at + 3),
+		id = buffer.readu16(buf, at), ally = buffer.readu8(buf, at + 2) >= 128, flag = buffer.readu8(buf, at + 2) % 128, alive = buffer.readu8(buf, at + 3),
 		kind = buffer.readu8(buf, at + 4), kind2 = buffer.readu8(buf, at + 5),
 		x = buffer.readi16(buf, at + 6) / 4, z = buffer.readi16(buf, at + 8) / 4,
 		vx = buffer.readi8(buf, at + 10) / 4, vz = buffer.readi8(buf, at + 11) / 4,
-		facing = buffer.readu8(buf, at + 12) / 256 * 2 * math.pi, state = buffer.readu8(buf, at + 13),
+		facing = buffer.readu8(buf, at + 12) / 256 * 2 * math.pi, state = buffer.readu8(buf, at + 13) % 128, aloft = buffer.readu8(buf, at + 13) >= 128,
 		ms = buffer.readu16(buf, at + 14),
 	}
 end
@@ -219,11 +232,14 @@ function BugNet.unpack(buf: buffer)
 end
 
 function BugNet.selfTest()
+	for h = -8, 418 do
+		assert(math.abs(unpackHeight(packHeight(h)) - h) <= (if h <= 20 then 0.25 else 1), "heights, up to the great dragon turtle's ramps")
+	end
 	local buf = BugNet.pack({
 		time = 1234.5,
 		dead = { 7, 65535 },
 		live = { { id = 65000, kind = 3, owner = 25, ally = true, x = -1500.3, z = 812.6, hp = 0.5, attacks = 300, h = 3.3, block = 4000, slot = 17 } },
-		blocks = { { id = 9, ally = false, alive = 20, kind = 2, kind2 = 0, x = 10, z = -20, vx = 3.5, vz = -40, facing = math.pi, state = 2 } },
+		blocks = { { id = 9, ally = false, alive = 20, kind = 2, kind2 = 0, flag = 10, x = 10, z = -20, vx = 3.5, vz = -40, facing = math.pi, state = 2, aloft = true } },
 		volleys = { { from = 9, at = 12, shells = 6, kind = 4 } },
 		moved = { { id = 9, alive = 13, x = -4.25, z = 7, vx = -1.5, vz = 0 } },
 		regiments = { { id = 3, ally = true, count = 100008, x1 = 0, z1 = 0, x2 = 300, z2 = -5, vx = 0, vz = 2, state = 1 } },
@@ -242,7 +258,7 @@ function BugNet.selfTest()
 	assert(math.abs(l.x + 1500.3) <= 0.125 and math.abs(l.z - 812.6) <= 0.125, "live position")
 	assert(math.abs(l.hp - 0.5) < 0.01 and l.attacks == 300 % 256 and math.abs(l.h - 3.3) <= 0.25, "live hp, attacks, height")
 	local b = p.blocks[1]
-	assert(b.id == 9 and not b.ally and b.alive == 20 and b.kind == 2 and b.state == 2, "block ids")
+	assert(b.id == 9 and not b.ally and b.alive == 20 and b.kind == 2 and b.state == 2 and b.aloft and b.flag == 10, "block ids")
 	assert(b.x == 10 and b.z == -20 and b.vx == 3.5 and b.vz == -32 and math.abs(b.facing - math.pi) < 0.03, "block motion")
 	assert(p.volleys[1].from == 9 and p.volleys[1].at == 12 and p.volleys[1].shells == 6, "volley")
 	local r = p.regiments[1]
