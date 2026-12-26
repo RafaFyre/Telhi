@@ -4,6 +4,7 @@
 -- goes there. The turtle (top right, under the tent) slides in the Caravan Fortress: which turtle the hub rides.
 -- The tent (top right) slides the mercenary market in from the right: every creep and how to hire it.
 -- The server (server/Warband.luau) checks every command and updates the Warband and At attributes this is drawn from.
+local CollectionService = game:GetService("CollectionService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,7 +18,7 @@ local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local ArmoryUi = require(script.Parent.ArmoryUi)
 local Ui = require(script.Parent.Ui)
 
-local ORANGE, BROWN, INK = ArmoryUi.ORANGE, ArmoryUi.BROWN, ArmoryUi.INK
+local CARD, BAR, INK = ArmoryUi.CARD, ArmoryUi.BAR, ArmoryUi.INK
 local box, text = ArmoryUi.box, ArmoryUi.text
 local LEFT, RIGHT = Enum.TextXAlignment.Left, Enum.TextXAlignment.Right
 local WHITE = Color3.new(1, 1, 1)
@@ -89,7 +90,7 @@ local function scroller(parent: Instance, pos: UDim2, size: UDim2): ScrollingFra
 	s.Position, s.Size = pos, size
 	s.BackgroundTransparency, s.BorderSizePixel = 1, 0
 	s.ScrollBarThickness = 7
-	s.ScrollBarImageColor3 = BROWN
+	s.ScrollBarImageColor3 = Ui.DIM
 	s.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
 	s.ScrollingDirection = Enum.ScrollingDirection.Y
 	s.CanvasSize = UDim2.new()
@@ -97,17 +98,15 @@ local function scroller(parent: Instance, pos: UDim2, size: UDim2): ScrollingFra
 	return s
 end
 
--- A panel SHARE of the screen wide and its full height: the brown bar with its title plate, as the armory's.
+-- A panel SHARE of the screen wide and its full height: the dark bar with its title plate, as the armory's.
 local function panel(gui: ScreenGui, title: string, size: number?): (Frame, UIScale)
 	local p = Instance.new("Frame")
-	p.BackgroundColor3 = Color3.fromRGB(222, 214, 200)
+	p.BackgroundColor3 = Color3.fromRGB(22, 25, 28)
 	p.BorderSizePixel = 0
 	local scale = Instance.new("UIScale")
 	scale.Parent = p
-	box(p, 0, 17, W - 1, 57, BROWN)
-	text(box(p, 15, 8, 215, 66, ORANGE), title, size or 33)
-	box(p, 15, 17, 215, 22, INK)
-	box(p, 15, 52, 215, 57, INK)
+	box(p, 0, 17, W - 1, 57, BAR)
+	text(box(p, 15, 8, 215, 66, CARD), title, size or 33)
 	p.Parent = gui
 	return p, scale
 end
@@ -177,6 +176,9 @@ function WarbandView.open(playerGui: PlayerGui)
 	girder(floor)
 	local view, cam = Ui.viewport(stage, floor, CFrame.new())
 	cam.FieldOfView = FOV
+	-- Lit from over the camera's shoulder: the default light comes from behind the creeps, which left them flat.
+	view.LightDirection = Vector3.new(-0.6, -1, 0.9)
+	view.Ambient = Color3.fromRGB(100, 98, 105)
 	local troupe = Instance.new("Model")
 	troupe.Parent = view
 	local places: { TextButton } = {} -- a button over each slot's place
@@ -187,13 +189,13 @@ function WarbandView.open(playerGui: PlayerGui)
 	inkButton(left, W - 88, 22, W - 12, 52, "Back", close)
 	local GAP = 30 -- between the two windows: the inventory's heading
 	local equipList = scroller(left, UDim2.fromOffset(4, HEAD), UDim2.new(1, -8, 0.6, -HEAD))
-	local heading = box(left, 0, 0, W - 1, GAP - 5, BROWN)
+	local heading = box(left, 0, 0, W - 1, GAP - 5, BAR)
 	heading.Position = UDim2.new(0, 0, 0.6, 2)
-	local headingText = text(heading, "Creep inventory", 18)
+	local headingText = text(heading, "CREEP INVENTORY", 18)
 	headingText.TextColor3 = WHITE
 	local ownedList = scroller(left, UDim2.new(0, 4, 0.6, GAP), UDim2.new(1, -8, 0.4, -GAP - 4))
 
-	local market, marketScale = panel(gui, "Mercenaries")
+	local market, marketScale = panel(gui, "MERCENARIES")
 	market.AnchorPoint = Vector2.new(1, 0)
 	market.Position = UDim2.fromScale(1 + SHARE, 0)
 	market.Visible = false
@@ -203,7 +205,7 @@ function WarbandView.open(playerGui: PlayerGui)
 	local FOOT = 52
 	local hireList = scroller(market, UDim2.fromOffset(4, HEAD), UDim2.new(1, -8, 1, -HEAD - FOOT))
 
-	local caravan, caravanScale = panel(gui, "Caravan Fortress", 25)
+	local caravan, caravanScale = panel(gui, "CARAVAN FORTRESS", 25)
 	caravan.AnchorPoint = Vector2.new(1, 0)
 	caravan.Position = UDim2.fromScale(1 + SHARE, 0)
 	caravan.Visible = false
@@ -230,14 +232,11 @@ function WarbandView.open(playerGui: PlayerGui)
 	-- A button at the top right, `row` down.
 	-- shortcut: an emoji for the icon, like the factions' symbols; swap in art when it exists
 	local function corner(icon: string, row: number, onClick: () -> ())
-		local b = Instance.new("TextButton")
+		local b = Ui.plate(gui, UDim2.fromOffset(64, 64), UDim2.new(1, -16, 0, 16 + row * 80), true, 0.4)
 		b.AnchorPoint = Vector2.new(1, 0)
-		b.Position, b.Size = UDim2.new(1, -16, 0, 16 + row * 80), UDim2.fromOffset(64, 64)
-		b.BackgroundColor3, b.BorderSizePixel = ORANGE, 0
-		b.Text, b.TextSize = icon, 44
 		b.ZIndex = 2
+		Ui.text(b, icon, UDim2.fromScale(0.7, 0.7), UDim2.fromScale(0.15, 0.15), Ui.WHITE).TextXAlignment = Enum.TextXAlignment.Center
 		b.Activated:Connect(onClick)
-		b.Parent = gui
 	end
 	local drawMarket, drawCaravan
 	corner("⛺", 0, function()
@@ -277,7 +276,7 @@ function WarbandView.open(playerGui: PlayerGui)
 		b.ZIndex = if slot > 4 then 2 else 3 -- the front row's are over the back's
 		local rim = Instance.new("UIStroke")
 		rim.Name = "Rim"
-		rim.Color, rim.Thickness = ORANGE, 3
+		rim.Color, rim.Thickness = Ui.YELLOW, 2
 		rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		rim.Enabled = false
 		rim.Parent = b
@@ -337,6 +336,7 @@ function WarbandView.open(playerGui: PlayerGui)
 				model:ScaleTo(model:GetScale() * s)
 				model:PivotTo(pivot.Rotation + pivot.Position * s + spot(slot))
 				model.Parent = troupe
+				CollectionService:AddTag(model, "BugShow") -- BugAnim idles and turns it
 				tall[slot] = math.max(2, size.Y * s)
 			end
 		end
@@ -360,11 +360,11 @@ function WarbandView.open(playerGui: PlayerGui)
 		clear(equipList)
 		for slot, id in band.equipped do
 			local y = (slot - 1) * ROW
-			local row = box(equipList, 12, y, 400, y + ROW - 5, if slot == picked then WHITE else ORANGE, "TextButton") :: TextButton
+			local row = box(equipList, 12, y, 400, y + ROW - 5, if slot == picked then ArmoryUi.PICKED else CARD, "TextButton") :: TextButton
 			row.Activated:Connect(function()
 				pick(slot)
 			end)
-			text(box(row, 0, 0, 37, ROW - 5, BROWN), tostring(slot), 26).TextColor3 = WHITE
+			text(box(row, 0, 0, 37, ROW - 5, BAR), tostring(slot), 26).TextColor3 = WHITE
 			if id ~= "" then
 				text(box(row, 46, 1, 380, 20), id, 20, LEFT)
 				box(row, 38, 21, 388, 23, INK)
@@ -384,7 +384,7 @@ function WarbandView.open(playerGui: PlayerGui)
 			if Warband.owns(band, id) then
 				local y = n * ROW
 				n += 1
-				local tick = box(ownedList, 12, y + 4, 56, y + 48, INK, "TextButton") :: TextButton
+				local tick = box(ownedList, 12, y + 4, 56, y + 48, BAR, "TextButton") :: TextButton
 				local on = table.find(band.equipped, id) ~= nil
 				if on then
 					ArmoryUi.check(tick, 0.7)
@@ -397,13 +397,13 @@ function WarbandView.open(playerGui: PlayerGui)
 						picked = nil
 					end
 				end)
-				local card = box(ownedList, 64, y, 400, y + ROW - 5, ORANGE)
+				local card = box(ownedList, 64, y, 400, y + ROW - 5, CARD)
 				text(box(card, 8, 1, 328, 20), id, 20, LEFT)
 				box(card, 0, 21, 336, 23, INK)
 				statLines(card, creep, 8, 24, 334)
 			end
 		end
-		headingText.Text = if full and n > 0 then "Creep inventory (pick a slot to swap)" else "Creep inventory"
+		headingText.Text = if full and n > 0 then "CREEP INVENTORY (PICK A SLOT TO SWAP)" else "CREEP INVENTORY"
 		if n == 0 then
 			text(box(ownedList, 12, 8, 400, 60), "Nobody yet. The tent at the top right is where you hire.", 18).TextWrapped = true
 		end
@@ -420,14 +420,14 @@ function WarbandView.open(playerGui: PlayerGui)
 			local id = creep.unit
 			local needs = Warband.needs(band, id, at, faction)
 			local height = 74 + 16 * #needs
-			local card = box(hireList, 12, y, 400, y + height - 1, ORANGE)
+			local card = box(hireList, 12, y, 400, y + height - 1, CARD)
 			text(box(card, 8, 1, 380, 20), id, 20, LEFT)
 			box(card, 0, 21, 388, 23, INK)
 			statLines(card, creep, 8, 24, 386)
 			text(box(card, 8, 54, 290, 69), "How to hire:", 14, LEFT)
 			for i, need in needs do
 				local line = text(box(card, 16, 54 + 16 * i, 300, 69 + 16 * i), (if need.ok then "✓ " else "✗ ") .. need.text, 14, LEFT)
-				line.TextColor3 = if need.ok or Warband.owns(band, id) then Color3.fromRGB(20, 90, 20) else Color3.fromRGB(130, 20, 10)
+				line.TextColor3 = if need.ok or Warband.owns(band, id) then Ui.GREEN else Ui.RED
 			end
 			if Warband.owns(band, id) then
 				text(box(card, 306, 56, 380, 84), "Hired", 18, RIGHT)
@@ -462,7 +462,7 @@ function WarbandView.open(playerGui: PlayerGui)
 		clear(rows)
 		for i, name in Warband.FORTRESSES do
 			local y = (i - 1) * ROW
-			local tick = box(rows, 12, y + 4, 56, y + 48, INK, "TextButton") :: TextButton
+			local tick = box(rows, 12, y + 4, 56, y + 48, BAR, "TextButton") :: TextButton
 			if band.fortress == name then
 				ArmoryUi.check(tick, 0.7)
 			end
@@ -471,7 +471,7 @@ function WarbandView.open(playerGui: PlayerGui)
 					cmd:FireServer("fortress", name)
 				end
 			end)
-			local card = box(rows, 64, y, 400, y + ROW - 5, ORANGE)
+			local card = box(rows, 64, y, 400, y + ROW - 5, CARD)
 			text(box(card, 8, 1, 328, 20), name, 20, LEFT)
 			box(card, 0, 21, 336, 23, INK)
 			text(box(card, 8, 28, 334, 46), string.format("%d studs long", math.round(lengths[i])), 14, LEFT)

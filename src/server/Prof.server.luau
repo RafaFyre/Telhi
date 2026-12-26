@@ -1,8 +1,9 @@
 -- TEMPORARY profiler (lag hunt): wraps hot module functions and prints ms spent per second every 5 s. Delete after.
 local RunService = game:GetService("RunService")
 local S = script.Parent
-local acc, calls = {}, {}
+local acc, calls, peak = {}, {}, {}
 _G.profAdd = function(name: string, t: number)
+	peak[name] = math.max(peak[name] or 0, t)
 	acc[name] = (acc[name] or 0) + t
 	calls[name] = (calls[name] or 0) + 1
 end
@@ -33,9 +34,8 @@ local Field = require(S.Field)
 for _, n in { "step", "send", "awaken", "all", "heroes", "shoot", "hit" } do
 	wrap(Bugs, "Bugs", n)
 end
-for _, n in { "target", "think" } do
-	wrap(Field, "Field", n)
-end
+-- Targeting reports active slices itself, excluding time asleep between frames.
+-- Field.think reports active order slices, excluding scheduler waits.
 wrap(require(S.Wing), "Wing", "think")
 wrap(require(S.Director), "Director", "tick")
 wrap(require(S.HeroBody), "HeroBody", "falls")
@@ -53,9 +53,11 @@ for name, mod in { Nav = require(S.Nav), Routes = require(S.Routes), Blocks = re
 	end
 end
 
+local samples = {}
 local frames, worst, t0 = 0, 0, os.clock()
 RunService.Heartbeat:Connect(function(dt)
 	frames += 1
+	samples[frames] = dt * 1000
 	worst = math.max(worst, dt)
 	local el = os.clock() - t0
 	if el < 5 then
@@ -71,9 +73,12 @@ RunService.Heartbeat:Connect(function(dt)
 	local out = {}
 	for i = 1, math.min(18, #rows) do
 		local k, v = rows[i][1], rows[i][2]
-		table.insert(out, string.format("%s %.1fms/s x%d", k, v / el * 1000, calls[k]))
+		table.insert(out, string.format("%s %.1fms/s x%d peak %.1fms", k, v / el * 1000, calls[k], peak[k] * 1000))
 	end
-	print(string.format("PROF fps %.0f worst %.0fms live %d | %s", frames / el, worst * 1000, #Bugs.list, table.concat(out, " | ")))
+	table.sort(samples)
+	print(string.format("PROF fps %.0f p95 %.1fms p99 %.1fms worst %.0fms live %d blocks %d regiments %d | %s", frames / el, samples[math.ceil(frames*.95)], samples[math.ceil(frames*.99)], worst * 1000, #Bugs.list, #Bugs.blocks, #Bugs.regiments, table.concat(out, " | ")))
+	table.clear(samples)
+	table.clear(peak)
 	table.clear(acc)
 	table.clear(calls)
 	frames, worst, t0 = 0, 0, os.clock()

@@ -14,13 +14,10 @@ function LoreBook.open(playerGui: PlayerGui)
 	gui.DisplayOrder = 20
 	local bg = Ui.sheet(gui)
 
-	local back = Ui.plate(bg, UDim2.fromScale(0.14, 0.07), UDim2.fromScale(0.03, 0.03), true) :: TextButton
-	Ui.text(back, "< BACK", UDim2.fromScale(0.8, 0.7), UDim2.fromScale(0.1, 0.15), Ui.YELLOW)
-	back.Activated:Connect(function()
+	Ui.button(bg, "< BACK", UDim2.fromScale(0.14, 0.07), UDim2.fromScale(0.03, 0.03), Ui.YELLOW, function()
 		gui:Destroy()
 	end)
-	local heading = Ui.text(bg, "LORE", UDim2.fromScale(0.5, 0.07), UDim2.fromScale(0.47, 0.03), Ui.YELLOW)
-	heading.TextXAlignment = Enum.TextXAlignment.Right
+	Ui.sign(bg, "LORE", UDim2.fromScale(0.2, 0.08), UDim2.fromScale(0.77, 0.025))
 
 	local page = Ui.plate(bg, UDim2.fromScale(0.94, 0.72), UDim2.fromScale(0.03, 0.25), false)
 	local scroll = Instance.new("ScrollingFrame")
@@ -44,16 +41,16 @@ function LoreBook.open(playerGui: PlayerGui)
 		list.SortOrder = Enum.SortOrder.LayoutOrder
 		list.Parent = scroll
 		for i, e in section.entries do
-			local title = Ui.text(scroll, e.title, UDim2.new(1, -16, 0, 34), UDim2.new(), Ui.YELLOW)
+			local title = Ui.text(scroll, string.upper(e.title), UDim2.new(1, -16, 0, 34), UDim2.new(), Ui.YELLOW)
 			title.LayoutOrder = i * 2
 			local body = Instance.new("TextLabel")
 			body.LayoutOrder = i * 2 + 1
 			body.BackgroundTransparency = 1
 			body.Size = UDim2.new(1, -16, 0, 0)
 			body.AutomaticSize = Enum.AutomaticSize.Y
-			body.Font = Enum.Font.Gotham
+			body.Font = Enum.Font.BuilderSans
 			body.TextSize = 20
-			body.TextColor3 = Ui.INK
+			body.TextColor3 = Ui.WHITE
 			body.TextWrapped = true
 			body.TextXAlignment = Enum.TextXAlignment.Left
 			body.Text = e.text

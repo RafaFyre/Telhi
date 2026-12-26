@@ -15,6 +15,7 @@
 -- out, to another wire's end (a wire to its pole's top) and to the ground (a pole's foot).
 local Hills = require(script.Parent.Hills)
 
+local clashWidth = require(script.Parent.Config).Clash.widthMultiplier
 local Surfaces = {}
 
 Surfaces.GROUND, Surfaces.ROOF, Surfaces.WALL, Surfaces.UNDER, Surfaces.WIRE = 1, 2, 3, 4, 5
@@ -83,6 +84,10 @@ end
 -- The ground's height off its own plane at (u, v), from Terrain (0 for a flat surface).
 -- Blended between the four samples round it, so bugs don't step up slopes.
 function Surfaces.height(s, u: number, v: number): number
+	if s.detail then
+		local measured = s.detail(u,v)
+		if measured then return measured end
+	end
 	local h = s.heights
 	if not h then
 		return 0
@@ -105,8 +110,20 @@ local function groundUV(s, x: number, z: number): (number, number)
 	return l.X, l.Z
 end
 
+-- The elevated range has a flat field and a four-stud firing line with ten-stud slopes.
+local function rangeHeight(x,z)
+	local o=Surfaces.drillOrigin
+	if math.abs(x-o.X)>550 or math.abs(z-o.Z-15)>185 then return nil end
+	local rise=if math.abs(x-o.X)<=520 then math.clamp((19-math.abs(z-o.Z))*.4,0,4) else 0
+	return o.Y+rise
+end
+
 -- The ground's world height at world (x, z): y = 0 with no surfaces made yet.
 function Surfaces.ground(x: number, z: number): number
+	if Surfaces.drillOrigin then
+		local y=rangeHeight(x,z)
+		if y then return y end
+	end
 	local s = Surfaces.list[1]
 	if not s or s.kind ~= Surfaces.GROUND then
 		return 0
@@ -144,6 +161,10 @@ end
 -- With no surfaces made yet, the flat world at y = 0.
 function Surfaces.frame(id: number, x: number, z: number, h: number): CFrame
 	local s = Surfaces.list[id] or Surfaces.list[1]
+	if Surfaces.drillOrigin and (id==0 or not s or s.kind==Surfaces.GROUND) then
+		local y=rangeHeight(x,z)
+		if y then return CFrame.new(x,y+h,z) end
+	end
 	if not s then
 		return CFrame.new(x, h, z)
 	elseif s.kind ~= Surfaces.GROUND then
@@ -264,11 +285,24 @@ local function inGround(g, p: Vector3): boolean
 	local l = g.cf:PointToObjectSpace(p)
 	return l.Y < Surfaces.height(g, l.X, l.Z)
 end
+-- Query the same baked solids and terrain as pathfinding. Include the
+-- endpoint even for a sub-stud step so short segments leave no gaps.
+function Surfaces.projectileCover(a: Vector3,b: Vector3): Vector3?
+	local solids,g=solidsOf[Surfaces.list],Surfaces.list[1]
+	local steps=math.max(1,math.ceil((b-a).Magnitude*2))
+	for i=1,steps do
+		local p=a:Lerp(b,i/steps)
+		if solidIn(solids,p) or inGround(g,p) then return p end
+	end
+	return nil
+end
+
 -- Marks s's covered cells, or only cells i0..i1 by j0..j1; false if every one is covered (the face gives no surface).
 -- g: the ground, which covers what's in it too (nil when s is the ground itself).
-local function cover(solids, s, g, i0: number?, i1: number?, j0: number?, j1: number?): boolean
+local function cover(solids, s, g, i0: number?, i1: number?, j0: number?, j1: number?, checkpoint): boolean
 	local open = false
 	for j = j0 or 0, j1 or s.nv - 1 do
+		if checkpoint and j%4==0 then checkpoint() end
 		for i = i0 or 0, i1 or s.nu - 1 do
 			local u, v = (i + 0.5) * s.cu, (j + 0.5) * s.cv
 			local idx = j * s.nu + i
@@ -285,9 +319,10 @@ local function cover(solids, s, g, i0: number?, i1: number?, j0: number?, j1: nu
 	return open
 end
 -- Adds the open faces of the boxes to list (their solids must be in already).
-local function boxFaces(solids, boxes, list)
+local function boxFaces(solids, boxes, list, checkpoint)
 	local g = if list[1] and list[1].kind == Surfaces.GROUND then list[1] else nil
-	for _, b in boxes do
+	for i, b in boxes do
+		if checkpoint and i%16==0 then checkpoint() end
 		local cf, size = b.cf, b.size
 		for _, f in FACES do
 			local n, x = f[1], f[2]
@@ -306,9 +341,15 @@ local function boxFaces(solids, boxes, list)
 	end
 end
 -- Puts surfaces `from` on into the faces' buckets and links their edges to the faces near them. Returns the links made.
-local function link(list, faces, from: number): number
+local function link(list, faces, from: number, work): number
+	local checkpoint = work and work.checkpoint
+	local replay = work and work.replay
+	local data = if replay then replay elseif work and work.record and #list<65536 then buffer.create(768*1024) else nil
+	local pos = 4
+	if replay and buffer.readu32(replay,0)~=#list then replay,data=nil,nil end
 	-- Links: each face's edges, sampled every CELL studs, against the faces near them (the ground tested always).
 	for i = from, #list do
+		if checkpoint and i%64==0 then checkpoint() end
 		local s = list[i]
 		if s.kind ~= Surfaces.GROUND then
 			local e = extents(s.cf, Vector3.new(s.w, 0, s.d)) + Vector3.one * TOL
@@ -333,6 +374,7 @@ local function link(list, faces, from: number): number
 	local ground1 = if list[1] and list[1].kind == Surfaces.GROUND then list[1] else nil
 	local count = 0
 	for i = from, #list do
+		if checkpoint and i%16==0 then checkpoint() end
 		local s = list[i]
 		local n = s.cf.UpVector
 		local edges = { { 0, 0, 1, 0, s.w }, { s.w, 0, 0, 1, s.d }, { s.w, s.d, -1, 0, s.w }, { 0, s.d, 0, -1, s.d } }
@@ -362,6 +404,25 @@ local function link(list, faces, from: number): number
 					end
 				end
 			end
+			-- Transmit only changes of destination along each edge. Replaying
+			-- the same sample boundaries reconstructs both directions exactly.
+			if replay then
+				local changes=buffer.readu16(replay,pos)
+				pos+=2
+				for _=1,changes do
+					local k=buffer.readu16(replay,pos)
+					local at=(k-0.5)*step-step/2
+					close(at)
+					runTo,runFrom=buffer.readu16(replay,pos+2),at
+					pos+=4
+				end
+				close(e[5])
+				continue
+			end
+			local header=pos
+			if data then
+				if samples>65535 or pos+2>buffer.len(data) then data=nil else pos+=2 end
+			end
 			for k = 1, samples do
 				local at = (k - 0.5) * step
 				local p = s.cf:PointToWorldSpace(Vector3.new(e[1] + e[3] * at, 0, e[2] + e[4] * at))
@@ -386,12 +447,25 @@ local function link(list, faces, from: number): number
 					try(ground1)
 				end
 				if best ~= runTo then
+					if data then
+						if pos+4>buffer.len(data) then data=nil else
+							buffer.writeu16(data,pos,k)
+							buffer.writeu16(data,pos+2,best)
+							pos+=4
+						end
+					end
 					close(at - step / 2)
 					runTo, runFrom = best, at - step / 2
 				end
 			end
+			if data then buffer.writeu16(data,header,(pos-header-2)/4) end
 			close(e[5])
 		end
+	end
+	if data and not replay then
+		buffer.writeu32(data,0,#list)
+		work.packed=buffer.create(pos)
+		buffer.copy(work.packed,0,data,0,pos)
 	end
 	return count
 end
@@ -400,14 +474,16 @@ end
 -- or nil. solidGround: whether that box is a real part (it covers the faces sitting on it). sample(x, z): Terrain's
 -- world height there, or nil where it has none, or nil for no Terrain; or the ground's heights buffer ready made. wires: boxes that are wires and poles (each a
 -- line along its longest side), or nil. Fills Surfaces.list.
-function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, number) -> number?) | buffer | nil, wires)
+function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, number) -> number?) | buffer | nil, wires, work)
+	local checkpoint = work and work.checkpoint
 	-- Solids by bucket, for the covered test.
 	local solids = {}
 	local all = table.clone(boxes)
 	if ground and solidGround then
 		table.insert(all, ground)
 	end
-	for _, b in all do
+	for i, b in all do
+		if checkpoint and i%128==0 then checkpoint() end
 		addSolid(solids, b)
 	end
 	local function solidAt(p: Vector3): boolean
@@ -417,13 +493,14 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 	local list = {}
 	if ground then
 		local top = ground.cf * CFrame.new(-ground.size.X / 2, ground.size.Y / 2, -ground.size.Z / 2)
-		local g = newSurface(Surfaces.GROUND, top, ground.size.X, ground.size.Z, GROUND_CELL)
+		local g = newSurface(Surfaces.GROUND, top, ground.size.X, ground.size.Z, ground.cell or GROUND_CELL)
 		g.square, g.x0, g.z0 = top.Rotation == CFrame.identity, top.X, top.Z
 		if typeof(sample) == "buffer" then
 			g.heights = sample -- the server's heights, as sent to a client
 		elseif sample then
 			g.heights = buffer.create(g.nu * g.nv * 4)
 			for j = 0, g.nv - 1 do
+				if checkpoint and j%4==0 then checkpoint() end
 				for i = 0, g.nu - 1 do
 					local p = top:PointToWorldSpace(Vector3.new((i + 0.5) * g.cu, 0, (j + 0.5) * g.cv))
 					local y = sample(p.X, p.Z)
@@ -434,6 +511,7 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 		if g.heights then
 			-- Slopes steeper than 60 degrees count as walls (cell 2).
 			for j = 0, g.nv - 1 do
+				if checkpoint and j%4==0 then checkpoint() end
 				for i = 0, g.nu - 1 do
 					local function hAt(a, b)
 						return buffer.readf32(g.heights, (math.clamp(b, 0, g.nv - 1) * g.nu + math.clamp(a, 0, g.nu - 1)) * 4)
@@ -446,11 +524,12 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 				end
 			end
 		end
-		cover(solids, g)
+		cover(solids, g,nil,nil,nil,nil,nil,checkpoint)
 		table.insert(list, g)
 	end
-	boxFaces(solids, boxes, list)
-	for _, b in wires or {} do
+	boxFaces(solids, boxes, list, checkpoint)
+	for i, b in wires or {} do
+		if checkpoint and i%32==0 then checkpoint() end
 		local cf, size = b.cf, b.size
 		local axis, len = cf.RightVector, size.X
 		if size.Y > len then
@@ -502,7 +581,8 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 	end
 
 	local faces = {}
-	local count = link(list, faces, 1)
+	local count = link(list, faces, 1,work)
+	if work and work.cancelled and work.cancelled() then return 0 end
 	Surfaces.list = list
 	solidsOf[list], facesOf[list] = solids, faces
 	baseOf[list] = #list
@@ -603,6 +683,12 @@ end
 -- Whether world point p is inside a solid part of the map.
 function Surfaces.solidAt(p: Vector3): boolean
 	return solidIn(solidsOf[Surfaces.list], p)
+end
+
+-- Whether bugs take a part for solid: what heroes do, but for the fortress's hollow (tools/build-fortress.py), where heroes
+-- meet its FortRoom parts and bugs its unseen FortMass, which fills it: no bug gets in, shoots in or stands about inside.
+function Surfaces.solid(p: BasePart): boolean
+	return p.Name == "FortMass" or (p.CanCollide and p.Name ~= "FortRoom")
 end
 
 -- A clear line from a to b: no solid part on it, sampled every stud (docs/mobility-plan.md section 6, shots).
@@ -845,7 +931,7 @@ local BOX = 60 -- bytes a box: 12 f32 of CFrame, 3 of size
 -- Clients can't read the parts themselves: Roblox sends turned parts' rotations rounded, so links near the
 -- tolerance come out differently. heights: the ground's, so neither has to read them off the Terrain: the map's Hills (its
 -- value, a few KB), or the server's sampled ones (Surfaces.list[1].heights, for a client). Returns surfaces, links, ms.
-function Surfaces.fromPacked(b: buffer, heights: (buffer | string)?): (number, number, number)
+function Surfaces.fromPacked(b: buffer, heights: (buffer | string)?, work): (number, number, number)
 	local t0 = os.clock()
 	local flags, n = buffer.readu8(b, 0), buffer.readu32(b, 1)
 	local boxes = {}
@@ -857,9 +943,20 @@ function Surfaces.fromPacked(b: buffer, heights: (buffer | string)?): (number, n
 		table.insert(boxes, { cf = CFrame.new(table.unpack(f, 1, 12)), size = Vector3.new(f[13], f[14], f[15]) })
 	end
 	local ground = if bit32.btest(flags, 1) then table.remove(boxes, 1) else nil
+	-- 1,365,760 ground cells on Cinderveil. Solid structures retain their own resolution.
+	if ground and bit32.btest(flags, 8) then ground.cell = 12 end
 	local sample: any = heights
 	if typeof(heights) == "string" then
-		sample = Hills.read(heights, (ground.cf * CFrame.new(0, ground.size.Y / 2, 0)).Position)
+		local top = (ground.cf * CFrame.new(0, ground.size.Y / 2, 0)).Position
+		local read = Hills.read(heights, top)
+		if bit32.btest(flags, 8) then
+			local cell, nx, nz = heights:match("^(%d+) (%d+) (%d+) ")
+			local hx = (tonumber(nx)-1)*tonumber(cell)/2
+			local hz = (tonumber(nz)-1)*tonumber(cell)/2
+			sample = function(x,z) return if math.abs(x-top.X)>hx or math.abs(z-top.Z)>hz then top.Y else read(x,z) end
+		elseif bit32.btest(flags, 4) then
+			sample = function(x,z) return if math.abs(x-top.X) > ground.size.X/(2*clashWidth) then top.Y else read(x,z) end
+		else sample = read end
 	end
 	local nw = buffer.readu32(b, 5 + n * BOX) -- then the wires and poles, after the solid boxes
 	local wires = {}
@@ -870,12 +967,12 @@ function Surfaces.fromPacked(b: buffer, heights: (buffer | string)?): (number, n
 		end
 		table.insert(wires, { cf = CFrame.new(table.unpack(f, 1, 12)), size = Vector3.new(f[13], f[14], f[15]) })
 	end
-	local links = Surfaces.build(boxes, ground, bit32.btest(flags, 2), sample or terrainSample(), wires)
+	local links = Surfaces.build(boxes, ground, bit32.btest(flags, 2), sample or terrainSample(), wires,work)
 	return #Surfaces.list, links, (os.clock() - t0) * 1000
 end
 
 -- Every solid part of the map (not the Ground, stash or spawn), packed for Surfaces.fromPacked: a u8 of flags
--- (1: a ground box comes first, 2: it's a real Ground part), a u32 count, the boxes, then a u32 count and the boxes of
+-- (1: ground first, 2: physical ground, 4: extended, 8: grand Clash), a u32 count, the boxes, then a u32 count and the boxes of
 -- the wires and poles (they aren't solids: a wire comes out of its pole's top, not its side).
 function Surfaces.pack(map: Instance): buffer
 	local groundPart = map:FindFirstChild("Ground") :: BasePart?
@@ -889,15 +986,20 @@ function Surfaces.pack(map: Instance): buffer
 			-- Loose parts move under physics, so only grounded ones are terrain.
 			if (p.Name == "Wire" or p.Name == "Pole") and p.Anchored then
 				table.insert(wires, { cf = p.CFrame, size = p.Size })
-			elseif p.CanCollide and p:IsGrounded() and p ~= groundPart and p.Name ~= "FoodStash" and p.Name ~= "HeroSpawn" then
+			elseif Surfaces.solid(p) and p:IsGrounded() and p ~= groundPart and p.Name ~= "FoodStash" and p.Name ~= "HeroSpawn" and p.Name ~= "GroundExtension" then
 				table.insert(boxes, { cf = p.CFrame, size = p.Size })
 			end
 		end
 	end
 	local flags = 0
 	if groundPart then
-		table.insert(boxes, 1, { cf = groundPart.CFrame, size = groundPart.Size })
-		flags = if map:FindFirstChild("Hills") then 1 else 3 -- with hills it's only their size (Hills.luau)
+		local wide = map:FindFirstChild("ClashGround") ~= nil
+		local size = groundPart.Size * Vector3.new(if wide then clashWidth else 1, 1, 1)
+		local grand = wide and map:GetAttribute("DistrictId") == "cinderveil"
+		if grand then size = Vector3.new(map:GetAttribute("BattleWidth"),size.Y,map:GetAttribute("BattleDepth")) end
+		table.insert(boxes, 1, { cf = groundPart.CFrame, size = size })
+		flags = (if map:FindFirstChild("Hills") then 1 else 3) + (if wide then 4 else 0) -- with hills it's only their size (Hills.luau)
+		if grand then flags += 8 end
 	elseif workspace.Terrain:CountCells() > 0 and minX < math.huge then -- Terrain and no Ground part: a flat ground at y = 0 over the map, heights from Terrain
 		table.insert(boxes, 1, { cf = CFrame.new((minX + maxX) / 2, -0.5, (minZ + maxZ) / 2), size = Vector3.new(maxX - minX, 1, maxZ - minZ) })
 		flags = 1
@@ -927,7 +1029,18 @@ do
 	local g = { cf = CFrame.new(0, -0.5, 0), size = Vector3.new(40, 1, 40) }
 	local low = { cf = CFrame.new(0, 4, 0), size = Vector3.new(8, 8, 8) }
 	local high = { cf = CFrame.new(0, 10, 0), size = Vector3.new(4, 4, 4) }
-	Surfaces.build({ low, high }, g, true, nil)
+	local record={record=true}
+	Surfaces.build({ low, high }, g, true, nil,nil,record)
+	local reference=Surfaces.list
+	assert(record.packed,"surface edge encoding")
+	Surfaces.build({low,high},g,true,nil,nil,{replay=record.packed})
+	for i,s in reference do
+		local links=Surfaces.list[i].links
+		assert(#links==#s.links,"surface edge count")
+		for j,l in s.links do
+			for k=1,5 do assert(l[k]==links[j][k],"surface edge replay") end
+		end
+	end
 	local list = Surfaces.list
 	local kinds = {}
 	for _, s in list do

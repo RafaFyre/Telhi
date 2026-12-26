@@ -44947,961 +44947,133 @@
         </Properties>
       </Item>
     </Item>
-    <Item class="Model" referent="BRBX2902">
-      <Properties>
-        <string name="AttributesSerialize"></string>
-        <bool name="DefinesCapabilities">false</bool>
-        <token name="LevelOfDetail">0</token>
-        <CoordinateFrame name="ModelMeshCFrame"><X>-90.300038</X><Y>-0.000004</Y><Z>465.399994</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-        <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-        <token name="ModelStreamingMode">0</token>
-        <string name="Name">Tower 1</string>
-        <bool name="NeedsPivotMigration">false</bool>
-        <Ref name="PrimaryPart">null</Ref>
-        <float name="ScaleFactor">1</float>
-        <string name="SerializedOverrides"></string>
-      </Properties>
-      <Item class="Part" referent="BRBX2903">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-61.000035</X><Y>33.5</Y><Z>471</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>8</X><Y>1</Y><Z>8</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2904">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-61.000035</X><Y>24.5</Y><Z>471</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>6</X><Y>17</Y><Z>6</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2905">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-61.000035</X><Y>12</Y><Z>471</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>10</X><Y>8</Y><Z>10</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2906">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-61.000035</X><Y>4</Y><Z>471</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>12</X><Y>8</Y><Z>12</Z></Vector3>
-        </Properties>
-      </Item>
-    </Item>
-    <Item class="Model" referent="BRBX2907">
-      <Properties>
-        <string name="AttributesSerialize"></string>
-        <bool name="DefinesCapabilities">false</bool>
-        <token name="LevelOfDetail">0</token>
-        <CoordinateFrame name="ModelMeshCFrame"><X>-98.300038</X><Y>-34.000004</Y><Z>339.399994</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-        <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-        <token name="ModelStreamingMode">0</token>
-        <string name="Name">Tower 2</string>
-        <bool name="NeedsPivotMigration">false</bool>
-        <Ref name="PrimaryPart">null</Ref>
-        <float name="ScaleFactor">1</float>
-        <string name="SerializedOverrides"></string>
-      </Properties>
-      <Item class="Part" referent="BRBX2908">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-69.000035</X><Y>11.999996</Y><Z>345</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>10</X><Y>8</Y><Z>10</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2909">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-69.000035</X><Y>4</Y><Z>345</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>12</X><Y>8</Y><Z>12</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2910">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-69.000035</X><Y>33.499996</Y><Z>345</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>8</X><Y>1</Y><Z>8</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2911">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>-69.000035</X><Y>24.499996</Y><Z>345</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>6</X><Y>17</Y><Z>6</Z></Vector3>
-        </Properties>
-      </Item>
-    </Item>
-    <Item class="Model" referent="BRBX2912">
-      <Properties>
-        <string name="AttributesSerialize"></string>
-        <bool name="DefinesCapabilities">false</bool>
-        <token name="LevelOfDetail">0</token>
-        <CoordinateFrame name="ModelMeshCFrame"><X>57.700024</X><Y>-67.999992</Y><Z>481.399994</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-        <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-        <token name="ModelStreamingMode">0</token>
-        <string name="Name">Tower 3</string>
-        <bool name="NeedsPivotMigration">false</bool>
-        <Ref name="PrimaryPart">null</Ref>
-        <float name="ScaleFactor">1</float>
-        <string name="SerializedOverrides"></string>
-      </Properties>
-      <Item class="Part" referent="BRBX2913">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>11.999992</Y><Z>487</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>10</X><Y>8</Y><Z>10</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2914">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>4</Y><Z>487</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>12</X><Y>8</Y><Z>12</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2915">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>33.499985</Y><Z>487</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>8</X><Y>1</Y><Z>8</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2916">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>24.499989</Y><Z>487</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>6</X><Y>17</Y><Z>6</Z></Vector3>
-        </Properties>
-      </Item>
-    </Item>
-    <Item class="Model" referent="BRBX2917">
-      <Properties>
-        <string name="AttributesSerialize"></string>
-        <bool name="DefinesCapabilities">false</bool>
-        <token name="LevelOfDetail">0</token>
-        <CoordinateFrame name="ModelMeshCFrame"><X>57.700024</X><Y>-34.000008</Y><Z>330.399994</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-        <Vector3 name="ModelMeshSize"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-        <token name="ModelStreamingMode">0</token>
-        <string name="Name">Tower 4</string>
-        <bool name="NeedsPivotMigration">false</bool>
-        <Ref name="PrimaryPart">null</Ref>
-        <float name="ScaleFactor">1</float>
-        <string name="SerializedOverrides"></string>
-      </Properties>
-      <Item class="Part" referent="BRBX2918">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>12</Y><Z>336</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>10</X><Y>8</Y><Z>10</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2919">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>4</Y><Z>336</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>12</X><Y>8</Y><Z>12</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2920">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>33.499992</Y><Z>336</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>8</X><Y>1</Y><Z>8</Z></Vector3>
-        </Properties>
-      </Item>
-      <Item class="Part" referent="BRBX2921">
-        <Properties>
-          <bool name="Anchored">false</bool>
-          <string name="AttributesSerialize"></string>
-          <bool name="AudioCanCollide">true</bool>
-          <float name="BackParamA">-0.5</float>
-          <float name="BackParamB">0.5</float>
-          <token name="BackSurface">0</token>
-          <token name="BackSurfaceInput">0</token>
-          <float name="BottomParamA">-0.5</float>
-          <float name="BottomParamB">0.5</float>
-          <token name="BottomSurface">0</token>
-          <token name="BottomSurfaceInput">0</token>
-          <CoordinateFrame name="CFrame"><X>87.000027</X><Y>24.499996</Y><Z>336</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <bool name="CanCollide">true</bool>
-          <bool name="CanQuery">true</bool>
-          <bool name="CanTouch">true</bool>
-          <bool name="CastShadow">true</bool>
-          <string name="CollisionGroup">Default</string>
-          <int name="CollisionGroupId">0</int>
-          <Color3uint8 name="Color3uint8">10724005</Color3uint8>
-          <bool name="DefinesCapabilities">false</bool>
-          <bool name="EnableFluidForces">true</bool>
-          <float name="FrontParamA">-0.5</float>
-          <float name="FrontParamB">0.5</float>
-          <token name="FrontSurface">0</token>
-          <token name="FrontSurfaceInput">0</token>
-          <float name="LeftParamA">-0.5</float>
-          <float name="LeftParamB">0.5</float>
-          <token name="LeftSurface">0</token>
-          <token name="LeftSurfaceInput">0</token>
-          <bool name="Locked">false</bool>
-          <bool name="Massless">false</bool>
-          <token name="Material">256</token>
-          <string name="MaterialVariantSerialized"></string>
-          <string name="Name">Part</string>
-          <CoordinateFrame name="PivotOffset"><X>0</X><Y>0</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame>
-          <float name="Reflectance">0</float>
-          <float name="RightParamA">-0.5</float>
-          <float name="RightParamB">0.5</float>
-          <token name="RightSurface">0</token>
-          <token name="RightSurfaceInput">0</token>
-          <int name="RootPriority">0</int>
-          <Vector3 name="RotVelocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <string name="SerializedOverrides"></string>
-          <float name="TopParamA">-0.5</float>
-          <float name="TopParamB">0.5</float>
-          <token name="TopSurface">0</token>
-          <token name="TopSurfaceInput">0</token>
-          <float name="Transparency">0</float>
-          <Vector3 name="Velocity"><X>0</X><Y>0</Y><Z>0</Z></Vector3>
-          <token name="formFactorRaw">1</token>
-          <token name="shape">1</token>
-          <Vector3 name="size"><X>6</X><Y>17</Y><Z>6</Z></Vector3>
-        </Properties>
-      </Item>
-    </Item>
+    <Item class="Model"><Properties><string name="Name">Tower 1</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>33.000000</Y><Z>471.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.00000</X><Y>66.00000</Y><Z>6.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>32.720840</Y><Z>474.423380</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>0.000000</R20><R21>-0.087541</R21><R22>0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-53.798985</X><Y>32.960640</Y><Z>471.000000</Z><R00>0.000000</R00><R01>-0.030289</R01><R02>0.999541</R02><R10>0.000000</R10><R11>0.999541</R11><R12>0.030289</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.03030</Y><Z>2.59908</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>32.720840</Y><Z>467.576620</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>-0.000000</R20><R21>0.087541</R21><R22>-0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-63.250035</X><Y>16.500000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>33.00000</Y><Z>4.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-63.126305</X><Y>32.622340</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.142471</R01><R02>-0.989799</R02><R10>0.000000</R10><R11>0.989799</R11><R12>0.142471</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.68021</Y><Z>5.30155</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.750035</X><Y>33.000000</Y><Z>477.600000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>9.50000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-52.500035</X><Y>33.000000</Y><Z>477.600000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>2.00000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-52.500035</X><Y>33.000000</Y><Z>464.400000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>2.00000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.750035</X><Y>33.000000</Y><Z>464.400000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>9.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower rim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>65.450000</Y><Z>471.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>8.90000</X><Y>1.20000</Y><Z>8.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-58.272765</X><Y>48.000000</Y><Z>476.281820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-58.272765</X><Y>48.000000</Y><Z>476.481820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-63.590945</X><Y>48.000000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-63.790945</X><Y>48.000000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-59.181855</X><Y>32.000000</Y><Z>477.687880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-59.181855</X><Y>32.000000</Y><Z>477.887880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-58.272765</X><Y>48.000000</Y><Z>465.718180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-58.272765</X><Y>48.000000</Y><Z>465.518180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-59.181855</X><Y>32.000000</Y><Z>464.312120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-59.181855</X><Y>32.000000</Y><Z>464.112120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Watchtower turret</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>66.150000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>1.000000</R01><R02>-0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>-0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.90000</X><Y>7.39200</Y><Z>7.39200</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>67.290000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>1.000000</R01><R02>-0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>-0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.38000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret ring</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>67.730000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>1.000000</R01><R02>-0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>-0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.50000</X><Y>7.52400</Y><Z>7.52400</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Head</string></Properties><Item class="Part"><Properties><string name="Name">Aim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>68.970000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>0.50000</X><Y>0.50000</Y><Z>0.50000</Z></Vector3><float name="Transparency">1</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret dome</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-57.250035</X><Y>67.980000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">0</token><Vector3 name="size"><X>6.60000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret mantlet</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-60.220035</X><Y>68.970000</Y><Z>471.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>3.79500</X><Y>1.65000</Y><Z>1.98000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-62.695035</X><Y>68.970000</Y><Z>471.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>4.95000</X><Y>0.85800</Y><Z>0.85800</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun muzzle</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-64.526535</X><Y>68.970000</Y><Z>471.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.28700</X><Y>1.24410</Y><Z>1.24410</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+</Item>
+</Item>
+</Item>
+    <Item class="Model"><Properties><string name="Name">Tower 2</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>33.000000</Y><Z>345.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.00000</X><Y>66.00000</Y><Z>6.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>32.720840</Y><Z>348.423380</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>0.000000</R20><R21>-0.087541</R21><R22>0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-61.798985</X><Y>32.960640</Y><Z>345.000000</Z><R00>0.000000</R00><R01>-0.030289</R01><R02>0.999541</R02><R10>0.000000</R10><R11>0.999541</R11><R12>0.030289</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.03030</Y><Z>2.59908</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>32.720840</Y><Z>341.576620</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>-0.000000</R20><R21>0.087541</R21><R22>-0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-71.250035</X><Y>16.500000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>33.00000</Y><Z>4.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-71.126305</X><Y>32.622340</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.142471</R01><R02>-0.989799</R02><R10>0.000000</R10><R11>0.989799</R11><R12>0.142471</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.68021</Y><Z>5.30155</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-73.750035</X><Y>33.000000</Y><Z>351.600000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>9.50000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-60.500035</X><Y>33.000000</Y><Z>351.600000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>2.00000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-60.500035</X><Y>33.000000</Y><Z>338.400000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>2.00000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-73.750035</X><Y>33.000000</Y><Z>338.400000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>9.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower rim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>65.450000</Y><Z>345.000000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>8.90000</X><Y>1.20000</Y><Z>8.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-66.272765</X><Y>48.000000</Y><Z>350.281820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-66.272765</X><Y>48.000000</Y><Z>350.481820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-71.590945</X><Y>48.000000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-71.790945</X><Y>48.000000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-67.181855</X><Y>32.000000</Y><Z>351.687880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-67.181855</X><Y>32.000000</Y><Z>351.887880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-66.272765</X><Y>48.000000</Y><Z>339.718180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-66.272765</X><Y>48.000000</Y><Z>339.518180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-67.181855</X><Y>32.000000</Y><Z>338.312120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-67.181855</X><Y>32.000000</Y><Z>338.112120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Watchtower turret</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>66.150000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>1.000000</R01><R02>-0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>-0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.90000</X><Y>7.39200</Y><Z>7.39200</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>67.290000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>1.000000</R01><R02>-0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>-0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.38000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret ring</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>67.730000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>1.000000</R01><R02>-0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>-0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.50000</X><Y>7.52400</Y><Z>7.52400</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Head</string></Properties><Item class="Part"><Properties><string name="Name">Aim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>68.970000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>0.50000</X><Y>0.50000</Y><Z>0.50000</Z></Vector3><float name="Transparency">1</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret dome</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-65.250035</X><Y>67.980000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">0</token><Vector3 name="size"><X>6.60000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret mantlet</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-68.220035</X><Y>68.970000</Y><Z>345.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>3.79500</X><Y>1.65000</Y><Z>1.98000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-70.695035</X><Y>68.970000</Y><Z>345.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>4.95000</X><Y>0.85800</Y><Z>0.85800</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun muzzle</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>-72.526535</X><Y>68.970000</Y><Z>345.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.28700</X><Y>1.24410</Y><Z>1.24410</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+</Item>
+</Item>
+</Item>
+    <Item class="Model"><Properties><string name="Name">Tower 3</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>33.000000</Y><Z>487.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.00000</X><Y>66.00000</Y><Z>6.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>32.720840</Y><Z>483.576620</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>0.000000</R20><R21>0.087541</R21><R22>-0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>79.798977</X><Y>32.960640</Y><Z>487.000000</Z><R00>-0.000000</R00><R01>0.030289</R01><R02>-0.999541</R02><R10>0.000000</R10><R11>0.999541</R11><R12>0.030289</R12><R20>1.000000</R20><R21>0.000000</R21><R22>-0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.03030</Y><Z>2.59908</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>32.720840</Y><Z>490.423380</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>0.000000</R20><R21>-0.087541</R21><R22>0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.250027</X><Y>16.500000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>33.00000</Y><Z>4.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.126297</X><Y>32.622340</Y><Z>487.000000</Z><R00>-0.000000</R00><R01>-0.142471</R01><R02>0.989799</R02><R10>0.000000</R10><R11>0.989799</R11><R12>0.142471</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>-0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.68021</Y><Z>5.30155</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>91.750027</X><Y>33.000000</Y><Z>480.400000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>9.50000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>78.500027</X><Y>33.000000</Y><Z>480.400000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>2.00000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>78.500027</X><Y>33.000000</Y><Z>493.600000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>2.00000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>91.750027</X><Y>33.000000</Y><Z>493.600000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>9.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower rim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>65.450000</Y><Z>487.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>8.90000</X><Y>1.20000</Y><Z>8.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>481.718180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>481.518180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.590937</X><Y>48.000000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.790937</X><Y>48.000000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>480.312120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>480.112120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>492.281820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>492.481820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>493.687880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>493.887880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Watchtower turret</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>66.150000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>-1.000000</R01><R02>0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.90000</X><Y>7.39200</Y><Z>7.39200</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>67.290000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>-1.000000</R01><R02>0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.38000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret ring</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>67.730000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>-1.000000</R01><R02>0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.50000</X><Y>7.52400</Y><Z>7.52400</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Head</string></Properties><Item class="Part"><Properties><string name="Name">Aim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>68.970000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>0.50000</X><Y>0.50000</Y><Z>0.50000</Z></Vector3><float name="Transparency">1</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret dome</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>67.980000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">0</token><Vector3 name="size"><X>6.60000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret mantlet</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>86.220027</X><Y>68.970000</Y><Z>487.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>3.79500</X><Y>1.65000</Y><Z>1.98000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>88.695027</X><Y>68.970000</Y><Z>487.000000</Z><R00>1.000000</R00><R01>-0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>4.95000</X><Y>0.85800</Y><Z>0.85800</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun muzzle</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>90.526527</X><Y>68.970000</Y><Z>487.000000</Z><R00>1.000000</R00><R01>-0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.28700</X><Y>1.24410</Y><Z>1.24410</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+</Item>
+</Item>
+</Item>
+    <Item class="Model"><Properties><string name="Name">Tower 4</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>33.000000</Y><Z>336.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.00000</X><Y>66.00000</Y><Z>6.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>32.720840</Y><Z>332.576620</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>0.000000</R20><R21>0.087541</R21><R22>-0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>79.798977</X><Y>32.960640</Y><Z>336.000000</Z><R00>-0.000000</R00><R01>0.030289</R01><R02>-0.999541</R02><R10>0.000000</R10><R11>0.999541</R11><R12>0.030289</R12><R20>1.000000</R20><R21>0.000000</R21><R22>-0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.03030</Y><Z>2.59908</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>32.720840</Y><Z>339.423380</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>0.996161</R11><R12>0.087541</R12><R20>0.000000</R20><R21>-0.087541</R21><R22>0.996161</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.50000</X><Y>66.25436</Y><Z>6.37773</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.250027</X><Y>16.500000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>33.00000</Y><Z>4.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><bool name="CanQuery">true</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.126297</X><Y>32.622340</Y><Z>336.000000</Z><R00>-0.000000</R00><R01>-0.142471</R01><R02>0.989799</R02><R10>0.000000</R10><R11>0.989799</R11><R12>0.142471</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>-0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>7.40000</X><Y>66.68021</Y><Z>5.30155</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>91.750027</X><Y>33.000000</Y><Z>329.400000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>9.50000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>78.500027</X><Y>33.000000</Y><Z>329.400000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>2.00000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>78.500027</X><Y>33.000000</Y><Z>342.600000</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>2.00000</X><Y>66.00000</Y><Z>5.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="CornerWedgePart"><Properties><string name="Name">Watchtower</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>91.750027</X><Y>33.000000</Y><Z>342.600000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288189580</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size"><X>5.80000</X><Y>66.00000</Y><Z>9.50000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower rim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>65.450000</Y><Z>336.000000</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>8.90000</X><Y>1.20000</Y><Z>8.80000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>330.718180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>330.518180</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.590937</X><Y>48.000000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>89.790937</X><Y>48.000000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>329.312120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>329.112120</Z><R00>-1.000000</R00><R01>0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>-1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>341.281820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>84.272757</X><Y>48.000000</Y><Z>341.481820</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit frame</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>342.687880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>2.10000</X><Y>3.50000</Y><Z>0.90000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Slit</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>85.181847</X><Y>32.000000</Y><Z>342.887880</Z><R00>1.000000</R00><R01>0.000000</R01><R02>-0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4294946890</Color3uint8><token name="Material">288</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>1.20000</X><Y>2.60000</Y><Z>0.70000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Watchtower turret</string></Properties><Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>66.150000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>-1.000000</R01><R02>0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.90000</X><Y>7.39200</Y><Z>7.39200</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret drum</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>67.290000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>-1.000000</R01><R02>0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.38000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret ring</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>67.730000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>-1.000000</R01><R02>0.000000</R02><R10>1.000000</R10><R11>0.000000</R11><R12>0.000000</R12><R20>0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>0.50000</X><Y>7.52400</Y><Z>7.52400</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Model"><Properties><string name="Name">Head</string></Properties><Item class="Part"><Properties><string name="Name">Aim</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>68.970000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>-1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>0.50000</X><Y>0.50000</Y><Z>0.50000</Z></Vector3><float name="Transparency">1</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret dome</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>83.250027</X><Y>67.980000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284639344</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">0</token><Vector3 name="size"><X>6.60000</X><Y>6.60000</Y><Z>6.60000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret mantlet</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>86.220027</X><Y>68.970000</Y><Z>336.000000</Z><R00>0.000000</R00><R01>0.000000</R01><R02>1.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-1.000000</R20><R21>0.000000</R21><R22>0.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4282533195</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token><Vector3 name="size"><X>3.79500</X><Y>1.65000</Y><Z>1.98000</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>88.695027</X><Y>68.970000</Y><Z>336.000000</Z><R00>1.000000</R00><R01>-0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>4.95000</X><Y>0.85800</Y><Z>0.85800</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+<Item class="Part"><Properties><string name="Name">Watchtower turret gun muzzle</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanQuery">false</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame"><X>90.526527</X><Y>68.970000</Y><Z>336.000000</Z><R00>1.000000</R00><R01>-0.000000</R01><R02>0.000000</R02><R10>0.000000</R10><R11>1.000000</R11><R12>0.000000</R12><R20>-0.000000</R20><R21>0.000000</R21><R22>1.000000</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4280953905</Color3uint8><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">2</token><Vector3 name="size"><X>1.28700</X><Y>1.24410</Y><Z>1.24410</Z></Vector3><float name="Transparency">0</float></Properties></Item>
+</Item>
+</Item>
+</Item>
   </Item>
 </roblox>

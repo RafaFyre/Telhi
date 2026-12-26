@@ -26,7 +26,14 @@ local Traits = require(ReplicatedStorage.Shared.Traits)
 
 local F = Config.Field
 local ALLY = Config.AllyFaction
-local THINK = 1 -- seconds between a general's orders
+local THINK = 1 -- targeting and ordinary army planning interval
+local CLASH_ORDER_DELAY = 6
+local function beginOrders(army, now)
+	if not army.clash then return true end
+	if army.nextOrderAt and now < army.nextOrderAt then return false end
+	army.nextOrderAt = now + CLASH_ORDER_DELAY
+	return true
+end
 local SIGHT = 40 -- studs per cell of the enemy grid; a front block sees enemies in its 3x3 cells
 local SORTIE = 300 -- studs from a bombing block that it goes for an enemy block (flankers: Tactics.FLANK)
 local ARRIVED = 4 -- a block this close to where it was sent is in place
@@ -39,8 +46,46 @@ local Field = {}
 Field.armies = {} :: { any }
 Field.PITCH = PITCH
 
+-- Grand Clash only. Launch one lane search per side while the serial
+-- scheduler handles heroes, artillery and orders. Never wait for a worker.
+local workers, pendingLanes, laneToken = {}, nil, 0
+function Field.startLanes(spatial, count)
+	pendingLanes = nil
+	local template = script.Parent:FindFirstChild("LaneWorker")
+	if not template or not template:IsA("Script") then return end
+	if not workers[1] then
+		for side=1,2 do
+			local actor = Instance.new("Actor")
+			actor.Name = "ClashLanes"..side
+			local event = Instance.new("BindableEvent")
+			event.Name, event.Parent = "Result", actor
+			event.Event:Connect(function(token,out)
+				if pendingLanes and pendingLanes.token==token then pendingLanes[side]=out end
+			end)
+			template:Clone().Parent = actor
+			workers[side] = actor
+			actor.Parent = script
+		end
+		return
+	end
+	if not workers[1]:GetAttribute("Ready") or not workers[2]:GetAttribute("Ready") then return end
+	laneToken += 1
+	local data = buffer.create(count*24)
+	local job = {token=laneToken,epoch=spatial.epoch(),data=data}
+	pendingLanes = job
+	function job.dispatch(n)
+		if n~=count then
+			local compact=buffer.create(n*24)
+			buffer.copy(compact,0,data,0,n*24)
+			data=compact
+		end
+		for side,worker in workers do worker:SendMessage("Search",job.token,data,side,F.contact,PITCH/2) end
+	end
+	return job
+end
+
 local function alive(k): boolean
-	return k ~= nil and not k.gone and #k.members > 0
+	return k ~= nil and not k.broken and not k.gone and #k.members > 0
 end
 
 local function newForming(army, at: Vector3)
@@ -66,6 +111,7 @@ function Field.army(faction: string, general, fx: number, fz: number, wings)
 		end
 	end
 	if general then
+		general.army = army
 		general.post = Bugs.posOf(general)
 	end
 	table.insert(Field.armies, army)
@@ -86,10 +132,10 @@ end
 -- A ready block joins the file of wing w that needs it most (shooters to the file with the fewest shooters, melee to
 -- one with no front, else the shortest queue). A wing that's a regiment takes it in (Field.absorb).
 function Field.file(army, w: number, block)
-	block.army, block.forming = army, nil
+	if Bugs.spatial then Bugs.spatial.wake(block) end
+	block.army, block.forming, block.wing = army, nil, w
 	local out = army.sorties[block.line]
 	if out then -- never in the line: they go round it or over it (sorties, below)
-		block.wing = w
 		table.insert(out, block)
 		return
 	end
@@ -107,7 +153,9 @@ function Field.file(army, w: number, block)
 		return
 	end
 	local list = if block.ranged then best.shooters else best.queue
-	table.insert(list, if block.line == "shock" then 1 else #list + 1, block) -- shocktroops are next into the line
+	local index = if block.line == "shock" then 1 else #list + 1
+	table.insert(list, index, block)
+	return best, index -- shocktroops are next into the line
 end
 
 -- Adds a new bug to wing w's forming block.
@@ -135,6 +183,7 @@ function Field.rout(army)
 			b.retreat, b.march = b.muster, nil
 			if b.block then
 				b.block.dirty = true
+				if Bugs.spatial then Bugs.spatial.wake(b.block) end
 			end
 		end
 	end
@@ -158,7 +207,7 @@ local function prune(list)
 	for _, k in list do
 		if alive(k) then
 			local last = out[#out]
-			if last and #last.members < last.started * F.fit and #last.members + #k.members <= F.size then
+			if last and not (k.army and k.army.clash) and #last.members < last.started * F.fit and #last.members + #k.members <= F.size then
 				for _, m in k.members do
 					Bugs.join(last, m) -- Bugs.step drops them from k, which then empties and goes
 				end
@@ -182,11 +231,12 @@ end
 -- A worn front block swaps with the first fit block of its file's queue, which walks up to its place in the line.
 local function relieve(file)
 	local front = file.front
-	if #front.members > front.started * F.relief then
+	local clash = front.army and front.army.clash
+	if #front.members > front.started * (if clash then .75 else F.relief) then
 		return
 	end
 	for i, k in file.queue do
-		if #k.members >= k.started * F.fit then
+		if #k.members >= k.started * (if clash then .85 else F.fit) then
 			swapFront(file, i)
 			return
 		end
@@ -198,7 +248,7 @@ end
 local function centreFlags(file)
 	if Mass.bears(file.front) then
 		for i, k in file.queue do
-			if not Mass.bears(k) and #k.members >= k.started * F.fit then
+			if not Mass.bears(k) and #k.members >= k.started * (if k.army and k.army.clash then .85 else F.fit) then
 				swapFront(file, i)
 				break
 			end
@@ -245,13 +295,15 @@ local function enemyGrid()
 			add(b.faction, b.x, b.z)
 		end
 	end
-	for _, k in Bugs.blocks do
-		local n = #k.members
-		if n > 0 and not k.retreat then
-			local half = (math.min(n, F.files) - 1) / 2 * F.spacing
-			add(k.faction, k.cx, k.cz)
-			add(k.faction, k.cx - k.fz * half, k.cz + k.fx * half)
-			add(k.faction, k.cx + k.fz * half, k.cz - k.fx * half)
+	if not Bugs.spatial then
+		for _, k in Bugs.blocks do
+			local n = #k.members
+			if n > 0 and not k.retreat then
+				local half = (math.min(n, F.files) - 1) / 2 * F.spacing
+				add(k.faction, k.cx, k.cz)
+				add(k.faction, k.cx - k.fz * half, k.cz + k.fx * half)
+				add(k.faction, k.cx + k.fz * half, k.cz - k.fx * half)
+			end
 		end
 	end
 	for _, h in Bugs.heroes() do
@@ -285,9 +337,25 @@ local function nearest(grids, faction: string, x: number, z: number): (number, n
 			end
 		end
 	end
+	if Bugs.spatial then
+		-- The original search covers three 40-stud cells. Include a
+		-- formation whose end enters those cells while its centre is outside.
+		local function sample(px,pz)
+			if math.abs(px//SIGHT-cx)>1 or math.abs(pz//SIGHT-cz)>1 then return end
+			local d = (px-x)^2+(pz-z)^2
+			if d<best2 then best2,bx,bz=d,px,pz end
+		end
+		for _,k in Bugs.spatial.query(x,z,2*SIGHT+PITCH/2,{},faction) do
+			if k.faction==faction or k.retreat or #k.members==0 then continue end
+			local half = (math.min(#k.members,F.files)-1)*F.spacing/2
+			sample(k.cx,k.cz)
+			sample(k.cx-k.fz*half,k.cz+k.fx*half)
+			sample(k.cx+k.fz*half,k.cz-k.fx*half)
+		end
+	end
 	local best = math.sqrt(best2)
 	local stash = Bugs.stash
-	if stash and faction ~= ALLY then
+	if stash and faction ~= ALLY and not Bugs.openBattle then
 		local dx, dz = stash.pos.X - x, stash.pos.Z - z
 		local d = math.sqrt(dx * dx + dz * dz) - stash.radius
 		if d < best and d < SIGHT * 1.5 then
@@ -312,16 +380,36 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 	if front.retreat then
 		return -- called back: marching to camp (Bugs.step)
 	end
-	local dx, dz = front.tx - front.cx, front.tz - front.cz
-	if dx * dx + dz * dz > ARRIVED * ARRIVED then
+	-- Allow for two late planning ticks beyond the order cooldown.
+	-- Contact cancels the previous destination.
+	local x, z = front.tx, front.tz
+	if army.clash then
+		x, z = front.cx, front.cz
+		front.tx, front.tz = x, z
+		front.orderSpeed = math.min(front.speed, (pace or front.speed) * (army.pace or 1))
+	end
+	local dx, dz = x - front.cx, z - front.cz
+	if not army.clash and dx * dx + dz * dz > ARRIVED * ARRIVED then
 		return -- still getting into its place
 	end
-	local d, tx, tz = nearest(grids, army.faction, front.tx, front.tz)
+	local d, tx, tz = nearest(grids, army.faction, x, z)
 	local seen = tx ~= nil
-	if not seen then
+	if army.siegeGoal and (not seen or d>F.engage) then
+		tx,tz=army.siegeGoal.X,army.siegeGoal.Z
+		if (tx-front.cx)^2+(tz-front.cz)^2<25^2 then return end
+		seen=false
+	elseif not seen and army.clash and not army.wings[file.wing].reached then
+		local goal = army.wings[file.wing].goal
+		tx,tz = goal.X + ((file.clashX or file.x)-army.wings[file.wing].at.X), goal.Z
+		if math.abs(front.cz-goal.Z)<30 then army.wings[file.wing].reached=true end
+	elseif not seen then
 		local best2 = math.huge
+		if Bugs.spatial then
+			local k,distance = Bugs.spatial.closest(army.faction,x,z)
+			if k then best2,tx,tz = distance,k.cx,k.cz end
+		end
 		for _, k in hostileBlocks do
-			local ox, oz = k.cx - front.tx, k.cz - front.tz
+			local ox, oz = k.cx - x, k.cz - z
 			if ox * ox + oz * oz < best2 then
 				best2, tx, tz = ox * ox + oz * oz, k.cx, k.cz
 			end
@@ -329,11 +417,11 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 		if not tx then
 			local goal = army.wings[file.wing].goal
 			tx, tz = goal.X, goal.Z
-			best2 = (tx - front.tx) ^ 2 + (tz - front.tz) ^ 2
+			best2 = (tx - x) ^ 2 + (tz - z) ^ 2
 		end
 		local hero = nil
 		for _, h in heroes do
-			local d2 = (h.x - front.tx) ^ 2 + (h.z - front.tz) ^ 2
+			local d2 = (h.x - x) ^ 2 + (h.z - z) ^ 2
 			if h.left > 0 and d2 < best2 then
 				best2, hero = d2, h
 			end
@@ -343,7 +431,7 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 			tx, tz = hero.x, hero.z
 		end
 	end
-	local ox, oz = tx - front.tx, tz - front.tz
+	local ox, oz = tx - x, tz - z
 	local len = math.sqrt(ox * ox + oz * oz)
 	if len < F.contact then
 		return
@@ -353,8 +441,8 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 		sx, sz = ox / len, oz / len
 	end
 	local hx, hz = sx, sz -- which way it faces
-	local step = (pace or front.speed) * THINK
-	if seen and d <= F.engage then
+	local step = math.min(len, if army.clash then front.orderSpeed * (CLASH_ORDER_DELAY + 2 * THINK) else (pace or front.speed) * THINK * (army.pace or 1))
+	if seen and (d <= F.engage or (army.clash and d <= step + F.contact)) then
 		sx, sz = ox / len, oz / len
 		if pace then
 			hx, hz = front.fx, front.fz
@@ -365,13 +453,13 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 	end
 	front.fx, front.fz = hx, hz
 	if step > 0 then
-		local px, pz = front.tx + sx * step, front.tz + sz * step
-		if not front.flies and not Nav.clear(front.tx, front.tz, px, pz) then
+		local px, pz = x + sx * step, z + sz * step
+		if not front.flies and not Nav.clear(x, z, px, pz) then
 			-- A clump in the way: the same step along the way round it, toward what it's marching on.
 			tx, tz = Nav.free(tx, tz)
 			front.plan = front.plan or {}
-			px, pz = Nav.along(front.plan, front.tx, front.tz, tx, tz, step)
-			local mx, mz = px - front.tx, pz - front.tz
+			px, pz = Nav.along(front.plan, x, z, tx, tz, step)
+			local mx, mz = px - x, pz - z
 			local ml = math.sqrt(mx * mx + mz * mz)
 			if ml > 0.01 and not pace then
 				front.fx, front.fz = mx / ml, mz / ml
@@ -386,6 +474,7 @@ local function place(k, front, back: number)
 	if k.retreat then
 		return
 	end
+	k.orderSpeed = front.orderSpeed
 	k.tx, k.tz = front.tx - front.fx * back, front.tz - front.fz * back
 	k.fx, k.fz = front.fx, front.fz
 end
@@ -417,7 +506,7 @@ local function masses(army)
 		all += n
 		byWing[file.wing] = (byWing[file.wing] or 0) + n
 	end
-	local now = { if massed(all, if army.massed then army.massed[1] else 1) == 3 then 3 else 1 }
+	local now = { if not army.clash and massed(all, if army.massed then army.massed[1] else 1) == 3 then 3 else 1 }
 	for w in army.wings do
 		now[w + 1] = if now[1] == 3 then 3 else math.min(2, massed(byWing[w] or 0, if army.massed then army.massed[w + 1] else 1))
 	end
@@ -461,7 +550,7 @@ local function march(army, files, grids, hostileBlocks, heroes)
 		if k and not file.regiment and not k.retreat then
 			slowest = math.min(slowest, k.speed)
 			-- (one off after a priority bug, Field.think, leads only if nobody else can)
-			local d = if #files == 1 then 0 elseif k.pri then 1e9 else math.min(1e6, (nearest(grids, army.faction, k.tx, k.tz)))
+			local d = if #files == 1 then 0 elseif k.pri then 1e9 else math.min(1e6, (nearest(grids, army.faction, if army.clash then k.cx else k.tx, if army.clash then k.cz else k.tz)))
 			local off = math.abs(i - (#files + 1) / 2)
 			if d < leadD or (d == leadD and off < leadOff) then
 				lead, leadD, leadOff = i, d, off
@@ -479,13 +568,14 @@ local function march(army, files, grids, hostileBlocks, heroes)
 			-- (one with no front keeps its place too: its next one steps up there, not where the last one fell)
 			file.x, file.z = front.tx - front.fz * right, front.tz + front.fx * right
 			if k and not file.regiment and not k.retreat then
+				k.orderSpeed = front.orderSpeed
 				k.tx, k.tz, k.fx, k.fz = file.x, file.z, front.fx, front.fz
 			end
 		end
 	end
 end
 
-local function command(army, grids, hostileBlocks, heroes, now: number)
+local function command(army, grids, hostileBlocks, heroes, now: number, checkpoint)
 	for w, wing in army.wings do
 		for kind, k in wing.forming do
 			if #k.members > 0 and now - k.since > F.formTime then
@@ -496,7 +586,8 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 		end
 	end
 	local cx, cz, n = 0, 0, 0
-	for _, file in army.files do
+	for index, file in army.files do
+		if checkpoint and index%16==0 and (not checkpoint() or army.routed) then return end
 		if file.regiment then
 			continue -- its wing is one regiment, far from every hero (Blocks.luau)
 		end
@@ -516,6 +607,7 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 	end
 	local groups = masses(army)
 	for _, files in groups do
+		if checkpoint and (not checkpoint() or army.routed) then return end
 		for i, file in files do
 			if file.front then
 				Bugs.seat(file.front, i, #files)
@@ -526,25 +618,27 @@ local function command(army, grids, hostileBlocks, heroes, now: number)
 		end
 		march(army, files, grids, hostileBlocks, heroes)
 	end
-	for _, file in army.files do
+	for index, file in army.files do
+		if checkpoint and index%16==0 and (not checkpoint() or army.routed) then return end
 		local front = file.front
 		if front and not file.regiment then
 			local close = army.massed[file.wing + 1] > 1 -- its queue closes up, edge to edge
 			file.x, file.z = front.tx, front.tz
-			cx, cz, n = cx + front.tx, cz + front.tz, n + 1
+			cx, cz, n = cx + (if army.clash then front.cx else front.tx), cz + (if army.clash then front.cz else front.tz), n + 1
+			local depth = army.rowDepth or ROW
 			local back = 0
 			local over = 0
 			for _, k in file.shooters do
 				if k.air then -- on the wing (Bugs.step): over the line, shooting at the enemy's front
 					place(k, front, over)
-					over += ROW
+					over += depth
 				else
-					back += F.shootBack
+					back += math.max(depth, F.shootBack)
 					place(k, front, back)
 				end
 			end
 			for _, k in file.queue do
-				back += if close then ROW else F.lineGap
+				back += if close then depth else math.max(depth, F.lineGap)
 				place(k, front, back)
 			end
 		end
@@ -640,24 +734,62 @@ end
 
 -- The nearest point of a Field.grid to (x, z) in the 3x3 cells around it, and its distance (math.huge if none).
 -- Exact for anything within `size`.
-function Field.nearestIn(cells, size: number, x: number, z: number): (any?, number)
-	local best, bestD2 = nil, math.huge
+-- Many formations query the same cells during band assignment. Cache the
+-- ordered candidates per cell, never the distance or winner for a particular point.
+function Field.nearestIn(cells, size: number, x: number, z: number, neighborhoods: any?): (any?, number, boolean)
 	local cx, cz = x // size, z // size
-	for gx = cx - 1, cx + 1 do
-		for gz = cz - 1, cz + 1 do
-			local c = cells[gx * 100003 + gz]
-			if c then
-				for _, e in c do
-					local dx, dz = e.x - x, e.z - z
-					local d2 = dx * dx + dz * dz
-					if d2 < bestD2 then
-						best, bestD2 = e, d2
-					end
+	local key = cx * 100003 + cz
+	local candidates = neighborhoods and neighborhoods[key]
+	if not candidates then
+		candidates = {}
+		for gx = cx - 1, cx + 1 do
+			for gz = cz - 1, cz + 1 do
+				local c = cells[gx * 100003 + gz]
+				if c then
+					table.move(c, 1, #c, #candidates + 1, candidates)
 				end
 			end
 		end
+		if neighborhoods then neighborhoods[key] = candidates end
 	end
-	return best, math.sqrt(bestD2)
+	-- In dense hero grids, prune the ordered candidate list for each
+	-- subcell. A centre-distance gap greater than the subcell diagonal
+	-- cannot be closed anywhere inside it, even at opposite corners.
+	if neighborhoods and #candidates > 12 then
+		local pitch = size * 0.125
+		local ix,iz = x//pitch,z//pitch
+		local slot = (ix%8)*8 + iz%8
+		local groups = neighborhoods.groups
+		if not groups then groups = {}; neighborhoods.groups = groups end
+		local sub = groups[key]
+		if not sub then sub = {}; groups[key] = sub end
+		local shortlist = sub[slot]
+		if not shortlist then
+			local mx,mz = (ix+0.5)*pitch,(iz+0.5)*pitch
+			local nearest = math.huge
+			for _,e in candidates do
+				nearest = math.min(nearest,(e.x-mx)^2+(e.z-mz)^2)
+			end
+			local limit = (math.sqrt(nearest)+1.415*pitch)^2
+			shortlist = {}
+			for _,e in candidates do
+				if (e.x-mx)^2+(e.z-mz)^2 <= limit then shortlist[#shortlist+1]=e end
+			end
+			sub[slot] = shortlist
+		end
+		candidates = shortlist
+	end
+	local best, bestD2, tied = nil, math.huge, false
+	for _, e in candidates do
+		local dx, dz = e.x - x, e.z - z
+		local d2 = dx * dx + dz * dz
+		if d2 < bestD2 then
+			best, bestD2, tied = e, d2, false
+		elseif d2 == bestD2 then
+			tied = true
+		end
+	end
+	return best, math.sqrt(bestD2), tied
 end
 
 -- Targets (docs/band-plan.md section 5): generals pick what every block and loose bug fights, once a second, so no bug
@@ -667,16 +799,20 @@ end
 -- so a few go for it, not the whole line.
 -- Read by Bugs.step: a block's bugs choose among its target's 20 members, or go for its hero.
 local REACH = 80
+local function indexBlock(cells, k)
+	local key = (k.cx // SIGHT) * 100003 + k.cz // SIGHT
+	local cell = cells[key]
+	if not cell then
+		cell = {}
+		cells[key] = cell
+	end
+	cell[#cell + 1] = k
+end
+
 local function cellsOf(blocks)
 	local cells = {}
 	for _, k in blocks do
-		local key = (k.cx // SIGHT) * 100003 + k.cz // SIGHT
-		local c = cells[key]
-		if not c then
-			c = {}
-			cells[key] = c
-		end
-		c[#c + 1] = k
+		indexBlock(cells, k)
 	end
 	return cells
 end
@@ -688,14 +824,90 @@ end
 
 -- Shooters see enemies in the air from further (Traits.exposed), and those on the wing themselves take the nearest: the
 -- enemy's front line. Blocks with no guns leave enemies in the air alone.
-local function pickTarget(k, cells, heroCells, load, looseCells)
+local function pickTarget(k, cells, heroCells, load, looseCells, rows: any?, groundOnly: boolean?)
+	-- Ground melee on the main battle lines. With no point targets to
+	-- arbitrate, keep the two winners local and skip the scoring closure.
+	if not looseCells and rows and not k.ranged and k.fx == 0 and math.abs(k.fz) == 1
+		and (k.faction == ALLY or not heroCells or next(heroCells) == nil) then
+		local x,z,face = k.cx,k.cz,k.fz
+		local half,contact = PITCH/2,F.contact
+		local lane,ahead,nearest,distance = nil,REACH,nil,REACH*REACH
+		local span = math.ceil(REACH/SIGHT)
+		local cx,cz = x//SIGHT,z//SIGHT
+		-- First probe only the forward lane. A hit beats every off-axis
+		-- candidate. Keep grid order so ties resolve identically.
+		if groundOnly then
+			local z0 = if face == 1 then z-contact else z-REACH
+			local z1 = if face == 1 then z+REACH else z+contact
+			for gx=math.max(cx-span,(x-half)//SIGHT),math.min(cx+span,(x+half)//SIGHT) do
+				local row = rows[gx]
+				if not row then continue end
+				local base = gx*100003
+				for gz=math.max(cz-span,row.low,z0//SIGHT),math.min(cz+span,row.high,z1//SIGHT) do
+					local cell = cells[base+gz]
+					if not cell then continue end
+					for _,e in cell do
+						local along = (e.cz-z)*face
+						if along > -contact and along < ahead and math.abs(e.cx-x)<half
+							and not e.gone and #e.members>0 and e.faction~=k.faction and (not e.flies or k.members[1].stats.ranged) then
+							lane,ahead=e,along
+						end
+					end
+				end
+			end
+			if lane then return lane,nil end
+		end
+		for gx=cx-span,cx+span do
+			local row = rows[gx]
+			if not row then continue end
+			local base = gx*100003
+			for gz=math.max(cz-span,row.low),math.min(cz+span,row.high) do
+				local cell = cells[base+gz]
+				if not cell then continue end
+				for _,e in cell do
+					local dx,dz = e.cx-x,e.cz-z
+					local along = dz*face
+					local wins = along > -contact and along < ahead and math.abs(dx)<half
+					local d = dx*dx+dz*dz
+					if not wins and (lane or d>=distance) then continue end
+					if e.gone or #e.members==0 or e.faction==k.faction then continue end
+					if e.flies and not k.members[1].stats.ranged then continue end
+					if wins then lane,ahead=e,along else nearest,distance=e,d end
+				end
+			end
+		end
+		return lane or nearest,nil
+	end
 	local lead = k.members[1]
 	local guns = lead ~= nil and lead.stats.ranged == true
 	local range = if k.ranged and lead then lead.stats.range + F.files * F.spacing / 2 else nil
 	local reach = range or REACH
 	local reach2 = reach * reach
-	local far = if range then lead.stats.range * Traits.exposed(lead.stats, true) + F.files * F.spacing / 2 else reach
+	local far = if range and not groundOnly then lead.stats.range * Traits.exposed(lead.stats, true) + F.files * F.spacing / 2 else reach
 	local far2 = far * far
+	-- With no loose actors or heroes in reach, ground shooters only need
+	-- the strongest formation inside the circle. Keep grid order for ties.
+	if range and rows and groundOnly and not k.air and not looseCells and (not heroCells or k.faction==ALLY) then
+		local x,z = k.cx,k.cz
+		local best,score = nil,0
+		local low,high = (z-range)//SIGHT,(z+range)//SIGHT
+		for gx=(x-range)//SIGHT,(x+range)//SIGHT do
+			local row = rows[gx]
+			if not row then continue end
+			local base = gx*100003
+			for gz=math.max(low,row.low),math.min(high,row.high) do
+				local cell = cells[base+gz]
+				if not cell then continue end
+				for _,e in cell do
+					local dx,dz = e.cx-x,e.cz-z
+					if dx*dx+dz*dz>=reach2 or e.gone or e.faction==k.faction or (e.flies and not guns) then continue end
+					local n = strength(e)
+					if n>score then best,score=e,n end
+				end
+			end
+		end
+		return best,nil
+	end
 	local inLane, laneAhead = nil, math.huge
 	local near, nearD2 = nil, reach2
 	local strong, strongest = nil, 0
@@ -724,16 +936,57 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 		end
 	end
 	local cx, cz, span = k.cx // SIGHT, k.cz // SIGHT, math.ceil(far / SIGHT)
-	for gx = cx - span, cx + span do
-		for gz = cz - span, cz + span do
+	-- No yields within one actor's search. Keep the origin and facing in registers.
+	local x, z, fx, fz = k.cx, k.cz, k.fx, k.fz
+	local contact, halfPitch = F.contact, PITCH / 2
+	local airborne = k.air
+	local left,right,bottom,top = cx-span,cx+span,cz-span,cz+span
+	-- Point targets can have girth or suppress priority overrides outside
+	-- weapon range. Only trim the search rectangle for block-only shots.
+	if range and not looseCells and not foeHeroes then
+		local radius = math.max(reach,far)
+		left,right = (x-radius)//SIGHT,(x+radius)//SIGHT
+		bottom,top = (z-radius)//SIGHT,(z+radius)//SIGHT
+	end
+	for gx = left,right do
+		local low, high = bottom,top
+		if rows then
+			local row = rows[gx]
+			if not row then
+				continue
+			end
+			low, high = math.max(low, row.low), math.min(high, row.high)
+		end
+		for gz = low, high do
 			local key = gx * 100003 + gz
-			for _, e in cells[key] or EMPTY do
-				if e.faction ~= k.faction and not e.gone and #e.members > 0 and (guns or not e.flies) then
-					consider(e, e.cx, e.cz, if range then strength(e) else 0)
+			local cell = cells[key]
+			if cell then
+				-- Faction grids already exclude friends, but standalone searches can use mixed cells.
+				for _, e in cell do
+					if e.faction == k.faction or e.gone or #e.members == 0 or (not guns and e.flies) then continue end
+					local ox, oz = e.cx - x, e.cz - z
+					local d2 = ox * ox + oz * oz
+					if range then
+						if d2 >= (if e.flies then far2 else reach2) then continue end
+						local score = if airborne then 1 / (1 + d2) else strength(e)
+						if score > strongest then
+							strong, strongest = e, score
+						end
+					else
+						local ahead = ox * fx + oz * fz
+						if ahead > -contact and ahead < REACH and ahead < laneAhead and math.abs(ox * fz - oz * fx) < halfPitch then
+							inLane, laneAhead = e, ahead
+						end
+						if d2 < nearD2 then
+							near, nearD2 = e, d2
+						end
+					end
 				end
 			end
-			if foeHeroes then
-				for _, h in heroCells[key] or EMPTY do
+			local heroes = foeHeroes and heroCells[key]
+			if heroes then
+				for _, h in heroes do
+					if h.root and not h.root.Parent then continue end
 					if (load[h] or 0) < h.worth then
 						consider(h, h.x, h.z, h.strength)
 					end
@@ -741,9 +994,10 @@ local function pickTarget(k, cells, heroCells, load, looseCells)
 					heroClose = heroClose or ox * ox + oz * oz < heroNear2
 				end
 			end
-			if looseCells then
-				for _, e in looseCells[key] or EMPTY do
-					if e.bug.faction ~= k.faction then
+			local points = looseCells and looseCells[key]
+			if points then
+				for _, e in points do
+					if e.bug.faction ~= k.faction and e.bug.live and e.bug.hp > 0 and not e.bug.block then
 						local ox, oz = e.x - k.cx, e.z - k.cz
 						local d2 = Rules.edge2(ox * ox + oz * oz, e.bug.stats)
 						if d2 < (if not loose and range and Bugs.aloft(e.bug) then far2 else looseD2) then
@@ -805,13 +1059,13 @@ local function pickLoose(b, cells, looseCells, heroCells, girth: number, air: bo
 			end
 		end
 		for _, e in looseCells[key] or EMPTY do
-			if e.bug.faction ~= b.faction then
+			if e.bug.faction ~= b.faction and e.bug.live and e.bug.hp > 0 and not e.bug.block then
 				consider(e.bug, e.x, e.z)
 			end
 		end
 		if b.faction ~= ALLY then
 			for _, h in heroCells[key] or EMPTY do
-				consider(h, h.x, h.z)
+				if not h.root or h.root.Parent then consider(h, h.x, h.z) end
 			end
 		end
 	end
@@ -830,16 +1084,100 @@ local function pickLoose(b, cells, looseCells, heroCells, girth: number, air: bo
 	return best
 end
 
-function Field.target()
-	local fielded = {}
-	for _, k in Bugs.blocks do
-		if not k.gone and #k.members > 0 then
-			fielded[#fielded + 1] = k
+-- Bounds include every target type. Skip empty stretches behind the front without
+-- changing cell traversal order (equal-strength targets depend on that order).
+local function includeCell(rows, x: number, z: number)
+	local gx, gz = x // SIGHT, z // SIGHT
+	local row = rows[gx]
+	if row then
+		row.low = math.min(row.low, gz)
+		row.high = math.max(row.high, gz)
+	else
+		rows[gx] = { low = gz, high = gz }
+	end
+end
+
+-- One pass owns the hero quotas and visits blocks in order. Only the live scheduler
+-- supplies a pause function. Direct calls can still finish synchronously.
+-- Skip an entire region's target searches if even the outermost fine
+-- cell's search window cannot contain a hostile unit.
+local function occupied(f, k, spatial)
+	local radius = 1
+	if k.ranged then
+		local stats = k.members[1].stats
+		radius = math.ceil((stats.range * Traits.exposed(stats,true) + F.files*F.spacing/2)/160)
+	end
+	if f.revision ~= spatial.revision then
+		f.revision = spatial.revision
+		table.clear(f.windows)
+	end
+	local cache = f.windows[radius]
+	if not cache then cache = {}; f.windows[radius] = cache end
+	local region = k.region
+	local hit = cache[region]
+	if hit ~= nil then return hit end
+	for dx=-radius,radius do
+		local row = region+dx*100003
+		for dz=-radius,radius do
+			if f.regions[row+dz] or f.extras[row+dz] then
+				cache[region]=true
+				return true
+			end
 		end
 	end
-	local heroCells = Field.grid(Field.heroes(), SIGHT)
+	cache[region]=false
+	return false
+end
+
+local SLICE = 0.0015
+function Field.target(pause: (() -> ())?)
+	if Bugs.spatial and Bugs.combatPaused then return end
+	local started = os.clock()
+	local function checkpoint()
+		local elapsed = os.clock() - started
+		if elapsed >= SLICE and pause then
+			if _G.profAdd then
+				_G.profAdd("Field.targetSlice", elapsed)
+			end
+			pause()
+			started = os.clock()
+		end
+	end
+	local spatial = Bugs.spatial
+	if spatial then
+		assert(spatial.pitch == SIGHT)
+		for faction in spatial.fine do
+			if faction ~= ALLY and faction ~= "Enemy" then spatial=nil; break end
+		end
+	end
+	local fielded, flyers, airborne = {}, {}, {}
+	local lanes = spatial and #Bugs.blocks>=20000 and Field.startLanes and Field.startLanes(spatial,#Bugs.blocks)
+	for i, k in Bugs.blocks do
+		if i % 256 == 0 then checkpoint() end
+		if lanes and (spatial~=Bugs.spatial or not k.gridSerial or i*24>buffer.len(lanes.data)) then lanes=nil end
+		if not k.gone and #k.members > 0 then
+			fielded[#fielded + 1] = k
+			if lanes then
+				local p = (#fielded-1)*24
+				local data = lanes.data
+				buffer.writef64(data,p,k.cx)
+				buffer.writef64(data,p+8,k.cz)
+				buffer.writeu32(data,p+16,k.gridSerial)
+				buffer.writeu8(data,p+20,if k.faction==ALLY then 1 else 2)
+				if k.band==6 and not k.ranged and k.fx==0 and math.abs(k.fz)==1 then
+					buffer.writei8(data,p+21,k.fz)
+				end
+			end
+			if k.winged then flyers[k.faction] = true end
+			if k.flies then airborne[k.faction] = true end
+		end
+	end
+	if lanes then lanes.dispatch(#fielded) end
+	local heroes = Field.heroes()
+	local heroCells = Field.grid(heroes, SIGHT)
 	local loose, points = {}, {}
-	for _, b in Bugs.list do
+	for i, b in Bugs.list do
+		if i % 256 == 0 then checkpoint() end
 		if b.hp > 0 and not b.block and b.live then
 			points[#points + 1] = { x = b.x, z = b.z, bug = b }
 			if not (b.retreat or b.stats.static or b.stats.stashOnly) then
@@ -852,33 +1190,106 @@ function Field.target()
 	local function foes(faction: string)
 		local f = foesOf[faction]
 		if not f then
-			local ks, ps, girth, air = {}, {}, 0, false
-			for _, k in fielded do
-				if k.faction ~= faction then
-					ks[#ks + 1] = k
-					air = air or k.flies == true
+			local cells, ps, girth, air = {}, {}, 0, false
+			local canFly = false
+			local rows = {}
+			local indexed = spatial and (faction == ALLY or faction == "Enemy")
+			local other = if faction == ALLY then "Enemy" else ALLY
+			if indexed then
+				-- Bounds widen on cell crossings. Loose actors extend this pass only.
+				for gx,row in spatial.columns[other] or EMPTY do rows[gx]=table.clone(row) end
+			end
+			local extras, meleePoints = {}, {}
+			local function include(x,z)
+				if indexed then
+					local region = (x//160)*100003+z//160
+					if not extras[region] then
+						extras[region] = true
+						-- The melee search spans two fine cells, within one coarse ring.
+						for dx=-1,1 do
+							for dz=-1,1 do meleePoints[region+dx*100003+dz]=true end
+						end
+					end
+				end
+				includeCell(rows,x,z)
+			end
+			if faction ~= ALLY then
+				for _, h in heroes do
+					include(h.x,h.z)
+				end
+			end
+			if indexed then
+				cells = spatial.fine[other] or EMPTY
+				air, canFly = airborne[other], flyers[other]
+			else
+				for i, k in fielded do
+					if i % 256 == 0 then checkpoint() end
+					if k.faction ~= faction and not k.gone then
+						-- Index and bound the same position, even if movement runs between batches.
+						indexBlock(cells, k)
+						includeCell(rows, k.cx, k.cz)
+						air = air or k.flies == true
+						canFly = canFly or k.winged == true
+					end
 				end
 			end
 			for _, p in points do
 				if p.bug.faction ~= faction then
 					ps[#ps + 1] = p
+					include(p.x,p.z)
 					girth = math.max(girth, p.bug.stats.girth or 0)
 					air = air or Bugs.aloft(p.bug)
 				end
 			end
-			f = { cells = cellsOf(ks), loose = Field.grid(ps, SIGHT), girth = girth, air = air }
+			-- Only extend sight for possible flyers. Loose units can take off
+			-- between batches and can have large hitboxes, so keep their full search.
+			f = { rows = rows, regions = if indexed then spatial.sides[other] or EMPTY else nil,
+				extras = extras, meleePoints = meleePoints, windows = {}, cells = cells, loose = Field.grid(ps, SIGHT), girth = girth, air = air,
+				hasLoose = #ps > 0, groundOnly = #ps == 0 and not air and not canFly }
 			foesOf[faction] = f
 		end
 		return f
 	end
 	local load = {} -- hero point, or enemy hero's bug -> blocks sent at it
-	for _, k in fielded do
+	for i, k in fielded do
+		if i % 16 == 0 then checkpoint() end
 		local t, bug = nil, nil
-		if not (k.retreat or k.forming) then
-			local f = foes(k.faction)
-			t, bug = pickTarget(k, f.cells, heroCells, load, f.loose)
+		local f = if k.retreat or k.broken or k.forming then nil else foes(k.faction)
+		-- Building a faction grid can yield. Recheck the actor before issuing orders.
+		if spatial and spatial ~= Bugs.spatial then return end
+		if k.gone or #k.members == 0 then
+			continue
+		end
+		if f and not (k.retreat or k.broken or k.forming) and (not f.regions or (k.region and occupied(f,k,spatial))) then
+			local pointsNearby = not f.regions or f.meleePoints[k.region] or
+				(k.ranged and (not f.groundOnly or k.members[1].stats.range + F.files*F.spacing/2 > 160))
+			-- Ground melee selection depends on geometry, not strength. Reuse
+			-- it until a nearby formation moves, enters or leaves the index.
+			if not pointsNearby and f.groundOnly and not k.ranged and k.band == 6 then
+				local stamp = spatial.window(k.region)
+				local c = k.laneCache
+				if c and c.stamp == stamp and c.x == k.cx and c.z == k.cz and c.fx == k.fx and c.fz == k.fz
+					and c.side == k.faction and (not c.foe or (not c.foe.gone and #c.foe.members > 0 and not c.foe.flies)) then
+					t = c.foe
+				else
+					local out = lanes and stamp<=lanes.epoch and lanes[if k.faction==ALLY then 1 else 2]
+					if out and k.fx==0 and math.abs(k.fz)==1 and k.fz==buffer.readi8(lanes.data,(i-1)*24+21)
+						and k.cx==buffer.readf64(lanes.data,(i-1)*24) and k.cz==buffer.readf64(lanes.data,(i-1)*24+8) then
+						t = fielded[buffer.readu32(out,(i-1)*4)]
+						if t and (t.gone or t.flies or #t.members==0 or t.faction==k.faction) then t=nil end
+					end
+					if not t then t = pickTarget(k, f.cells, nil, load, nil, f.rows, true) end
+					c = c or {}
+					c.stamp,c.x,c.z,c.fx,c.fz,c.side,c.foe = stamp,k.cx,k.cz,k.fx,k.fz,k.faction,t
+					k.laneCache = c
+				end
+			else
+				k.laneCache = nil
+				t, bug = pickTarget(k, f.cells, pointsNearby and heroCells, load, if pointsNearby and f.hasLoose then f.loose else nil, f.rows, f.groundOnly)
+			end
 		end
 		k.foe = if t then nil else bug -- Bugs.step: its members go for this loose bug
+		if spatial and k.sleepClock and (t or bug) then spatial.wake(k) end
 		if k.foe and k.foe.stats.hero then
 			load[k.foe] = (load[k.foe] or 0) + 1
 		end
@@ -887,10 +1298,16 @@ function Field.target()
 			load[t] = (load[t] or 0) + 1
 			k.target, k.heroT = nil, t.root
 		else
+			if t and Bugs.spatial and (t~=k.target or Bugs.spatial.quiet) then Bugs.spatial.engage(k,t) end
 			k.target, k.heroT = t, nil
 		end
 	end
-	for _, b in loose do
+	for i, b in loose do
+		if i % 32 == 0 then checkpoint() end
+		local f = foes(b.faction)
+		if b.hp <= 0 or not b.live or b.block or b.retreat then
+			continue
+		end
 		-- Strategic View orders: patrol turns back at each end of its beat; attack goes for its ordered target.
 		if b.patrol and b.rally then
 			local p = Bugs.posOf(b)
@@ -909,7 +1326,6 @@ function Field.target()
 			b.rally, b.exact = if a.members then Vector3.new(a.cx, 0, a.cz) else Bugs.posOf(a), false
 			continue
 		end
-		local f = foes(b.faction)
 		local t = pickLoose(b, f.cells, f.loose, heroCells, f.girth, f.air)
 		if t and t.root then
 			b.foe, b.foeHero = nil, t.root
@@ -917,16 +1333,33 @@ function Field.target()
 			b.foe, b.foeHero = t, nil
 		end
 	end
+	if pause and _G.profAdd then
+		_G.profAdd("Field.targetSlice", os.clock() - started)
+	end
+	if lanes then pendingLanes = nil end
 end
 
-function Field.think()
-	Field.target()
-	if #Field.armies == 0 then
+-- Orders run after the last target batch, with fresh army and navigation data.
+function Field.think(pause)
+	if Bugs.combatPaused or #Field.armies == 0 then
 		return
+	end
+	local owner, armies = Bugs.spatial, Field.armies
+	local started = os.clock()
+	local function report()
+		if _G.profAdd then _G.profAdd("Field.orderSlice",os.clock()-started) end
+	end
+	local function checkpoint()
+		if pause and owner and os.clock()-started >= 0.002 then
+			report()
+			pause()
+			started=os.clock()
+		end
+		return owner==Bugs.spatial and armies==Field.armies and not Bugs.combatPaused
 	end
 	local grids = enemyGrid()
 	local byFaction = {} -- faction -> its blocks that have taken the field
-	for _, k in Bugs.blocks do
+	for _, k in (if Bugs.spatial then EMPTY else Bugs.blocks) do
 		if not k.forming and #k.members > 0 then
 			local list = byFaction[k.faction] or {}
 			byFaction[k.faction] = list
@@ -938,27 +1371,50 @@ function Field.think()
 	for _, h in heroes do
 		h.left = h.worth
 	end
+	local enemies = {}
 	local pusher = Tactics.pusher(Field.armies) -- the army that goes up onto the objective's clump, if any
 	for _, army in Field.armies do
 		if not army.routed then
-			local hostile = {}
-			for f, list in byFaction do
-				if f ~= army.faction then
-					table.move(list, 1, #list, #hostile + 1, hostile)
+			local hostile = enemies[army.faction]
+			if not hostile then
+				hostile = {}
+				for f, list in byFaction do
+					if f ~= army.faction then table.move(list,1,#list,#hostile+1,hostile) end
 				end
+				enemies[army.faction] = hostile
 			end
-			command(army, grids, hostile, if army.faction == ALLY then EMPTY else heroes, now)
+			if not checkpoint() then return end
+			if not beginOrders(army, os.clock()) then continue end
+			command(army, grids, hostile, if army.faction == ALLY then EMPTY else heroes, now, if owner then checkpoint else nil)
+			if not checkpoint() then return end
+			if army.routed then continue end
 			sorties(army)
 			Tactics.army(army, army == pusher) -- shooters onto roofs, and up onto the clump by an objective
 		end
 	end
 	-- A block that picked a priority bug (an engineer) leaves its post for it; once it's dead, its file takes it back.
-	for _, k in Bugs.blocks do
+	for i, k in Bugs.blocks do
+		if i%512==0 and not checkpoint() then return end
+		if k.gone then continue end
 		local p = k.pri
-		if p and p.hp > 0 and k.army and not k.army.routed then
+		if not k.broken and p and p.hp > 0 and k.army and not k.army.routed then
+			k.orderSpeed = nil
 			k.tx, k.tz = p.x, p.z
 		end
+		local dodge = Bugs.shellOrders and Bugs.shellOrders[k]
+		if k.reserve and k.dodging and not dodge then
+			k.tx,k.tz = k.homeX,k.homeZ
+		end
+		if dodge or k.dodging then k.dodging = dodge ~= nil end
+		if dodge and not k.broken then
+			k.orderSpeed = nil
+			k.tx,k.tz,k.ts = dodge.X,dodge.Z,nil
+		end
+		if Bugs.spatial and (k.dirty or k.tx~=k.cx or k.tz~=k.cz or k.ts or k.retreat) then
+			Bugs.spatial.wake(k)
+		end
 	end
+	report()
 end
 
 -- Self-check (runs on server start): relief swaps a worn front for a fit queued block, and worn blocks merge.
@@ -1013,7 +1469,7 @@ do
 	assert(pickTarget(me, cellsOf({ me, beside })) == beside, "Field: nearest when the lane is empty")
 	assert(pickTarget(me, cellsOf({ me, at("A", 0, 20) })) == nil, "Field: no friendly targets")
 	-- Heroes: one in my lane beats the block behind it, until it has its worth of blocks; the grid finds it.
-	local hero = { x = 0, z = 10, worth = 1, root = true }
+	local hero = { x = 0, z = 10, worth = 1, root = { Parent = true } }
 	local hc = Field.grid({ hero }, SIGHT)
 	assert(pickTarget(me, cellsOf({ me, ahead }), hc, {}) == hero, "Field: a hero in the lane")
 	assert(pickTarget(me, cellsOf({ me, ahead }), hc, { [hero] = 1 }) == ahead, "Field: a hero takes only its worth")
@@ -1036,7 +1492,7 @@ do
 	guns.air = true
 	local front, rear = at("B", 0, 10), at("B", 0, 30)
 	assert(pickTarget(guns, cellsOf({ rear, front })) == front, "Field: on the wing, they shoot the enemy's front")
-	local foe = { faction = "B", stats = { hero = true, hp = 20, damage = 30, attackCooldown = 1 } }
+	local foe = { faction = "B", live = true, hp = 20, stats = { hero = true, hp = 20, damage = 30, attackCooldown = 1 } }
 	local lc = Field.grid({ { x = 0, z = 10, bug = foe } }, SIGHT)
 	me.hasLive = true
 	assert(select(2, pickTarget(me, cellsOf({ me, ahead }), nil, {}, lc)) == foe, "Field: an enemy hero in the lane")
@@ -1044,7 +1500,7 @@ do
 	-- A loose bug: the nearest, though it's in the next cell; and a wide one by its edge, from further off.
 	local creep = { faction = "A", x = 39, z = 1, stats = { aggro = 60, speed = 10 } }
 	local function foeAt(x: number, girth: number?)
-		return { x = x, z = 1, bug = { faction = "B", stats = { girth = girth } } }
+		return { x = x, z = 1, bug = { faction = "B", live = true, hp = 20, stats = { girth = girth } } }
 	end
 	local here, next, wide = foeAt(20), foeAt(45), foeAt(139, 98)
 	assert(pickLoose(creep, {}, Field.grid({ here, next }, SIGHT), {}, 0) == next.bug, "Field: a loose bug takes the nearest, next cell or not")
@@ -1058,9 +1514,18 @@ do
 end
 
 task.spawn(function()
+	task.wait(THINK)
 	while true do
-		task.wait(THINK)
-		Field.think()
+		local nextPass = os.clock() + THINK
+		local split = false
+		Field.target(function()
+			split = true
+			task.wait()
+		end)
+		if split then task.wait() end -- keep orders off the final targeting frame
+		Field.think(task.wait)
+		-- Count frame waits toward the interval. Never overlap passes or catch up in a burst.
+		task.wait(math.max(0, nextPass - os.clock()))
 	end
 end)
 

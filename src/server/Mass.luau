@@ -1,8 +1,4 @@
--- Consolidation: as a battle goes on and troops gather, blocks of Config.Field.size (20) near each other close up into
--- big blocks (Field.big, 200), and big blocks into huge ones (Field.huge, 2000). A big or huge block (a unit) is a list
--- of ordinary blocks standing edge to edge and marching as one, so everything that works on blocks of 20 (targets, live
--- bugs, block math, snapshots) is unchanged. The General and the royal armies' generals (Wing) give orders to units;
--- Field's armies mass their files instead (Field.luau), and Main merges players' platoon cards with Mass.gather.
+-- AI blocks consolidate into larger formations. Player blocks retain independent orders.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -115,7 +111,7 @@ local function usual(n: number): number -- blocks across: 10 stand 2 wide and 5 
 	return math.ceil(math.sqrt(n) / 2)
 end
 
-local BIG_ROWS = F.big / F.size / 2 -- a big block is two blocks across
+local BIG_ROWS = math.max(1, F.huge / F.size / 2) -- two columns per 2,000-troop formation
 -- The rows at the middles of the big blocks that `rows` rows of blocks make, from the front.
 function Mass.middles(rows: number): { number }
 	local n = math.max(1, rows // BIG_ROWS)
@@ -167,7 +163,7 @@ end
 local nextId = 0
 -- The units of an army's living blocks, each block on its own to begin with, consolidated. A unit: { id, tier, blocks
 -- (front rank first), across, n, x, z (its middle), fx, fz (as last placed), order? }; every block keeps its `unit`.
-function Mass.units(blocks): { any }
+function Mass.units(blocks, independent: boolean?): { any }
 	local units, seen = {}, {}
 	for _, k in blocks do
 		local u = k.unit
@@ -191,6 +187,7 @@ function Mass.units(blocks): { any }
 			end
 		end
 	end
+	if independent then return units end
 	local grown = {}
 	units = Mass.gather(units, function(into, from)
 		grown[into], grown[from] = true, nil
@@ -337,16 +334,19 @@ do
 		return k
 	end
 	local blocks = {}
-	for i = 1, 9 do
-		blocks[i] = block(i, 20, 0, i == 1)
+	for i = 1, 10 do
+		blocks[i] = block(i, F.size, 0, i == 1)
 	end
-	assert(#Mass.units(blocks) == 9, "Mass: 180 troops stay in blocks of 20")
-	blocks[10] = block(10, 20, F.join * 2)
-	assert(#Mass.units(blocks) == 10, "Mass: a block far off isn't counted in")
+	local own = Mass.units(blocks, true)
+	assert(#own == 10 and own[1].n == 200 and own[1] ~= own[2], "Independent player blocks")
+	Mass.place(own[1], Vector3.zero, 0, 1)
+	assert(blocks[1].tx == 0 and blocks[2].tx == nil, "Order only moves selected block")
+	blocks[10].cx = F.join * 2
+	assert(#Mass.units(blocks) == 10, "Distant block stays separate")
 	blocks[10].cx = 0
 	local units = Mass.units(blocks)
 	local big = units[1]
-	assert(#units == 1 and big.tier == 2 and big.n == 200 and big.across == 2, "Mass: ten blocks of 20 make a big one")
+	assert(#units == 1 and big.tier == 3 and big.n == F.huge and big.across == 2, "Ten AI blocks form a mass")
 	assert(big.blocks[10] == blocks[1], "Mass: shooters at the back")
 	Mass.place(big, Vector3.zero, 0, 1)
 	assert(big.blocks[1].tx == COL / 2 and big.blocks[2].tx == -COL / 2 and big.blocks[3].tz == -ROW, "Mass: 2 across, edge to edge")
@@ -354,11 +354,6 @@ do
 	big.blocks[1].members = {}
 	Mass.units(blocks)
 	assert(#big.blocks == 9 and big.blocks[1] == third, "Mass: the block behind steps up")
-	for i = 11, 110 do
-		blocks[i] = block(i, 20, 0)
-	end
-	units = Mass.units(blocks)
-	assert(units[1].tier == 3 and units[1].n >= F.huge, "Mass: big blocks make a huge one")
 	local two = { { tier = 2, n = 90, x = 0, z = 0 }, { tier = 1, n = 120, x = 0, z = 0 } }
 	two = Mass.gather(two, function() end)
 	assert(#two == 1 and two[1].tier == 2 and two[1].n == 210, "Mass: a worn big block is gathered up again")

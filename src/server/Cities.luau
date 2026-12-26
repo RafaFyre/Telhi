@@ -46,6 +46,11 @@ function Cities.decide(plr: Player)
 		return
 	end
 	local data = Cities.joinData(plr)
+	if data and data.drill==plr.UserId then
+		ReplicatedStorage:SetAttribute("DrillOwner",plr.UserId)
+		ReplicatedStorage:SetAttribute("ServerKind","lobby")
+		return
+	end
 	if data and typeof(data.city) == "string" and WorldMap.byId[data.city] then
 		ReplicatedStorage:SetAttribute("CityId", data.city) -- before ServerKind: World.build waits on that, then reads this
 	end
@@ -92,8 +97,14 @@ end
 local function teleportToCity(plr: Player, cityId: string)
 	local city = WorldMap.byId[cityId]
 	joining[plr] = true
-	joinResult:FireClient(plr, true, "Marching to " .. city.name .. "...")
-	Standing.flush(plr)
+	plr:SetAttribute("TravelTo", city.name)
+	joinResult:FireClient(plr, true, "Travelling to " .. city.name .. "...")
+	if not Standing.flush(plr) then
+		plr:SetAttribute("TravelTo", nil)
+		joining[plr] = nil
+		joinResult:FireClient(plr, false, "Couldn't confirm your save. Try again before traveling.")
+		return
+	end
 	local ok, err = pcall(function()
 		local options = Instance.new("TeleportOptions")
 		options.ReservedServerAccessCode = accessCode(cityId)
@@ -102,6 +113,7 @@ local function teleportToCity(plr: Player, cityId: string)
 	end)
 	joining[plr] = nil
 	if not ok then
+		plr:SetAttribute("TravelTo", nil)
 		warn("Teleport to city failed:", err)
 		joinResult:FireClient(plr, false, "Couldn't reach " .. city.name .. ". Try again.")
 	end
@@ -109,9 +121,18 @@ end
 
 join.OnServerEvent:Connect(function(plr, cityId)
 	local poi = typeof(cityId) == "string" and WorldMap.byId[cityId]
-	if poi and not Standing.canEnter(plr, poi) then
-		joinResult:FireClient(plr, false, poi.name .. " is for members of its faction only.")
-	elseif poi and canTeleport(plr, RunService:IsStudio()) then -- Studio: play the local battle instead
+	if plr:GetAttribute("Tour") then
+		if cityId~="glasshollow" or plr:GetAttribute("TourRooms")~=31 then
+			joinResult:FireClient(plr,false,"Finish the Shellrazer tour first.")
+			return
+		end
+		require(script.Parent.Session).graduate(plr)
+	end
+	if poi and RunService:IsStudio() and Cities.kind()=="lobby" and plr:GetAttribute("TutorialDone") then
+		ReplicatedStorage:SetAttribute("CityId",cityId)
+		ReplicatedStorage:SetAttribute("CityName",poi.name)
+		joinResult:FireClient(plr,false,"Studio: playing "..poi.name.." locally.",true)
+	elseif poi and canTeleport(plr, false) then
 		teleportToCity(plr, cityId)
 	end
 end)
@@ -181,6 +202,7 @@ quickMatch.OnServerEvent:Connect(function(plr)
 end)
 
 TeleportService.TeleportInitFailed:Connect(function(plr, _, message)
+	plr:SetAttribute("TravelTo", nil)
 	joining[plr] = nil
 	joinResult:FireClient(plr, false, "Teleport failed: " .. message)
 end)

@@ -1,288 +1,527 @@
--- Onslaught's Clash (Config.Clash): a ticket battle. Both sides fight over the Onslaught match's POIs as capture points, the
--- side holding fewer bleeds tickets, and missions (Missions.luau) cost the Swarm tickets when done. The Swarm's own
--- enemy heroes roam to defend the mission and the points. Started, stopped and shown by Director, which hands it the
--- Onslaught match's camps and POIs.
+-- All six armies muster in full. Reserves transfer existing blocks only.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Sides = require(ReplicatedStorage.Shared.Sides)
+local Traits = require(ReplicatedStorage.Shared.Traits)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
-local Missions = require(script.Parent.Missions)
-local Standing = require(script.Parent.Standing)
+local Nav = require(script.Parent.Nav)
+local WarTurtle = require(script.Parent.WarTurtle)
+local Blocks = require(script.Parent.Blocks)
 local Turtles = require(script.Parent.Turtles)
-
-local C = Config.Clash
-local M = C.missions
-local ALLY = Config.AllyFaction
-local rng = Random.new()
-local flatDist2, ring = Missions.flatDist2, Missions.ring
-local NEUTRAL, TELHI, SWARM = Color3.fromRGB(150, 150, 150), Config.Flags.ally, Config.Flags.enemy
-
-local MISSION_IDS = {}
-Missions.check(M, "Config.Clash.missions")
-for id in M do
-	table.insert(MISSION_IDS, id)
-end
-
+local remote = require(script.Parent.Remote)("ClashGeneral")
+local C, F, ALLY = Config.Clash, Config.Field, Config.AllyFaction
 local Clash = {}
--- The running clash, else nil. A Missions host too: { folder, camps, pois, used, arrows, heroes, champions } plus
--- { dragons, onEnd, telhi, swarm, points, armies, mission, nextMission, startAt, endAt, news, newsUntil }.
--- heroes: { { bug, diedAt } }, the Swarm's enemy heroes.
-local match = nil
+local match
+local rng = Random.new()
+local names = { "Left", "Centre", "Right" }
+local tactics = {
+	{ name = "Aggressive advance", order = "Advance rapidly and press the enemy's flank. Shock troops lead; reserves replace losses.", ranged = .24, pace = 1.1 },
+	{ name = "Defensive centre", order = "Secure high or defensible ground near the centre. Ranged troops support the infantry; hold the line.", ranged = .42, pace = .82 },
+	{ name = "Combined arms", order = "Keep a broad front and support it with ranged and mobile units. Exploit gaps as they open.", ranged = .32, pace = 1 },
+}
 
-local function news(text: string)
-	match.news, match.newsUntil = text, os.clock() + 6
-end
-
-local function stepMission(now: number, dt: number)
-	local ms = match.mission
-	if not ms then
-		if now >= match.nextMission then
-			local id = MISSION_IDS[rng:NextInteger(1, #MISSION_IDS)]
-			ms = Missions.start(id, match)
-			ms.id, ms.ends = id, now + M[id].last
-			match.mission = ms
+local function updateShellrazers(m)
+	for si, side in m.sides do
+		for _, e in side do
+			local range = if m.day < 3 and not m.engaged and not (si==1 and m.alliedEngaged) then 1600 else nil
+			for _, slot in e.shellrazers do slot.turtle.reserveRange = range end
 		end
-		return
 	end
-	local result = ms.step(dt)
-	local k = M[ms.id]
-	if result == "done" then
-		match.swarm -= k.reward
-		Standing.mission(ms.id)
-		news(string.format("Mission complete! %d tickets off %s", k.reward, Sides.theirs.the))
-	elseif result == "failed" then
-		match.telhi -= k.penalty or 0
-		news(if k.penalty then string.format("Mission failed! We lose %d tickets", k.penalty) else "Mission failed")
-	elseif now < ms.ends then
-		return
-	else
-		news("Mission over: out of time")
-	end
-	ms.cleanup()
-	match.mission = nil
-	match.nextMission = now + C.every
 end
 
--- A side alone on a point for C.capture seconds takes it; one there with the other side contests it.
-local function stepPoints(dt: number)
-	local r2 = C.radius * C.radius
-	local heroes = Missions.heroSpots()
-	for _, pt in match.points do
-		local at = pt.part.Position
-		local telhi, swarm = 0, 0
-		for _, p in heroes do
-			if flatDist2(p, at) < r2 then
-				telhi += 1
+-- Same access as /stress. Orders during deployment take effect at battle start.
+local engage = Instance.new("TextChatCommand")
+engage.Name = "ClashEngage"
+engage.PrimaryAlias = "/engage"
+engage.Triggered:Connect(function(source, text)
+	local m = match
+	if not m or not source then return end
+	local player = Players:GetPlayerByUserId(source.UserId)
+	if not player or not (game:GetService("RunService"):IsStudio() or player.UserId == game.CreatorId) then return end
+	if text and text:lower():match("^%S+%s+allied%s*$") then
+		m.alliedEngaged = true
+	else
+		m.engaged = true
+	end
+	if m.phase == "Battle" then updateShellrazers(m) end
+end)
+engage.Parent = game:GetService("TextChatService")
+
+local function phase(m, name, seconds)
+	m.phase, m.untilAt = name, os.clock() + seconds
+	Bugs.combatPaused = name ~= "Battle"
+	if Bugs.combatPaused and name ~= "Night" then Blocks.pauseCombat() end
+	Lighting.ClockTime = if name == "Night" then 0 else 12
+	ReplicatedStorage:SetAttribute("ClashPhase", name)
+	ReplicatedStorage:SetAttribute("ClashPhaseEnd", workspace:GetServerTimeNow() + seconds)
+	ReplicatedStorage:SetAttribute("UpgradeOpen", false)
+	ReplicatedStorage:SetAttribute("ClashDay", m.day)
+	if name == "Battle" then
+		updateShellrazers(m)
+		m.nextReserve = os.clock() + C.reinforcementInterval
+		ReplicatedStorage:SetAttribute("ClashDayStarted", m.day)
+	end
+end
+
+local function open(x,z)
+	local nx,nz = Nav.free(x,z)
+	return Vector3.new(nx,0,nz)
+end
+local function poolOf(who, ranged)
+	local list = {}
+	for _, s in who.line do
+		if not s.per and (s.ranged == true) == ranged then table.insert(list,s) end
+	end
+	return if #list > 0 then list else who.line
+end
+
+local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
+	local tactic = tactics[wingIndex]
+	local at = open(x, z)
+	local goal = open(x, 0)
+	if wingIndex == 2 then -- look for a defensible spot near the centre of this sector
+		local highest = Surfaces.ground(goal.X, goal.Z)
+		for dx = -width/4, width/4, 45 do
+			for dz = -100, 100, 40 do
+				local p = open(x+dx, dz)
+				local height = Surfaces.ground(p.X,p.Z)
+				if height > highest then goal, highest = p, height end
 			end
 		end
-		for _, b in Bugs.list do
-			if b.hp > 0 then
-				local dx, dz = b.x - at.X, b.z - at.Z
-				if dx * dx + dz * dz < r2 then
-					if b.faction == ALLY then
-						telhi += 1
-					elseif b.faction == "Enemy" then
-						swarm += 1
+	end
+	local cmd = table.clone(who.general)
+	cmd.hp, cmd.speed = C.commanderHp, F.generalSpeed
+	local generalHome = open(x,z-fz*45)
+	local general = Bugs.spawn(faction,cmd,generalHome)
+	local plan={}
+	local remaining=files
+	local cursor=0
+	for lane=1,3 do
+		local n=math.floor(remaining/(4-lane)); remaining-=n
+		local off=(cursor+(n+1)/2-(files+1)/2)*Field.PITCH
+		plan[lane]={at=at+Vector3.new(-fz*off,0,0),goal=goal+Vector3.new(-fz*off,0,0),files=n}
+		cursor+=n
+	end
+	local army = Field.army(faction,general,0,fz,plan)
+	for _,file in army.files do file.clashX=file.x end
+	army.clash, army.pace, army.tactic = true,tactic.pace,tactic.name
+	local entry = { field=army, general=general, faction=faction, index=wingIndex, reserve={}, broken={}, tactic=tactic, start=at, goal=goal }
+	local melee, ranged = poolOf(who,false),poolOf(who,true)
+	local banner
+	for _, unit in who.line do
+		if unit.per and unit.model:find("Banner Bearer", 1, true) then
+			banner = unit
+			break
+		end
+	end
+	local size = m.blockSize
+	army.blockSize, army.muster = size, at
+	army.rowDepth = size / F.files * F.spacing
+	local interval = if banner then banner.per // size else 0
+	assert(m.armySize % size == 0)
+	local per = m.armySize // size
+	local active = math.floor(per*(1-C.reserveShare))
+	entry.active = active * size
+	assert(active >= files and per > active)
+	local step = math.min(army.rowDepth, (depth/2-math.abs(z)-200)/math.ceil(per/files))
+	step = math.max(5,step)
+	for i = 1, per do
+		if match ~= m then return nil end
+		local fi = (i-1)%files+1
+		local row = (i-1)//files
+		local file = army.files[fi]
+		local shooting = row > 0 and rng:NextNumber() < tactic.ranged
+		local stats = Sides.pick(entry,if shooting then ranged else melee,C.tier,rng:NextNumber())
+		local p = open(file.x, z - fz*row*step)
+		local k = Bugs.newBlock(faction,p,0,fz,false)
+		k.army,k.wing,k.started = army,file.wing,size
+		k.homeX,k.homeZ = p.X,p.Z
+		k.heroD,k.nearHero,k.marching,k.fighting = math.huge,1,false,false
+		Traits.mark(k,stats.traits.line)
+		local carries = interval > 0 and (i-1) % interval == interval // 2
+		for j = 1,size do
+			local unit = if carries and j == F.files // 2 then banner else stats
+			Bugs.spawnNumber(faction,unit,k)
+		end
+		if i > active then
+			k.reserve = true
+			entry.reserve[per-i+1] = k
+		elseif row == 0 then
+			file.front = k
+		else
+			local list = if k.ranged then file.shooters else file.queue
+			table.insert(list,k)
+		end
+		if i % (if m.grand then 40 else 100) == 0 then task.wait() end
+	end
+	-- Leave clearance for the broadside hull behind the last reserve rank.
+	local rear = ((per-1)//files)*step
+	entry.step, entry.generalHome = step, generalHome
+	local count = if m.grand then 10 else 1
+	-- Shift the outer lines inward to leave room for the broadside hulls.
+	local pitch = 400
+	local limit = (C.grand.width - (count-1)*pitch)/2 - 240
+	local center = if m.grand then math.clamp(x,-limit,limit) else x
+	entry.shellrazers = {}
+	for i = 1, count do
+		local offset = center-x + (i-(count+1)/2)*pitch
+		local home = open(x+offset,z-fz*(rear+110))
+		local target = if offset == 0 then goal else open(goal.X+offset,goal.Z)
+		-- Three elders on each flank, four in the centre.
+		local elder = not m.grand or (if wingIndex==2 then i%3==1 else i%3==2)
+		local name = if elder then "Elder Shellrazer" else "Adult Shellrazer"
+		entry.shellrazers[i] = {home=home, turtle=WarTurtle.armyShellrazer(faction,home,fz,target,name)}
+	end
+	return entry
+end
+
+local function countSurvivors(byArmy)
+	for _, e in byArmy do
+		e.deployed,e.waiting = 0,0
+	end
+	for _, k in Bugs.blocks do
+		local e = byArmy[k.army]
+		if e and not k.gone then
+			local alive = if k.dirty or k.hasLive then Blocks.strength(k) else #k.members
+			if not k.reserve and not k.broken and not k.forming and alive > 0 and alive <= k.started * (1-C.routLoss) then
+				-- Keep survivors in the simulation. Ordinary retreat despawns at camp.
+				k.broken = true
+				k.target,k.foe,k.pri,k.heroT,k.fighting = nil,nil,nil,nil,false
+				k.tx,k.tz,k.ts = k.homeX or k.cx,k.homeZ or e.start.Z,nil
+				k.fx,k.fz = 0,-e.field.fz
+				table.insert(e.broken,k)
+				if Bugs.spatial then Bugs.spatial.wake(k) end
+			end
+			if k.reserve or k.broken then e.waiting += alive else e.deployed += alive end
+		end
+	end
+	for _, r in Bugs.regiments do
+		local e = byArmy[r.army]
+		if e and not r.gone then
+			local alive = if r.dirty then Blocks.strength(r) else r.count
+			if r.routed then e.waiting += alive else e.deployed += alive end
+		end
+	end
+end
+local function reinforce(entry, deficit)
+	while deficit >= entry.field.blockSize and #entry.reserve > 0 do
+		local k = table.remove(entry.reserve)
+		if not k.gone and #k.members > 0 then
+			local wing = entry.field.wings[k.wing]
+			if wing.broken then
+				local replacement
+				for w, other in entry.field.wings do
+					if not other.broken then replacement = w; break end
+				end
+				if not replacement then table.insert(entry.reserve,k); break end
+				k.wing = replacement
+			end
+			deficit -= #k.members
+			k.reserve = nil
+			Field.file(entry.field,k.wing,k)
+		end
+	end
+end
+-- Rebuild each wing once. Merged regiments move by their endpoints, so
+-- withdrawing never needs a pass over sleeping soldiers.
+local function regroup(m)
+	m.returning = {}
+	for _, side in m.sides do
+		for _, e in side do
+			local army = e.field
+			local wings = {}
+			for w, wing in army.wings do
+				wing.reached, wing.farSince, wing.broken = nil,nil,nil
+				wings[w] = {files={}, melee={}, ranged={}}
+			end
+			local function collect(w,k)
+				if k and not k.broken and not k.gone and #k.members > 0 then
+					local wing = wings[w]
+					table.insert(if k.ranged then wing.ranged else wing.melee,k)
+				end
+			end
+			for _, file in army.files do
+				file.x, file.z = file.clashX, e.start.Z
+				local r = file.regiment
+				if r and not r.gone then
+					if r.routed then r.routed,r.start = false,Blocks.strength(r) end
+					r.returnX1 = r.returnX1 or file.x
+					r.returnX2, r.returnZ = file.x, file.z
+					continue
+				end
+				file.regiment = nil
+				table.insert(wings[file.wing].files,file)
+				collect(file.wing,file.front)
+				file.front = nil
+			end
+			for _, file in army.files do
+				for _, list in {file.queue,file.shooters} do
+					for _, k in list do collect(file.wing,k) end
+					table.clear(list)
+				end
+			end
+			for _, k in e.broken do
+				if not k.gone and #k.members > 0 then
+					k.broken,k.started = nil,Blocks.strength(k)
+					if #wings[k.wing].files > 0 then collect(k.wing,k)
+					else Field.file(army,k.wing,k) end
+				end
+			end
+			table.clear(e.broken)
+			for _, list in army.sorties do
+				for _, k in list do
+					if not k.gone and #k.members > 0 then
+						local at = army.wings[k.wing].at
+						k.tx,k.tz,k.fx,k.fz = at.X,at.Z,army.fx,army.fz
+						table.insert(m.returning,k)
 					end
 				end
 			end
+			for _, wing in wings do
+				local n = #wing.files
+				local i = 0
+				for _, list in {wing.melee,wing.ranged} do
+					for _, k in list do
+						if n == 0 then continue end
+						local file = wing.files[i%n+1]
+						local p = open(file.x,file.z-army.fz*(i//n)*e.step)
+						if not file.front then file.front = k
+						else table.insert(if k.ranged then file.shooters else file.queue,k) end
+						i += 1
+						k.homeX,k.homeZ = p.X,p.Z
+						k.tx,k.tz,k.fx,k.fz = p.X,p.Z,army.fx,army.fz
+						k.s,k.ts,k.air,k.target,k.pri = 0,nil,false,nil,nil
+						k.vx,k.vz,k.fighting = 0,0,false
+						table.insert(m.returning,k)
+					end
+				end
+			end
+			e.general.post = e.generalHome
 		end
-		if telhi > 0 and swarm == 0 then
-			pt.cap = math.min(C.capture, pt.cap + dt)
-		elseif swarm > 0 and telhi == 0 then
-			pt.cap = math.max(-C.capture, pt.cap - dt)
-		end
-		if pt.cap >= C.capture then
-			pt.owner = ALLY
-		elseif pt.cap <= -C.capture then
-			pt.owner = "Enemy"
-		elseif (pt.owner == ALLY and pt.cap <= 0) or (pt.owner == "Enemy" and pt.cap >= 0) then
-			pt.owner = nil
-		end
-		pt.part.Color = NEUTRAL:Lerp(if pt.cap > 0 then TELHI else SWARM, math.abs(pt.cap) / C.capture)
 	end
+	m.lastReturn = os.clock()
 end
 
-local function held(): (number, number)
-	local t, s = 0, 0
-	for _, pt in match.points do
-		t += if pt.owner == ALLY then 1 else 0
-		s += if pt.owner == "Enemy" then 1 else 0
-	end
-	return t, s
+-- March at formation speed, increasing it only when needed to make dawn.
+local function marchFraction(distance,speed,dt,remaining)
+	if distance<=0.001 or dt>=remaining then return 1 end
+	return math.min(1,math.max(dt/remaining,speed*dt/distance))
 end
 
--- Each camp's army marches on the nearest point the Swarm doesn't hold, else on the stash.
-local function aimArmies()
-	for i, army in match.armies do
-		local camp, best = match.camps[i], nil
-		for _, pt in match.points do
-			if pt.owner ~= "Enemy" and (not best or flatDist2(pt.part.Position, camp) < flatDist2(best, camp)) then
-				best = pt.part.Position
+local function withdraw(m,now)
+	local dt, remaining = now-m.lastReturn, m.untilAt-m.lastReturn
+	if dt<=0 and remaining>0 then return end
+	local a = if now >= m.untilAt then 1 else (now-m.lastReturn)/(m.untilAt-m.lastReturn)
+	m.lastReturn = now
+	local function move(x,to)
+		return if a == 1 then to else x+(to-x)*a
+	end
+	local kept = 0
+	for _, k in m.returning do
+		if k.gone then continue end
+		local dx,dz = k.tx-k.cx,k.tz-k.cz
+		local d = math.sqrt(dx*dx+dz*dz)
+		local fraction = marchFraction(d,k.speed,dt,remaining)
+		k.fighting,k.marchDelay,k.route = false,nil,nil
+		if fraction<1 then
+			k.returningHome,k.marching = true,true
+			k.fx,k.fz = dx/d,dz/d
+			k.vx,k.vz = dx*fraction/dt,dz*fraction/dt
+			k.cx,k.cz = k.cx+dx*fraction,k.cz+dz*fraction
+			kept+=1
+			m.returning[kept]=k
+		else
+			k.cx,k.cz = k.tx,k.tz
+			k.fx,k.fz = k.army.fx,k.army.fz
+			k.vx,k.vz,k.returningHome,k.marching = 0,0,nil,false
+		end
+		if Bugs.spatial then Bugs.spatial.moved(k,k.cx,k.cz) end
+		if k.hasLive then
+			for _, b in k.members do
+				if b.live then b.s,b.x,b.z = 0,Bugs.place(k,b.rank) end
 			end
 		end
-		army.wings[1].goal = best or (Bugs.stash :: any).pos
 	end
-end
-
--- The Swarm's enemy heroes: the fallen come back at their camp after C.heroRespawn; half go to the running mission,
--- the rest spread over the points (a hero's slot picks which), each to its own spot round it.
-local function stepHeroes(now: number)
-	local camps, ms = match.camps, match.mission
-	local half = if ms then math.ceil(#match.heroes / 2) else 0
-	for i, s in match.heroes do
-		if not (s.bug and s.bug.hp > 0) then
-			s.diedAt = s.diedAt or now
-			if now - s.diedAt < C.heroRespawn and s.bug then
-				continue
-			end
-			s.bug, s.diedAt = Bugs.spawn("Enemy", Sides.theirs.hero, ring(camps[i % #camps + 1], i, #match.heroes, 8)), nil
-		end
-		local at = if i <= half then ms.where() else match.points[(i - half - 1) % #match.points + 1].part.Position
-		s.bug.march = ring(Vector3.new(at.X, 0, at.Z), i, #match.heroes, 10) -- march: Swarm bugs otherwise head for the stash
-	end
-end
-
-local function deploy()
-	local n = math.max(0, math.min(C.burst * #match.armies, C.fieldCap - Bugs.count("Enemy")))
-	for _ = 1, n do
-		local i = rng:NextInteger(1, #match.armies)
-		local army, camp = match.armies[i], match.camps[i]
-		Turtles.pour(match.dragons[i], Sides.pick(army, Sides.theirs.line, C.tier, rng:NextNumber()), function(b)
-			if army.routed then
-				b.retreat = camp -- the battle was won while it was on the ramp
+	for i=kept+1,#m.returning do m.returning[i]=nil end
+	for _, r in Bugs.regiments do
+		if r.returnX1 and not r.gone then
+			local dx1,dx2 = r.returnX1-r.x1,r.returnX2-r.x2
+			local dz1,dz2 = r.returnZ-r.z1,r.returnZ-r.z2
+			local d = math.sqrt(math.max(dx1*dx1+dz1*dz1,dx2*dx2+dz2*dz2))
+			local fraction = marchFraction(d,r.speed,dt,remaining)
+			r.fighting = false
+			if fraction<1 then
+				r.vx,r.vz = (dx1+dx2)*fraction/(2*dt),(dz1+dz2)*fraction/(2*dt)
+				r.x1,r.x2 = r.x1+dx1*fraction,r.x2+dx2*fraction
+				r.z1,r.z2 = r.z1+dz1*fraction,r.z2+dz2*fraction
 			else
-				Field.enlist(army, 1, b)
+				r.x1,r.x2,r.z1,r.z2 = r.returnX1,r.returnX2,r.returnZ,r.returnZ
+				r.vx,r.vz,r.returnX1,r.returnX2,r.returnZ = 0,0,nil,nil,nil
 			end
-		end)
-	end
-end
-
-local function finish(won: boolean)
-	local onEnd, armies = match.onEnd, match.armies
-	Clash.stop()
-	if won then
-		for _, a in armies do
-			Field.rout(a) -- the Swarm breaks and flees
 		end
 	end
-	onEnd(won)
+	local function recall(b,p)
+		if b.hp > 0 then b.s,b.x,b.z = 0,move(b.x,p.X),move(b.z,p.Z) end
+	end
+	for _, side in m.sides do
+		for _, e in side do
+			recall(e.general,e.generalHome)
+			for _, slot in e.shellrazers do
+				recall(slot.turtle.b,slot.home)
+				if a == 1 then slot.turtle.fx,slot.turtle.fz = -e.field.fz,0 end
+			end
+		end
+	end
+	if a == 1 then m.returning = nil end
 end
 
-local function run(me)
-	task.wait(C.firstDelay)
-	local lastBleed = os.clock()
-	while match == me do
+local function generalMarkers(m)
+	for _, e in m.sides[1] or {} do
+		if e.general.hp > 0 then
+			local pos = Bugs.posOf(e.general)
+			e.marker.Position = Vector3.new(pos.X,Surfaces.ground(pos.X,pos.Z)+5,pos.Z)
+		end
+		e.prompt.Enabled = m.phase == "Deployment" and e.general.hp > 0
+	end
+end
+local function run(m)
+	local map = workspace:WaitForChild("Map")
+	local g = map:WaitForChild("Ground")
+	-- Keep the original file count. One empty frontage separates adjacent armies.
+	local sector, depth = g.Size.X, g.Size.Z
+	if m.grand then sector, depth = C.grand.width / C.widthMultiplier, C.grand.depth end
+	local files = math.max(3, math.floor(sector / Field.PITCH) - 1)
+	local frontage = files * Field.PITCH - F.gap
+	local byArmy = {}
+	for side, faction in {ALLY,"Enemy"} do
+		local who = if side == 1 then Sides.ours else Sides.theirs
+		local sign = if side == 1 then 1 else -1
+		for i = 1,C.armies do
+			local x = g.Position.X + (i-2)*2*frontage
+			local e = muster(m,faction,who,i,x,g.Position.Z+sign*depth*.065,-sign,sector,depth,files)
+			if not e then return end
+			table.insert(m.sides[side],e)
+			byArmy[e.field] = e
+			if side == 1 then
+				local p=Instance.new("Part")
+				p.Name=names[i].." General"; p.Size=Vector3.new(6,6,6); p.Transparency=1
+				p.Anchored=true; p.CanCollide=false; p.CanQuery=false; p.CanTouch=false; p.Parent=m.folder
+				local prompt=Instance.new("ProximityPrompt")
+				prompt.ActionText="Discuss battle plan"; prompt.ObjectText=p.Name; prompt.MaxActivationDistance=30
+				prompt.RequiresLineOfSight=false; prompt.Enabled=false; prompt.Parent=p
+				e.marker,e.prompt=p,prompt
+				prompt.Triggered:Connect(function(plr)
+					if match==m and m.phase=="Deployment" and e.general.hp>0 and plr:GetAttribute("Mode") and plr:GetAttribute("Mode")~="ProvingGrounds" then
+						m.consulted[plr]=true
+						remote:FireClient(plr,names[i],e.tactic.name,e.tactic.order)
+					end
+				end)
+			end
+		end
+	end
+	if match~=m then return end
+	m.ready=true
+	phase(m,"Deployment",C.deployment)
+	while match==m do
 		local now = os.clock()
-		deploy()
-		stepPoints(C.spawnEvery)
-		aimArmies()
-		stepMission(now, C.spawnEvery)
-		stepHeroes(now)
-		Bugs.objectives = { if match.mission then match.mission.where() else nil }
-		for _, pt in match.points do
-			if pt.owner ~= ALLY then
-				table.insert(Bugs.objectives, pt.part.Position)
+		if m.phase=="Battle" then
+			-- Resolve pending fights before the last casualty report of the day.
+			if now >= m.untilAt then
+				Bugs.combatPaused = true
+				Blocks.pauseCombat()
+			end
+			countSurvivors(byArmy)
+			local wave = now >= m.nextReserve and now < m.untilAt
+			if wave then m.nextReserve = now + C.reinforcementInterval end
+			for si, side in m.sides do
+				local left=0
+				for _,e in side do
+					local active,reserve=e.deployed,e.waiting
+					left+=active+reserve
+					if wave and active < e.active then
+						local size = e.field.blockSize
+						local limit = math.max(1,math.floor(e.active*C.reinforcementShare/size))*size
+						reinforce(e, math.min(limit,e.active-active))
+					end
+				end
+				m.left[si]=left
+				ReplicatedStorage:SetAttribute(if si==1 then "ClashAlliedDead" else "ClashEnemyDead",m.armySize*C.armies-left)
+			end
+			if m.left[1]==0 or m.left[2]==0 then
+				local won=m.left[2]==0 and m.left[1]>0
+				local onEnd=m.onEnd
+				Clash.stop(); onEnd(won); return
 			end
 		end
-		if now - lastBleed >= C.bleedEvery then
-			lastBleed = now
-			local t, s = held()
-			if t > s then
-				match.swarm -= t - s
-			else
-				match.telhi -= s - t
-			end
+		if m.phase=="Night" then withdraw(m,now) end
+		if now>=m.untilAt then
+			if m.phase=="Deployment" then phase(m,"Battle",C.dayLength)
+			elseif m.phase=="Battle" then
+				phase(m,"Night",C.nightLength)
+				regroup(m)
+			else m.day+=1; phase(m,"Deployment",C.deployment) end
 		end
-		if match.telhi <= 0 or match.swarm <= 0 or now >= match.endAt then
-			finish(match.swarm < match.telhi) -- out of time: whoever has more
-			return
-		end
-		task.wait(C.spawnEvery)
+		generalMarkers(m)
+		task.wait(if m.phase=="Night" then .2 else 1)
 	end
 end
 
--- ctx: { camps: { Vector3 }, dragons (the turtle at each: Turtles.pour), pois: { BasePart }, onEnd: (won: boolean) -> () }
 function Clash.start(ctx)
 	Clash.stop()
-	local folder = Instance.new("Folder")
-	folder.Name = "Clash"
-	folder.Parent = workspace
-	local now = os.clock()
-	match = {
-		folder = folder, camps = ctx.camps, dragons = ctx.dragons, pois = ctx.pois, used = {}, arrows = {}, heroes = {}, champions = {},
-		onEnd = ctx.onEnd, telhi = C.tickets, swarm = C.tickets, points = {}, armies = {},
-		nextMission = now + C.firstDelay + C.every, startAt = now + C.firstDelay, endAt = now + C.firstDelay + C.maxTime,
-	}
-	for i = 1, C.heroes do
-		match.heroes[i] = { bug = nil, diedAt = nil } -- spawned on the first stepHeroes
-	end
-	for _, p in ctx.pois do
-		table.insert(match.points, { part = p, cap = 0, owner = nil, color = p.Color, material = p.Material })
-		p.Color, p.Material = NEUTRAL, Enum.Material.Neon
-	end
-	local stash = (Bugs.stash :: any).pos
-	for _, camp in ctx.camps do
-		local f = Vector3.new(stash.X - camp.X, 0, stash.Z - camp.Z).Unit
-		table.insert(match.armies, Field.army("Enemy", nil, f.X, f.Z, { { at = camp, goal = stash, files = C.campFiles } }))
-	end
-	task.spawn(run, match)
+	local folder=Instance.new("Folder"); folder.Name="Clash"; folder.Parent=workspace
+	local armySize = if ctx.grand then C.grand.armySize else C.armySize
+	local m={grand=ctx.grand,armySize=armySize,blockSize=if ctx.grand then C.grand.blockSize else F.size,folder=folder,sides={{},{}},left={armySize*C.armies,armySize*C.armies},day=1,onEnd=ctx.onEnd,consulted={}}
+	match=m
+	ReplicatedStorage:SetAttribute("ClashAlliedDead",0)
+	ReplicatedStorage:SetAttribute("ClashEnemyDead",0)
+	ReplicatedStorage:SetAttribute("ClashDayStarted",0)
+	phase(m,"Muster",0)
+	for _,p in Players:GetPlayers() do p:SetAttribute("ClashWing","Centre") end
+	task.spawn(run,m)
 end
-
 function Clash.stop()
-	if not match then
-		return
-	end
-	if match.mission then
-		match.mission.cleanup()
-	end
-	for _, pt in match.points do
-		pt.part.Color, pt.part.Material = pt.color, pt.material
-	end
-	match.folder:Destroy()
-	match = nil
-	Bugs.objectives = {}
+	if match then match.folder:Destroy(); match=nil end
+	Bugs.combatPaused=false
+	for _,attr in {"ClashAlliedDead","ClashEnemyDead","ClashPhase","ClashPhaseEnd","ClashDay","ClashDayStarted"} do ReplicatedStorage:SetAttribute(attr,nil) end
+	Lighting.ClockTime=16.5
 end
-
-function Clash.running(): boolean
-	return match ~= nil
+function Clash.running() return match~=nil end
+function Clash.ready() return match~=nil and match.ready end
+function Clash.status(label: string)
+	local m=match
+	return string.format("%s | CLASH | Day %d | %s %d - %d %s | %s%s",label,m.day,Sides.ours.name,m.left[1],m.left[2],Sides.theirs.name,m.phase,if m.phase=="Muster" then "" else string.format(" %d:%02d",math.ceil(math.max(0,m.untilAt-os.clock()))//60,math.ceil(math.max(0,m.untilAt-os.clock()))%60))
 end
-
--- The running mission, if any.
-function Clash.mission()
-	return match and match.mission
+function Clash.arrival(plr)
+	local m=match
+	if not m or not m.ready then return nil end
+	local wing=table.find(names,plr:GetAttribute("ClashWing")) or 2
+	local e=m.sides[1][wing]
+	return Bugs.posOf(e.general),e.marker.Position
 end
-
--- The Telhi can't fight on without their food.
-function Clash.stashLost()
-	if match then
-		match.telhi = 0
+remote.OnServerEvent:Connect(function(plr,wing)
+	local m=match
+	if not m or m.phase~="Deployment" or not m.consulted[plr] or not plr:GetAttribute("Mode") then return end
+	local i=table.find(names,wing)
+	if not i or m.sides[1][i].general.hp<=0 then return end
+	plr:SetAttribute("ClashWing",wing)
+	m.consulted[plr]=nil
+	local e=m.sides[1][i]
+	local root=plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+	if root and e.general.hp>0 then
+		local at=Bugs.posOf(e.general)+Vector3.new(0,0,12)
+		local p=open(at.X,at.Z)
+		root.CFrame=CFrame.new(p.X,Surfaces.ground(p.X,p.Z)+3,p.Z)
+		Turtles.reassign(plr,p)
+		for _,b in Bugs.list do
+			if b.owner==plr and b.hp>0 and not b.running then
+				b.x,b.z=p.X+math.random(-8,8),p.Z+math.random(-8,8)
+				b.s=0; b.rally=nil; b.exact=false; b.march=nil
+			end
+		end
 	end
-end
-
--- Called every simulation tick.
-function Clash.tick()
-	if match then
-		Missions.tick(match)
-	end
-end
-
-function Clash.status(label: string): string
-	local now = os.clock()
-	local t, s = held()
-	local head = string.format("%s  |  CLASH  |  %s %d  -  %d %s  |  points %d - %d", label, Sides.ours.name, math.max(0, match.telhi), math.max(0, match.swarm), Sides.theirs.name, t, s)
-	if now < match.startAt then
-		return string.format("%s  |  battle in %ds", head, math.ceil(match.startAt - now))
-	end
-	if match.news and now < match.newsUntil then
-		return head .. "  |  " .. match.news
-	end
-	if match.mission then
-		return head -- the battle map lists it (Director)
-	end
-	return string.format("%s  |  next mission in %ds", head, math.max(0, math.ceil(match.nextMission - now)))
-end
-
+end)
 return Clash

@@ -3,10 +3,9 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-require(script.Parent.Session) -- first, so CharacterAutoLoads is off before anyone joins
+local Session = require(script.Parent.Session) -- first, so CharacterAutoLoads is off before anyone joins
 local General = require(script.Parent.General)
 local Wing = require(script.Parent.Wing)
-local Mass = require(script.Parent.Mass)
 local Turtles = require(script.Parent.Turtles)
 local WarTurtle = require(script.Parent.WarTurtle)
 local AiHeroes = require(script.Parent.AiHeroes)
@@ -40,7 +39,7 @@ TurtleRun.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
 local BattleSound = require(script.Parent.BattleSound)
-require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
+local Blocks = require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
 if Cities.isReserved then
 	Cities.waitKind() -- a city server plays its own city's maps, so it waits for the first arrival to say which city
 end
@@ -68,7 +67,9 @@ end
 -- owner (a Player or an AI hero) keys a gun's clip. plr (optional) sees damage numbers in Proving Grounds. AI heroes
 -- use it too.
 local REACH_UP = 3 -- studs above or below a hero's weapon (or past its root's height) a bug can still be struck
+local Defense=require(script.Parent.Defense)
 local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: Player?)
+	if Bugs.combatPaused then return end
 	if hero.gun then
 		Abilities.shoot(owner, root, hero, aim or root.Position + root.CFrame.LookVector * hero.gun.range)
 		return
@@ -112,7 +113,8 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 						if gap <= REACH_UP and PoseSwing.flatDistance(p, a, b) <= reach + math.max(size.X, size.Z) / 2 then
 							struck[bug] = true
 							hits += 1
-							local dealt = Bugs.hit(bug, hero.damage, hero.ap, root.Position, hero.heft)
+							if bug.training==plr and plr then plr:SetAttribute("DrillHits",bit32.bor(plr:GetAttribute("DrillHits"),1)) end
+							local dealt = Defense.strike(Bugs.hit,plr,bug, hero.damage, hero.ap, root.Position, hero.heft)
 							if showHits then
 								ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(bug), dealt)
 							end
@@ -146,7 +148,8 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(-Vector3.zAxis) > 0.3) then
 				hits += 1
 				struck[b] = Bugs.posOf(b)
-				local dealt = Bugs.hit(b, hero.damage, hero.ap, from, hero.heft)
+				if b.training==plr and plr then plr:SetAttribute("DrillHits",bit32.bor(plr:GetAttribute("DrillHits"),1)) end
+				local dealt = Defense.strike(Bugs.hit,plr,b, hero.damage, hero.ap, from, hero.heft)
 				if air then
 					Bugs.knock(b, from, Rules.knockback(hero.heft, b.stats.mass), air)
 				end
@@ -181,6 +184,7 @@ end
 -- Server checks cooldown, range and arc; the client only says "I swung", and for a ranged hero where it points.
 local lastStrike: { [Player]: number } = {}
 strike.OnServerEvent:Connect(function(plr, aim)
+	if Defense.stunned(plr) then return end
 	local now = os.clock()
 	local hero = Armory.hero(plr)
 	if now - (lastStrike[plr] or 0) < (if hero.gun then hero.gun.rate else Config.Hero.cooldown) then
@@ -191,10 +195,12 @@ strike.OnServerEvent:Connect(function(plr, aim)
 	if root then
 		-- written this way so NaN and infinity fail too
 		local ok = typeof(aim) == "Vector3" and aim == aim and (aim - root.Position).Magnitude < 1000
+		if plr:GetAttribute("Mode")=="Tutorial" and require(script.Parent.Drill).strike(plr,root,if typeof(aim)=="Vector3" and (aim-root.Position).Magnitude<1100 then aim else nil) then return end
 		heroStrike(plr, root, hero, if ok then aim else nil, plr)
 	end
 end)
 
+local cards = {} -- server-owned platoon membership, indexed by card
 local forming = {} -- owner -> its forming block (Platoons, below); declared here so the orders below see it
 
 -- Strategic View may order anywhere within this of your hero or the stash.
@@ -244,7 +250,7 @@ order.OnServerEvent:Connect(function(plr, kind, pos)
 			for _, k in if royal then royal.blocks else {} do
 				table.move(k.members, 1, #k.members, #troops + 1, troops)
 			end
-			BattleSound.marchOff(troops, to)
+			BattleSound.marchOff(troops, to, true)
 		end
 		Wing.order(plr, at) -- a royal army (the Ant King's): Rally overrides its general, Follow hands it back
 	elseif forming[plr] then
@@ -286,15 +292,25 @@ command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 		return
 	end
 	local mine = {}
-	for k, id in ids do
-		local b = Bugs.byId[id]
-		if b and b.owner == plr and b.hp > 0 then
-			table.insert(mine, b)
+	if opts.platoon then
+		local entry = cards[opts.platoon]
+		if not entry or opts.platoon.Parent ~= plr:FindFirstChild("Platoons") then return end
+		entry.ordered = true
+		for _, b in entry.members do
+			if b.owner == plr and b.hp > 0 then table.insert(mine, b) end
 		end
-		if #mine >= Config.Field.huge or k == Config.Field.huge * 2 then -- k: don't walk a junk-padded list forever
-			break
+	else
+		for k, id in ids do
+			local b = Bugs.byId[id]
+			if b and b.owner == plr and b.hp > 0 then
+				table.insert(mine, b)
+			end
+			if #mine >= Config.Field.huge or k == Config.Field.huge * 2 then -- k: don't walk a junk-padded list forever
+				break
+			end
 		end
 	end
+	if #mine == 0 then return end
 	BattleSound.marchOff(mine, pos)
 	local f = tonumber(opts.files)
 	local files = math.min(if f and f >= 1 and f <= 400 then math.floor(f) else math.ceil(math.sqrt(#mine)), math.max(1, #mine))
@@ -375,10 +391,7 @@ local rng = Random.new()
 
 -- Platoons: a hero's creeps off a turtle form a block by the stash (forming[owner]); once full it deploys to the hero, and
 -- a player gets a card for it (a Configuration in their Platoons folder: Alive, Total, Order) while any are alive.
--- Platoons near each other consolidate as blocks do (Mass.luau): their cards become one, for 200 creeps, then 2000.
 local PL = Config.Platoon
-local cards = {} -- card -> { card, members, total, tier, n, x, z } (a Mass.gather unit)
-local CARD_NAMES = { PL.name, "Big Platoon", "Huge Platoon" }
 local cardCount = 0
 local function platoonFolder(plr: Player)
 	local f = Instance.new("Folder")
@@ -415,6 +428,8 @@ local function idList(members): string
 	end
 	return table.concat(ids, ",")
 end
+-- Turtle loads can be smaller than a platoon. Fill the last card across deliveries.
+local filling = setmetatable({}, { __mode = "k" })
 local function deploy(owner, k)
 	forming[owner] = nil
 	k.forming = nil -- empty after this, so Bugs.step drops it
@@ -423,20 +438,32 @@ local function deploy(owner, k)
 		m.block = nil -- back to following its hero by slot
 	end
 	local folder = typeof(owner) == "Instance" and owner:FindFirstChild("Platoons")
-	if folder then
-		cardCount += 1
-		local card = Instance.new("Configuration")
-		card.Name = PL.name
-		card:SetAttribute("Total", #members)
-		card:SetAttribute("Alive", #members)
-		card:SetAttribute("Order", cardCount)
-		card:SetAttribute("Ids", idList(members))
+	if not folder then return end
+	local i = 1
+	while i <= #members do
+		local card = filling[owner]
+		local entry = cards[card]
+		if not entry or card.Parent ~= folder or entry.ordered then
+			cardCount += 1
+			card = Instance.new("Configuration")
+			card.Name = PL.name
+			card:SetAttribute("Order", cardCount)
+			entry = { members = {}, total = 0 }
+			cards[card] = entry
+		end
+		local count = math.min(PL.size - entry.total, #members - i + 1)
+		table.move(members, i, i + count - 1, #entry.members + 1, entry.members)
+		i += count
+		entry.total += count
+		card:SetAttribute("Center", Bugs.posOf(entry.members[1]))
+		card:SetAttribute("Total", entry.total)
+		card:SetAttribute("Alive", #entry.members)
+		card:SetAttribute("Ids", idList(entry.members))
 		card.Parent = folder
-		cards[card] = { card = card, members = members, total = #members, tier = 1 }
+		filling[owner] = if entry.total < PL.size then card else nil
 	end
 end
 local function updateCards()
-	local byFolder = {}
 	for card, e in cards do
 		local alive = {}
 		for _, m in e.members do
@@ -448,28 +475,12 @@ local function updateCards()
 			cards[card] = nil
 			card:Destroy()
 		else
-			local at = Bugs.posOf(alive[1])
-			e.members, e.n, e.x, e.z = alive, #alive, at.X, at.Z
-			e.order = alive[1].exact or nil -- sent somewhere in Strategic View: it stays its own platoon
-			local list = byFolder[card.Parent] or {}
-			byFolder[card.Parent] = list
-			table.insert(list, e)
-		end
-	end
-	for _, list in byFolder do
-		table.sort(list, function(a, b)
-			return a.card:GetAttribute("Order") < b.card:GetAttribute("Order")
-		end)
-		for _, e in Mass.gather(list, function(into, from)
-			table.move(from.members, 1, #from.members, #into.members + 1, into.members)
-			into.total += from.total
-			cards[from.card] = nil
-			from.card:Destroy()
-		end) do
-			e.card.Name = CARD_NAMES[e.tier]
-			e.card:SetAttribute("Alive", #e.members)
-			e.card:SetAttribute("Total", e.total)
-			e.card:SetAttribute("Ids", idList(e.members))
+			card:SetAttribute("Center", Bugs.posOf(alive[1]))
+			if #alive ~= #e.members then
+				e.members = alive
+				card:SetAttribute("Alive", #alive)
+				card:SetAttribute("Ids", idList(alive))
+			end
 		end
 	end
 end
@@ -522,7 +533,7 @@ local function burrow(h, muster: Vector3, face: Vector3, next: () -> any?, came:
 		end
 		local a, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 6)
 		local at = muster + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-		local b = Wing.raise(h.owner, h.hero, stats, at, muster, face.X, face.Z)
+		local b = Wing.raise(h.owner, h.hero, stats, at, muster, face.X, face.Z, true)
 		table.insert(group, b)
 		if came then
 			came(b, stats)
@@ -574,7 +585,7 @@ local function takers()
 		table.insert(list, { owner = owner, n = n, weight = weight, room = math.max(0, cap - n) })
 	end
 	for _, h in Bugs.heroes() do
-		if h.mode ~= "ProvingGrounds" and not h.hero.army then
+		if h.mode ~= "Tutorial" and h.mode ~= "ProvingGrounds" and not h.hero.army then
 			add(h.owner, Warband.cap(h.owner, h.hero.command) - Warband.pending(h.owner), 1)
 		end
 	end
@@ -596,16 +607,16 @@ end
 
 task.spawn(Turtles.run, {
 	fortress = function(): boolean -- a War Turtle's slot is empty
-		return Director.running() and WarTurtle.count("War Turtle") < Armory.warTurtles()
+		return Director.running() and not Director.isClash() and WarTurtle.count("War Turtle") < Armory.warTurtles()
 	end,
 	enter = WarTurtle.enter,
 	board = function(n: number)
-		return if Director.running() then troopsOf(Warband.board(n, function(plr)
+		return if Director.running() and not Director.isClash() then troopsOf(Warband.board(n, function(plr)
 			return inBattle(plr) and not Heroes.active(plr).army -- a king's burrow up
 		end)) else {}
 	end,
 	wanted = function(): number
-		if not Director.running() or Director.reserve() <= 0 then
+		if not Director.running() or Director.isClash() or Director.reserve() <= 0 then
 			return 0
 		end
 		local room = 0
@@ -627,6 +638,10 @@ task.spawn(Turtles.run, {
 	end,
 	raise = function(e, i: number, at: Vector3)
 		local owner = e.owner
+		if e.clash then
+			if not Director.isClash() or not inBattle(owner) then return nil end
+			return Bugs.spawn(Config.AllyFaction,Sides.pick(creepPools(),creepPools().all,1,rng:NextNumber()),at,owner,freeSlot(owner))
+		end
 		if e.band then -- a warband's, off its turtle or the player's: the player's own, so not out of the defenders' pool
 			local plr = e.band.plr
 			local stats = Director.running() and inBattle(plr) and Warband.unload(plr, e.band.due)
@@ -663,6 +678,10 @@ task.spawn(Turtles.run, {
 		return b
 	end,
 	arrive = function(e, b, more: boolean)
+		if e.destination then
+			b.rally,b.exact=nil,false
+			return
+		end
 		if e.owner ~= General.owner then -- (the General picks his own up)
 			if not b.exact then
 				b.rally = rallyOf[e.owner] -- the flag may have moved since it spawned
@@ -679,23 +698,33 @@ task.spawn(Turtles.run, {
 -- A player new to this battle arrives in it, the first slots of their warband behind them (Config.Warband.withYou).
 -- One a tick, so a full server's arrivals don't all land on the battle's first.
 local function arrivals()
-	if not Director.running() then
+	if not Director.running() or not Director.arrivalReady() then
 		return
 	end
 	for _, plr in Players:GetPlayers() do
+		if plr:GetAttribute("PendingMode") and World.readyFor(plr) then
+			Session.arrive(plr)
+			return
+		end
 		if Arrivals.MODES[plr:GetAttribute("Mode")] and broughtTo[plr] ~= Director.round() and Arrival.ready(plr) then
 			local root, hum = rootAndHum(plr)
 			if root and hum then
 				broughtTo[plr] = Director.round()
 				local hero = Heroes.active(plr)
-				local band = Warband.muster(plr, hero.army or Warband.cap(plr, hero.command))
-				if hero.army then -- none rides in with a king: they burrow up after, like the rest (warbandTroop)
+				local clash=Director.isClash()
+				local cap=hero.army or Warband.cap(plr,hero.command)
+				local band = Warband.muster(plr, cap, clash)
+				if hero.army and not clash then -- none rides in with a king: they burrow up after, like the rest (warbandTroop)
 					for _, b in band do
 						b.due.aboard = nil
 					end
 					band = {}
 				end
-				Arrival.start(plr, hum, troopsOf(band))
+				local troops=troopsOf(band)
+				if clash then
+					for _=#troops+1,cap do table.insert(troops,{owner=plr,clash=true}) end
+				end
+				Arrival.start(plr, hum, troops, if clash then Director.clashArrival(plr) else nil)
 				return
 			end
 		end
@@ -720,8 +749,9 @@ task.spawn(function()
 			end
 		end
 		for _, h in heroes do
+			if h.mode=="Tutorial" then continue end
 			if h.mode ~= "ProvingGrounds" then
-				if h.hero.army and Director.running() then
+				if h.hero.army and Director.running() and not Director.isClash() then
 					reinforce(h)
 				end
 				continue
@@ -747,17 +777,44 @@ task.spawn(function()
 	end
 end)
 
--- Lobby and city servers run endless Onslaught. Campaign servers start battles on demand (Campaign.luau).
+-- Cities run continuously. A shared lobby only hosts a match while occupied.
 Director.init(stashPart, status)
 Campaign.init(status)
 task.spawn(function()
 	local kind = Cities.waitKind()
 	if kind ~= "campaign" then
-		Director.start({})
+		if kind=="lobby" then
+			local function refresh()
+				local playing=false
+				for _,p in Players:GetPlayers() do
+					local mode=p:GetAttribute("Mode") or p:GetAttribute("PendingMode")
+					if mode=="Campaign" then return end -- managed by Campaign
+					if mode=="QuickMatch" or mode=="Onslaught" then playing=true end
+				end
+				if playing and not Director.running() then
+					Director.start({})
+				elseif not playing and Director.running() then
+					Director.stop()
+					Turtles.cancel()
+					Bugs.clear(true)
+					status.Value=""
+				end
+			end
+			local function watch(p)
+				p:GetAttributeChangedSignal("Mode"):Connect(function() task.defer(refresh) end)
+				p:GetAttributeChangedSignal("PendingMode"):Connect(function() task.defer(refresh) end)
+				task.defer(refresh)
+			end
+			Players.PlayerAdded:Connect(watch)
+			Players.PlayerRemoving:Connect(function() task.defer(refresh) end)
+			for _,p in Players:GetPlayers() do watch(p) end
+		else
+			Director.start({})
+		end
+		Armory.run(Director.wave, Director.running)
 		AiHeroes.run(function(...)
 			task.spawn(heroStrike, ...) -- a mace's hit waits for its swing: don't hold up the other heroes
-		end) -- Onslaught (lobby and city): fill the empty hero seats with AI
-		Armory.run(Director.wave, Director.running)
+		end, Director.running)
 	end
 end)
 
@@ -765,8 +822,34 @@ end)
 local TICK = 0.1
 local acc = 0
 
+local pendingStep, pendingDt
+local function finishTick(step)
+	if Director.running() then
+		for _,plr in Players:GetPlayers() do
+			local personal=Armory.personal(plr)
+			if personal and inBattle(plr) and not Director.isClash() then WarTurtle.personal(plr,personal) end
+		end
+	end
+	WarTurtle.tick(step, os.clock())
+	HeroBody.falls(Bugs.heroes()) -- fall damage (mobility plan section 9)
+	Director.tick()
+end
+
 RunService.Heartbeat:Connect(function(dt)
 	acc += dt
+	-- Complete last tick before combat, navigation or a new movement tick.
+	if pendingStep then
+		local resume = pendingStep
+		pendingStep = nil
+		if resume() then finishTick(pendingDt) end
+	end
+	local moving = acc >= TICK
+	if moving then Bugs.send(true) end
+	local busy = Blocks.advance(dt, moving)
+	if not moving and not busy then Bugs.send(false) end
+	if acc < TICK or dt >= TICK then
+		Nav.processPending() -- also drain when every frame is a simulation tick
+	end
 	if acc < TICK then
 		return
 	end
@@ -774,8 +857,10 @@ RunService.Heartbeat:Connect(function(dt)
 	acc = 0
 	arrivals()
 	Turtles.tick(os.clock())
-	Bugs.step(step, os.clock())
-	WarTurtle.tick(step, os.clock())
-	HeroBody.falls(Bugs.heroes()) -- fall damage (mobility plan section 9)
-	Director.tick()
+	pendingStep = Bugs.step(step, os.clock(), dt < 0.04)
+	if pendingStep then
+		pendingDt = step
+	else
+		finishTick(step)
+	end
 end)

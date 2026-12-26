@@ -18,13 +18,13 @@ local BATTLE = {
 local CLASH_SHORT = "" -- rome_clash_1: another part of the line meets, with fighting already near it
 local CLASH_LONG = "" -- rome_clash_2: two armies meet
 
-local BARK = "" -- bark_march: ants set off on a player's order
+local AntAudio = require(script.Parent.AntAudio)
 
 local SPOT = 60 -- studs: blocks fighting this close to a spot are part of it
 local NEAR = 300 -- studs from a player's camera focus a spot is heard at, and within which a clash is the same battle's
 local LINGER = 6 -- seconds a spot outlasts its last fight, so a lull or a fresh block stepping up is no new clash
 local FADE = TweenInfo.new(1.5, Enum.EasingStyle.Linear)
-local BATTLE_VOLUME, CLASH_VOLUME, BARK_VOLUME = 0.4, 0.6, 1
+local BATTLE_VOLUME, CLASH_VOLUME, BARK_VOLUME = 0.8, 1.2, 1
 local BARK_TIME = 4 -- seconds bark_march lasts: no other bark within SPOT of it meanwhile
 local BARK_STEP = 8 -- studs: sent less far than this, they only shuffle
 
@@ -179,9 +179,9 @@ end
 
 -- A player has ordered `troops` to `to`: ants bark and march off, once however many groups went together.
 local barks = {}
-function BattleSound.marchOff(troops, to: Vector3)
+function BattleSound.marchOff(troops, to: Vector3, rally: boolean?)
 	local x, z = antsAt(troops)
-	if BARK == "" or not x or within(x, z, to.X, to.Z, BARK_STEP) then
+	if not x or within(x, z, to.X, to.Z, BARK_STEP) then
 		return
 	end
 	local now = os.clock()
@@ -195,8 +195,11 @@ function BattleSound.marchOff(troops, to: Vector3)
 	end
 	table.insert(barks, { x = x, z = z, t = now })
 	local p = emitter(x, z)
-	sound(p, BARK, BARK_VOLUME):Play()
-	Debris:AddItem(p, BARK_TIME + 2) -- 2: time for it to load
+	local voice = sound(p, AntAudio.order(rally), BARK_VOLUME)
+	local horn = sound(p, AntAudio.horn, 0.45)
+	Debris:AddItem(p, 20)
+	horn:Play()
+	voice:Play()
 end
 
 -- Self-check (runs on server start).

@@ -10,7 +10,6 @@ local Ui = require(script.Parent.Ui)
 
 local player = Players.LocalPlayer
 
-local DARK = Color3.fromRGB(28, 28, 28) -- the battle panel's (Hero.client)
 local HEIGHT, TAB, PAD = 112, 24, 10
 local TYPE = 45 -- letters typed a second
 local READ = 18 -- letters a page gives you a second, typing included
@@ -48,24 +47,16 @@ function DialogueBox.play(name: string, pages: { string }, atLeast: number)
 	gui.DisplayOrder = 60 -- over the arrival's black
 	current = gui
 
-	local box = Instance.new("Frame")
+	local box = Ui.plate(gui, UDim2.new(0.9, 0, 0, HEIGHT), UDim2.new(0.5, 0, 1, -8), false, 0.2)
 	box.AnchorPoint = Vector2.new(0.5, 1)
-	box.Position = UDim2.new(0.5, 0, 1, -8)
-	box.Size = UDim2.new(0.9, 0, 0, HEIGHT)
-	box.BackgroundColor3 = DARK
-	box.BorderSizePixel = 0
 	local widest = Instance.new("UISizeConstraint")
 	widest.MaxSize = Vector2.new(680, HEIGHT)
 	widest.Parent = box
-	local edge = Instance.new("UIStroke")
-	edge.Color = Color3.fromRGB(75, 75, 75)
-	edge.Parent = box
-	box.Parent = gui
 
 	local face = Instance.new("Frame")
 	face.Position = UDim2.fromOffset(6, 6)
 	face.Size = UDim2.fromOffset(HEIGHT - 12, HEIGHT - 12)
-	face.BackgroundColor3 = Color3.fromRGB(70, 60, 45)
+	face.BackgroundColor3 = Ui.DARK
 	face.BorderSizePixel = 0
 	face.Parent = box
 	portrait(face)
@@ -74,9 +65,9 @@ function DialogueBox.play(name: string, pages: { string }, atLeast: number)
 	tab.AnchorPoint = Vector2.new(0, 1)
 	tab.AutomaticSize = Enum.AutomaticSize.X
 	tab.Size = UDim2.fromOffset(0, TAB)
-	tab.BackgroundColor3 = DARK
+	tab.BackgroundColor3 = Ui.INK
 	tab.BorderSizePixel = 0
-	tab.Font = Enum.Font.SourceSansBold
+	tab.Font = Enum.Font.BuilderSansExtraBold
 	tab.TextSize = 20
 	tab.TextColor3 = Ui.YELLOW
 	tab.Text = string.upper(name)
@@ -89,7 +80,7 @@ function DialogueBox.play(name: string, pages: { string }, atLeast: number)
 	words.Position = UDim2.fromOffset(HEIGHT + PAD, PAD)
 	words.Size = UDim2.new(1, -HEIGHT - 2 * PAD, 1, -2 * PAD)
 	words.BackgroundTransparency = 1
-	words.Font = Enum.Font.SourceSans
+	words.Font = Enum.Font.BuilderSansBold
 	words.TextScaled = true -- a long page on a phone shrinks to fit
 	words.TextColor3 = Ui.WHITE
 	words.TextWrapped = true

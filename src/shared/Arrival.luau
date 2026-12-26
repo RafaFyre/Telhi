@@ -17,9 +17,10 @@ end
 Arrival.RUN_END = Arrival.LENGTH - 0.6 -- you reach the stash just before you get the controls back
 
 -- The ramp's top and foot, for a turtle stopped at `stop`, its ramp side to the battle (-z).
-function Arrival.ramp(stop: Vector3): (Vector3, Vector3)
-	local h = TurtleRun.HINGE
-	return stop + Vector3.new(0, h.Y, -h.Z), stop + Vector3.new(0, 0, -h.Z - TurtleRun.REACH)
+function Arrival.ramp(stop: Vector3): (Vector3, Vector3, Vector3)
+	local top,joint,foot=TurtleRun.path(stop,0)
+	return top,foot,joint
 end
+Arrival.point=TurtleRun.point
 
 return Arrival

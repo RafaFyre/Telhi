@@ -1,3 +1,13 @@
 graphify-out/
 *graphify_chunk_*.json
 *.backup.rbxl
+
+# Generated Studio benchmark copies
+/.studio-load/
+/TelhiLocalLoad.project.json
+/TelhiStudioLoad*.rbxl
+/TelhiStudioLoad*.rbxl.lock
+
+# Made by programs, no use to anyone else
+__pycache__/
+*.rbxl.lock

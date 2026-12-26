@@ -394,11 +394,11 @@ end
 
 -- Keeps the seat count right as players come and go, and runs every AI hero's brain. strike(owner, root, hero, aim)
 -- is the hero basic attack (Main.server.luau).
-function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> ())
+function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> (), running: () -> boolean)
 	task.spawn(function()
 		while true do
 			task.wait(0.3)
-			if #list > 0 and Bugs.home then
+			if running() and not Bugs.combatPaused and #list > 0 and Bugs.home then
 				local p0 = os.clock() -- PROF
 				local grid, threat = scanEnemies(Bugs.front or Bugs.home.pos)
 				for _, ai in list do
@@ -409,7 +409,7 @@ function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> ())
 		end
 	end)
 	while true do
-		local want = math.max(0, Config.Onslaught.heroes - #Players:GetPlayers())
+		local want = if running() and not Bugs.openBattle then math.max(0, Config.Onslaught.heroes - #Players:GetPlayers()) else 0
 		while #list < want do
 			add()
 		end

@@ -65,11 +65,11 @@ function Rules.lanchester(A0: number, B0: number, a: number, b: number, t: numbe
 	return math.max(0, A0 * c - math.sqrt(b / a) * B0 * s), math.max(0, B0 * c - math.sqrt(a / b) * A0 * s)
 end
 
--- Seconds until one side of a Lanchester fight falls to half (bisection, 30 steps), at most `cap`.
-function Rules.lanchesterHalf(A0: number, B0: number, a: number, b: number, cap: number): number
+-- Seconds until one side of a Lanchester fight falls to half or its supplied survivor limit (bisection, 30 steps), at most `cap`.
+function Rules.lanchesterHalf(A0: number, B0: number, a: number, b: number, cap: number, stopA: number?, stopB: number?): number
 	local function done(t: number): boolean
 		local A, B = Rules.lanchester(A0, B0, a, b, t)
-		return A <= A0 / 2 or B <= B0 / 2
+		return A <= (stopA or A0 / 2) or B <= (stopB or B0 / 2)
 	end
 	if not done(cap) then
 		return cap

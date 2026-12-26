@@ -1,13 +1,15 @@
-# Shared by the bees' build scripts (build-bumblebee.py, build-bee.py): their colors, head, fur, furry legs and feet.
+# Shared by the bees' build scripts (build-bumblebee.py, build-bee.py): their colors, head, fur, furry legs and feet. The Stickbug (build-stickbug.py) has their eyes.
 import math, random
-from bugparts import Matrix, V, ball, cut, keep, load, molded, molds, sphere, turned
+from bugparts import Matrix, V, ball, cut, keep, load, molded, molds, root, sphere, turned
 
 SKIN, MANE, DARK, LID = (240, 200, 40), (58, 40, 24), (25, 25, 25), (52, 48, 48)
 WHITE, BLACK = (245, 242, 235), (8, 6, 10)
 
 
-def bee_head(HEAD):  # a dark face, its round eyes out at the sides
-	EYE = 0.52
+EYE = 0.52
+
+
+def eye_molds():
 	# The eyelid: a dome round the eyeball's own middle, just outside it, with a rounded rim. One mesh serves both eyes
 	RIM, AROUND = 0.085, 16  # how high over the eye's middle it ends; corners a ring
 	dome = [(math.sin(a), math.cos(a)) for a in (i / 3 * math.acos(RIM / (EYE / 2 + 0.025)) for i in range(1, 4))]
@@ -23,12 +25,20 @@ def bee_head(HEAD):  # a dark face, its round eyes out at the sides
 	assert all((verts[b] - verts[a]).cross(verts[c] - verts[a]).dot((verts[a] + verts[b] + verts[c]) / 3 - V((0, 0.15, 0))) > 0 for a, b, c in faces), "every side faces out"
 	keep("Eyelid", verts, faces)
 	sphere("Round", 12, 8)  # a rounder ball than the joints', for what is looked at: head, eyes, wings
-	head = ball("Head", HEAD, (1.15, 0.88, 0.95), DARK, piece="Round")
+
+
+def eyes(middle, apart, lid, parent=root, size=1, arch=0):  # apart: how far each is from the middle; size: 1 is the bees'; arch: how far the lids tip back (radians), so their edge curves up from the front
 	for s, side in ((1, "Right"), (-1, "Left")):
-		eye = HEAD + V((s * 0.52, 0, -0.22))
-		ball("Eye", eye, EYE, WHITE, head, piece="Round")
-		ball("Pupil", eye + V((s * -0.025, 0, -0.24)), (0.19, 0.19, 0.1), BLACK, head, piece="Round")
-		molded(side + " Eyelid", "Eyelid", LID, head, Matrix.Translation(eye))
+		eye = middle + V((s * apart, 0, 0))
+		ball("Eye", eye, EYE * size, WHITE, parent, piece="Round")
+		ball("Pupil", eye + V((s * -0.025, 0, -0.24)) * size, V((0.19, 0.19, 0.1)) * size, BLACK, parent, piece="Round")
+		molded(side + " Eyelid", "Eyelid", lid, parent, Matrix.Translation(eye) @ Matrix.Rotation(arch, 4, "X"), (size,) * 3)
+
+
+def bee_head(HEAD):  # a dark face, its round eyes out at the sides
+	eye_molds()
+	head = ball("Head", HEAD, (1.15, 0.88, 0.95), DARK, piece="Round")
+	eyes(HEAD + V((0, 0, -0.22)), 0.52, LID, head)
 	# Antennae: the ant's, pointed and bent forward, both in one mesh; thinner and further apart than its own. Thinning flattens
 	# their bend, so they lean forward to make up for it
 	APART = 0.11  # how far each is moved out from where thinning leaves it

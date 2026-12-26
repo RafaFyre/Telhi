@@ -49,7 +49,7 @@ function CampaignRules.canAttack(pois, state, id: string): boolean
 	if id == state.threatened then
 		return true
 	end
-	return state.owner[id] == "swarm" and bordersOwner(pois, state, id, "player")
+	return true
 end
 
 function CampaignRules.targetWaves(poi, turn: number): number
@@ -105,8 +105,8 @@ function CampaignRules.selfTest()
 	}
 	local s = CampaignRules.new(pois, "a")
 	assert(CampaignRules.canAttack(pois, s, "b"), "attack a linked swarm POI")
-	assert(not CampaignRules.canAttack(pois, s, "c"), "can't attack an unlinked POI")
-	assert(not CampaignRules.canAttack(pois, s, "a"), "can't attack your own POI")
+	assert(CampaignRules.canAttack(pois, s, "c"), "unlinked POIs are accessible")
+	assert(CampaignRules.canAttack(pois, s, "a"), "owned POIs are accessible")
 
 	CampaignRules.resolve(pois, s, "b", true, 0)
 	assert(s.owner.b == "player" and s.turn == 2, "win takes the POI")

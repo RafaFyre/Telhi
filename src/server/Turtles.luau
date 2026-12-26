@@ -23,7 +23,26 @@ local hooks = nil
 -- Troops on their way: { b, e, from, to (the ramp's top and foot), down (seconds it takes), t0 (when it left the top; nil: it's
 -- off the ramp) }. A dragon's have land (called once it's off the ramp) and an empty e.
 local runners = {}
+local destinations = {}
 local due = 0 -- troops still aboard turtles on their way
+local generation=0
+function Turtles.cancel()
+	generation+=1
+	due=0
+	table.clear(runners)
+	table.clear(destinations)
+	folder:ClearAllChildren()
+end
+
+-- A wing reassignment also redirects troops still aboard or descending the ramp.
+function Turtles.reassign(plr, destination)
+	destinations[plr] = destination
+	for _, r in runners do
+		if r.e.owner == plr and r.e.destination then
+			r.e.destination, r.b.march = destination, destination
+		end
+	end
+end
 
 -- The z of the map's edge on one side: 1 the defenders', -1 the attackers'.
 local function edge(side: number): number
@@ -65,7 +84,7 @@ function Turtles.pour(dragon, stats, land: (any) -> ())
 	local now = os.clock()
 	b.hover, b.stun = top.Y, now + 1
 	-- Down at the same pace as off a delivery turtle, whose ramp is as steep.
-	table.insert(runners, { b = b, e = {}, from = top, to = Vector3.new(x, 0, z), down = TurtleRun.DOWN * top.Y / TurtleRun.HINGE.Y, t0 = now, land = land })
+	table.insert(runners, { b = b, e = {}, from = top, to = Vector3.new(x, 0, z), down = 2.2 * top.Y / 18, t0 = now, land = land })
 end
 
 local BEHIND = 1.2 -- seconds after a player the first of their troops follows them down the ramp
@@ -73,6 +92,7 @@ local BEHIND = 1.2 -- seconds after a player the first of their troops follows t
 -- troops: who they're for, an entry each, on a Warband Turtle; nil: a delivery's, allotted once its ramp is down.
 -- lead: it's a player's own turtle (Arrival.luau), already there, its ramp down in this many seconds; the player goes first.
 function Turtles.send(stop: Vector3, troops: { any }?, lead: number?)
+	local trip=generation
 	local ahead = if lead then TurtleRun.OPEN - lead else 0 -- how far into its trip it starts
 	local load = if troops then #troops else T.load
 	if not troops then
@@ -82,27 +102,32 @@ function Turtles.send(stop: Vector3, troops: { any }?, lead: number?)
 	run.Name = "Turtle"
 	run:SetAttribute("Start", workspace:GetServerTimeNow() - ahead)
 	run:SetAttribute("Stop", stop)
-	run:SetAttribute("Warband", troops ~= nil and not lead)
 	run.Parent = folder
 	task.delay(TurtleRun.TOTAL - ahead, run.Destroy, run)
 
 	task.wait(TurtleRun.OPEN - ahead + if lead then BEHIND else 0)
+	if trip~=generation then return end
 	local began = os.clock()
+	local dispatch = T.unload - .35 - (if lead then BEHIND else 0)
 	local list = troops or hooks.allot(load)
-	local hinge = TurtleRun.HINGE
 	for i = 1, load do
-		while os.clock() < began + (i - 1) * T.unload / math.max(load, T.load) do -- a bigger load goes faster: the ramp comes up on time
+		while os.clock() < began + (i - 1) * dispatch / math.max(load, T.load) do -- a bigger load goes faster: the ramp comes up on time
 			task.wait()
 		end
+		if trip~=generation then return end
 		if not troops then
 			due -= 1
 		end
-		local from = stop + Vector3.new(math.random() * 10 - 5, hinge.Y, -hinge.Z)
+		local from,joint,foot = TurtleRun.path(stop,((i-1)%5-2)*2.1)
 		local b = hooks.raise(list[i], i, from)
 		if b then
 			b.running = true -- it makes for the stash at a run, whatever its orders (Bugs.step)
+			if list[i].destination and destinations[list[i].owner] then
+				list[i].destination = destinations[list[i].owner]
+			end
+			if list[i].destination then b.march=list[i].destination end
 			b.hover, b.stun = from.Y, os.clock() + 1
-			table.insert(runners, { b = b, e = list[i], from = from, to = Vector3.new(from.X, 0, from.Z - TurtleRun.REACH), down = TurtleRun.DOWN, t0 = os.clock() })
+			table.insert(runners, { b = b, e = list[i], from = from, joint=joint, to = foot, down = TurtleRun.DOWN, t0 = os.clock() })
 		end
 	end
 end
@@ -151,7 +176,11 @@ function Turtles.run(h)
 				break
 			end
 		end
-		task.wait(if sent then T.every else 1)
+		local trip=generation
+		local deadline=os.clock()+(if sent then T.every else 1)
+		repeat
+			task.wait(math.clamp(deadline-os.clock(),0,1))
+		until trip~=generation or os.clock()>=deadline
 	end
 end
 
@@ -165,10 +194,11 @@ function Turtles.tick(now: number)
 		elseif r.t0 then
 			local a = (now - r.t0) / r.down
 			if a < 1 and not b.air then
-				local p = r.from:Lerp(r.to, a)
+				local p = if r.joint then TurtleRun.point(r.from,r.joint,r.to,a) else r.from:Lerp(r.to,a)
 				b.x, b.z, b.hover = p.X, p.Z, p.Y
 				b.stun = now + 1 -- Bugs.step leaves it to us
 			else
+				if r.joint and not b.air then b.x,b.z=r.to.X,r.to.Z end
 				b.hover, b.stun, r.t0 = nil, nil, nil
 				if r.land then
 					table.remove(runners, i)
@@ -176,10 +206,12 @@ function Turtles.tick(now: number)
 				end
 			end
 		else
-			local dx, dz = b.x - Bugs.stash.pos.X, b.z - Bugs.stash.pos.Z
+			local dst = r.e.destination or Bugs.stash.pos
+			local dx, dz = b.x - dst.X, b.z - dst.Z
 			if dx * dx + dz * dz < ARRIVED * ARRIVED then
 				table.remove(runners, i)
 				b.running = nil
+				if r.e.destination then b.march=nil end
 				local more = false
 				for _, o in runners do
 					more = more or (o.e.owner == r.e.owner and o.b.hp > 0)

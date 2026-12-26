@@ -16,7 +16,8 @@ if not okStore or game.GameId == 0 then
 end
 
 local remote = require(script.Parent.Remote)
-local play, tutorialDone, pickHero, leave = remote("Play"), remote("TutorialDone"), remote("PickHero"), remote("LeaveMode")
+local Drill=require(script.Parent.Drill)
+local play, pickHero, leave = remote("Play"), remote("PickHero"), remote("LeaveMode")
 local hub = remote("Hub")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
@@ -32,7 +33,23 @@ local function padCFrame(): CFrame
 	-- WaitForChild: a city server builds its map only once the first arrival says which city it is
 	local pad = assert(workspace:WaitForChild("Map"):FindFirstChild("HeroSpawn", true), "the map needs a part named HeroSpawn") :: BasePart
 	local x, z = (math.random() - 0.5) * pad.Size.X, (math.random() - 0.5) * pad.Size.Z
-	return pad.CFrame * CFrame.new(x, pad.Size.Y / 2 + HeroBody.ROOT_Y, z)
+	local cf = pad.CFrame * CFrame.new(x, pad.Size.Y / 2 + HeroBody.ROOT_Y, z)
+	if workspace.Map:GetAttribute("DistrictId") == "cinderveil" then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = {workspace.Terrain}
+		local hit = workspace:Raycast(cf.Position + Vector3.new(0,80,0),Vector3.new(0,-160,0),params)
+		if hit then
+			local y = math.max(hit.Position.Y, if pad.CanCollide then cf.Y-HeroBody.ROOT_Y else -math.huge)
+			return cf + Vector3.new(0,y+HeroBody.ROOT_Y-cf.Y,0)
+		end
+	end
+	return cf
+end
+
+local function travel(plr, mode, destination)
+	plr:SetAttribute("TravelTo", destination or ReplicatedStorage:GetAttribute("CityName") or "the outskirts")
+	plr:SetAttribute("PendingMode", mode)
 end
 
 -- Every hero spawns through here, never LoadCharacter (that would load the Roblox avatar). Respawns after death.
@@ -53,10 +70,14 @@ local function onPlayer(plr: Player)
 	if Cities.isReserved then
 		Cities.decide(plr) -- first, before anything yields: clients read ServerKind once TutorialDone arrives
 	end
-	local done = false
+	local owner=ReplicatedStorage:GetAttribute("DrillOwner")
+	if owner and owner~=plr.UserId then plr:Kick("Private training session") return end
+	local starter=nil
+	local done = game:GetService("RunService"):IsStudio() -- Studio tests never need the tutorial; players in the published game still do it once
 	if store then
-		local ok, saved = pcall(store.GetAsync, store, "tutorial_" .. plr.UserId)
-		done = ok and saved == true
+		local ok, saved = pcall(store.GetAsync, store, require(script.Parent.SaveKey)("tutorial_", plr.UserId))
+		done = done or ok and (saved == true or (typeof(saved)=="string" and table.find(Heroes.starters,saved)~=nil))
+		if ok and typeof(saved)=="string" and table.find(Heroes.starters,saved) then starter=saved end
 		if not ok then
 			warn("Telhi: couldn't load " .. plr.Name .. "'s progress: " .. tostring(saved))
 		else
@@ -66,15 +87,16 @@ local function onPlayer(plr: Player)
 	plr:SetAttribute("Hero", Heroes.default) -- before TutorialDone: the menu reads both once TutorialDone arrives
 	Progress.load(plr) -- before Standing.load, which puts a hero that isn't unlocked back to the default
 	Standing.load(plr) -- before Cities.arrive: a faction hero carried over needs the Faction attribute
+	if starter then plr:SetAttribute("Hero",starter) end
 	if Cities.isReserved then
 		Cities.arrive(plr)
 	end
+	if owner then Drill.start(plr) end
 	plr:SetAttribute("TutorialDone", done)
 
 	-- City servers skip the menu: you picked this battle on the world map.
 	if Cities.kind() == "city" then
-		plr:SetAttribute("Mode", "Onslaught")
-		spawn(plr)
+		travel(plr, "Onslaught")
 	end
 end
 Players.PlayerAdded:Connect(onPlayer)
@@ -88,10 +110,18 @@ for _, plr in Players:GetPlayers() do
 end
 
 play.OnServerEvent:Connect(function(plr, mode)
-	if typeof(mode) ~= "string" or not MODES[mode] or plr.Character or plr:GetAttribute("Campaign") then
+	if typeof(mode) ~= "string" or not MODES[mode] or plr:GetAttribute("PendingMode") or plr:GetAttribute("Mode") or plr:GetAttribute("Campaign") then
+		return
+	end
+	if plr.Character and not (mode == "QuickMatch" and plr:GetAttribute("InHub")) then
 		return
 	end
 	if mode ~= "Tutorial" and not plr:GetAttribute("TutorialDone") then
+		return
+	end
+	if mode=="Tutorial" then Drill.start(plr) return end
+	if mode == "QuickMatch" then
+		travel(plr, mode)
 		return
 	end
 	plr:SetAttribute("Mode", mode)
@@ -103,6 +133,7 @@ end)
 -- Hub(true) puts the hero on the lobby floor; Hub(false) takes it away again.
 hub.OnServerEvent:Connect(function(plr, on)
 	if on == true then
+		if not (plr:GetAttribute("TutorialDone") or plr:GetAttribute("Tour")) then return end
 		if Cities.kind() ~= "lobby" or plr:GetAttribute("Mode") or plr:GetAttribute("Campaign") or plr.Character then
 			return
 		end
@@ -123,6 +154,7 @@ end)
 -- Picking a hero equips it, or takes it off if others are equipped too; with every slot full it replaces the last.
 -- Picking happens in the menu or the hub's bunks; the hero applies on the next spawn, or at once in the hub.
 pickHero.OnServerEvent:Connect(function(plr, id)
+	if plr:GetAttribute("DrillStage") or not (plr:GetAttribute("TutorialDone") or plr:GetAttribute("InHub")) then return end
 	local hero = typeof(id) == "string" and Heroes.byId[id]
 	if hero and Heroes.unlocked(hero, plr) then
 		local list = Heroes.loadout(plr)
@@ -144,12 +176,30 @@ pickHero.OnServerEvent:Connect(function(plr, id)
 end)
 
 local Session = {}
+Session.travel = travel
+function Session.arrive(plr)
+	local mode = plr:GetAttribute("PendingMode")
+	if not mode then return end
+	plr:SetAttribute("PendingMode", nil)
+	plr:SetAttribute("InHub", nil)
+	if plr.Character then
+		plr.Character:Destroy()
+		plr.Character = nil
+	end
+	plr:SetAttribute("Mode", mode)
+	spawn(plr)
+	plr:SetAttribute("TravelTo", nil)
+end
 Session.spawn = spawn
 Session.padCFrame = padCFrame
 Session.RESPAWN_DELAY = RESPAWN_DELAY
 
 -- Takes a player out of whatever mode they are in: no character, no creeps. Campaigns use this between battles.
 function Session.endMode(plr: Player)
+	Drill.stop(plr)
+	plr:SetAttribute("Secondary",nil)
+	plr:SetAttribute("PendingMode", nil)
+	plr:SetAttribute("TravelTo", nil)
 	plr:SetAttribute("Mode", nil)
 	plr:SetAttribute("TrialHero", nil)
 	Bugs.removeOwner(plr)
@@ -166,19 +216,20 @@ leave.OnServerEvent:Connect(function(plr)
 	end
 end)
 
-tutorialDone.OnServerEvent:Connect(function(plr)
-	if plr:GetAttribute("Mode") ~= "Tutorial" or plr:GetAttribute("TutorialDone") then
-		return
-	end
-	plr:SetAttribute("TutorialDone", true)
-	if store then
-		local ok, err = pcall(store.SetAsync, store, "tutorial_" .. plr.UserId, true)
-		if not ok then
-			warn("Telhi: couldn't save " .. plr.Name .. "'s Tutorial: " .. tostring(err))
-		else
-			print("Telhi: saved " .. plr.Name .. " (" .. plr.UserId .. ") Tutorial done")
-		end
-	end
+remote("TourRoom").OnServerEvent:Connect(function(p,i)
+	if not p:GetAttribute("Tour") or not p:GetAttribute("InHub") or typeof(i)~="number" or not (i>=1 and i<=5 and i%1==0) then return end
+	local mask=p:GetAttribute("TourRooms") or 0
+	if i==1 and mask<30 then return end
+	p:SetAttribute("TourRooms",bit32.bor(mask,2^(i-1)))
 end)
 
+function Session.graduate(p)
+	p:SetAttribute("Tour",nil)
+	p:SetAttribute("TutorialDone",true)
+	if store then
+		local id=p:GetAttribute("Hero")
+		local ok,err=pcall(store.SetAsync,store,require(script.Parent.SaveKey)("tutorial_", p.UserId),if table.find(Heroes.starters,id) then id else true)
+		if not ok then warn("Tutorial save failed",err) end
+	end
+end
 return Session

@@ -14,7 +14,7 @@ local SkillTree = {}
 
 local FADE = 0.35
 local NODE, RING = 0.1, 0.145 -- node size and ring spacing, as fractions of the web's square
-local TAKEN, OPEN, SHUT = Color3.fromRGB(0, 150, 255), Color3.fromRGB(90, 95, 105), Color3.fromRGB(40, 42, 48)
+local TAKEN, OPEN, SHUT = Color3.fromRGB(230, 150, 60), Ui.STEEL, Color3.fromRGB(40, 42, 48)
 local MIDDLE = Vector2.new(0.5, 0.5)
 
 local function place(skill): Vector2
@@ -56,8 +56,8 @@ function SkillTree.open(playerGui: PlayerGui, hero)
 		GuiService.SelectedObject = focus
 	end)
 
-	Ui.text(page, hero.name, UDim2.fromScale(0.2, 0.08), UDim2.fromScale(0.03, 0.16), Ui.YELLOW)
-	Ui.text(page, "Skill Tree", UDim2.fromScale(0.2, 0.05), UDim2.fromScale(0.03, 0.245), Ui.WHITE)
+	Ui.text(page, string.upper(hero.name), UDim2.fromScale(0.2, 0.08), UDim2.fromScale(0.03, 0.16), Ui.YELLOW)
+	Ui.text(page, "SKILL TREE", UDim2.fromScale(0.2, 0.05), UDim2.fromScale(0.03, 0.245), Ui.WHITE)
 	local pointsLabel = Ui.text(page, "", UDim2.fromScale(0.2, 0.045), UDim2.fromScale(0.03, 0.32), Ui.GREEN)
 
 	local web = Instance.new("Frame")
@@ -93,10 +93,9 @@ function SkillTree.open(playerGui: PlayerGui, hero)
 	end
 
 	local function node(at: Vector2, icon: string, clickable: boolean): GuiObject
-		local b = Ui.plate(web, UDim2.fromScale(NODE, NODE), UDim2.fromScale(at.X, at.Y), clickable)
+		local b = Ui.plate(web, UDim2.fromScale(NODE, NODE), UDim2.fromScale(at.X, at.Y), clickable, 0.3)
 		b.AnchorPoint = MIDDLE
-		b.ZIndex = 2;
-		(b:FindFirstChildOfClass("UICorner") :: UICorner).CornerRadius = UDim.new(0.5, 0)
+		b.ZIndex = 2
 		local t = Ui.text(b, icon, UDim2.fromScale(0.64, 0.64), UDim2.fromScale(0.18, 0.18), Ui.WHITE)
 		t.Name = "Icon"
 		t.TextXAlignment = Enum.TextXAlignment.Center
@@ -107,7 +106,7 @@ function SkillTree.open(playerGui: PlayerGui, hero)
 	local card = Ui.plate(page, UDim2.fromScale(0.23, 0.5), UDim2.fromScale(0.75, 0.25), false)
 	local skillName = Ui.text(card, "", UDim2.fromScale(0.88, 0.14), UDim2.fromScale(0.06, 0.06), Ui.YELLOW)
 	local skillText = Ui.text(card, "", UDim2.fromScale(0.88, 0.12), UDim2.fromScale(0.06, 0.26), Ui.WHITE)
-	local skillNote = Ui.text(card, "", UDim2.fromScale(0.88, 0.2), UDim2.fromScale(0.06, 0.46), Ui.WHITE, Enum.Font.GothamBold)
+	local skillNote = Ui.text(card, "", UDim2.fromScale(0.88, 0.2), UDim2.fromScale(0.06, 0.46), Ui.WHITE, Enum.Font.BuilderSansBold)
 	skillNote.TextWrapped = true
 
 	local selected = Progression.skills[1].id
@@ -124,14 +123,14 @@ function SkillTree.open(playerGui: PlayerGui, hero)
 			local open = rec.skills[id] or Progression.reachable(rec, id)
 			b.BackgroundColor3 = if rec.skills[id] then TAKEN elseif open then OPEN else SHUT;
 			(b:FindFirstChild("Icon") :: TextLabel).TextTransparency = if open then 0 else 0.6;
-			(b:FindFirstChild("Rim") :: UIStroke).Color = if id == selected then Ui.YELLOW elseif Progression.canTake(rec, id) then Ui.GREEN else Ui.DIM
+			(b:FindFirstChild("Rim") :: UIStroke).Color = if id == selected then Ui.WHITE elseif Progression.canTake(rec, id) then Ui.GREEN else Ui.INK
 		end
 		for _, l in lines do
 			local lit = (l.from == nil or rec.skills[l.from]) and rec.skills[l.to]
 			l.frame.BackgroundColor3 = if lit then TAKEN else OPEN
 		end
 		local s = Progression.skillById[selected]
-		skillName.Text = s.name
+		skillName.Text = string.upper(s.name)
 		skillText.Text = s.text
 		skillNote.Text = if rec.skills[selected] then "Unlocked"
 			elseif not Progression.reachable(rec, selected) then "Unlock a skill next to this one first."

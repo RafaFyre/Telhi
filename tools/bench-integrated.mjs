@@ -1,0 +1,196 @@
+// npm install --no-save luau-web@1.5.1 && node tools/bench-integrated.mjs
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
+const { LuauState } = await import(pathToFileURL(createRequire(import.meta.url).resolve("luau-web")));
+const state = await LuauState.createAsync();
+const read = path => readFileSync(new URL("../" + path, import.meta.url), "utf8").replaceAll("\r", "");
+function section(src, start, stop) {
+    const a = src.indexOf(start), b = src.indexOf(stop, a);
+    if (a < 0 || b < 0) throw Error("Missing section " + start);
+    return src.slice(a, b);
+}
+// Optional first argument: saved pre-change server directory for A/B runs.
+const server = name => process.argv[2]
+    ? readFileSync(process.argv[2] + "/" + name + ".luau", "utf8").replaceAll("\r", "")
+    : read("src/server/" + name + ".luau");
+const bugs = server("Bugs"), blocks = server("Blocks");
+const net = read("src/shared/BugNet.luau");
+const traits = read("src/shared/Traits.luau");
+const split = blocks.includes("function Blocks.assignBands") && !process.env.TELHI_ALIGNED;
+const parts = {
+    TRAITS: section(traits, "Traits.VULNERABLE =", "Traits.CLOUD =") + section(traits, "function Traits.exposed", "-- By keyword."),
+    RULES: section(read("src/shared/Rules.luau"), "local Rules = {}", "-- Onslaught: the attacking army"),
+    NET: section(net, "local BugNet = {}", "BugNet.kinds =") + "BugNet.bears = {}\n" + section(net,"BugNet.STATE =", "function BugNet.selfTest"),
+    GRID: section(read("src/server/Nav.luau"), "local Nav = {}", "-- Every solid part"),
+    AI: section(server("Field"), "function Field.grid", "function Field.think"),
+    SCHEDULE: blocks.includes("function Blocks.advance") && !process.env.TELHI_ALIGNED
+        ? section(blocks, "local elapsed = 0", "return Blocks\n")
+        : "function Blocks.advance() if frame % 30 == 0 then Blocks.think() end end",
+    BANDS: section(blocks, "function Blocks.band", "local function wingFiles"),
+    CLASSIFY: section(blocks, "-- The hero grid", blocks.includes("function Blocks.assignBands") ? "return farCells" : "-- Fights of blocks kept") + "return farCells",
+    COMBAT: section(blocks, "-- Fights of blocks kept", "-- Regiments: wings far") +
+        (blocks.includes("splitDeadline") ? section(blocks,"\n\tend\n\t-- Keep the same simulation timestamp","\nend\n\n-- Self-check") : ""),
+    MOVE: section(bugs, "-- Blocks: drop the fallen", bugs.includes("-- End formation movement") ? "-- End formation movement" : "updateMarch(now)"),
+    REPLICATION: section(bugs,"local function cellKey", "-- Hitboxes:") +
+        section(bugs, "local function cellIn", "local hits, hitPool") +
+        section(bugs, "local LIVE_NEAR =", "return Bugs\n").replace("local now = os.clock()", "local now = tickTime"),
+};
+try {
+    if (blocks.includes("function Blocks.advance") && !process.env.TELHI_ALIGNED) {
+        const check = split ? `local Blocks, THINK, calls, assigned = {}, 0.5, 0, 0
+            function Blocks.assignBands()
+                assert(assigned == calls)
+                assigned += 1
+                return {id=assigned}
+            end
+            function Blocks.think(grid)
+                calls += 1
+                assert(grid.id == calls)
+            end
+            ${parts.SCHEDULE}
+            Blocks.advance(0.5, true)
+            assert(assigned == 1 and calls == 0)
+            Blocks.advance(0.125, true)
+            assert(calls == 1)
+            for i = 1, 40 do
+                local work = calls + assigned
+                Blocks.advance(0.125, true)
+                assert(calls + assigned <= work + 1)
+            end
+            assert(calls == 11)
+            Blocks.advance(2, false)
+            assert(assigned == 12 and calls == 11)
+            Blocks.advance(0.01, true)
+            assert(calls == 12)` : `local Blocks, THINK, calls = {}, 0.5, 0
+            function Blocks.think() calls += 1 end
+            ${parts.SCHEDULE}
+            Blocks.advance(0.5, true)
+            assert(calls == 0)
+            Blocks.advance(0.125, true)
+            assert(calls == 1)
+            Blocks.advance(0.375, false)
+            assert(calls == 2)
+            for i = 1, 40 do Blocks.advance(0.125, true) end
+            assert(calls == 11)
+            Blocks.advance(0.125, true)
+            assert(calls == 12)`;
+        await state.loadstring("local Bugs = {combatPaused=false}\n" + check, "heartbeat", true)();
+        if (split && blocks.includes("splitDeadline")) {
+            await state.loadstring(`
+                local Bugs={spatial={},blocks={},regiments={}}
+                local Blocks, THINK, completed = {}, 0.5, 0
+                function Blocks.assignBands() return {} end
+                function Blocks.think(grid,split)
+                    assert(split)
+                    return function() completed+=1 end
+                end
+                ${parts.SCHEDULE}
+                local function queue()
+                    Blocks.advance(0.5,true)
+                    Blocks.advance(0.01,false)
+                end
+                queue()
+                assert(completed==0)
+                Blocks.pauseCombat()
+                Blocks.pauseCombat()
+                assert(completed==1)
+                queue()
+                Bugs.spatial={}
+                Blocks.advance(0.01,false)
+                assert(completed==1)
+                queue()
+                Blocks.advance(0.1,true)
+                assert(completed==2)
+                local batches=0
+                local function nextBatch()
+                    batches+=1
+                    if batches%3~=0 then return nextBatch end
+                end
+                function Blocks.think() return nextBatch end
+                queue()
+                Blocks.advance(0.01,false)
+                assert(batches==1)
+                Blocks.advance(0.01,true)
+                assert(batches==3)
+                queue()
+                Blocks.pauseCombat()
+                assert(batches==6)
+                queue()
+                Blocks.advance(0.01,false)
+                Bugs.spatial={}
+                Blocks.advance(0.01,false)
+                assert(batches==7)
+            `, "resolution lifecycle", true)();
+        }
+    }
+    const seconds = Number(process.env.TELHI_SECONDS || 6);
+    if (!Number.isInteger(seconds) || seconds < 1) throw Error("Expected a positive whole number of seconds");
+    let test = "local SECONDS = " + seconds + "\nlocal DEFER = " + bugs.includes("function Bugs.capture") + "\nlocal SPLIT = " + split + "\nlocal VERIFY = " + Boolean(process.env.TELHI_FIXED) + "\n" + read("tests/integrated.luau");
+    // Keep deterministic scheduling while measuring delivery without the
+    // test-only per-byte checksum loop. Verify bytes in a separate run.
+    if (process.env.TELHI_NO_CHECKSUM) test = test.replace("local VERIFY = true", "local VERIFY = false");
+    if (process.env.TELHI_DENSE_HEROES) {
+        // Additional AI heroes on the same front, keeping network load fixed.
+        test = test.replace("local Field = {heroes=", `for i=13,60 do
+            heroes[i]={i=i,x=(i-36.5)*100,z=-180,root={Parent=true},strength=50,worth=5}
+        end
+        local Field = {heroes=`);
+    }
+    if (process.env.TELHI_MARCH) {
+        // Run actual listener filtering with sound creation and fades stubbed.
+        const march = section(bugs,"local function updateMarch","local function claimId")
+            .replace(/if near and not s then[\s\S]*?\n\t\tend/, "if near and not s then s={Parent={}}; k.sound=s end");
+        test = test.replace("local function move()", "local function fadeOutMarch(k) k.sound=nil end\nlocal function move()")
+            .replace("local function resumeAI()", () => `
+            local MARCH_NEAR=300
+            local Surfaces={ground=function() return 0 end}
+            local Vector3={new=function(x,y,z) return x end}
+            ${march}
+            local function resumeAI()`)
+            .replace('measure("move",move)', 'measure("move",move)\n measure("march",updateMarch,tickTime)')
+            .replace('frames[frame]=ms','frames[frame]=ms\n if moving then\n' +
+                ' for _,k in Bugs.buckets[stepCount%5] do\n' +
+                '  local audible=false\n' +
+                '  if k.marching and not k.flies then for _,f in focusOf do if (f.X-k.cx)^2+(f.Z-k.cz)^2 < 90000 then audible=true break end end end\n' +
+                '  assert((k.sound~=nil)==audible,"march audibility changed")\n end end');
+    }
+    if (process.env.TELHI_TRACE) {
+        test = test.replace("frames[frame]=ms", "frames[frame]=ms\n if ms>16.67 then print(frame,math.round(ms),math.round(current.move or 0),math.round(current.bands or 0),math.round(current.combat or 0),Bugs.spatial and #Bugs.spatial.motion) end");
+    }
+    if (process.env.TELHI_FRONT) {
+        // First ten files in contact while ninety files are still marching.
+        test = test.replace("local kind = (j+j", "if side==1 and j%100>=10 then z-=2500 end\n local kind = (j+j")
+            .replace("assert(contacts>10000", "assert(contacts>500 and contacts<4000");
+    } else if (process.env.TELHI_SPREAD) {
+        test = test.replace("local kind = (j+j", "if side==1 then z-=2500 end\n local kind = (j+j")
+            .replace("assert(contacts>10000", "assert(contacts==0").replace("assert(alive<300000", "assert(alive==300000");
+    }
+    if (bugs.includes("Bugs.indexClash")) {
+        test = test.replace('army={clash=true},faction=', 'army={clash=true},heroD=math.huge,nearHero=1,marching=false,fighting=false,faction=').replace('then ALLY else "B",cx=x','then ALLY else "Enemy",cx=x')
+            .replace("local passes, contacts",()=> "Bugs.spatial=(function()\n"+server("FormationIndex")+"\nend)().new(Bugs.blocks)\nlocal passes, contacts")
+            .replace("-- Cross both", "Bugs.spatial=nil\n-- Cross both");
+    }
+    if (blocks.includes("local function runBands()")) {
+        parts.SCHEDULE = parts.SCHEDULE.replace("prepared = runBands()", 'prepared = measure("bands",runBands)');
+    }
+    for (const [key, value] of Object.entries(parts)) test = test.replace("-- INSERT_" + key + "\n", () => value + "\n");
+    if (process.env.TELHI_FIXED) {
+        // Pause every 16 checkpoints for repeatable interleaving, independent of CPU speed.
+        test = test.replace("local function checkpoint()", "local checks=0\nlocal function checkpoint()\nchecks+=1")
+            .replace("elapsed >= SLICE and pause", "checks % 16 == 0 and pause");
+    }
+    const result = await state.loadstring(test, "integrated", true)();
+    console.log(...result);
+    if (seconds === 6 && process.env.TELHI_FIXED && !["NO_CHECKSUM","FRONT","SPREAD","ALIGNED","MARCH"].some(k => process.env["TELHI_"+k])) {
+        const [alive, checksum] = process.env.TELHI_DENSE_HEROES ? [132498,6871983] : [133507,678080360];
+        const output = result.join(" ");
+        if (!output.includes("contact 15000 survivors "+alive+" ") || !output.includes("packet checksum "+checksum))
+            throw Error("Combat outcomes changed from the unsliced reference");
+    }
+} catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+} finally {
+    state.destroy();
+}

@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 
+local Weapons=require(script.Parent.WeaponRoomView)
+local Rules=require(ReplicatedStorage.Shared.WeaponRooms)
 local LATE = 0.2 -- seconds behind the server it's drawn: two of its ticks
 local ROOT_Y = 3 -- HeroBody.ROOT_Y: the root's centre above the feet
 local JUMP = 40 -- studs over the deck a rider stays carried, so jumping on it lands where it left
@@ -19,6 +21,7 @@ local turtles = {} -- id -> { model, parts, offsets, legs, places = { { t, at, y
 local riding = nil -- the one your hero is on
 local rays = RaycastParams.new()
 rays.FilterType = Enum.RaycastFilterType.Include
+rays.RespectCanCollide = true
 
 local function refilter()
 	local models = {}
@@ -28,16 +31,19 @@ local function refilter()
 	rays.FilterDescendantsInstances = models
 end
 
-local function add(id: number, name: string)
-	local model, legs = TurtleModel.fortress(name)
-	local k = TurtleModel.sizes[name].scale / 2 -- its size, the War Turtle's 1
-	local t = { k = k, model = model, parts = {}, offsets = {}, legs = {}, places = {}, base = nil, walked = 0, born = os.clock(), seen = -1, cframes = {} }
-	for _, p in model:GetDescendants() do
+local function add(id: number, name: string, ally: boolean?, owner)
+	local model, legs, rig = TurtleModel.fortress(name)
+	local k = if rig then rig.unit/5 else TurtleModel.sizes[name].scale / 2 -- its size, the War Turtle's 1
+	local t = { rig = rig, hurt = -10, moving = 0, deployed = 0, k = k, model = model, parts = {}, offsets = {}, legs = {}, places = {}, base = nil, walked = 0, born = os.clock(), seen = -1, cframes = {} }
+	t.largeRig=name=="Elder Shellrazer" or (name=="Adult Shellrazer" and not owner)
+	t.phase=(id*.618033989)%1
+	if rig and not t.largeRig then t.weapons=Weapons.mount(rig.floors,rig) end
+	for _, p in (if rig then rig.parts else model:GetDescendants()) do
 		if p:IsA("BasePart") then
 			table.insert(t.parts, p)
-			table.insert(t.offsets, p.CFrame) -- it's made standing at the origin
+			if not rig then table.insert(t.offsets, p.CFrame) end -- it's made standing at the origin
 			if p.Name == "Banner" then
-				p.Color = Config.Flags.ally
+				p.Color = if ally==false then Config.Flags.enemy else Config.Flags.ally
 			end
 		end
 	end
@@ -62,20 +68,124 @@ local function add(id: number, name: string)
 	return t
 end
 
--- time: the server's. list: every War Turtle on the field, { id, name, x, y, z, yaw, share of its health left }.
-(ReplicatedStorage:WaitForChild("WarTurtles") :: RemoteEvent).OnClientEvent:Connect(function(time: number, list)
-	local here, changed = {}, false
-	for _, r in list do
-		local id = r[1]
-		here[id] = true
-		changed = changed or not turtles[id]
-		local t = turtles[id] or add(id, r[2])
-		table.insert(t.places, { t = time, at = Vector3.new(r[3], r[4], r[5]), yaw = r[6] })
-		if #t.places > 10 then
-			table.remove(t.places, 1)
+-- Mark the moving foot of the owner's bridge only once it is safe to board.
+local function boardingMarker(t)
+	local leaf
+	for _,p in t.parts do
+		if p.Name=="BoardingBridge" then leaf=p end
+	end
+	if not leaf then return end
+	local tip=Instance.new("Attachment")
+	tip.Position=Vector3.new(leaf.Size.X/2,leaf.Size.Y/2,0)
+	tip.Parent=leaf
+	local marker=Instance.new("BillboardGui")
+	marker.Enabled=false
+	marker.Size=UDim2.fromOffset(195,28)
+	marker.StudsOffsetWorldSpace=Vector3.new(0,5,0)
+	marker.MaxDistance=800
+	marker.AlwaysOnTop=true
+	local label=Instance.new("TextLabel")
+	label.Size=UDim2.fromScale(1,1)
+	label.BackgroundColor3=Color3.fromRGB(12,14,16)
+	label.BackgroundTransparency=.15
+	label.BorderSizePixel=0
+	label.TextColor3=Color3.fromRGB(235,190,100)
+	label.Text="BOARD YOUR SHELLRAZER"
+	label.Font=Enum.Font.BuilderSansBold
+	label.TextSize=13
+	label.Parent=marker
+	marker.Parent=tip
+	t.marker=marker
+end
+
+-- Bake one standing pose per size. Only large visible geometry travels
+-- with distant armies. Deck collision and crews belong to the near rig.
+local distantTemplates={}
+local function distant(id,r)
+	local name=r[2]
+	local template=distantTemplates[name]
+	if not template then
+		local source,_,rig=TurtleModel.fortress(name)
+		if not rig then
+			source:Destroy()
+			return add(id,name,r[11],r[10])
 		end
+		local frames={}
+		rig.pose(CFrame.identity,frames,0,0,0,-10,0)
+		template=Instance.new("Model")
+		template.Name=name
+		for i,p in rig.parts do
+			local s=p.Size
+			local area=math.max(s.X*s.Y,s.X*s.Z,s.Y*s.Z)
+			if p.Transparency<1 and (area>=rig.unit^2*1.6 or p.Name=="Banner" or p.Name=="Post") then
+				p.CFrame=frames[i]
+				p.CanCollide,p.CanTouch,p.CanQuery,p.CastShadow=false,false,false,false
+				p.Parent=template
+			end
+		end
+		source:Destroy()
+		distantTemplates[name]=template
+	end
+	local model=template:Clone()
+	local parts,offsets=model:GetChildren(),{}
+	for i,p in parts do
+		offsets[i]=p.CFrame
+		if p.Name=="Banner" then p.Color=if r[11]==false then Config.Flags.enemy else Config.Flags.ally end
+	end
+	local t={model=model,parts=parts,offsets=offsets,cframes={},places={},largeRig=true,
+		distant=true,phase=(id*.618033989)%1,born=os.clock()}
+	turtles[id]=t
+	return t
+end
+
+local pending={}
+local function receive(t,r,time)
+	t.latest=r
+	if t.distant then
+		table.insert(t.places,{t=time,at=Vector3.new(r[3],r[4],r[5]),yaw=r[6]})
+		if #t.places>10 then table.remove(t.places,1) end
+		return
+	end
+	t.boarding=r[9]
+	if t.code~=r[8] and t.rig then
+		t.code=r[8]
+		local layout={}
+		for i,key in Rules.slots[r[2]] do
+			layout[key]=Rules.options[tonumber(t.code:sub(i,i))]
+		end
+		t.layout=layout
+		if t.weapons then t.weapons.update(layout) end
+		if r[10]==player.UserId and not t.marker then
+			t.model.Name="Personal Shellrazer"
+			boardingMarker(t)
+		end
+	end
+	table.insert(t.places, { t = time, at = Vector3.new(r[3], r[4], r[5]), yaw = r[6] })
+	if #t.places > 10 then
+		table.remove(t.places, 1)
+	end
+	if r[7] < (t.hp or 1) then t.hurt = os.clock() - t.born end
+	if t.hp~=r[7] then
+		t.hp = r[7]
 		t.bar.Enabled = r[7] < 1
 		t.fill.Size = UDim2.fromScale(r[7], 1)
+	end
+
+end
+
+-- Keep only the newest sample for each unbuilt Shellrazer during a mass deployment.
+(ReplicatedStorage:WaitForChild("WarTurtles") :: RemoteEvent).OnClientEvent:Connect(function(time: number, list)
+	local here, changed = {}, false
+	table.clear(pending)
+	for _,r in list do
+		local id=r[1]
+		here[id]=true
+		local t=turtles[id]
+		if not t and (r[2]=="Elder Shellrazer" or (r[2]=="Adult Shellrazer" and not r[10])) and r[10]~=player.UserId then
+			pending[id]={row=r,time=time}
+			continue
+		end
+		receive(t or add(id,r[2],r[11],r[10]),r,time)
 	end
 	for id, t in turtles do
 		if not here[id] then
@@ -90,6 +200,12 @@ end
 	if changed then
 		refilter() -- not on every packet: setting a filter is costly
 	end
+end)
+
+local action=ReplicatedStorage:WaitForChild("ShellrazerAction") :: RemoteEvent
+action.OnClientEvent:Connect(function(id,floor,aim,cooldown)
+	local t=turtles[id]
+	if t and t.weapons then t.weapons.action(floor,aim,cooldown) end
 end)
 
 -- Where it stands at server time `at`, between the two places either side.
@@ -116,25 +232,104 @@ local function under(root: BasePart?, hum: Humanoid?)
 	if hit then
 		for _, t in turtles do
 			if hit.Instance:IsDescendantOf(t.model) then
-				return t
+				return t, hit.Instance
 			end
 		end
 	end
 	return nil
 end
 
-RunService.PreSimulation:Connect(function()
+RunService.PreSimulation:Connect(function(dt)
+	local frameStart=os.clock()
+	local camera=workspace.CurrentCamera
+	local eye=camera and camera.CFrame.Position
+	local tanY=if camera then math.tan(math.rad(camera.FieldOfView)*0.5) else 1
+	local tanX=if camera then tanY*camera.ViewportSize.X/math.max(1,camera.ViewportSize.Y) else 1
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if next(pending) then
+		local nearest,dist=nil,math.huge
+		for id,item in pending do
+			local r=item.row
+			local d=if eye then (eye.X-r[3])^2+(eye.Z-r[5])^2 else 0
+			if d<dist then nearest,dist=id,d end
+		end
+		local item=pending[nearest]
+		pending[nearest]=nil
+		local r=item.row
+		local far=dist>1100^2 and not r[10] and (not root or (root.Position-Vector3.new(r[3],r[4],r[5])).Magnitude>550)
+		receive(if far then distant(nearest,r) else add(nearest,r[2],r[11],r[10]),r,item.time)
+	end
 	if not next(turtles) then
 		return
 	end
-	local char = player.Character
-	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	riding = under(root, hum)
+	local carrier, surface = under(root, hum)
+	riding = carrier
+	local previous = surface and surface.CFrame
 	local at, now = workspace:GetServerTimeNow() - LATE, os.clock()
-	for _, t in turtles do
+	local swapped=false
+	for id, current in turtles do
+		local t=current
+		if t.largeRig then
+			local pos=t.places[#t.places].at
+			local distance=if eye then (eye-pos).Magnitude else 0
+			local near=riding==t or (root and (root.Position-pos).Magnitude<550)
+			local promote=t.distant and (near or distance<1000)
+			local demote=not t.distant and not near and distance>1300 and not t.latest[10]
+			if (promote or demote) and (not swapped or near) then
+				local r=t.latest
+				local nextRig=if promote then add(id,r[2],r[11],r[10]) else distant(id,r)
+				receive(nextRig,r,t.places[#t.places].t)
+				nextRig.places,nextRig.born=t.places,t.born
+				if t.weapons then t.weapons.destroy() end
+				t.model:Destroy()
+				t=nextRig
+				swapped=true
+			end
+			-- Hysteresis prevents rebuilding crews when the camera hovers at the boundary.
+			if t.weapons and not near and distance>1500 then
+				t.weapons.destroy()
+				t.weapons=nil
+			elseif not t.distant and not t.weapons and (near or distance<1200) then
+				t.weapons=Weapons.mount(t.rig.floors,t.rig)
+				t.weapons.update(t.layout)
+				t.lastPose=nil
+			end
+			-- Keep the full deck live around the hero, even with a detached camera.
+			-- Skip posing distant rigs outside an expanded frustum. Force a
+			-- fresh pose on re-entry before applying the distance cadence.
+			if not near and camera and distance>650 then
+				local q=camera.CFrame:PointToObjectSpace(pos)
+				local depth=360-q.Z
+				if depth<0 or math.abs(q.X)>depth*tanX+360 or math.abs(q.Y)>depth*tanY+360 then
+					if t.model.Parent then t.model.Parent=nil end
+					t.lastPose=nil
+					t.base=nil
+					continue
+				end
+			end
+			local hz=if near or distance<600 then 0 elseif distance<1500 then 20 elseif distance<3500 then 10 else 5
+			local bucket=math.floor(now*hz+t.phase)
+			if hz>0 and t.lastPose and t.hz==hz and bucket==t.bucket then continue end
+			t.hz,t.bucket=hz,bucket
+			if t.distant then
+				local base=poseAt(t.places,at)
+				t.lastPose=now
+				if base~=t.base or not t.model.Parent then
+					t.base=base
+					for i,offset in t.offsets do t.cframes[i]=base*offset end
+					if not t.model.Parent then t.model.Parent=workspace end
+					workspace:BulkMoveTo(t.parts,t.cframes,Enum.BulkMoveMode.FireCFrameChanged)
+				end
+				continue
+			end
+		end
+		local poseDt=if t.lastPose then now-t.lastPose else dt
+		t.lastPose=now
 		local base = poseAt(t.places, at)
 		local was = t.base
+		local before = t.walked
 		if was then
 			-- Legs swing by studs walked, so it stands square when it stops; turning on the spot they step too.
 			local turned = math.acos(math.clamp(base.LookVector:Dot(was.LookVector), -1, 1))
@@ -148,23 +343,41 @@ RunService.PreSimulation:Connect(function()
 				p.LocalTransparencyModifier = 1 - seen
 			end
 		end
-		if base == was and t.model.Parent then
+		if not t.rig and base == was and t.model.Parent then
 			continue -- standing still: its parts, and whoever rides it, are where they were put last
 		end
 		local cframes = t.cframes
-		for i, off in t.offsets do
-			cframes[i] = base * off
-		end
-		for _, l in t.legs do
-			cframes[l.i] = base * l.hip * CFrame.Angles(0, 0, math.sin(t.walked / (6 * t.k) + l.phase) * 0.35) * l.leg
+		if t.rig then
+			local target = if t.walked > before then 1 else 0
+			t.moving += (target - t.moving) * math.min(1, poseDt * 9)
+			-- A pause between network samples should not start a deployment.
+			t.deployed = math.clamp(t.deployed + poseDt * (if t.boarding then .45 else -.75), 0, 1)
+			if t.marker then t.marker.Enabled=t.deployed==1 and riding~=t end
+			debug.profilebegin("Telhi.ShellPose")
+			t.rig.pose(base, cframes, now - t.born, t.walked, t.moving, t.hurt, t.deployed)
+			debug.profileend()
+		else
+			for i, off in t.offsets do
+				cframes[i] = base * off
+			end
+			for _, l in t.legs do
+				cframes[l.i] = base * l.hip * CFrame.Angles(0, 0, math.sin(t.walked / (6 * t.k) + l.phase) * 0.35) * l.leg
+			end
 		end
 		if not t.model.Parent then
 			t.model.Parent = workspace
 			refilter() -- it's in the world now, for the ray that finds who stands on it
 		end
+		debug.profilebegin("Telhi.ShellMove")
 		workspace:BulkMoveTo(t.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
+		debug.profileend()
+		if t.weapons then t.weapons.pose() end
 		if riding == t and was and root then
-			root.CFrame = root.CFrame.Rotation + base * was:PointToObjectSpace(root.Position)
+			-- Follow the actual moving deck, including the tower's small roll.
+			local oldFrame = previous or was
+			local newFrame = if surface then surface.CFrame else base
+			root.CFrame = root.CFrame.Rotation + newFrame * oldFrame:PointToObjectSpace(root.Position)
 		end
 	end
+	if _G.cprofAdd then _G.cprofAdd("Shellrazers",os.clock()-frameStart) end
 end)

@@ -1,0 +1,107 @@
+# The rodents: Bunny and Mouse
+
+From Rafa's sketches, 2026-12-25: the start of the rodents faction. "Similar to the bees, make their surface fluffy." The first two mouse sketches are two styles, the third came later the same day.
+All six approved (Rafa, 2026-12-25: "use all these"), side by side in [lineup.png](img/rodents/lineup.png). They walk, run, swing and shoot in [moves.mp4](img/rodents/moves.mp4), awaiting approval; nothing uploaded, not in the game.
+
+| Model | Sketch | Folder | Height to the top of the head | Triangles in the game |
+|---|---|---|---|---|
+| Bunny | [bunny](img/rodents/bunny.png) | `assets/models/bunny/` | 3.6 studs, 4.7 with ears | 16,399 |
+| Mouse Guard | [guard](img/rodents/mouse-guard.png) | `assets/models/mouse-guard/` | 3.3 studs | 15,323 |
+| Mouse Ranger | [ranger](img/rodents/mouse-ranger.png) | `assets/models/mouse-ranger/` | 3.2 studs, 3.8 with ears | 18,566 |
+| Mouse Scout | [three heads](img/rodents/mouse-scout.png) | `assets/models/mouse-scout/` | 3.1 studs, 3.5 with ears | 19,628 |
+| Rat Courier | two film stills Rafa sent, for build and pose only | `assets/models/rat-courier/` | 3.6 studs | 18,222 |
+| Rat Bruiser | the same | `assets/models/rat-bruiser/` | 4.4 studs | 19,568 |
+
+- Each folder: `sheet.png` (four views), `bare.png` (without what they hold), the `.blend`, `meshes/` (weapons in `meshes/gear/`), and `walk.mp4`, `run.mp4`, `swing.mp4`, `shoot.mp4`.
+- Built by `tools/build-rodents.py -- bunny|guard|ranger|scout|courier|bruiser`. It uses `beeparts.py` and `bugparts.py`: after changing those, rebuild these too.
+- **The fur is their own**, but for the Guard's (`coat()` in the script; Rafa, 2026-12-25: the bees' tufts, tried first, were too pronounced for these). Short, wide locks lie along the skin and overlap,
+  their points 0.035 studs off it (`LOW`). They are lit nearly as the smooth skin under them is (`soft` in `bugparts.py`), so they melt together. Longer tufts only where the sketches have them:
+  the Bunny's cheeks and crown, the Ranger's cheeks. Arms and legs share one furry mesh, `Limb`.
+- **The eyes are the Bee's**, but for the Guard's (`eyes()` in `beeparts.py`; Rafa, 2026-12-25), instead of the sketched ones: eyeball, pupil and half-closed lid, the lid a shade darker than the fur.
+- The game's model wears its clothes, but has empty, closed paws and its arms at its sides (`finish()` in the script), so `Gear.luau` can put any weapon in its right paw. The sheets keep the sketched poses and weapons.
+- **How they move** (Rafa asked for a walk, a run, a swing and a shot; not yet approved nor seen in Studio): `Walk.gaits.mouse` (Guard and Ranger), and `scout`, `bunny`, `courier`, `bruiser`: the same steps at each one's own stride,
+  measured so planted feet stay put. The Bunny bounds, the Courier runs bent low, the Bruiser waddles. The swing and the shot are the ones every unit has (`Gear.holds` swing and shoot), filmed with the Sword and the Rifle by `tools/walkrig.py`.
+- "Guard", "Ranger" and "Scout" are working names.
+- **The Guard is the exception** (Rafa, 2026-12-25: "this design wins"): the first version, in the bees' tufts (`tufts()`, and their uploaded leg fur), with dot eyes, a dot nose and the sketch's smile.
+  The soft fur, the bees' eyes and the Bunny's muzzle were all tried on him and lost. Dots have no lids, so he won't blink.
+- The rats' muzzles (Rafa, 2026-12-25, after gray sculpts Rafa sent): one color with the head, small, and stacked on one middle line: wedge nose, split, two lip pads, a W mouth carved in, teeth
+  behind the lip, little chin. No black mouth line and no pale muzzle patch: those were what was wrong with the first try. The Ranger and Scout still have black lines. Close-ups: `docs/img/rodents/rat-heads.png`.
+- The rats (Rafa, 2026-12-25, "mouse 5 and 6") are our own characters, on purpose: the stills were of a film's rats, and a lookalike could get the game taken down. Taken from them: a slim
+  pear and a huge heavy build, blunt snouts, open hands, the pointing and the arms-spread poses. Colors, faces, gear, names and jobs are ours. Keep it so when changing them.
+  Their hands are open in the sheets only.
+- The Scout has the Ant's proportions but for his legs (Rafa, 2026-12-25): head 1.2 wide by 1 tall, a slim torso, thin arms from high shoulders. His legs were the Ant's too, then Rafa had what shows of them halved, so he stands half a stud shorter.
+- The Scout's head is sculpted (Rafa, 2026-12-25: "more depth, especially the mouth and nose", from [a photo of a miniature](img/rodents/mouse-scout-mini.png)): bridge, slim cheeks (puffed ones were tried; Rafa had them slimmed), a two-padded muzzle, a nose with nostrils, a closed mouth with the buck tooth over the lip (an open one was tried; Rafa had it closed), cupped ears.
+  The eyes sit on the head: a first try with sockets and a brow ridge made him look like an old man (Rafa).
+  Every rodent's eyelids tip back 0.45 radians (`ARCH`; first the Scout's, then all of them, so they don't look tired: Rafa), so their edge arches up from the front instead of running straight across (Rafa drew the line). Before they blink in the game, `BLINK.roll` in
+  src/client/BugFace.luau must roll their lids that much further, or they stop short of shut. His mouth is a texture on the muzzle, not a part (Rafa):
+  meshes/HeadPale.png, clear but for the mouth (a black lip line filling the crease between the lips, as Rafa painted it), so the part's own Color shows. It wraps round the muzzle, so the line carries on along the side: laid on flat from the front it looked like a mustache (Rafa). Upload it beside HeadPale.obj and put its ID in `painted["HeadPale"]` in tools/build-rodents.py.
+  With no part named `Mouth`, BugFace draws him no moving mouth. His whiskers are one pale mesh, `Whiskers`, as in the picture. The face is smooth; the fur starts behind it.
+  The pale muzzle is the same shape a hair proud of the head, so its edge is clean. Beside the photo: [head.png](../assets/models/mouse-scout/head.png).
+- The Scout (Rafa, 2026-12-25: "a third edition of the mouse", from a picture of its head at three angles) is one head checked against all three, in the colors and clothes of the one in front.
+  My choices: the hood is down, though two of the three wear it up; both paws are on the spyglass, where the picture has one on a tree; everything below the chest, which grass hides.
+
+My guesses, as the sketches are black and white and each shows one side: all colors, all sizes, the backs, the Ranger's legs and feet (his sketch stops at the hem),
+the pink noses, the Bunny's fluffy tail. On the Bunny's right shoulder the sketch has a round shape with a dark mark that I couldn't read: left out.
+
+## Before they go in the game
+
+1. Rafa's word on the four moves.
+2. Upload the 77 meshes and 3 pictures in `assets/models/big-bugs-upload/rodents/` (each mesh once; `BB_bunny_Box` is the Ranger's `Box` too), fill `MESH_IDS`, `Limb` in `SHARED`, and the picture's ID in `painted` in tools/build-rodents.py.
+   The soft light is in the files' normals: check in Studio that the import keeps them, or the fur will look sharper than in the sheets.
+3. Copy each `<Name>.rbxmx` to `src/shared/Models/Bugs/`, and roll their eyelids further in `BLINK.roll` (above).
+4. Entries in `Units.luau`. Today's rodent units, the Rat Trooper and Rat Brawler, borrow the Ant's model; battles are ants and bees only (`FIELDED` in `Sides.luau`).
+5. Rafa's word on the sketched weapons (the Guard's ladybug axe, the Bunny's bow, the Ranger's big sword): not in `Gear.luau` yet.
+6. For far-view frames, `mesh_files()` in tools/walkrig.py must be told the rodents' folders: it takes a build script's name for its folder.
+
+## The Mouse Axeman, by a new method
+
+From [a picture Rafa sent](img/rodents/mouse-axeman.png), 2026-12-26: "make a new character model based on this", then "Develop a new method to build this character." So he isn't built like the six above. In the game he is the **Axe Rat** (Rafa, 2026-12-26), a unit of his own beside the Axe Mouse below; the files still say Axeman.
+
+- `tools/sculpt-mouse-axeman.py -- look|game` (usage at its top) shares no code with `build-rodents.py`. First a smooth, detailed sculpt with real materials: soft forms run together by voxel remesh, armor plates bent off the body's own surface.
+  Then a light copy of it, with the sculpt's detail baked into color, normal, roughness and metalness maps.
+- In `assets/models/mouse-axeman/`: `hero.png` and `sheet.png` (the sculpt), `game.png` and `game-sheet.png` (the light mesh), `Mouse Axeman.glb` and `.blend`, the maps.
+- The light mesh is three: Body 12,509 triangles, Axe 1,478, Shield 1,894: 15,881 in all, no more than the Bumblebee's 15,968 (Rafa, 2026-12-26; it was 23,171), and the script stops if it is. 3.3 studs to the top of the head, as the Mouse Guard.
+- **Fit, not fat** (Rafa, 2026-12-26: "His round head is a stylistic choice, not a sign of obesity"; "at a minimum level, the shoulders should be wider than the hips"). The first try had a barrel of a body. Now 1.74 across the armored chest, 1.42 at the hips with plates and cloak (in the script's units); the script stops if the hips come within a tenth of the shoulders.
+- **The shawl** (Rafa, 2026-12-26: it "shouldn't end abruptly at the chest. It should be a thing laid on top of the armor at the shoulders"): one cloth all the way round, draped by `shawl()` over the armor, upper arms and cloak, so it can't sink into them.
+- **Two versions** (Rafa, 2026-12-26): mouth open, and `assets/models/mouse-axeman-closed/` with it closed in a smirk (add `closed` to the command), 15,798 triangles. That one is also **fat**: Rafa asked for the first try's barrel of a body back on him (`FAT` in the script; the shoulder rule is for the fit one). Closed, his chin sits a tenth of a unit higher (`JAW`; Rafa noticed it was as low as when open); the Axe and Shield are the same, so upload them once.
+- Light grey skin and a green background in the pictures, not the picture's yellow and dark grey (Rafa, 2026-12-26). The fronts of his ears, his hands and tail are still pink; the backs of his ears are grey and furry, and the ears are thin (`behind()`; Rafa, the same day). His pupils are solid black, with no brown round them (Rafa, the same day).
+- **Fur** (Rafa, 2026-12-26: "now add fur"): about 10,000 short soft locks on the sculpt, combed back from his nose and thinning out toward his face (`grow()`). They are only in the light mesh's maps, so cost no triangles; about 125 real tufts of 9 triangles (`tufts()`: cheeks, crown, nape, elbows) break his outline. Locks must face out, or they bake black. Bare: the fronts of his ears, hands, tail, nose, eyelids.
+- **Hands** (Rafa, 2026-12-26: "smaller", "actual bent fingers", "3 fingers and a thumb"): three fingers of three straight bones with a knuckle at each bend, and a thumb, made one by one (`fist()`), narrower than his bracers. Close up: `hands.png`.
+- My guesses, as the picture shows one side: the back, the cloak's length, the left hand's grip, the tail's path.
+- **In the game: Axe Rat.** `sculpt-mouse-axeman.py -- parts [closed]` cuts him into 17 meshes where he bends (15,800 triangles fat, 15,885 fit), the axe laid back over his shoulder so a chop clears his head. `tools/axe-rat.py -- upload|model|film [fat]` does the rest; `parts/moves.mp4` in each of his folders is his walk, run and chop as the game poses them.
+  - He is the fat, closed-mouthed one: my reading of Rafa's words. For the fit one, run `parts`, then `upload model` without `fat`, and put the Shield row it prints in `Gear.luau`. A unit has one model.
+  - **Until he is uploaded he is plain eggs.** Upload the 17 meshes and 12 pictures in `assets/models/big-bugs-upload/axe-rat/`, write `ids.txt` there (a line each: `Axe_Rat_Weapon = rbxassetid://123`), then `axe-rat.py -- model fat`.
+  - Unit "Axe Rat" in `Units.luau`, with `Great Axe` and `Quartered Shield` (holds `lug` and `targe`, strike `cleave`). Stats are placeholders; no army fields him, so he's in the Proving Grounds. He walks with `Walk.gaits.mouse`.
+  - Not done: blinking, far-view frames (a dot from afar), a cloak and tail that swing, Studio.
+
+## The Mouse Warrior, cut from a one-piece model
+
+From Rafa's `mouse warrior 3d model.stl`, 2026-12-26: first brought down from 117,306 triangles to the Bumblebee's count, then "cut it into parts so it can walk and swing". Awaiting approval; nothing uploaded, not in the game.
+
+- `tools/cut-mouse-warrior.py -- "<the .stl>"` cuts it along its own creases into 47 closed parts, 15,968 triangles, each one's origin at its joint. `tools/film-mouse-warrior.py` makes the pictures and films.
+- In `assets/models/mouse-warrior/`: `Mouse Warrior.blend` and `.glb` (the parts hung from each other), `meshes/`, `sheet.png`, `parts.png`, `walk.mp4`, `swing.mp4`, `mouth.mp4` and a keyed `.blend` of each. `mouse-warrior.stl` and `.obj` are the one-piece version.
+- **The mouth** (Rafa, 2026-12-26: "close the mouth, and do so in a way that looks as good as the rest"): it rests shut, and `LowerJaw` drops 0.42 radians about its joint to open. The sculpt's was open and all one with the muzzle, and swung shut its corners would come out through the snout,
+  so the chin is new, as wide as the muzzle's sides where they meet. `UpperJaw` is the sculpt's own muzzle and lip pads. `Teeth` are two, where the sculpt had one pointed one; `Nose`, `Tongue` and `Mouth` (its dark inside) are extra parts, for their colors.
+- **The tail** is `Tail1` to `Tail7`, each hung from the one before: two under the cloak, five in sight. Neighbors share their edge, and go on as balls inside it, so no joint shows or opens.
+- **The rig** (Rafa, 2026-12-26): `tools/rig-mouse-warrior.py` puts him on one skeleton, each part whole on one bone, in three versions: Armed; Unarmed, the same stance without axe and shield; Relaxed, hands at his sides. Each has `Idle` (8 seconds: breathing, darting eyes, the head after them, ear flicks), `Walk` and `Run`, in place, 24 frames a second.
+  In `assets/models/mouse-warrior/rigged/`: a `.blend` and `.glb` of each, `versions.png`, and `idle.mp4`, `walk.mp4`, `run.mp4` with all three side by side. Awaiting approval.
+  - Second version, in `rigged-2/` (Rafa, 2026-12-26): each ear is a pink front and a back in his fur's yellow (`RightEarBack`, `LeftEarBack`), parted along the rim, on the same bone and in the same triangles. The script now makes this one; `rigged/` keeps the first.
+  - Moves only turn parts and shift the hips and chest, as the game's joints can. Feet are placed on the ground and the legs follow, so none slides.
+  - Changed from the cut model: the tail comes out through the slit in the cloak, not his left sleeve, which moves; the legs are cut back where they came through the armor's skirt in a step; his fists are filled where the handles were.
+  - The axe swing is still only on the unrigged parts (`film-mouse-warrior.py`). The talking mouth is to be redone (Rafa: "looks terrible"); the jaw has a bone, and stays shut.
+- Parts Rafa listed, and a Cloak. As sculpted: three fingers and a thumb on the right hand, four fingers on the left.
+- Changed from the sculpt: the axe's handle is one straight rod (it was two, out of line behind his neck), and the tail, which grew out of his left sleeve, runs on to his hips.
+- Flat colors after [the Axeman's picture](img/rodents/mouse-axeman.png), one a part: my choice.
+- Still in the .stl's units (134.7 tall with the axe). For the game: scale, the game's part names (`Body`, `Leg`, `WeaponArm`...) and `Joint`s, upload, and how `Gear.luau` holds his axe and shield.
+
+### In the game: Axe Mouse
+
+Rafa's name for him, 2026-12-26 ("let's get him in game", "call him 'Axe Mouse'"). `tools/build-axe-mouse.py -- build` makes the game's model from `rigged-2/`'s Armed version; `-- film <folder> stand|walk|run|swing` shows it as the game poses it.
+
+- Files: `Axe Mouse.rbxmx` and `Axe Mouse Gear.rbxmx` (axe and shield) in `src/shared/Models/Bugs/`; pictures and films in `assets/models/axe-mouse/`. 37 parts and 15,918 triangles with the gear, under the Bumblebee's 15,968; 3.3 studs to the top of his head.
+- **Until his 34 meshes are uploaded he is made of plain eggs.** Upload `assets/models/big-bugs-upload/axe-mouse/`, put the IDs in `MESH_IDS` in the script, build again.
+- Unit "Axe Mouse" in `Units.luau`, with `Axe` and `Round Shield` from `Gear.luau`. Stats are placeholders. No army fields him; he stands in the Proving Grounds, which line up every unit.
+- His walk and run are `Walk.gaits.axeMouse`, read off the rig's. New in BugAnim: a tail in links (`Tail`, `Tail2`...) that swings in a wave; a shin's `Tip`; and a hold's `ready`, for a weapon carried one way and swung another: he brings the axe from his shoulders over his head, then chops.
+- His cloak is in a group called `LeftWing`, so it swings back by the same code as the Bee's wings.
+- He blinks with lids of his own, his skin's yellow (Rafa: "hidden until the blink animation starts, like actual eyelids"): an upper and a lower one per eye, unseen inside his head, that roll over the eye and meet (`Roll` in the model; BugFace). `-- film <folder> blink` shows it: `blink.png`. His pupils stood out of his eyes, in the lids' way, so they lie closer to them now.
+- Not done: far-view frames (he's a dot from afar), the talking mouth (Rafa set it aside), Studio.

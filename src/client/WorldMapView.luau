@@ -19,7 +19,8 @@ local Factions = require(ReplicatedStorage.Shared.Factions)
 local joinCity = ReplicatedStorage:WaitForChild("JoinCity") :: RemoteEvent
 local joinResult = ReplicatedStorage:WaitForChild("JoinResult") :: RemoteEvent
 
-local ORIGIN = Vector3.new(0, 3002, 0) -- well above the battle map, and 2 over the hub's ground (Config.Hub.origin), which runs on under it: level, they z-fight
+-- Keep the miniature map clear of the hub's full-size skyline and moving caravan.
+local ORIGIN = Vector3.new(0, 12000, 0)
 -- Close and steep enough that the top of the view still lands on the (520 x 340) ground: no sky showing.
 local OVERVIEW = CFrame.lookAt(ORIGIN + Vector3.new(0, 80, 44), ORIGIN)
 local PAN_SPEED = 80 -- studs per second
@@ -113,10 +114,21 @@ function WorldMapView.scene(onSelect: (any) -> ()): ({ [string]: TextButton }, (
 	local map = WorldMapView.template():Clone()
 	map.Name = "WorldMap"
 	map:TranslateBy(ORIGIN)
+	-- Back the map edges during pans without depending on the lobby floor.
+	local backing = Instance.new("Part")
+	backing.Name = "MapBacking"
+	backing.Anchored, backing.CanCollide, backing.CanTouch, backing.CanQuery = true, false, false, false
+	backing.CastShadow = false
+	backing.Size = Vector3.new(2048, 1, 2048)
+	backing.Position = ORIGIN - Vector3.new(0, 2.5, 0)
+	backing.Color = Color3.fromRGB(110, 150, 70)
+	backing.Material = Enum.Material.Grass
+	backing.Parent = map
 	map.Parent = workspace
 
 	-- Each hive city's ships (see WorldMapView.ship).
 	local fleets = {}
+	local shipParts: { BasePart } = {}
 	for _, hive in map.Pois:GetDescendants() do
 		if hive:IsA("Model") and hive.Name == "Hive" then
 			local fleet = { foot = hive:GetPivot(), radius = hive:GetAttribute("Radius"), height = hive:GetAttribute("Height"), parts = {} }
@@ -127,20 +139,22 @@ function WorldMapView.scene(onSelect: (any) -> ()): ({ [string]: TextButton }, (
 				p.Color = Color3.fromRGB(90, 70, 55)
 				p.Parent = map
 				fleet.parts[i] = p
+				shipParts[#shipParts+1]=p
 			end
 			table.insert(fleets, fleet)
 		end
 	end
-	local shipParts: { BasePart } = {}
 	local shipCFrames: { CFrame } = {}
+	local nextShip=0
 	RunService:BindToRenderStep("WorldMapShips", Enum.RenderPriority.Last.Value, function()
 		local t = os.clock()
-		table.clear(shipParts)
-		table.clear(shipCFrames)
+		if t<nextShip or #shipParts==0 then return end
+		nextShip=t+1/30
+		local n=0
 		for _, f in fleets do
-			for i, p in f.parts do
-				table.insert(shipParts, p)
-				table.insert(shipCFrames, f.foot * WorldMapView.ship(i, t, f.radius, f.height))
+			for i=1,#f.parts do
+				n+=1
+				shipCFrames[n]=f.foot * WorldMapView.ship(i, t, f.radius, f.height)
 			end
 		end
 		workspace:BulkMoveTo(shipParts, shipCFrames, Enum.BulkMoveMode.FireCFrameChanged)
@@ -237,16 +251,15 @@ function WorldMapView.panel(parent: Instance)
 	local panel = Ui.plate(parent, UDim2.fromScale(0.18, 0.19), UDim2.fromScale(0.8, 0.66), false) -- bottom right, above the lore book
 	panel.Visible = false
 	local p = { frame = panel }
-	p.name = Ui.text(panel, "", UDim2.new(1, -24, 0.2, 0), UDim2.new(0, 12, 0.04, 0), Ui.GREEN)
-	p.detail = Ui.text(panel, "", UDim2.new(1, -24, 0.1, 0), UDim2.new(0, 12, 0.25, 0), Ui.YELLOW, Enum.Font.GothamBold)
-	p.blurb = Ui.text(panel, "", UDim2.new(1, -24, 0.26, 0), UDim2.new(0, 12, 0.37, 0), Ui.WHITE, Enum.Font.Gotham)
+	p.name = Ui.text(panel, "", UDim2.new(1, -36, 0.2, 0), UDim2.new(0, 18, 0.04, 0), Ui.GREEN)
+	p.detail = Ui.text(panel, "", UDim2.new(1, -36, 0.1, 0), UDim2.new(0, 18, 0.25, 0), Ui.YELLOW, Enum.Font.BuilderSansBold)
+	p.blurb = Ui.text(panel, "", UDim2.new(1, -36, 0.26, 0), UDim2.new(0, 18, 0.37, 0), Ui.WHITE, Enum.Font.BuilderSans)
 	p.blurb.TextWrapped = true
 	p.blurb.TextYAlignment = Enum.TextYAlignment.Top
-	p.message = Ui.text(panel, "", UDim2.new(0.5, -12, 0.14, 0), UDim2.new(0, 12, 0.8, 0), Ui.WHITE, Enum.Font.GothamBold)
+	p.message = Ui.text(panel, "", UDim2.new(0.5, -12, 0.14, 0), UDim2.new(0, 18, 0.8, 0), Ui.WHITE, Enum.Font.BuilderSansBold)
 	p.message.TextWrapped = true
-	p.button = Ui.plate(panel, UDim2.fromScale(0.44, 0.24), UDim2.fromScale(0.53, 0.71), true) :: TextButton
-	p.buttonLabel = Ui.text(p.button, "", UDim2.fromScale(0.9, 0.7), UDim2.fromScale(0.05, 0.15), Ui.GREEN)
-	p.buttonLabel.TextXAlignment = Enum.TextXAlignment.Center
+	p.button = Ui.button(panel, "", UDim2.fromScale(0.44, 0.24), UDim2.fromScale(0.53, 0.71), Ui.GREEN) -- the caller connects it
+	p.buttonLabel = p.button.Label
 	return p
 end
 
@@ -264,9 +277,22 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 	panel.buttonLabel.Text = "JOIN BATTLE"
 	local selected = nil
 	local marching = false
-	local _, destroyScene = WorldMapView.scene(function(poi)
+	local guided=Players.LocalPlayer:GetAttribute("Tour")==true
+	local confirmMode=false
+	local guide=Ui.text(gui,"EXPLORE THE SHELLRAZER   5 / 5    |    Click Glasshollow",UDim2.fromScale(.48,.055),UDim2.fromScale(.23,.08),Ui.YELLOW)
+	guide.Visible=guided
+	guide.TextXAlignment=Enum.TextXAlignment.Center
+	guide.BackgroundColor3=Ui.INK
+	guide.BackgroundTransparency=.1
+	local labels, destroyScene = WorldMapView.scene(function(poi)
+		if guided then
+			if poi.id~="glasshollow" then return end
+			panel.buttonLabel.Text="ONSLAUGHT"
+			guide.Text="Click Onslaught"
+			confirmMode=true
+		end
 		selected = poi
-		panel.name.Text = poi.name
+		panel.name.Text = string.upper(poi.name)
 		panel.detail.Text = (if poi.kind == "city" then "City" else "Hive") .. "  |  bring " .. poi.heroes .. (if poi.heroes == 1 then " hero" else " heroes")
 		panel.blurb.Text = poi.blurb
 		panel.message.Text = ""
@@ -274,6 +300,9 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		Journey.goTo(poi.id) -- the turtle sets off for it (after the panel, so the join button shows whatever happens here)
 	end)
 
+	if guided and labels.glasshollow then
+		game:GetService("TweenService"):Create(labels.glasshollow,TweenInfo.new(.65,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true),{BackgroundColor3=Color3.fromRGB(201,142,28)}):Play()
+	end
 	-- The hub's turtle: where you are. A shell and a head, crawling over the ground toward the place you picked.
 	local turtle = Instance.new("Model")
 	turtle.Name = "WorldMapTurtle"
@@ -312,15 +341,12 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		;(after or onClose)()
 	end
 
-	local back = Ui.plate(gui, UDim2.fromScale(0.07, 0.035), UDim2.fromScale(0.03, 0.03), true) :: TextButton
-	Ui.text(back, "< BACK", UDim2.fromScale(0.8, 0.7), UDim2.fromScale(0.1, 0.15), Ui.YELLOW)
-	back.Activated:Connect(function()
+	Ui.button(gui, "< BACK", UDim2.fromScale(0.09, 0.05), UDim2.fromScale(0.03, 0.025), Ui.YELLOW, function()
 		close()
 	end)
-	local title = Ui.text(gui, "ONSLAUGHT: CHOOSE A BATTLE", UDim2.fromScale(0.25, 0.035), UDim2.fromScale(0.72, 0.03), Ui.YELLOW)
-	title.TextXAlignment = Enum.TextXAlignment.Right
+	Ui.sign(gui, "ONSLAUGHT: CHOOSE A BATTLE", UDim2.fromScale(0.25, 0.05), UDim2.fromScale(0.72, 0.025))
 	-- Bottom-left: faction symbol, your hero, then its name and title. Tap it to change hero.
-	local DARK = Color3.fromRGB(28, 28, 28)
+	local DARK = Ui.INK
 	local card = Instance.new("TextButton")
 	card.Text = ""
 	card.BackgroundTransparency = 1
@@ -331,19 +357,13 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 	cardShape.AspectRatio = 2.42
 	cardShape.Parent = card
 	-- The faction button: your faction's symbol (a "?" in none). Opens the faction panel.
-	local emblem = Instance.new("TextButton")
-	emblem.Size = UDim2.fromScale(0.71 / 2.42, 0.71) -- square: 0.71 of the card's height on each side
-	emblem.Position = UDim2.fromScale(0, 0.24)
-	emblem.BackgroundColor3 = DARK
-	emblem.BorderSizePixel = 0
-	emblem.TextScaled = true
-	emblem.Font = Enum.Font.GothamBold
-	emblem.TextColor3 = Ui.DIM
-	emblem.Parent = card
+	local emblem = Ui.plate(card, UDim2.fromScale(0.71 / 2.42, 0.71), UDim2.fromScale(0, 0.24), true) -- square: 0.71 of the card's height on each side
+	local symbol = Ui.text(emblem, "", UDim2.fromScale(0.7, 0.7), UDim2.fromScale(0.15, 0.15), Ui.WHITE)
+	symbol.TextXAlignment = Enum.TextXAlignment.Center
 	local function showFaction()
 		local f = Factions.byId[Players.LocalPlayer:GetAttribute("Faction") or ""]
-		emblem.Text = if f then f.symbol else "?"
-		emblem.BackgroundColor3 = if f then f.color else DARK
+		symbol.Text = if f then f.symbol else "?"
+		emblem.BackgroundColor3 = if f then f.color else Ui.STEEL
 	end
 	showFaction()
 	table.insert(conns, Players.LocalPlayer:GetAttributeChangedSignal("Faction"):Connect(showFaction))
@@ -368,7 +388,7 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		t.BackgroundColor3 = DARK
 		t.BorderSizePixel = 0
 		t.TextColor3 = Color3.new(1, 1, 1)
-		t.Font = Enum.Font.SourceSans
+		t.Font = Enum.Font.BuilderSansBold
 		t.TextScaled = true
 		t.TextXAlignment = Enum.TextXAlignment.Left
 		local pad = Instance.new("UIPadding")
@@ -402,6 +422,12 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 
 	panel.button.Activated:Connect(function()
 		if selected and not marching then
+			if confirmMode then
+				confirmMode=false
+				panel.buttonLabel.Text="JOIN"
+				guide.Text="Click Join"
+				return
+			end
 			marching = true
 			panel.message.Text = "Asking for orders..."
 			joinCity:FireServer(selected.id)
@@ -411,7 +437,7 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		panel.message.Text = text
 		marching = ok or fallback == true -- stays locked while the teleport runs; unlocks on failure
 		if fallback then
-			task.delay(1.5, close, onFallback)
+			close(onFallback)
 		end
 	end))
 

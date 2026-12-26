@@ -26,9 +26,9 @@ panel.Visible = false
 panel.Parent = gui
 
 local card = Ui.plate(panel, UDim2.fromScale(0.34, 0.56), UDim2.fromScale(0.33, 0.22), false)
-local title = Ui.text(card, "SETTINGS", UDim2.new(1, -24, 0.14, 0), UDim2.new(0, 12, 0.04, 0), Ui.YELLOW)
+local title = Ui.text(card, "SETTINGS", UDim2.new(1, -48, 0.1, 0), UDim2.new(0, 24, 0.05, 0), Ui.YELLOW)
 title.TextXAlignment = Enum.TextXAlignment.Center
-local hint = Ui.text(card, "Tab to close  ·  Esc for Roblox settings", UDim2.new(1, -24, 0.06, 0), UDim2.new(0, 12, 0.9, 0), Ui.WHITE, Enum.Font.GothamBold)
+local hint = Ui.text(card, "Tab to close  ·  Esc for Roblox settings", UDim2.new(1, -48, 0.05, 0), UDim2.new(0, 24, 0.89, 0), Ui.WHITE, Enum.Font.BuilderSansBold)
 hint.TextXAlignment = Enum.TextXAlignment.Center
 
 local open = false
@@ -80,7 +80,7 @@ distanceButton.Label.Text = "MODEL DISTANCE: " .. string.upper(player:GetAttribu
 -- Hidden where neither applies. ReturnToHub (local only) tells Menu.client.luau to open the hub, not the menu.
 local mainMenu = button(if Config.Hub.enabled then "RETURN TO HUB" else "MAIN MENU", 0.31, Ui.YELLOW, function()
 	setOpen(false)
-	player:SetAttribute("ReturnToHub", Config.Hub.enabled)
+	player:SetAttribute("ReturnToHub", Config.Hub.enabled and player:GetAttribute("TutorialDone"))
 	if player:GetAttribute("Campaign") then
 		campaignCmd:FireServer("quit")
 	else
@@ -88,7 +88,7 @@ local mainMenu = button(if Config.Hub.enabled then "RETURN TO HUB" else "MAIN ME
 	end
 end)
 
-button("LEAVE GAME", 0.45, Color3.fromRGB(240, 110, 90), function()
+button("LEAVE GAME", 0.45, Ui.RED, function()
 	player:Kick("Thanks for playing Telhi!") -- the only way a game can make a player leave
 end)
 
@@ -114,7 +114,7 @@ openEvent.Event:Connect(toggle)
 openEvent.Parent = gui
 
 ContextActionService:BindAction("TelhiSettings", function(_, state)
-	if state == Enum.UserInputState.Begin then
+	if state == Enum.UserInputState.Begin and (player:GetAttribute("TutorialDone") or player:GetAttribute("Mode")) then
 		toggle()
 	end
 	return Enum.ContextActionResult.Sink
@@ -129,8 +129,11 @@ GuiService.MenuOpened:Connect(function()
 end)
 
 local gear = Ui.plate(gui, UDim2.fromOffset(44, 44), UDim2.new(1, -56, 0, 8), true) :: TextButton
-local icon = Ui.text(gear, "⚙", UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1), Ui.WHITE, Enum.Font.GothamBold)
-icon.TextXAlignment = Enum.TextXAlignment.Center
+local icon = Instance.new("ImageLabel")
+icon.BackgroundTransparency = 1
+icon.Size, icon.Position = UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1)
+icon.Image = require(script.Parent.MenuArt)["gear-heavy-small"]
+icon.Parent = gear
 gear.Activated:Connect(toggle)
 -- Hidden in battle mode (Tab still opens settings) and on the main menu (it has its own Settings button).
 -- Touch has no Tab, so in a mode it keeps the gear.

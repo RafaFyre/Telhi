@@ -181,7 +181,19 @@ local SECTIONS = {
 }
 
 -- p: { time, dead, live, blocks, goneB, volleys, regiments, goneR } (lists; missing ones are empty).
-function BugNet.pack(p): buffer
+-- Within one capture each block ID has one immutable wire representation
+-- per section. Compare the entire ordered ID list before copying any bytes.
+local function sameBlocks(list, cached, stride)
+	if not cached or cached.count ~= #list then return false end
+	local source, pos = cached.source, cached.pos
+	for _, r in list do
+		if r.id ~= buffer.readu16(source, pos) then return false end
+		pos += stride
+	end
+	return true
+end
+
+function BugNet.pack(p, captureCache: any?): buffer
 	local size = 8
 	for _, s in SECTIONS do
 		size += 2 + #(p[s[1]] or {}) * s[2]
@@ -193,6 +205,16 @@ function BugNet.pack(p): buffer
 		local list = p[s[1]] or {}
 		buffer.writeu16(buf, at, #list)
 		at += 2
+		if captureCache and #list >= 16 and (s[1] == "blocks" or s[1] == "moved") then
+			local cached = captureCache[s[1]]
+			if sameBlocks(list, cached, s[2]) then
+				local bytes = #list * s[2]
+				buffer.copy(buf, at, cached.source, cached.pos, bytes)
+				at += bytes
+				continue
+			end
+			captureCache[s[1]] = {source = buf, pos = at, count = #list}
+		end
 		for _, r in list do
 			if s[3] then
 				s[3](buf, at, r)

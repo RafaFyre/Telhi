@@ -27,74 +27,10 @@ Dialogue.generals = {
 Dialogue.battles = {
 	-- Two armies fight over capture points; the side that runs out of tickets loses.
 	Clash = {
-		normal = {
-			{
-				"{hero}. Good timing. {enemy} is pouring into {place}, and it wants every inch.",
-				"{brag}",
-				"This is a Clash. Take the points, hold the points, and bleed them dry.",
-				"So breathe in. Pick a point. Make it the last place they ever wanted. Lock in.",
-			},
-			{
-				"Hear that? That's {enemy}, and it thinks numbers win wars.",
-				"It has never met the {faction}. {brag}",
-				"Whoever holds more ground outlasts the other. Finish my missions and they'll break sooner.",
-				"No speeches after this one, {hero}. Just work. Lock in.",
-			},
-			{
-				"Eyes up, {hero}. {enemy} has champions on the field today. Good. I was getting bored.",
-				"{brag}",
-				"Every point we own costs them. Every point they own costs us. Simple sums.",
-				"Go and do some subtraction. Lock in.",
-			},
-		},
-		royal = {
-			{
-				"Your Majesty. {enemy} dares to set foot in {place}, and under your very eyes.",
-				"The {faction} stands ready. {brag}",
-				"It is a Clash: we take the points, we hold them, and they wither.",
-				"Name the ground you want, Your Majesty, and it is yours. We lock in on your word.",
-			},
-			{
-				"Your Majesty, you honor the line. The troops are standing taller already.",
-				"{enemy} came to take ground from the {faction}. I would pity it, if I had the time.",
-				"Hold more points than they do, and their strength runs out before ours.",
-				"Lead, Your Majesty, and we will be locked in at your side.",
-			},
-			{
-				"They told me to expect reinforcements. They did not say it would be you, Your Majesty.",
-				"{brag}",
-				"{enemy} fights for every point on this field. So will we, and better.",
-				"With respect, Your Majesty: lock in. Let them see whose blood they've woken.",
-			},
-		},
-		civil = {
-			{
-				"Look at those banners, {hero}. Same colors as ours. That's {enemy}, and they used to march beside us.",
-				"They say the queen chose wrong, so now they're choosing for her. It starts with {place}.",
-				"This is a Clash. Hold more points than they do, and their cause runs dry before ours.",
-				"They know every trick we know. So do it better. Lock in.",
-			},
-			{
-				"I trained half of {enemy}, {hero}. Today I get to find out how well.",
-				"One house wants the whole {faction}. No house is that big.",
-				"Take the points and keep them. Every one we hold is an argument they lose.",
-				"It's a family quarrel. Let's have the last word. Lock in.",
-			},
-		},
-		civilRoyal = {
-			{
-				"Your Majesty. {enemy} has broken its oath, and it means to have {place} before it has your crown.",
-				"They carry our colors and speak our tongue. They are not the {faction}. You are.",
-				"Hold more points than they do, and their rebellion withers where it stands.",
-				"Let them see what they swore to, Your Majesty. We lock in on your word.",
-			},
-			{
-				"Your Majesty, {enemy} once knelt to your family. I remember the day. So do they.",
-				"Now they would carve up the {faction}, one point of ground at a time.",
-				"We take the ground back, and we keep it. The other houses are watching who holds it.",
-				"Lead us, Your Majesty. Lock in, and let there be one banner by nightfall.",
-			},
-		},
+		normal = {{"{hero}, welcome to {place}. Three armies, fifty thousand soldiers each. {enemy} has matched us.", "Our front will march first, supported by the troops behind it. Half remain in reserve to replace the fallen.", "Speak to our generals during deployment. Pick the wing where you can make the difference. We fight until the enemy army is defeated."}},
+		royal = {{"Your Majesty, the three armies of the {faction} await your arrival at {place}.", "{enemy} has brought an equal force. Our reserves are already deployed; there will be no new reinforcements.", "Consult the allied generals and choose a wing before deployment ends."}},
+		civil = {{"{hero}, our own kin under {enemy} have brought three armies to {place}.", "We have one hundred and fifty thousand troops of our own. Half stand in reserve.", "Speak to our generals and choose the line you will fight beside."}},
+		civilRoyal = {{"Your Majesty, {enemy} stands against us at {place}.", "Three armies stand ready on each side. Our reserves will replace the fallen, but nobody else is coming.", "You can speak to our generals during deployment and choose your wing."}},
 	},
 
 	-- Ten waves attack the stash; hold them all.
@@ -169,7 +105,6 @@ Dialogue.battles = {
 		},
 	},
 
-	-- A hundred thousand a side meet in the open until one army retreats.
 	Carnage = {
 		normal = {
 			{

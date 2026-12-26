@@ -390,21 +390,24 @@ end)
 -- Mobile Turret, every frame: a hero counts as moving only while it walks (its Humanoid's MoveDirection: the
 -- player's input, an AI's MoveTo), so creeps and heroes shoving it around don't reset the wait.
 local function settles(hero): boolean
-	for _, p in hero.passives or {} do
+	if not hero.passives then return false end
+	for _, p in hero.passives do
 		if p.settle then
 			return true
 		end
 	end
 	return false
 end
-game:GetService("RunService").Heartbeat:Connect(function()
-	local now = os.clock()
-	for _, h in Bugs.heroes(settles) do
-		if not still[h.owner] or (h.hum and h.hum.MoveDirection.Magnitude > 0.05) then
-			local s = still[h.owner] or {}
-			s.since, still[h.owner] = now, s
-		end
+local function checkMovement(owner,hum,now)
+	local state=still[owner]
+	if not state then
+		still[owner]={since=now}
+	elseif hum.MoveDirection.Magnitude>0.05 then
+		state.since=now
 	end
+end
+RunService.Heartbeat:Connect(function()
+	Bugs.visitHumanoids(settles,checkMovement,os.clock())
 end)
 
 -- Ranged heroes' guns (Heroes.luau, hero.gun): owner -> { ammo, reloadAt, barrage }. A clip of gun.clip shots, then
@@ -520,7 +523,12 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 	end
 	HeroBody.swing(root.Parent :: Model)
 	local at = if target then Bugs.aimOf(target) elseif g.lob then spot else spot + Vector3.new(0, 1.5, 0)
-	Bugs.shoot(g, Config.AllyFaction, from, at, target, target ~= nil)
+	local shot=g
+	if typeof(owner)=="Instance" and owner:IsA("Player") then
+		shot=table.clone(g)
+		shot.shooter=owner
+	end
+	Bugs.shoot(shot, Config.AllyFaction, from, at, target, target ~= nil)
 	showAmmo(owner, g, st)
 	return true
 end
@@ -537,16 +545,18 @@ function Abilities.landed(owner: any, root: BasePart, hits: number)
 end
 
 -- What a hero says aloud: a bubble over it for a few seconds.
+local quip = Instance.new("RemoteEvent")
+quip.Name = "HeroQuip"
+quip.Parent = ReplicatedStorage
 local function say(root: BasePart, text: string)
-	local g = Instance.new("BillboardGui")
-	g.Size, g.StudsOffset, g.AlwaysOnTop = UDim2.fromOffset(260, 50), Vector3.new(0, 6, 0), true
-	local t = Instance.new("TextLabel")
-	t.Size, t.BackgroundColor3, t.BackgroundTransparency = UDim2.fromScale(1, 1), Color3.new(1, 1, 1), 0.1
-	t.Text, t.TextScaled, t.Font, t.TextColor3 = text, true, Enum.Font.GothamBold, Color3.new(0, 0, 0)
-	Instance.new("UICorner").Parent = t
-	t.Parent = g
-	g.Parent = root
-	game:GetService("Debris"):AddItem(g, 3)
+	for _, player in Players:GetPlayers() do
+		local char = player.Character
+		local viewer = char and char:FindFirstChild("HumanoidRootPart")
+		if viewer and viewer:IsA("BasePart") and char:FindFirstChild("HeroBody")
+			and (viewer.Position - root.Position).Magnitude <= 200 then
+			quip:FireClient(player, root, text)
+		end
+	end
 end
 local impact = ReplicatedStorage:WaitForChild("Impact") :: RemoteEvent -- Bugs.luau's screen shake
 
@@ -1078,7 +1088,11 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 					all = all and claimable(m)
 				end
 				if all then
-					k.faction = Config.AllyFaction
+					if Bugs.spatial then
+						Bugs.spatial.transfer(k,Config.AllyFaction)
+					else
+						k.faction = Config.AllyFaction
+					end
 					for _, m in k.members do
 						m.faction = Config.AllyFaction
 					end
@@ -1151,12 +1165,57 @@ ReplicatedStorage:WaitForChild("HeroFlight").OnServerEvent:Connect(function(plr,
 	end
 end)
 
+local controls=require(script.Parent.Remote)("StarterControl")
+local swaps={}
+Players.PlayerRemoving:Connect(function(p) swaps[p]=nil end)
+controls.OnServerEvent:Connect(function(p,action,on)
+	local char=p.Character
+	local hum=char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or not p:GetAttribute("Mode") then return end
+	local phase=p:GetAttribute("DrillStage")
+	local hero=Heroes.active(p)
+	if action=="sprint" then
+		if not phase and not table.find(Heroes.starters,hero.id) then return end
+		if hum:GetAttribute("Sprinting")~= (on==true) then
+			local v=hum:GetAttribute("BaseWalk") or hum.WalkSpeed
+			if v==NORMAL_WALK or (not on and v==NORMAL_WALK*1.6) then
+				setWalk(hum,if on then NORMAL_WALK*1.6 else NORMAL_WALK)
+			end
+			hum:SetAttribute("Sprinting",on==true)
+		end
+		return
+	end
+	if phase and phase~="duel" then return end
+	if not table.find(Heroes.starters,hero.id) then return end
+	if action=="switch" and os.clock()>(swaps[p] or 0) then
+		swaps[p]=os.clock()+.35
+		p:SetAttribute("Secondary",not p:GetAttribute("Secondary"))
+		HeroBody.hold(char,require(script.Parent.Armory).hero(p))
+	elseif action=="reload" and hero.gun then
+		local g=hero.gun
+		local st=gunOf(p,g)
+		if st.ammo>0 and st.ammo<g.clip then
+			st.ammo,st.reloadAt=0,os.clock()+g.reload
+			showAmmo(p,g,st)
+			task.delay(g.reload,function()
+				if guns[p]==st then showAmmo(p,g,gunOf(p,g)) end
+			end)
+		end
+	end
+end)
+
 ability.OnServerEvent:Connect(function(plr, index, aim, level)
+	if require(script.Parent.Defense).stunned(plr) then return end
+	local phase=plr:GetAttribute("DrillStage")
+	if phase and (phase~="duel" or plr:GetAttribute("DrillHits")~=3) then return end
 	if plr:GetAttribute("Mode") then
 		local i = if index == "leap" then index elseif typeof(index) == "number" and index == index then math.floor(index) else 1 -- index == index: not NaN
 		-- aim == aim and a finite distance: NaN and infinity fail (spot() clamps it to the ability's range)
 		local ok = typeof(aim) == "Vector3" and aim == aim and (aim - Vector3.zero).Magnitude < 1e6
-		Abilities.use(plr, plr.Character, require(script.Parent.Armory).hero(plr), plr, i, if ok then aim else nil, if typeof(level) == "number" and level == level then math.floor(level) else nil)
+		local used=Abilities.use(plr, plr.Character, require(script.Parent.Armory).hero(plr), plr, i, if ok then aim else nil, if typeof(level) == "number" and level == level then math.floor(level) else nil)
+		if used and phase and typeof(i)=="number" and i>=1 and i<=5 then
+			plr:SetAttribute("DrillSkills",bit32.bor(plr:GetAttribute("DrillSkills"),2^(i-1)))
+		end
 	end
 end)
 

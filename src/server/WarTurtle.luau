@@ -15,6 +15,7 @@ local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 local Bugs = require(script.Parent.Bugs)
 local HeroBody = require(script.Parent.HeroBody)
 
+local LENGTH = require(ReplicatedStorage.Shared.ShellrazerSpec).elder.length
 local W = Config.WarTurtle
 local F = Config.Field
 local ALLY = Config.AllyFaction
@@ -27,10 +28,14 @@ for _, e in Config.Enemies do
 end
 local remote = require(script.Parent.Remote)("WarTurtles")
 
+local Battery=require(script.Parent.ShellrazerBattery)
+local Rooms=require(ReplicatedStorage.Shared.WeaponRooms)
 local WarTurtle = {}
 -- { b, cfg (its Config.WarTurtle.sizes), guns, k (its size, the War Turtle's 1), grid (below), fx, fz (its heading),
 -- ready (a time per gun), sides, aimAt, job (where it's deployed), way (x, z it walks to now), inZ (still walking in, to this z) }
 local turtles = {}
+local respawnAt = setmetatable({}, {__mode="k"})
+local players=game:GetService("Players")
 local thinkAt, told = 0, false
 
 -- (dx, dz) from a turtle heading along unit (fx, fz): studs ahead of it, and to its right.
@@ -114,18 +119,60 @@ end
 function WarTurtle.count(name: string): number
 	local n = 0
 	for _, t in turtles do
-		n += if t.b.hp > 0 and t.b.stats.name == name then 1 else 0
+		n += if not t.owner and t.b.hp > 0 and t.b.stats.name == name then 1 else 0
 	end
 	return n
 end
 
 -- Takes over a bug just spawned (either size).
-function WarTurtle.add(b)
+function WarTurtle.add(b,personal)
 	local size = TurtleModel.sizes[b.stats.name]
 	local k = size.scale / TurtleModel.sizes["War Turtle"].scale
 	local t = { b = b, cfg = W.sizes[b.stats.name], guns = size.guns, k = k, grid = grids[b.stats.name], fx = 0, fz = -1, ready = table.create(#size.guns, 0), sides = {}, aimAt = 0 }
+	if b.stats.name=="War Turtle" then
+		local name=personal and personal.name or Rooms.defaultName
+		Battery.fit(t,name,personal and personal.layout or Rooms.defaultLayout(name))
+		t.k=t.geometry.unit/5
+		if name=="Elder Shellrazer" then
+			t.cfg=table.clone(t.cfg)
+			t.cfg.turn*=.5
+		end
+	end
 	table.insert(turtles, t)
 	return t
+end
+
+function WarTurtle.armyShellrazer(faction, at, fz, goal, name)
+	local stats=table.clone(STATS)
+	if name=="Elder Shellrazer" then stats.hp=STATS.hp*4 end
+	local t=WarTurtle.add(Bugs.spawn(faction,stats,at),{name=name,layout=Rooms.defaultLayout(name)})
+	t.fx,t.fz,t.armyGoal=-fz,0,goal
+	if name=="Adult Shellrazer" then t.cfg=table.clone(t.cfg) end
+	t.cfg.crush=t.cfg.crush*t.k
+	stats.girth=STATS.girth*t.k
+	return t
+end
+
+-- Personal deployments do not consume the General's shared slots.
+function WarTurtle.personal(player,personal)
+	for _,t in turtles do
+		if t.owner==player.UserId then
+			if t.layout~=personal.layout then Battery.fit(t,personal.name,personal.layout) end
+			t.personal=personal
+			return
+		end
+	end
+	if os.clock()<(respawnAt[personal] or 0) then return end
+	local home=Bugs.home or Bugs.stash
+	local index=0
+	local occupied={}
+	for _,t in turtles do if t.berth then occupied[t.berth]=true end end
+	while occupied[index] do index+=1 end
+	local at=home.pos+Vector3.new((index%2==0 and 1 or -1)*(115+math.floor(index/2)*160),0,-home.radius-100)
+	local t=WarTurtle.add(Bugs.spawn(ALLY,STATS,at),personal)
+	t.berth=index
+	t.owner=player.UserId
+	t.personal=personal
 end
 
 -- A War Turtle sets off from where deliveries do, on the side they come in by, and walks straight in past `stop`, where
@@ -135,11 +182,18 @@ function WarTurtle.enter(stop: Vector3)
 	WarTurtle.add(Bugs.spawn(ALLY, STATS, stop + Vector3.new(T.radius, 0, T.inset + T.out))).inZ = stop.Z
 end
 
--- On board: over or on it, its ramp included (a War Turtle's: studs ahead -82 to 56, 33 to each side, up to its roof).
+-- The Juvenile's ramp runs to port from the rear tower. Keep the extra area narrow.
 HeroBody.aboard = function(at: Vector3): boolean
 	for _, t in turtles do
 		local ahead, right = relative(t.fx, t.fz, at.X - t.b.x, at.Z - t.b.z)
-		if ahead > -82 * t.k and ahead < 56 * t.k and math.abs(right) < 33 * t.k and at.Y - Surfaces.ground(t.b.x, t.b.z) < 120 * t.k then
+		local geo=t.geometry
+		local u=geo and geo.unit or 5*t.k
+		local ramp=geo and geo.ramp
+		local overBody=if geo then ahead > -9*u and ahead < 12*u and math.abs(right)<7.5*u
+			else ahead > -82*t.k and ahead < 56*t.k and math.abs(right)<33*t.k
+		local overRamp=ramp and t.boarding and math.abs(ahead+ramp.rear*u)<ramp.width*u/2+1
+			and right<0 and right>-(ramp.hinge+ramp.reach)*u-3
+		if (overBody or overRamp) and at.Y-Surfaces.ground(t.b.x,t.b.z)<(if geo then 32*u else 120*t.k) then
 			return true
 		end
 	end
@@ -192,11 +246,52 @@ local function route(grid, x: number, z: number, gx: number, gz: number): (numbe
 	return nextX, nextZ
 end
 
+-- Hold a rival through a pass so two nearby opponents cannot cause oscillation.
+local function broadside(t)
+	if not t.armyGoal and t.name~="Elder Shellrazer" then return false end
+	local b=t.b
+	local rival=t.rival
+	if rival and (rival.hp<=0 or (t.opponent and t.opponent.reserveRange)
+		or (not t.armyGoal and (rival.x-b.x)^2+(rival.z-b.z)^2>(1.5*LENGTH)^2)) then
+		rival,t.opponent=nil,nil
+	end
+	if not rival then
+		local best=if t.armyGoal then math.huge else (1.25*LENGTH)^2
+		for _,o in turtles do
+			local other=o.b
+			if not o.reserveRange and (o.name==t.name or (t.armyGoal and o.battery)) and other.faction~=b.faction and other.hp>0 then
+				local d2=(other.x-b.x)^2+(other.z-b.z)^2
+				if d2<best then rival,best,t.opponent=other,d2,o end
+			end
+		end
+	end
+	t.rival=rival
+	if not rival then return false end
+	local dx,dz=rival.x-b.x,rival.z-b.z
+	local d=math.sqrt(dx*dx+dz*dz)
+	if d>1.25*LENGTH then
+		-- Bound the route search even across the grand battlefield.
+		local step=math.min(600,d)/d
+		local x,z=route(t.grid,b.x,b.z,b.x+dx*step,b.z+dz*step)
+		t.way,t.passSpeed=Vector3.new(x,0,z),1
+		return true
+	end
+	if d<.01 then dx,dz,d=t.fx,t.fz,1 end
+	-- Opposing headings on the same circle. Close from afar and peel away inside gun range.
+	local inward=math.clamp((d-.53*LENGTH)/(.24*LENGTH),-1.6,2)
+	local scale=.55*LENGTH/(d*math.sqrt(1+inward*inward))
+	local x,z=route(t.grid,b.x,b.z,b.x+(dz+dx*inward)*scale,b.z+(-dx+dz*inward)*scale)
+	t.way=Vector3.new(x,0,z)
+	t.passSpeed=math.clamp(.42+math.abs(inward)*.4,.42,1)
+	return true
+end
+
 -- One tick's walk toward its way: it turns at its size's `turn`, and walks only as far as it faces where it's going.
 -- Returns whether it moved.
 local function walk(t, i: number, dt: number): boolean
 	local b = t.b
 	local speed, dx, dz = b.stats.speed, 0, -1
+	if t.rival then speed*=t.passSpeed end
 	if t.inZ then
 		speed = Config.Turtle.speed -- in line with the deliveries, at their pace
 		if b.z <= t.inZ then
@@ -231,15 +326,16 @@ local function walk(t, i: number, dt: number): boolean
 end
 
 -- Every enemy block (as one point) and loose enemy bug: { x, z, block or bug }.
-local function enemies()
+local function enemies(faction, nearby)
+	faction=faction or ALLY
 	local out = {}
-	for _, k in Bugs.blocks do
-		if k.faction ~= ALLY and #k.members > 0 then
+	for _, k in nearby or Bugs.blocks do
+		if k.faction ~= faction and #k.members > 0 then
 			table.insert(out, { x = k.cx, z = k.cz, block = k })
 		end
 	end
 	for _, b in Bugs.list do
-		if b.hp > 0 and b.faction ~= ALLY and not b.block and not b.stats.static then
+		if b.hp > 0 and b.faction ~= faction and not b.block and not b.stats.static then
 			table.insert(out, { x = b.x, z = b.z, bug = b })
 		end
 	end
@@ -319,13 +415,71 @@ local function nearest(foes, x: number, z: number, at: Vector3, r: number)
 	return best
 end
 
+-- One spatial query per deployed hull per command pass. Only formations in
+-- its projected path get a temporary sideways order. Both sides clear it.
+local function clearPath(t,orders)
+	local b,fx,fz = t.b,t.fx,t.fz
+	local aheadLimit = LENGTH*.6 + b.stats.speed*4
+	local width = LENGTH*.32
+	local function steer(k,x,z)
+		local ahead,right = relative(fx,fz,x-b.x,z-b.z)
+		if ahead < -LENGTH*.53 or ahead > aheadLimit or math.abs(right)>width then return end
+		local shift = (if right<0 then -1 else 1)*(width+25)-right
+		orders[k] = Vector3.new(x-fz*shift,0,z+fx*shift)
+	end
+	for _,k in Bugs.spatial.query(b.x,b.z,aheadLimit+width,{}) do
+		if k.army and k.army.clash and not k.forming and not k.gone and not k.broken and #k.members>0 then
+			steer(k,k.cx,k.cz)
+		end
+	end
+	for _,r in Bugs.regiments do
+		if not r.gone and not r.routed then steer(r,(r.x1+r.x2)*.5,(r.z1+r.z2)*.5) end
+	end
+end
+
+local function attackColumn(t)
+	local b = t.b
+	local goal = t.armyGoal
+	local x,z,d2 = goal.X,goal.Z,math.huge
+	if Bugs.spatial then
+		local k,dist = Bugs.spatial.closest(b.faction,b.x,b.z)
+		if k then x,z,d2 = k.cx,k.cz,dist end
+	end
+	for _,r in Bugs.regiments do
+		if r.faction~=b.faction and not r.gone and not r.routed then
+			local rx,rz=(r.x1+r.x2)*.5,(r.z1+r.z2)*.5
+			local d=(rx-b.x)^2+(rz-b.z)^2
+			if d<d2 then x,z,d2=rx,rz,d end
+		end
+	end
+	local dx,dz=x-b.x,z-b.z
+	local step=600/math.max(600,math.sqrt(dx*dx+dz*dz))
+	x,z=route(t.grid,b.x,b.z,b.x+dx*step,b.z+dz*step)
+	t.way=Vector3.new(x,0,z)
+end
+
 -- The General's orders, once a second: the most important jobs each get the War Turtle that's nearest, or already on
 -- it; any left over guard the base.
 local SAME = 90 -- studs: a job this near a turtle's last one is the same job, moved on
 local function think(foes)
+	local ordersByUnit = Bugs.shellOrders
+	if ordersByUnit then table.clear(ordersByUnit) end
+	for _,t in turtles do
+		if t.armyGoal and not t.reserveRange and Bugs.spatial then
+			ordersByUnit = ordersByUnit or {}
+			clearPath(t,ordersByUnit)
+		end
+	end
+	Bugs.shellOrders = ordersByUnit
+	if not foes then
+		for _,t in turtles do
+			if not t.reserveRange and not broadside(t) then attackColumn(t) end
+		end
+		return
+	end
 	local home = Bugs.home or Bugs.stash
 	local reach = home.radius + Config.General.threatRadius
-	local jobs = gaps(foes, home, reach)
+	local jobs = if foes then gaps(foes, home, reach) else {}
 	for i, at in Bugs.objectives do
 		table.insert(jobs, { at = Vector3.new(at.X, 0, at.Z), worth = W.objective - i * 0.01 }) -- in their order
 	end
@@ -343,7 +497,8 @@ local function think(foes)
 	table.sort(jobs, function(a, b)
 		return a.worth > b.worth
 	end)
-	local free = table.clone(turtles)
+	local free = {}
+	for _,t in turtles do if not t.armyGoal then table.insert(free,t) end end
 	local orders = {}
 	for _, j in jobs do
 		if #free == 0 then
@@ -366,6 +521,11 @@ local function think(foes)
 	end
 	for i, t in turtles do
 		local b = t.b
+		if t.reserveRange or broadside(t) then continue end
+		if t.armyGoal then
+			attackColumn(t)
+			continue
+		end
 		t.job = orders[t]
 		local to, r = t.job, t.cfg.roam
 		if not to then
@@ -384,7 +544,6 @@ local function think(foes)
 end
 
 -- Kills every enemy creep under a turtle that's walking: live ones on the ground, and block members kept as numbers.
--- shortcut: a regiment (a wing far from every hero) has no places for its members, so it isn't stepped on.
 local function crush(t)
 	local b = t.b
 	local function step(o, x: number, z: number)
@@ -396,13 +555,22 @@ local function crush(t)
 	local bx, bz, r2 = b.x, b.z, r * r
 	for _, o in Bugs.list do
 		local dx, dz = o.x - bx, o.z - bz
-		if dx * dx + dz * dz < r2 and o.hp > 0 and o.faction ~= ALLY and o.s == 0 and not o.air and (o.hover or 0) < 3 and not o.stats.static and not o.stats.hero then
+		if dx * dx + dz * dz < r2 and o.hp > 0 and o.faction ~= b.faction and o.s == 0 and not o.air and (o.hover or 0) < 3 and not o.stats.static and not o.stats.hero then
 			step(o, o.x, o.z)
 		end
 	end
 	local near = t.cfg.crush.Magnitude + F.files * F.spacing
-	for _, k in Bugs.blocks do
-		if k.faction ~= ALLY and k.s == 0 and not k.flies and (k.cx - b.x) ^ 2 + (k.cz - b.z) ^ 2 < near * near then
+	if t.armyGoal and #Bugs.regiments>0 then
+		Bugs.regimentRows(b.faction,b.x,b.z,near,function(reg,first,last)
+			for i=first,last do
+				local m=reg.members[i]
+				if m.hp>0 then step(m,Bugs.regimentSlot(reg,i)) end
+			end
+		end)
+	end
+	local candidates = if Bugs.spatial then Bugs.spatial.query(b.x,b.z,near,{},b.faction) else Bugs.blocks
+	for _, k in candidates do
+		if k.faction ~= b.faction and k.s == 0 and not k.flies and (k.cx - b.x) ^ 2 + (k.cz - b.z) ^ 2 < near * near then
 			for _, m in k.members do
 				if not m.live and m.hp > 0 and not m.stats.hero then
 					step(m, Bugs.place(k, m.rank))
@@ -448,7 +616,7 @@ local function fire(t, now: number)
 			local from = Vector3.new(b.x - t.fx * m.Z - t.fz * m.X, Surfaces.ground(b.x, b.z) + m.Y, b.z - t.fz * m.Z + t.fx * m.X)
 			local aim = Bugs.aimOf(target)
 			if Surfaces.clear(from, aim) then
-				Bugs.shoot(s, ALLY, from, aim, target, true)
+				Bugs.shoot(s, b.faction, from, aim, target, true)
 				t.ready[i] = now + s.cooldown * (0.8 + 0.4 * math.random()) -- so they don't all go off at once
 			end
 		end
@@ -456,6 +624,7 @@ local function fire(t, now: number)
 end
 
 -- Every War Turtle's place, for the clients: { id, name, x, y, z, yaw (models face -Z), share of its health left }.
+local volleyPhase=0
 local function tell()
 	if #turtles == 0 and not told then
 		return
@@ -463,7 +632,7 @@ local function tell()
 	local list = {}
 	for _, t in turtles do
 		local b = t.b
-		table.insert(list, { b.id, b.stats.name, b.x, Surfaces.ground(b.x, b.z) + (b.hover or 0), b.z, math.atan2(-t.fx, -t.fz), math.max(0, b.hp) / b.stats.hp })
+		table.insert(list, { b.id, t.name or b.stats.name, b.x, Surfaces.ground(b.x, b.z) + (b.hover or 0), b.z, math.atan2(-t.fx, -t.fz), math.max(0, b.hp) / b.stats.hp, t.code or "", t.boarding or false, t.owner or false, b.faction == ALLY })
 	end
 	told = #list > 0 -- once more when the last is gone
 	remote:FireAllClients(workspace:GetServerTimeNow(), list)
@@ -472,15 +641,30 @@ end
 -- Every simulation tick, after Bugs.step.
 function WarTurtle.tick(dt: number, now: number)
 	for i = #turtles, 1, -1 do
+		local owner=turtles[i].owner
+		if owner then
+			local player=players:GetPlayerByUserId(owner)
+			if not player or not player:GetAttribute("Mode") then turtles[i].b.hp=0 end
+		end
 		if turtles[i].b.hp <= 0 then
+			local personal=turtles[i].personal
+			if personal then respawnAt[personal]=now+Config.Turtle.every end
 			table.remove(turtles, i)
 		end
 	end
-	if #turtles > 0 then
+	if Bugs.combatPaused or #turtles==0 then Bugs.shellOrders=nil end
+	if Bugs.combatPaused then
+		for _,t in turtles do t.boarding=t.b.faction==ALLY and t.battery~=nil end
+	end
+	if #turtles > 0 and not Bugs.combatPaused then
 		local foes = nil
 		if now >= thinkAt then
 			thinkAt = now + 1
-			foes = enemies()
+			-- Army Shellrazers have their own orders. Build global defensive jobs
+			-- only if a free turtle can actually take one.
+			for _,t in turtles do
+				if not t.armyGoal then foes = enemies(); break end
+			end
 			think(foes)
 		end
 		for i, t in turtles do
@@ -488,24 +672,87 @@ function WarTurtle.tick(dt: number, now: number)
 			if b.hover then
 				continue -- still on the ramp of the turtle that brought it (Turtles.tick moves it)
 			end
-			if walk(t, i, dt) then
+			t.boarding=t.battery~=nil and not t.inZ and ReplicatedStorage:GetAttribute("UpgradeOpen")==true
+			if t.boarding then
+				t.resume=now+1.6
+				continue
+			end
+			if not t.reserveRange and now >= (t.resume or 0) and walk(t, i, dt)
+				and (not t.armyGoal or now >= (t.crushAt or 0)) then
+				t.crushAt=now+.2
 				crush(t)
 			end
-			if now >= t.aimAt then
+			-- Phase the initial salvo across five simulation ticks, including after deployment.
+			if t.armyGoal and not t.aimStarted then
+				t.aimStarted=true
+				t.aimAt=now+volleyPhase*.1
+				volleyPhase=(volleyPhase+1)%5
+			end
+			local scan=now>=t.aimAt
+			if scan then
 				t.aimAt = now + AIM
-				foes = foes or enemies()
-				t.sides = {}
-				for _, e in foes do
-					local ex, ez = e.x - b.x, e.z - b.z
-					local d2 = ex * ex + ez * ez
-					if d2 < t.cfg.range * t.cfg.range then
-						local side = sideOf(relative(t.fx, t.fz, ex, ez))
-						t.sides[side] = t.sides[side] or {}
-						table.insert(t.sides[side], { d2 = d2, bug = e.bug, block = e.block })
+				if t.battery and not Battery.ready(t,now) then continue end
+				if t.reserveRange then
+					-- Share one nearby formation across the artillery rooms for this salvo.
+					local closest,block=t.reserveRange^2,nil
+					if Bugs.spatial then
+						block=Bugs.spatial.artillery(b.faction,b.x,b.z,t.reserveRange)
+					else
+						for _,k in Bugs.blocks do
+							if k.faction==b.faction or k.gone or #k.members==0 then continue end
+							local d=(k.cx-b.x)^2+(k.cz-b.z)^2
+							if d<closest then closest,block=d,k end
+						end
 					end
+					t.sides=if block then {{{block=block}}} else {}
+					Battery.step(t,now,true)
+					continue
+				end
+				local range = if t.battery then 230+8*t.geometry.unit else t.cfg.range
+				local range2 = range*range
+				t.sides = {}
+				local function consider(x,z,bug,block)
+					local ex,ez=x-b.x,z-b.z
+					local d2=ex*ex+ez*ez
+					if d2>=range2 then return end
+					local side=sideOf(relative(t.fx,t.fz,ex,ez))
+					local list=t.sides[side]
+					if not list then list={}; t.sides[side]=list end
+					list[#list+1]={d2=d2,bug=bug,block=block}
+				end
+				-- Reject distant candidates before allocating target records.
+				if Bugs.spatial then
+					t.scanBuffer=t.scanBuffer or {}
+					table.clear(t.scanBuffer)
+					for _,k in Bugs.spatial.query(b.x,b.z,range,t.scanBuffer,b.faction) do
+						if k.faction~=b.faction and #k.members>0 then consider(k.cx,k.cz,nil,k) end
+					end
+					table.clear(t.scanBuffer)
+					for _,o in Bugs.list do
+						if o.hp>0 and o.faction~=b.faction and not o.block and not o.stats.static then
+							consider(o.x,o.z,o,nil)
+						end
+					end
+				else
+					local targets = if b.faction == ALLY then foes or enemies() else enemies(b.faction)
+					for _,e in targets do consider(e.x,e.z,e.bug,e.block) end
+				end
+				if t.armyGoal and #Bugs.regiments>0 then
+					-- Sample one actual gun target per nearby regiment, on the battery scan.
+					local sampled = {}
+					Bugs.regimentRows(b.faction,b.x,b.z,range,function(reg,first,last)
+						if sampled[reg] or first>last then return end
+						local i = (first+last)//2
+						local m = reg.members[i]
+						local x,z = Bugs.regimentSlot(reg,i)
+						if m.hp>0 and (x-b.x)^2+(z-b.z)^2<range^2 then
+							sampled[reg]=true
+							consider(x,z,m,nil)
+						end
+					end)
 				end
 			end
-			fire(t, now)
+			if t.battery then Battery.step(t,now,scan) else fire(t,now) end
 		end
 	end
 	tell()

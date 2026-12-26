@@ -7,18 +7,20 @@ local BugView = require(script.Parent.BugView)
 
 local Troops = {}
 
-local CELL = 40
+local DEFAULT_CELL = 40
 
 -- Blocks and regiments whole, then loose bugs.
-function Troops.cells(): { { ally: boolean, x: number, z: number, n: number } }
+function Troops.cells(cellSize: number?): { { ally: boolean, x: number, z: number, n: number } }
+	local CELL=cellSize or DEFAULT_CELL
 	local now = os.clock()
-	local cells = {}
+	local cells, out = {}, {}
 	local function count(ally: boolean, x: number, z: number, n: number)
 		local key = ((x // CELL) * 4096 + z // CELL) * 2 + (if ally then 1 else 0)
 		local c = cells[key]
 		if not c then
 			c = { ally = ally, x = 0, z = 0, n = 0 }
 			cells[key] = c
+			out[#out+1]=c
 		end
 		c.x += x * n
 		c.z += z * n
@@ -49,11 +51,9 @@ function Troops.cells(): { { ally: boolean, x: number, z: number, n: number } }
 			count(v.ally, p.X, p.Z, 1)
 		end
 	end
-	local out = {}
-	for _, c in cells do
+	for _, c in out do
 		c.x /= c.n
 		c.z /= c.n
-		table.insert(out, c)
 	end
 	return out
 end

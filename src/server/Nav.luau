@@ -9,6 +9,7 @@
 --   - loose bugs on their way to the stash follow one distance field to it, worked out once (Nav.toStash).
 -- Off the grid (the Proving Grounds, far out) everything is open.
 local Hills = require(game:GetService("ReplicatedStorage").Shared.Hills)
+local Surfaces = require(game:GetService("ReplicatedStorage").Shared.Surfaces)
 
 local Nav = {}
 
@@ -26,9 +27,16 @@ local mapGrid: buffer? = nil -- the grid as the map alone has it, kept while str
 local field: buffer? = nil -- u16 per cell: steps to the stash (65535 = can't get there)
 local stashX, stashZ = 0, 0
 local heap, keys = {}, {} -- A* scratch too: its open cells, a binary heap by key (each search keeps its own count, so nothing is cleared)
-local gBuf, parent, seen, closed -- A* scratch, per cell; `seen`/`closed` hold the search's stamp, so nothing is cleared
+-- Eight bytes per map cell. Metadata packs a 27-bit generation, a
+-- closed bit and the incoming direction (1..8, zero at the start).
+local gBuf, metadata
 local stamp = 0
 local budget = BUDGET
+-- Coarse occupancy is conservative: a nonempty tile still uses the exact grid.
+-- Removing structures can only leave false positives until the next map build.
+local TILE_CELLS = 32
+local TILE = CELL * TILE_CELLS
+local occupied = {}
 local changes = 0 -- goes up whenever the grid changes
 local fieldAt = -1 -- `changes` when the stash field was worked out: it only speaks for the grid as it was then
 
@@ -43,6 +51,67 @@ local function blockedCell(gx: number, gz: number): boolean
 end
 local function centre(i: number): (number, number)
 	return ox + (i % W + 0.5) * CELL, oz + (i // W + 0.5) * CELL
+end
+
+-- Summed-area table over conservative tiles. Long orders cost four
+-- reads after the first query for this map revision. Any occupied tile
+-- in the rectangle sends the formation back to exact pathfinding.
+local prefix, prefixRevision, stride = {}, -1, 0
+local function clearRectangle(ax,az,bx,bz)
+	if not grid then return false end
+	if ax>bx then ax,bx=bx,ax end
+	if az>bz then az,bz=bz,az end
+	local cols,rows = math.ceil(W/TILE_CELLS),math.ceil(H/TILE_CELLS)
+	if ax<0 or az<0 or bx>=cols or bz>=rows then return false end
+	if prefixRevision~=changes then
+		stride=rows+1
+		prefix=table.create((cols+1)*stride,0)
+		for x=0,cols-1 do
+			local col, sum, i = occupied[x],0,x*stride+2
+			for z=0,rows-1 do
+				if col and col[z] then sum+=1 end
+				prefix[i+stride]=prefix[i]+sum
+				i+=1
+			end
+		end
+		prefixRevision=changes
+	end
+	local a,b=ax*stride+1,(bx+1)*stride+1
+	return prefix[b+bz+1]-prefix[b+az]==prefix[a+bz+1]-prefix[a+az]
+end
+function Nav.open(x: number, z: number, tx: number, tz: number): boolean
+	local ax, az = (x - ox) // TILE, (z - oz) // TILE
+	local bx, bz = (tx - ox) // TILE, (tz - oz) // TILE
+	if math.abs(ax - bx) > 1 or math.abs(az - bz) > 1 then return clearRectangle(ax,az,bx,bz) end
+	local a, b = occupied[ax], occupied[bx]
+	return not ((a and (a[az] or a[bz])) or (b and (b[az] or b[bz])))
+end
+
+-- Revision for ground checks cached outside the pathfinder.
+function Nav.revision(): number
+	return changes
+end
+
+-- A dirty fine cell may still contain clear segments. The caller falls
+-- back to Nav.open there. One fine cell of padding covers any move
+-- up to 40 studs from any point inside the formation's 40-stud cell.
+local unsafe, checkedAt = {}, -1
+function Nav.shortObstacles()
+	if checkedAt ~= changes then
+		table.clear(unsafe)
+		for gx,column in occupied do
+			for gz in column do
+				local x,z = ox+gx*TILE,oz+gz*TILE
+				for ix=(x-40)//40,(x+TILE+40)//40 do
+					for iz=(z-40)//40,(z+TILE+40)//40 do
+						unsafe[ix*100003+iz]=true
+					end
+				end
+			end
+		end
+		checkedAt = changes
+	end
+	return unsafe
 end
 
 function Nav.blocked(x: number, z: number): boolean
@@ -135,7 +204,7 @@ local DX, DZ = { 1, -1, 0, 0, 1, 1, -1, -1 }, { 0, 0, 1, -1, 1, -1, 1, -1 }
 
 -- A* from (ax, az) to (bx, bz) over open cells, then pulled straight: waypoints { x1, z1, x2, z2, ... } ending at
 -- (bx, bz). nil if either end is off the grid, there's no way, or the tick's budget ran out.
-function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
+function Nav.path(ax: number, az: number, bx: number, bz: number, checkpoint: (() -> ())?): { number }?
 	if not grid then
 		return nil
 	end
@@ -156,7 +225,11 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 		return nil -- the tick's budget is spent
 	end
 	stamp += 1
-	local stamp, gBuf, parent, seen, closed = stamp, gBuf, parent, seen, closed -- locals: read for every cell
+	if stamp >= 134217728 then
+		buffer.fill(metadata,0,0)
+		stamp=1
+	end
+	local generation, gBuf, metadata = stamp*32, gBuf, metadata
 	local heap, keys, size = heap, keys, 1
 	heap[1], keys[1] = start, 0
 	local function h(gx, gz)
@@ -198,18 +271,24 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 		return top
 	end
 	buffer.writef32(gBuf, start * 4, 0)
-	buffer.writeu32(seen, start * 4, stamp)
-	buffer.writei32(parent, start * 4, -1)
+	buffer.writeu32(metadata, start * 4, generation)
 	local found = false
+	local remaining = BUDGET
 	while size > 0 do
 		local cur = pop()
 		if cur == goal then
 			found = true
 			break
 		end
-		if buffer.readu32(closed, cur * 4) ~= stamp then
-			buffer.writeu32(closed, cur * 4, stamp)
+		local state = buffer.readu32(metadata,cur*4)
+		if bit32.band(state,16)==0 then
+			buffer.writeu32(metadata,cur*4,state+16)
 			budget -= 1
+			if checkpoint then
+				remaining -= 1
+				if remaining < 0 then return nil end
+				if remaining%128==0 and budget>0 then checkpoint() end
+			end
 			if budget < 0 then
 				return nil
 			end
@@ -222,10 +301,11 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 				if nx >= 0 and nz >= 0 and nx < w and nz < h0 and buffer.readu8(cells0, n) == 0
 					and (j <= 4 or (buffer.readu8(cells0, cur + dx) == 0 and buffer.readu8(cells0, cur + dz * w) == 0)) then
 					local ng = g + (if j > 4 then 1.4142 else 1)
-					if buffer.readu32(seen, n * 4) ~= stamp or ng < buffer.readf32(gBuf, n * 4) then
-						buffer.writeu32(seen, n * 4, stamp)
+					local old = buffer.readu32(metadata,n*4)
+					local fresh = bit32.band(old,0xffffffe0) ~= generation
+					if fresh or ng < buffer.readf32(gBuf, n * 4) then
+						buffer.writeu32(metadata,n*4,generation+j+(if fresh then 0 else bit32.band(old,16)))
 						buffer.writef32(gBuf, n * 4, ng)
-						buffer.writei32(parent, n * 4, cur)
 						push(n, ng + h(nx, nz))
 					end
 				end
@@ -239,7 +319,9 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 	local i = goal
 	while i ~= -1 do
 		table.insert(cells, i)
-		i = buffer.readi32(parent, i * 4)
+		local j = bit32.band(buffer.readu32(metadata,i*4),15)
+		if j==0 then break end
+		i -= DZ[j]*w+DX[j]
 	end
 	-- Pull it straight: from each corner, on to the furthest cell in a row still in clear sight.
 	local pts = {}
@@ -248,6 +330,7 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 	while k >= 1 do
 		local j = k
 		while j > 1 do
+			if checkpoint and j%32==0 then checkpoint() end
 			local nx, nz = centre(cells[j - 1])
 			if not Nav.clear(cx, cz, nx, nz) then
 				break
@@ -272,19 +355,86 @@ function Nav.path(ax: number, az: number, bx: number, bz: number): { number }?
 	return pts
 end
 
+-- Ground formations wait at the last safe position while blocked. A single FIFO
+-- entry per mover tracks its latest request. Resume only if no other
+-- search has overwritten the shared heap or visited-cell buffers.
+local pending = {}
+local head, tail = 1, 0
+local SEARCH_SLICE = 0.002
+local active, activeStamp, deadline
+local function yieldSearch()
+	if os.clock() >= deadline then coroutine.yield() end
+end
+
+function Nav.processPending()
+	if head > tail or budget <= 0 then return end
+	local started = os.clock()
+	deadline = started + SEARCH_SLICE
+	while head <= tail and budget > 0 do
+		local c = pending[head]
+		local k = c.waiting
+		if k and not k.gone and k.nav == c and c.version == changes and grid
+			and k.cx == c.x and k.cz == c.z and k.tx == c.orderX and k.tz == c.orderZ then
+			local available = budget
+			if not active or activeStamp~=stamp or active.request~=c.request then
+				active={thread=coroutine.create(Nav.path),request=c.request}
+			end
+			local ok,pts=coroutine.resume(active.thread,c.x,c.z,c.tx,c.tz,yieldSearch)
+			if not ok then error(pts) end
+			if coroutine.status(active.thread)~="dead" then
+				activeStamp=stamp
+				break
+			end
+			c.pts = pts
+			if not c.pts then
+				if budget <= 0 and available < BUDGET then
+					c.key = nil -- exhausted the tick budget: retry with a fresh allowance
+				else
+					c.failed = os.clock()
+				end
+			end
+		elseif k then
+			c.key = nil
+		end
+		active=nil
+		c.waiting,c.queued=nil,nil
+		pending[head]=nil
+		head+=1
+		if os.clock() - started >= SEARCH_SLICE then break end
+	end
+	if head > tail then
+		head, tail = 1, 0
+	end
+	if _G.profAdd then _G.profAdd("Nav.searchSlice", os.clock() - started) end
+end
+
 -- Moves (x, z) up to `dist` toward (tx, tz), round walls when the straight way is blocked. `c` is the mover's own
 -- table: it keeps the path while the goal stays in the same cell.
-function Nav.along(c, x: number, z: number, tx: number, tz: number, dist: number): (number, number)
+function Nav.along(c, x: number, z: number, tx: number, tz: number, dist: number, block: any?): (number, number)
 	if grid then
 		local gx, gz = cellOf(tx, tz)
 		local key = gz * W + gx
 		-- A target that has only crept a few cells (a bug or hero walking) keeps the old path: its last leg heads
 		-- straight for the live target anyway. Re-pathing every cell it crossed was most of the server's A* time.
-		local moved = c.key ~= key and not (c.pts and math.abs(gx - c.gx) <= 3 and math.abs(gz - c.gz) <= 3)
+		local moved = c.version ~= changes or (c.key ~= key and not (c.pts and math.abs(gx - c.gx) <= 3 and math.abs(gz - c.gz) <= 3))
+		if c.waiting and (not block or c.tx ~= tx or c.tz ~= tz or c.x ~= x or c.z ~= z) then
+			moved = true
+		end
 		if moved or (c.failed and os.clock() - c.failed > RETRY) then
+			c.version, c.waiting = changes, nil
 			c.key, c.gx, c.gz, c.i, c.failed = key, gx, gz, 1, nil
 			c.pts = nil
 			if not Nav.clear(x, z, tx, tz) then
+				if block then
+					c.orderX, c.orderZ = block.tx, block.tz
+					c.x, c.z, c.tx, c.tz, c.waiting = x, z, tx, tz, block
+					c.request=(c.request or 0)+1
+					if not c.queued then
+						tail += 1
+						pending[tail], c.queued = c, true
+					end
+					return x, z
+				end
 				c.pts = Nav.path(x, z, tx, tz)
 				if not c.pts then
 					c.failed = os.clock() -- straight on, sliding along the wall, until it tries again
@@ -292,6 +442,7 @@ function Nav.along(c, x: number, z: number, tx: number, tz: number, dist: number
 			end
 		end
 	end
+	if block and (c.waiting or c.failed) then return x, z end
 	local pts = c.pts
 	while dist > 0 do
 		local wx, wz = tx, tz
@@ -382,8 +533,16 @@ end
 
 -- Forgets the map (for self-checks that build a small one).
 function Nav.reset()
+	active=nil
+	changes += 1
+	for _, c in pending do
+		c.queued, c.waiting, c.key = nil, nil, nil
+	end
+	table.clear(occupied)
+	table.clear(pending)
+	head, tail = 1, 0
 	grid, mapGrid, field, Nav.ready = nil, nil, nil, false
-	gBuf, parent, seen, closed = nil, nil, nil, nil
+	gBuf, metadata = nil, nil
 end
 
 -- Refills the A* budget; Bugs.step calls it each tick.
@@ -406,6 +565,9 @@ local function mark(g: buffer, boxes)
 				local px, pz = ox + (gx + 0.5) * CELL - cf.X, oz + (gz + 0.5) * CELL - cf.Z
 				if math.abs(px * r.X + pz * r.Z) <= hx and math.abs(px * l.X + pz * l.Z) <= hz then
 					buffer.writeu8(g, gz * W + gx, 1)
+					local col = gx // TILE_CELLS
+					if not occupied[col] then occupied[col] = {} end
+					occupied[col][gz // TILE_CELLS] = true
 				end
 			end
 		end
@@ -489,11 +651,12 @@ function Nav.build(boxes, minX: number, minZ: number, maxX: number, maxZ: number
 	ox, oz = minX, minZ
 	W, H = math.ceil((maxX - minX) / CELL), math.ceil((maxZ - minZ) / CELL)
 	local g = buffer.create(W * H)
+	table.clear(occupied)
 	mark(g, boxes)
 	mapGrid = nil
 	changes += 1
 	grid = g
-	gBuf, parent, seen, closed = buffer.create(W * H * 4), buffer.create(W * H * 4), buffer.create(W * H * 4), buffer.create(W * H * 4)
+	gBuf, metadata = buffer.create(W * H * 4), buffer.create(W * H * 4)
 	stamp = 0
 	field = nil
 	if stash then
@@ -510,6 +673,10 @@ function Nav.fromMap(map: Instance, stash: Vector3?)
 	local hills = Hills.of(map)
 	local boxes = {}
 	local minX, minZ, maxX, maxZ = math.huge, math.huge, -math.huge, -math.huge
+	if ground and map:GetAttribute("DistrictId")=="cinderveil" then
+		local w,d = map:GetAttribute("BattleWidth")/2,map:GetAttribute("BattleDepth")/2
+		minX,maxX,minZ,maxZ = ground.Position.X-w,ground.Position.X+w,ground.Position.Z-d,ground.Position.Z+d
+	end
 	for _, p in map:GetDescendants() do
 		if p:IsA("BasePart") then
 			local cf, s = p.CFrame, p.Size
@@ -518,7 +685,7 @@ function Nav.fromMap(map: Instance, stash: Vector3?)
 			local ez = (math.abs(cf.RightVector.Z) * s.X + math.abs(cf.UpVector.Z) * s.Y + math.abs(cf.LookVector.Z) * s.Z) / 2
 			minX, maxX = math.min(minX, cf.X - ex), math.max(maxX, cf.X + ex)
 			minZ, maxZ = math.min(minZ, cf.Z - ez), math.max(maxZ, cf.Z + ez)
-			if p.CanCollide and p ~= ground and not OVERHEAD[p.Name] and p.Name ~= "FoodStash" and p.Name ~= "HeroSpawn" and cf.Y + ey > (if hills then hills(cf.X, cf.Z) else floor) + CLIMB then
+			if Surfaces.solid(p) and p ~= ground and p.Name ~= "GroundExtension" and not OVERHEAD[p.Name] and p.Name ~= "FoodStash" and p.Name ~= "HeroSpawn" and cf.Y + ey > (if hills then hills(cf.X, cf.Z) else floor) + CLIMB then
 				table.insert(boxes, { cf = cf, size = s })
 			end
 		end

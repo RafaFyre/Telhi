@@ -70,15 +70,15 @@ local function refresh()
 	local threatened = poi.id == s.threatened
 	-- canAttack reads owner/threatened/phase, which the decoded JSON has.
 	local can = CampaignRules.canAttack(WorldMap.list, s, poi.id)
-	p.name.Text = poi.name
+	p.name.Text = string.upper(poi.name)
 	p.detail.Text = string.format(
-		"%s  |  %s  |  %d waves",
+		"%s  |  %s  |  %s",
 		if poi.kind == "city" then "City" else "Hive",
 		if mine then "Yours" else "Held by the enemy",
-		CampaignRules.targetWaves(poi, s.turn)
+		if poi.battles and poi.battles[1] == "Clash" then "Clash" else "Onslaught"
 	)
 	p.blurb.Text = poi.blurb
-	p.buttonLabel.Text = if threatened then "DEFEND" else "ATTACK"
+	p.buttonLabel.Text = if threatened or mine then "DEFEND" else "ATTACK"
 	p.button.Visible = can and commander
 	p.message.Text = if s.phase == "battle" then "A battle is under way."
 		elseif can and not commander then "Only " .. s.commander .. " gives orders."
@@ -109,14 +109,12 @@ local function open()
 		end
 	end)
 
-	local quit = Ui.plate(gui, UDim2.fromScale(0.07, 0.035), UDim2.fromScale(0.03, 0.03), true) :: TextButton
-	Ui.text(quit, "< QUIT", UDim2.fromScale(0.8, 0.7), UDim2.fromScale(0.1, 0.15), Ui.YELLOW)
-	quit.Activated:Connect(function()
+	Ui.button(gui, "< QUIT", UDim2.fromScale(0.09, 0.05), UDim2.fromScale(0.03, 0.025), Ui.YELLOW, function()
 		cmd:FireServer("quit")
 	end)
 	view.top = Ui.text(gui, "", UDim2.fromScale(0.31, 0.03), UDim2.fromScale(0.66, 0.03), Ui.YELLOW)
 	view.top.TextXAlignment = Enum.TextXAlignment.Right
-	view.result = Ui.text(gui, "", UDim2.fromScale(0.31, 0.0175), UDim2.fromScale(0.66, 0.065), Ui.WHITE, Enum.Font.GothamBold)
+	view.result = Ui.text(gui, "", UDim2.fromScale(0.31, 0.0175), UDim2.fromScale(0.66, 0.065), Ui.WHITE, Enum.Font.BuilderSansBold)
 	view.result.TextXAlignment = Enum.TextXAlignment.Right
 	HeroSelect.button(gui, UDim2.fromScale(0.085, 0.12), UDim2.fromScale(0.02, 0.86))
 
@@ -124,9 +122,7 @@ local function open()
 	view.endBanner = banner
 	view.endText = Ui.text(banner, "", UDim2.fromScale(0.9, 0.4), UDim2.fromScale(0.05, 0.1), Ui.YELLOW)
 	view.endText.TextXAlignment = Enum.TextXAlignment.Center
-	view.newButton = Ui.plate(banner, UDim2.fromScale(0.5, 0.3), UDim2.fromScale(0.25, 0.6), true) :: TextButton
-	Ui.text(view.newButton, "NEW CAMPAIGN", UDim2.fromScale(0.9, 0.7), UDim2.fromScale(0.05, 0.15), Ui.GREEN).TextXAlignment = Enum.TextXAlignment.Center
-	view.newButton.Activated:Connect(function()
+	view.newButton = Ui.button(banner, "NEW CAMPAIGN", UDim2.fromScale(0.5, 0.3), UDim2.fromScale(0.25, 0.6), Ui.GREEN, function()
 		cmd:FireServer("new")
 	end)
 

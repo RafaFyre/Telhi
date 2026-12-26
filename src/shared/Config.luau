@@ -1,7 +1,9 @@
 -- All tuning in one place. Looks live in the models under src/shared/Models, not here. The units are in Units.luau; their list follows the design doc's BH2 roster; stats are placeholders until we pull the real spawn tables.
 local Units = require(script.Parent.Units)
 
+local BLOCK_SIZE = 200
 local Config = {
+	DrillOrigin = Vector3.new(3000, 256, 420),
 	AllyFaction = "Telhi",
 
 	-- Each server picks its maps at random from Models/Maps/<mode> (World.pickMap); a city server from its own
@@ -17,8 +19,8 @@ local Config = {
 	-- A map with a Fortress model: attackers hit its walls as well as the stash, and both cost this HP instead of the
 	-- stash's (server/Structures.luau).
 	Fortress = { hp = 5000 },
-	-- The turret on every tower: range is flat studs; shell, shellSpeed as bugs' (below); one shot every cooldown seconds.
-	Turret = { damage = 20, ap = 3, range = 110, cooldown = 0.5, shell = 2, shellSpeed = 220 },
+	-- The fortress's own guns (Structures.luau; its casemates and watchtower have the towers' guns): range is flat studs; shell, shellSpeed as bugs' (below); one shot every cooldown seconds.
+	Turret = { damage = 20, ap = 3, range = 155, cooldown = 0.5, shell = 2, shellSpeed = 220 },
 
 	Hero = { range = 10, cooldown = 0.6 }, -- damage, armor piercing and HP come from the picked hero (Heroes.luau)
 	HeroSlots = 1, -- heroes a player may equip at once (Heroes.loadout); above 1, hero select numbers them by priority
@@ -33,7 +35,7 @@ local Config = {
 	-- A hero's creeps off a turtle form up in a platoon block of `size` by the stash, every other one ranged, then
 	-- go out to the hero together. Each platoon out shows as a card on that player's Strategic View track.
 	-- muster: studs out from the stash's edge it forms at; spacing: between creeps in a Strategic View formation
-	Platoon = { name = "Platoon", size = 20, muster = 28, spacing = 3.5 },
+	Platoon = { name = "Platoon", size = BLOCK_SIZE, muster = 28, spacing = 3.5 },
 
 	-- The warband (Warband.luau lists its creeps): the first withYou slots come into a battle with the player; each of the
 	-- others rides in on a Warband Turtle, one at a time. The delivery turtles replace the fallen, in place of as many of
@@ -52,7 +54,7 @@ local Config = {
 	-- `radius` circle, stops `inset`
 	-- studs inside the edge, lowers its ramp (`ramp` seconds), and `load` creeps run off it over `unload` seconds, at
 	-- `run` times their speed until they reach the stash.
-	Turtle = { every = 21, load = 100, speed = 24, brake = 2, radius = 80, out = 300, inset = 60, ramp = 1.5, unload = 8, run = 2, fade = 4 },
+	Turtle = { every = 26, load = 100, speed = 24, brake = 2, radius = 80, out = 300, inset = 60, ramp = 1.5, unload = 8, run = 2, fade = 4 },
 
 	-- The War Turtle creeps (server/WarTurtle.luau; their health and speed are in Enemies). The War Turtle is as big as a
 	-- delivery turtle: the armory sells `most` slots for it, so that's the most on the field at once, and a fallen one's slot
@@ -89,7 +91,7 @@ local Config = {
 	}),
 
 	-- Blocks and their generals (Field.luau, cut down from Rafasconquest's land battles). Troops fight in blocks of
-	-- `size` bugs, `files` wide (so 2 ranks), `spacing` studs apart, `gap` studs between blocks side by side. An army's
+	-- `size` bugs, `files` wide (10 ranks at full strength), `spacing` studs apart, `gap` studs between blocks side by side. An army's
 	-- front holds `filesPerWing` blocks per wing; more blocks queue `lineGap` apart behind their file, shooters
 	-- `shootBack` apart between the front and the queue. A front block down to `relief` of its bugs swaps with the first
 	-- queued block holding at least `fit` of its own. Front blocks march on the enemy and, once one is within `engage`,
@@ -116,7 +118,7 @@ local Config = {
 	},
 
 	Field = {
-		size = 20, files = 10, spacing = 5, gap = 6, big = 200, huge = 2000, join = 300,
+		size = BLOCK_SIZE, files = 20, spacing = 5, gap = 6, big = BLOCK_SIZE, huge = 2000, join = 300,
 		filesPerWing = 3, lineGap = 12, shootBack = 10,
 		relief = 0.5, fit = 0.6, engage = 8, contact = 3, leash = 10, formTime = 8,
 		generalBack = 25, generalSafe = 30, generalSpeed = 10,
@@ -126,7 +128,7 @@ local Config = {
 
 	-- Onslaught (city servers): a match always fields this many heroes; AI heroes take the seats players don't.
 	-- battles: the battle types an Onslaught server takes turns at, in this order, starting over after each one ends.
-	Onslaught = { heroes = 12, battles = { "Clash", "Onslaught", "Carnage" } },
+	Onslaught = { heroes = 12, battles = { "Onslaught", "Clash", "Carnage" } },
 
 	-- The hub (client/Hub.luau): Onslaught's five-room tower on a walking turtle, walked by your hero. enabled = false
 	-- goes straight to the world map, as before. speed: studs per second the scenery scrolls past. origin: where it's
@@ -135,36 +137,16 @@ local Config = {
 	-- per second the turtle crawls toward the place you picked on the world map (client/Journey.luau).
 	Hub = { enabled = true, speed = 12, origin = Vector3.new(6000, 3000, 0), spawn = Vector3.new(5984, 3039, 12), mapSpeed = 2 },
 
-	-- Onslaught's Clash (Clash.luau): both sides start with `tickets`; the first to run out loses (or, after maxTime,
-	-- whoever has fewer). Capture points: the Onslaught match's POIs. A side alone within `radius` of one (heroes and Telhi creeps
-	-- against Swarm bugs) flips it after `capture` seconds; every `bleedEvery` seconds the side holding fewer points
-	-- loses the difference. The Swarm marches on the points from the Onslaught match's 3 camps (left, center, right wing; War.camps),
-	-- `campFiles` blocks across, at most fieldCap alive. Losing the stash costs the Telhi all their tickets.
-	-- Missions: every `every` seconds, if none is running, one of Config.Missions for its `last` seconds; done, the
-	-- Swarm loses `reward` tickets; failed, the Telhi lose `penalty` (if any).
-	-- The Swarm fields `heroes` enemy heroes of its own (Enemy Hero bugs), back `heroRespawn` seconds after they fall.
-	-- They roam to defend: half to the running mission (its cache, site, engineers, general or champion), the rest
-	-- spread over the capture points. Swarm blocks within reach of an engineer go for it first, unless a hero is within
-	-- `heroNear` of the block (Field.luau).
+	-- Clash is a persistent pitched battle. Every soldier, including reserves, deploys on the field.
 	Clash = {
-		tickets = 400, maxTime = 1800, firstDelay = 10,
-		radius = 25, capture = 10, bleedEvery = 5,
-		fieldCap = 2500, burst = 20, spawnEvery = 1, campFiles = 2,
-		every = 30, heroNear = 25,
-		heroes = 12, heroRespawn = 15,
-		tier = 5, -- troops are picked as on this Onslaught wave
-		missions = {
-			stash = { last = 150, reward = 40 },
-			outpost = { last = 300, reward = 60 },
-			sabotage = { last = 300, reward = 50, penalty = 60 },
-			assassinate = { last = 180, reward = 60 },
-			champion = { last = 180, reward = 60 },
-		},
+		grand = { armySize = 500000, blockSize = BLOCK_SIZE, width = 15360, depth = 12800 },
+		armySize = 50000, armies = 3, widthMultiplier = 5, reserveShare = 0.5,
+		routLoss = 0.25, reinforcementInterval = 30, reinforcementShare = 0.05,
+		deployment = 60, dayLength = 600, nightLength = 120, titleLength = 6,
+		commanderHp = 3000, tier = 5, heroNear = 25,
 	},
 
-	-- Missions (Missions.luau), played in Clash and the Onslaught match; each mode says how long they last and what they pay.
-	--   stash: a cache of food, coin or scrap waits at a POI; walk over it (within `pickup`) to carry it, bring it to
-	--          the stash. If the carrier falls, it drops where they fell. Coin also pays every player `coin`.
+	-- Onslaught missions only. Food deliveries repair the fortress.
 	--   hold: a hero stands within `radius` of a POI with no Swarm bug there for `time` seconds.
 	--   outpost: `engineers` of the side's engineers wait by the stash until a player right-clicks the General's dais, then walk
 	--            to a site `near` studs off a POI; there, with no enemy hero within `radius`, they build for `build`
@@ -180,8 +162,8 @@ local Config = {
 		arrow = 20, tier = 5,
 		stash = { pickup = 8, coin = 100 },
 		hold = { radius = 20, time = 15 },
-		outpost = { engineers = 8, build = 30, radius = 20, near = 40 },
-		sabotage = { engineers = 8, build = 40, radius = 20, near = 40 },
+		outpost = { engineers = 8, build = 30, radius = 28, near = 60 },
+		sabotage = { engineers = 8, build = 40, radius = 28, near = 60 },
 		assassinate = { guards = 60, out = 350, aura = 50, regen = 1 },
 		champion = { hp = 2500 },
 	},
@@ -245,7 +227,7 @@ local Config = {
 		supplyPerWave = 5,
 		upgrades = {
 			{ id = "Reserves", label = "+500 creep reserves", cost = 5, defenders = 500 },
-			{ id = "Fortify", label = "Fortify stash: +500 HP, full repair", cost = 6, stashHp = 500 },
+			{ id = "Fortify", label = "Fortify fortress: +500 maximum HP", cost = 6, stashHp = 500 },
 		},
 	},
 

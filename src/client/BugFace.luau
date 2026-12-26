@@ -2,7 +2,8 @@
 -- frown) and slants (smirk, scowl); a round mouth opens and shuts in its place while talking. A model needs an Eye per
 -- side; each Pupil and Mouth are optional, a Pupil going with the nearest Eye.
 -- Bugs with a walk of their own (BugAnim) blink: a ball lid swells down over the eyeball, so it can't clip through it,
--- and a lid shaped round the eyeball (it has a Joint) rolls down over it. On other models the lids stay welded where the
+-- and a lid shaped round the eyeball (it has a Joint) rolls down over it. A lid with a Roll (a number: radians, + down,
+-- - up, a lower lid's) is hidden inside the head, unseen, until it rolls over the eye (Axe Mouse's). On other models the lids stay welded where the
 -- model puts them. Faces don't move them: each face's close/tilt/flat below are unused.
 -- Other code can drive a face through attributes on the bug's Body:
 --   Face = "smile" | "smirk" | "frown" | "scowl" | "glare" | "squint" | "neutral"   holds that face until cleared
@@ -56,11 +57,12 @@ assert(mouthY(FACES.smile, -1) > 0 and mouthY(FACES.smile, 1) > 0 and mouthY(FAC
 assert(mouthY(FACES.smirk, -1) == 0 and mouthY(FACES.smirk, 1) > 0, "smirk lifts one corner")
 
 type Bit = { part: BasePart, rest: CFrame, eye: CFrame }
-type Lid = { part: BasePart, rest: CFrame, eye: CFrame, size: Vector3, shut: Vector3, rolls: boolean } -- shut: its size when shut
+type Lid = { part: BasePart, rest: CFrame, eye: CFrame, size: Vector3, shut: Vector3, rolls: number?, hides: boolean } -- shut: its size when shut; rolls: how far (radians), if it does
 export type Face = {
 	body: BasePart,
 	pupils: { Bit },
 	lids: { Lid },
+	sink: number, -- how far his pupils draw in as he blinks (BLINK.sink; hidden lids clear them)
 	shut: number, -- how far, and when the blink it's in (or the next one) starts
 	blinkAt: number,
 	mouth: CFrame?,
@@ -117,7 +119,7 @@ function BugFace.new(m: Instance, body: BasePart, skip: Instance?, blinks: boole
 		return best
 	end
 	local f: Face = {
-		body = body, pupils = {}, lids = {}, shut = 0, blinkAt = os.clock() + math.random() * BLINK.vary, mouth = nil, mouthW = 0, segs = {}, segAt = {}, segCurve = math.huge, segSlant = math.huge, talking = false,
+		body = body, pupils = {}, lids = {}, sink = BLINK.sink, shut = 0, blinkAt = os.clock() + math.random() * BLINK.vary, mouth = nil, mouthW = 0, segs = {}, segAt = {}, segCurve = math.huge, segSlant = math.huge, talking = false,
 		pose = table.clone(FACES.neutral), look = Vector2.zero, lookTo = Vector2.zero, lookAt = 0,
 		idle = "neutral", idleUntil = 0, hurtAt = -math.huge, seed = math.random() * 100,
 	}
@@ -131,9 +133,11 @@ function BugFace.new(m: Instance, body: BasePart, skip: Instance?, blinks: boole
 			table.insert(f.pupils, { part = p, rest = rest, eye = nearestEye(rest.Position).at })
 		elseif blinks and p.Name:find("Eyelid") then
 			free(p)
-			local eye, rolls = nearestEye(rest.Position), p:FindFirstChild("Joint") ~= nil
-			table.insert(f.lids, { part = p, rest = rest, eye = eye.at, size = p.Size, rolls = rolls,
-				shut = if rolls then p.Size * (1 + BLINK.swell) else eye.size * BLINK.cover })
+			local eye, own = nearestEye(rest.Position), p:FindFirstChild("Roll") :: NumberValue?
+			f.sink = if own then 0 else f.sink
+			local rolls = if own then own.Value elseif p:FindFirstChild("Joint") then BLINK.roll else nil
+			table.insert(f.lids, { part = p, rest = rest, eye = eye.at, size = p.Size, rolls = rolls, hides = own ~= nil,
+				shut = if own then p.Size elseif rolls then p.Size * (1 + BLINK.swell) else eye.size * BLINK.cover })
 		elseif p.Name == "Mouth" and not f.mouth then
 			f.mouth, f.mouthW = rest, p.Size.X
 			p.Transparency = 1 -- stays as the rest pose; the sticks below draw the line
@@ -214,12 +218,15 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 			local at
 			if b.rolls then
 				local off = b.eye:ToObjectSpace(b.rest)
-				at = b.eye * CFrame.Angles(-BLINK.roll * shut, 0, 0) * (off.Rotation + off.Position * (1 + BLINK.swell * shut))
+				at = b.eye * CFrame.Angles(-b.rolls * shut, 0, 0) * (off.Rotation + off.Position * (if b.hides then 1 else 1 + BLINK.swell * shut)) -- (hidden, it's as big as it need be all along)
 			else
 				at = b.rest.Rotation + b.rest.Position:Lerp(b.eye.Position, shut)
 			end
 			if shut ~= f.shut then
 				b.part.Size = b.size:Lerp(b.shut, shut)
+				if b.hides then
+					b.part.Transparency = if shut > 0 then 0 else 1
+				end
 			end
 			table.insert(parts, b.part)
 			table.insert(cframes, cf * at)
@@ -227,7 +234,7 @@ function BugFace.pose(f: Face, cf: CFrame, now: number, dt: number, fighting: bo
 		f.shut = shut
 	end
 	for _, b in f.pupils do
-		local rest = if f.shut > 0 then b.rest + (b.eye.Position - b.rest.Position) * BLINK.sink * f.shut else b.rest
+		local rest = if f.shut > 0 then b.rest + (b.eye.Position - b.rest.Position) * f.sink * f.shut else b.rest
 		table.insert(parts, b.part)
 		table.insert(cframes, cf * aboutEye(b.eye, roll) * rest)
 	end

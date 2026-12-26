@@ -44,7 +44,7 @@ local function placeEntries()
 	local out = {}
 	for _, poi in WorldMap.list do
 		local f = poi.faction and Factions.byId[poi.faction]
-		local text = poi.blurb .. (if f then "\n\nHome of the " .. f.name .. ". Members only." else "\n\nOpen to all.")
+		local text = poi.blurb .. (if f then "\n\nHome of the " .. f.name .. ". Open to all." else "\n\nOpen to all.")
 		table.insert(out, { title = poi.name, text = text })
 	end
 	return out

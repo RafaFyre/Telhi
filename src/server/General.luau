@@ -35,6 +35,7 @@ end
 
 -- Keeps the General itself alive at the stash. Called on every allied creep wave.
 function General.ensure()
+	if Bugs.openBattle then return end
 	local who = Sides.ours.general
 	if bug and bug.hp > 0 then
 		if bug.stats == who then
@@ -69,6 +70,7 @@ local forming = {} :: { [string]: any }
 local blocks = {} -- its blocks that have taken the field
 
 function General.think()
+	if Bugs.openBattle then return end
 	local stash = Bugs.stash
 	if not stash then
 		return
@@ -76,39 +78,12 @@ function General.think()
 	local home = Bugs.home or stash -- the fortress and the stash together, on a map with one
 	local threatR2 = G.threatRadius * G.threatRadius
 
-	-- One pass: the General's creeps, a crowd grid of every enemy, and threat clusters near the stash.
-	local creeps, crowd, cells = {}, {}, {}
-	for _, b in Bugs.all() do -- numbers too: a block past the live cap still threatens the stash
-		if b.hp <= 0 then
-			continue
-		end
-		if b.owner == General.owner then
-			table.insert(creeps, b)
-		elseif b.faction ~= ALLY and not b.stats.static then
-			local px, pz = b.x, b.z -- what posOf gives a live bug on the ground, without the Vector3
-			if not (b.live and b.s == 0) then
-				local p = Bugs.posOf(b)
-				px, pz = p.X, p.Z
-			end
-			local k = key(px, pz, NEAR)
-			crowd[k] = (crowd[k] or 0) + 1
-			local dx, dz = px - home.pos.X, pz - home.pos.Z
-			local d2 = dx * dx + dz * dz
-			if d2 < threatR2 then
-				-- Tough bugs weigh more; bugs that go straight for the stash double.
-				local w = math.max(1, b.stats.hp / 25) * (if b.stats.stashOnly then 2 else 1)
-				local ck = key(px, pz, CLUSTER)
-				local c = cells[ck]
-				if not c then
-					c = { x = 0, z = 0, n = 0, weight = 0, d2 = 0 }
-					cells[ck] = c
-				end
-				c.x += px
-				c.z += pz
-				c.n += 1
-				c.weight += w
-				c.d2 += d2
-			end
+	-- Only loose, live creeps can join a new formation. A sleeping member
+	-- already belongs to a block or regiment.
+	local creeps = {}
+	for _, b in Bugs.list do
+		if b.owner == General.owner and b.hp > 0 then
+			creeps[#creeps + 1] = b
 		end
 	end
 	-- New creeps fall in by the stash; the block takes the field once full, or after formTime with whoever came.
@@ -119,6 +94,13 @@ function General.think()
 			local kind = c.stats.traits.line
 			forming[kind] = forming[kind] or Bugs.newBlock(ALLY, stash.pos - Vector3.new(0, 0, stash.radius + 10), 0, -1, true)
 			Bugs.join(forming[kind], c)
+			local k = forming[kind]
+			if #k.members >= F.size then
+				k.forming, k.started = nil, #k.members
+				Traits.mark(k, kind)
+				table.insert(blocks, k)
+				forming[kind] = nil
+			end
 		end
 	end
 	for kind, k in forming do
@@ -140,6 +122,53 @@ function General.think()
 	blocks = live
 	if #blocks == 0 then
 		return
+	end
+
+	-- No threat scan until we have units to deploy. Avoid a full army copy.
+	local crowd, cells = {}, {}
+	local function enemy(b)
+		if b.hp <= 0 or b.stats.static or b.owner == General.owner then return end
+		local px, pz = b.x, b.z -- what posOf gives a live bug on the ground, without the Vector3
+		if not b.live and b.block then
+			px, pz = Bugs.place(b.block, b.rank)
+		elseif not (b.live and b.s == 0) then
+			local p = Bugs.posOf(b)
+			px, pz = p.X, p.Z
+		end
+		local k = key(px, pz, NEAR)
+		crowd[k] = (crowd[k] or 0) + 1
+		local dx, dz = px - home.pos.X, pz - home.pos.Z
+		local d2 = dx * dx + dz * dz
+		if d2 < threatR2 then
+			-- Tough bugs weigh more; bugs that go straight for the stash double.
+			local w = math.max(1, b.stats.hp / 25) * (if b.stats.stashOnly then 2 else 1)
+			local ck = key(px, pz, CLUSTER)
+			local c = cells[ck]
+			if not c then
+				c = { x = 0, z = 0, n = 0, weight = 0, d2 = 0 }
+				cells[ck] = c
+			end
+			c.x += px
+			c.z += pz
+			c.n += 1
+			c.weight += w
+			c.d2 += d2
+		end
+	end
+	for _, b in Bugs.list do
+		if b.faction ~= ALLY then enemy(b) end
+	end
+	for _, k in Bugs.blocks do
+		if k.faction ~= ALLY then
+			for _, m in k.members do
+				if not m.live then enemy(m) end
+			end
+		end
+	end
+	for _, r in Bugs.regiments do
+		if r.faction ~= ALLY then
+			for _, m in r.members do enemy(m) end
+		end
 	end
 
 	local jobs = {} -- { pos, need, urgency }

@@ -8,14 +8,30 @@ local Config = require(script.Parent.Config)
 local T = Config.Turtle
 local TurtleRun = {}
 
-TurtleRun.HINGE = Vector3.new(0, 18, 30) -- the ramp's top on the model (Hub.model, facing +x), on the rim of its shell
-TurtleRun.REACH = 32 -- studs out from the hinge the lowered ramp touches the ground
-TurtleRun.DOWN = 2.2 -- seconds a troop takes to run down it
+local ramp=require(script.Parent.ShellrazerSpec).ramp
+-- At the stop, model +Z is world +X and model +X faces the battlefield.
+TurtleRun.HINGE = Vector3.new(ramp.rear,ramp.surface,-ramp.hinge)*ramp.scale
+TurtleRun.REACH = ramp.reach*ramp.scale
+TurtleRun.DOWN = 5
+local platform = (ramp.hinge-ramp.edge)*ramp.scale
+local slope = math.sqrt(TurtleRun.HINGE.Y^2+TurtleRun.REACH^2)
+local crossing = platform/(platform+slope)
+
+function TurtleRun.path(stop: Vector3, lane: number)
+	local joint=stop+TurtleRun.HINGE+Vector3.new(lane,0,0)
+	return joint+Vector3.new(0,0,platform),joint, joint-Vector3.new(0,TurtleRun.HINGE.Y,TurtleRun.REACH)
+end
+
+function TurtleRun.point(a: Vector3, joint: Vector3, b: Vector3, alpha: number): Vector3
+	if alpha<crossing then return a:Lerp(joint,math.max(0,alpha)/crossing) end
+	return joint:Lerp(b,math.min(1,(alpha-crossing)/(1-crossing)))
+end
 
 local ARC = math.pi / 2 * T.radius
 local WALK = ARC + T.out + T.inset - T.radius -- studs walked each way
 local TRAVEL = WALK / T.speed + T.brake / 2
 
+TurtleRun.TRAVEL = TRAVEL
 TurtleRun.OPEN = TRAVEL + T.ramp -- seconds in: the ramp is down, the first troop leaves
 TurtleRun.SHUT = TurtleRun.OPEN + T.unload + TurtleRun.DOWN -- the ramp starts up
 TurtleRun.LEAVE = TurtleRun.SHUT + T.ramp
@@ -71,9 +87,9 @@ function TurtleRun.selfTest()
 	assert(near(stop.Position, Vector3.zero) and d == 0 and ramp > 0.999, "stopped, ramp down, when the troops leave")
 	assert(near(stop:VectorToWorldSpace(Vector3.zAxis), -Vector3.zAxis), "its right flank, the ramp's side, faces the battle")
 	assert(select(3, TurtleRun.at(TurtleRun.SHUT)) > 0.999 and select(3, TurtleRun.at(TurtleRun.LEAVE)) == 0, "ramp up before it leaves")
-	for t = T.every, TurtleRun.TOTAL, 0.25 do -- 110: one is about 95 studs nose to tail, and both are turning
+	for t = T.every, TurtleRun.TOTAL, 0.25 do -- allow for the longer juvenile silhouette
 		local gap = (TurtleRun.at(t).Position - TurtleRun.at(t - T.every).Position).Magnitude
-		assert(gap > 110, "Config.Turtle.every: the next turtle would walk into this one")
+		assert(gap > 140, "Config.Turtle.every: the next turtle would walk into this one")
 	end
 
 	local hero, general = { n = 0, weight = 1, room = 30 }, { n = 0, weight = 2, room = 40 }

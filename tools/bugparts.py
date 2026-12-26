@@ -11,6 +11,8 @@ VIEWS = [0, math.pi / 2, math.pi / 5, math.pi]  # the camera's turn about it: fr
 root = {"name": "Bug", "kind": "model", "kids": []}
 parts = []  # a part's "clear", if it has one, is its Transparency
 molds = {}  # name -> (verts about their middle, faces, middle, size)
+soft = {}  # name -> the way each of its verts is lit from, for a mold shaded softer than its shape (build-rodents.py's fur)
+painted = {}  # name -> (its picture: rows from the bottom up of (r, g, b, a) 0..1, where on it a point of the mold goes: (u, v) 0..1, its uploaded TextureID or ""). Clear where the part's Color shows
 even = {"Body"}  # the pieces the game needn't turn back (see xml): they look the same after half a turn about Y, or their .obj is saved turned, as the Body's is: BugAnim reads its axes
 JOINTED = {"Arm", "WeaponArm", "Forearm", "WeaponForearm", "Right Eyelid", "Left Eyelid"}  # molded parts that turn where their mold's own origin is: it gets an Attachment, Joint, for BugAnim and BugFace
 SHARED_IDS = {"Ball": "rbxassetid://91696357732872", "Rod": "rbxassetid://120943357475213"}  # the MeshIds of the two meshes every bug uses: upload them once
@@ -185,6 +187,26 @@ def stick(name, a, b, width, color, parent=root):  # a rod from a to b
 	return molded(name, "Rod", color, parent, Matrix.Translation((a + b) / 2) @ Matrix((x, z.cross(x), z)).transposed().to_4x4(), ((b - a).length, width, width))
 
 
+def straighten(elbow, wrist, palm, fingers, thumb):  # the open hand a bug runs with: palm and fingers in line with the forearm, the thumb along its upper side. fingers: each its segments, from the root
+	d = (wrist - elbow).normalized()
+	up = Matrix.Rotation(math.pi / 2, 3, "X") @ d
+	up = (up - d * up.dot(d)).normalized()
+
+	def lay(it, at, way):  # as stick() lays a rod
+		z = way.cross(V((0, 0, 1)) if abs(way.z) < 0.9 else V((0, 1, 0))).normalized()
+		end = at + way * it["size"].x
+		it["straight"] = Matrix.Translation((at + end) / 2) @ Matrix((way, z.cross(way), z)).transposed().to_4x4()
+		return end
+	lay(palm, wrist - d * (palm["size"].x - 0.08), d)
+	for i, finger in enumerate(fingers):
+		at = wrist + d * 0.03 + up * (0.05 - 0.1 * i)
+		for it in finger:
+			at = lay(it, at, (d + up * (0.04 - 0.08 * i)).normalized())
+	at = wrist - d * 0.02 + up * 0.05
+	for i, it in enumerate(thumb):
+		at = lay(it, at, (d + up * (0.6 - 0.35 * i)).normalized())
+
+
 def hang(a, b):  # the frame at a whose -Y points at b, its X as near the world's as can be
 	y = (V(a) - V(b)).normalized()
 	x = (V((1, 0, 0)) - y * y.x).normalized()
@@ -209,17 +231,28 @@ def xml(it, ids):
 			'<token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
 			f'<Content name="MeshId"><url>{ids[it["piece"]]}</url></Content><Vector3 name="InitialSize">{uploaded}</Vector3>'
 			f'<Vector3 name="size">{size}</Vector3></Properties>')
+		if it["piece"] in painted:
+			e = e.replace("</Properties>", f'<Content name="TextureID"><url>{painted[it["piece"]][2]}</url></Content></Properties>')
 		if "clear" in it:
 			e = e.replace("</Properties>", f'<float name="Transparency">{it["clear"]}</float></Properties>')
 		if "joint" in it:  # in the part's own space, which is turned back too
 			x, y, z = it["joint"]
 			e += f'<Item class="Attachment"><Properties><string name="Name">Joint</string><CoordinateFrame name="CFrame">{frame((-x, y, -z), Matrix.Identity(3))}</CoordinateFrame></Properties></Item>'
+		if "tip" in it:  # where a molded shin ends: BugAnim turns the foot there
+			x, y, z = it["tip"]
+			e += f'<Item class="Attachment"><Properties><string name="Name">Tip</string><CoordinateFrame name="CFrame">{frame((-x, y, -z), Matrix.Identity(3))}</CoordinateFrame></Properties></Item>'
+		if "roll" in it:  # a lid hidden in the head till it blinks: how far it rolls over the eye (BugFace)
+			e += f'<Item class="NumberValue"><Properties><string name="Name">Roll</string><double name="Value">{it["roll"]:.4f}</double></Properties></Item>'
+		if "straight" in it:  # where it goes in a straight hand, in the part's own space: BugAnim opens the hand to that as it runs
+			assert it["piece"] in even, "xml would turn it"
+			to = it["cf"].inverted() @ it["straight"]
+			e += f'<Item class="Attachment"><Properties><string name="Name">Straight</string><CoordinateFrame name="CFrame">{frame(to.translation, to.to_3x3())}</CoordinateFrame></Properties></Item>'
 	return e + "".join(xml(k, ids) for k in it["kids"]) + "</Item>\n"
 
 
 def rbxmx(out, name, ids, walk):  # the model as it now is, for the game, once every piece has its MeshId
 	root["name"] = name
-	if not all(ids.values()):
+	if not all(ids.values()) or not all(p[2] for p in painted.values()):
 		print(name + ".rbxmx not written: MESH_IDS isn't filled")
 		return
 	with open(os.path.join(out, name + ".rbxmx"), "w", encoding="utf8") as f:
@@ -252,7 +285,19 @@ def save(name, counts, tall, ids, walk, gear=()):
 		me = meshes[piece] = bpy.data.meshes.new(piece)
 		me.from_pydata(verts, [], faces)
 		me.shade_smooth()
-		me.set_sharp_from_angle(angle=0.9)
+		if piece in soft:
+			me.normals_split_custom_set_from_vertices(soft[piece])
+		else:
+			me.set_sharp_from_angle(angle=0.9)
+		if piece in painted:
+			picture, where, _ = painted[piece]
+			uv = me.uv_layers.new(name="UVMap")
+			for l in me.loops:
+				uv.data[l.index].uv = where(me.vertices[l.vertex_index].co + molds[piece][2])
+			img = bpy.data.images.new(piece, picture.shape[1], picture.shape[0], alpha=True)
+			img.pixels = picture.astype(np.float32).ravel()
+			img.filepath_raw, img.file_format = os.path.join(out, "meshes", piece + ".png"), "PNG"
+			img.save()
 		ob = bpy.data.objects.new(piece, me)
 		scene.collection.objects.link(ob)
 		ob.matrix_world = to_blender @ Matrix.Rotation(math.pi if piece == "Body" else 0, 4, "Y")
@@ -268,11 +313,29 @@ def save(name, counts, tall, ids, walk, gear=()):
 			worn.append(ob)
 		ob.color = (*[(c / 255 / 12.92 if c <= 10 else ((c / 255 + 0.055) / 1.055) ** 2.4) for c in p["color"]], 1 - p.get("clear", 0))
 	for ob in scene.objects:  # so the .blend opens in color too
+		if not ob.data.materials:
+			ob.data.materials.append(None)
+		ob.material_slots[0].link = "OBJECT"  # parts that share a mesh keep their own colors
 		ob.active_material = bpy.data.materials.get(str(tuple(ob.color))) or bpy.data.materials.new(str(tuple(ob.color)))
 		ob.active_material.diffuse_color = ob.color
+	for p in parts:
+		if p["piece"] in painted:  # over its color, as the game lays it on
+			picture = painted[p["piece"]][0]
+			img = bpy.data.images.new(p["name"] + " colored", picture.shape[1], picture.shape[0])
+			img.pixels = np.dstack([picture[..., :3] * picture[..., 3:] + np.array(p["color"]) / 255 * (1 - picture[..., 3:]), np.ones(picture.shape[:2])]).astype(np.float32).ravel()
+			img.pack()
+			mat = bpy.data.materials.new(p["name"])
+			mat.use_nodes = True
+			node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+			node.image, node.extension = img, "EXTEND"
+			mat.node_tree.links.new(node.outputs[0], next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs[0])
+			mat.node_tree.nodes.active = node
+			for ob in scene.objects:
+				if ob.data == meshes[p["piece"]]:
+					ob.active_material = mat
 	scene.render.engine = "BLENDER_WORKBENCH"
 	sh = scene.display.shading
-	sh.light, sh.color_type, sh.show_cavity, sh.cavity_type, sh.show_specular_highlight = "STUDIO", "OBJECT", True, "BOTH", False
+	sh.light, sh.color_type, sh.show_cavity, sh.cavity_type, sh.show_specular_highlight = "STUDIO", "TEXTURE" if painted else "OBJECT", True, "BOTH", False
 	sh.show_backface_culling = True  # as Roblox draws it: a face turned the wrong way shows as a hole
 	scene.display.render_aa = "16"
 	scene.world = bpy.data.worlds.new("World")

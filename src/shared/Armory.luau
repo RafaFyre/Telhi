@@ -4,9 +4,15 @@ local Config = require(script.Parent.Config)
 
 local Armory = {}
 
+-- Clash has no fortress or replacement turtle deliveries.
+function Armory.available(item): boolean
+	return game:GetService("ReplicatedStorage"):GetAttribute("BattleType") ~= "Clash"
+		or (item.section ~= "Base" and item.id ~= "PersonalShellrazer")
+end
+
 -- Up/down on the armory cycles these in order, looping.
 Armory.sections = {
-	{ name = "Hero", aisles = { "Armor", "Weapons", "Equipment" } },
+	{ name = "Hero", aisles = { "Armor", "Weapons", "Equipment", "Creeps" } },
 	{ name = "Creep", aisles = { "Armor", "Weapons", "Equipment" } },
 	{ name = "Base", aisles = { "Weapons", "Facilities", "Upgrades", "Creeps" } }, -- shared by everyone in the match
 }
@@ -28,7 +34,12 @@ Armory.NEAR_BASE = 30 -- studs from the food stash or an outpost within which th
 -- The armory opens between waves (the Director's UpgradeOpen), or during one for a hero near the base or an outpost
 -- (any part tagged "Outpost"). The server checks it on every purchase; the client closes the armory when it turns false.
 function Armory.canShop(plr: Player): boolean
-	if game:GetService("ReplicatedStorage"):GetAttribute("UpgradeOpen") then
+	local storage=game:GetService("ReplicatedStorage")
+	if storage:GetAttribute("BattleType")=="Clash" then
+		local phase=storage:GetAttribute("ClashPhase")
+		return phase=="Deployment" or phase=="Night"
+	end
+	if storage:GetAttribute("UpgradeOpen") then
 		return true
 	end
 	local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -78,6 +89,13 @@ add("Hero", "Equipment", "equipment", function(t)
 	return { hp = 20 * t }
 end)
 
+local personal = {
+	id="PersonalShellrazer", section="Hero", aisle="Creeps", name="Personal Shellrazer",
+	cost=1000, stats={}, blurb="Deploy your caravan this match",
+}
+table.insert(Armory.items,personal)
+Armory.byId[personal.id]=personal
+
 local function structure(aisle: string, name: string, cost: number, build: string, at: Vector3, blurb: string, creeps: number?)
 	local item = {
 		id = "Base" .. name:gsub("%s", ""), section = "Base", aisle = aisle, name = name, cost = cost, stats = {},
@@ -104,7 +122,7 @@ local function turtle(id: string, name: string, size: string, blurb: string)
 end
 turtle("BaseBabyWarTurtle", "Baby war turtles", "Baby War Turtle", "They join the base's creeps")
 for i = 1, Config.WarTurtle.sizes["War Turtle"].most do
-	turtle("BaseWarTurtle" .. i, "War turtle " .. i, "War Turtle", "One more War Turtle on the field").warTurtle = true
+	turtle("BaseWarTurtle" .. i, "Juvenile Shellrazer " .. i, "War Turtle", "One more Juvenile Shellrazer on the field").warTurtle = true
 end
 
 return Armory

@@ -68,18 +68,31 @@ trail.Transparency = NumberSequence.new(0, 1)
 trail.Parent = bullet
 local freeBullets: { Part } = {}
 
-function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number)
+local flights={}
+function Fx.stopTracer(point,id)
+	local f=flights[id]
+	if f then
+		f.part.Position=point
+		f.tween:Cancel()
+	end
+end
+
+function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number,id)
 	local len = (to - from).Magnitude
 	if len < 0.1 then
 		return
 	end
 	local p = table.remove(freeBullets) or bullet:Clone()
 	local t = p:FindFirstChildOfClass("Trail") :: Trail
+	p.Transparency=bullet.Transparency
 	p.Color, t.Color = color, ColorSequence.new(color)
 	p.CFrame = CFrame.lookAt(from, to)
 	p.Parent = folder -- pooled bolts sit outside workspace, so the trail starts here, not at the last shot's end
 	local tw = TweenService:Create(p, TweenInfo.new(len / speed, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(to, to + (to - from)) })
+	if id then flights[id]={part=p,tween=tw} end
 	tw.Completed:Once(function()
+		if id then flights[id]=nil end
+		p.Transparency=1
 		task.delay(t.Lifetime, function() -- let the trail fade out
 			p.Parent = nil
 			table.insert(freeBullets, p)
@@ -90,6 +103,7 @@ end
 
 -- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes.
 local lobs = {}
+local lobParts,lobFrames={},{}
 local freeLobs: { Part } = {} -- landed shells, reused as tracers are
 function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3)
 	local p = table.remove(freeLobs)
@@ -104,6 +118,9 @@ function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3)
 	table.insert(lobs, { p = p, from = from, to = to, t0 = os.clock(), time = time, apex = math.max(6, (to - from).Magnitude * 0.4) })
 end
 RunService.Heartbeat:Connect(function()
+	if #lobs==0 then return end
+	table.clear(lobParts)
+	table.clear(lobFrames)
 	local now = os.clock()
 	for i = #lobs, 1, -1 do
 		local l = lobs[i]
@@ -114,9 +131,12 @@ RunService.Heartbeat:Connect(function()
 			lobs[i] = lobs[#lobs]
 			lobs[#lobs] = nil
 		else
-			l.p.Position = l.from:Lerp(l.to, a) + Vector3.new(0, 4 * l.apex * a * (1 - a), 0)
+			local pos=l.from:Lerp(l.to,a)+Vector3.new(0,4*l.apex*a*(1-a),0)
+			lobParts[#lobParts+1]=l.p
+			lobFrames[#lobFrames+1]=CFrame.new(pos)
 		end
 	end
+	if #lobParts>0 then workspace:BulkMoveTo(lobParts,lobFrames,Enum.BulkMoveMode.FireCFrameChanged) end
 end)
 
 -- Where a lobbed shell will land: a faint red disc of its splash for the `time` it's in the air, so it can be dodged.
@@ -445,7 +465,7 @@ RunService.Heartbeat:Connect(function()
 				d += (s.len - d) * math.min(1, (now - s.stop) / s.lag) ^ 2
 			end
 			local p = s.from + s.dir * d + s.side * (d / s.len)
-			local at = Surfaces.frame(0, p.X, p.Z, 0).Position
+			local at = Vector3.new(p.X,Surfaces.ground(p.X,p.Z),p.Z)
 			local cf = CFrame.lookAt(at, at + s.dir) * s.lean * CFrame.new(0, (up - 1) * s.h - 1, 0) -- (- 1: no gap under it on a slope)
 			for _, q in s.parts do
 				if not q.p.Parent then

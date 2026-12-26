@@ -6,12 +6,13 @@ local Factions = require(script.Parent.Factions)
 local Keywords = require(script.Parent.Keywords)
 local WorldMap = require(script.Parent.WorldMap)
 
+local WeaponRooms = require(script.Parent.WeaponRooms)
 local Warband = {}
 
 Warband.SLOTS = 8
 
 -- The Caravan Fortress: the turtle your hub's tower rides (TurtleModel.caravan), smallest first.
-Warband.FORTRESSES = { "Baby War Turtle", "War Turtle", "Dragon War Turtle", "Great Dragon War Turtle" }
+Warband.FORTRESSES = { "Baby War Turtle", "Juvenile Shellrazer", "Adult Shellrazer", "Elder Shellrazer", "Dragon War Turtle", "Great Dragon War Turtle" }
 
 -- How "How to hire" counts each kind of mission (Config.Missions).
 Warband.missionNames = {
@@ -92,7 +93,7 @@ end
 
 -- equipped: a unit name per slot, "" for an empty one. missions: kind -> how many won. fortress: one of FORTRESSES.
 function Warband.new()
-	return { fortress = "War Turtle", owned = {}, equipped = table.create(Warband.SLOTS, ""), missions = {} }
+	return { weapons = {}, fortress = "Juvenile Shellrazer", owned = {}, equipped = table.create(Warband.SLOTS, ""), missions = {} }
 end
 
 local RENAMED = { ["Hive Drone"] = "Bee Swordsman" } -- old name in a save -> the creep it is now
@@ -106,6 +107,7 @@ function Warband.clean(saved: any)
 	if table.find(Warband.FORTRESSES, saved.fortress) then
 		w.fortress = saved.fortress
 	end
+	w.weapons = WeaponRooms.clean(saved.weapons)
 	if typeof(saved.owned) == "table" then
 		for id in Warband.byId do
 			w.owned[id] = saved.owned[id] == true or nil
@@ -253,7 +255,7 @@ function Warband.selfTest()
 	local old = Warband.clean({ owned = { ["Hive Drone"] = true }, equipped = { "Hive Drone" } })
 	assert(old.owned["Bee Swordsman"] and old.equipped[1] == "Bee Swordsman", "a renamed creep is kept")
 	assert(c.missions.stash == 2 and not c.missions.hold and #c.equipped == Warband.SLOTS, "junk counts dropped")
-	assert(c.fortress == "War Turtle" and Warband.clean({ fortress = "Baby War Turtle" }).fortress == "Baby War Turtle" and Warband.clean({ fortress = 3 }).fortress == "War Turtle", "a real fortress, or the War Turtle")
+	assert(c.fortress == "Juvenile Shellrazer" and Warband.clean({ fortress = "Baby War Turtle" }).fortress == "Baby War Turtle" and Warband.clean({ fortress = 3 }).fortress == "Juvenile Shellrazer", "a real fortress, or the War Turtle")
 	assert(Warband.unequip(w, "Flea") and w.equipped[2] == "" and not Warband.unequip(w, "Flea") and not Warband.unequip(w, ""), "unequips once")
 	unlockAll = true
 	assert(Warband.equip(Warband.new(), "Ant Major") and not Warband.equip(Warband.new(), "Nobody"), "unlocked: anyone real")

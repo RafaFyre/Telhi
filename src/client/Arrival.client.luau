@@ -46,6 +46,7 @@ local function entered()
 	if not Arrival.MODES[player:GetAttribute("Mode")] then
 		return
 	end
+	player:SetAttribute("ArrivalComplete",nil)
 	black.BackgroundTransparency = 0
 	task.delay(3, function()
 		if not scene then
@@ -93,19 +94,46 @@ local function onGround(x: number, z: number): Vector3
 end
 
 local function battleShot(s): CFrame
+	if ReplicatedStorage:GetAttribute("BattleType")=="Clash" then
+		local folder=workspace:FindFirstChild("Clash")
+		local general=folder and folder:FindFirstChild((player:GetAttribute("ClashWing") or "Centre").." General")
+		return lookFrom(s,if general then general.Position else Vector3.zero,42,math.rad(24),math.rad(140))
+	end
 	local stash = (workspace:FindFirstChild("Map") :: Instance):FindFirstChild("FoodStash") :: BasePart
+	-- Only adjacent cells can produce a frontline. Keep the original tie order.
 	local ours, theirs = {}, {}
-	for _, c in Troops.cells() do
-		table.insert(if c.ally then ours else theirs, c)
+	for order,c in Troops.cells() do
+		if c.ally then
+			local key=(c.x//FRONT)*100003+c.z//FRONT
+			local cell=ours[key] or {}
+			ours[key]=cell
+			cell[#cell+1]={c=c,order=order}
+		else
+			theirs[#theirs+1]=c
+		end
 	end
 	local best, front, side = 0, nil, nil
 	for _, e in theirs do
-		for _, a in ours do
-			local n = math.min(a.n, e.n)
-			if n > best and (a.x - e.x) ^ 2 + (a.z - e.z) ^ 2 < FRONT * FRONT then
-				best = n
-				front, side = onGround((a.x + e.x) / 2, (a.z + e.z) / 2), Vector3.new(a.z - e.z, 0, e.x - a.x)
+		if e.n<=best then continue end
+		local gx,gz=e.x//FRONT,e.z//FRONT
+		local selected,order=nil,math.huge
+		for x=gx-1,gx+1 do
+			for z=gz-1,gz+1 do
+				local cell=ours[x*100003+z]
+				if not cell then continue end
+				for _,entry in cell do
+					local a=entry.c
+					local n=math.min(a.n,e.n)
+					if (n>best or (selected and n==best and entry.order<order))
+						and (a.x-e.x)^2+(a.z-e.z)^2<FRONT*FRONT then
+						best,selected,order=n,a,entry.order
+					end
+				end
 			end
+		end
+		if selected then
+			front=onGround((selected.x+e.x)/2,(selected.z+e.z)/2)
+			side=Vector3.new(selected.z-e.z,0,e.x-selected.x)
 		end
 	end
 	if front then
@@ -119,7 +147,7 @@ local function battleShot(s): CFrame
 	end
 	if most then
 		local at = onGround(most.x, most.z)
-		return lookFrom(s, at, 80, math.rad(14), yawOf(stash.Position - at) + 0.35) -- low, from where they're headed
+		return lookFrom(s, at, 80, math.rad(14), yawOf((if stash then stash.Position else Vector3.zero) - at) + 0.35) -- low, from where they're headed
 	end
 	local folder = workspace:FindFirstChild("Structures")
 	local turrets = {}
@@ -131,7 +159,7 @@ local function battleShot(s): CFrame
 	if #turrets > 0 then
 		return lookFrom(s, turrets[math.random(#turrets)]:GetPivot().Position, 26, math.rad(35), math.rad(140))
 	end
-	return lookFrom(s, stash.Position, 45, math.rad(30), math.rad(140))
+	return lookFrom(s, (if stash then stash.Position else Vector3.zero), 45, math.rad(30), math.rad(140))
 end
 
 ------------------------------------------------------------------ the five shots
@@ -179,7 +207,7 @@ local SHOTS = {
 			else
 				cf, size = map:GetBoundingBox()
 			end
-			s.middle, s.half = Vector3.new(cf.X, 0, cf.Z), math.max(size.X, size.Z) / 2
+			s.middle, s.half = Vector3.new(cf.X, 0, cf.Z), math.max(map:GetAttribute("BattleWidth") or size.X, size.Z) / 2
 		end,
 		frame = function(s, u: number): CFrame
 			local x = TweenService:GetValue(u, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut) * 2 - 1
@@ -216,6 +244,7 @@ local function finish()
 	scene = nil
 	player:SetAttribute("AutoFly", nil)
 	player:SetAttribute("Arriving", nil)
+	player:SetAttribute("ArrivalComplete",true)
 	black.BackgroundTransparency = 1
 	controls:Enable()
 	if s.hum.Parent then
@@ -252,11 +281,11 @@ local function begin(stop: Vector3, began: number, path: { Vector3 })
 		zoom = if cam.CameraType == Enum.CameraType.Custom and zoom > 2 and zoom < 130 then zoom else 12.5, -- 12.5: Roblox's own to start with
 		flies = Heroes.active(player).flight ~= nil, flown = false,
 	}
-	local top, foot = Arrival.ramp(stop)
+	local top, foot, joint = Arrival.ramp(stop)
 	foot = Vector3.new(foot.X, groundAt(s, foot.X, foot.Z), foot.Z)
 	s.top, s.foot = top, foot
 	function s.rampAt(t: number): Vector3 -- the root, t seconds after stepping off
-		return top:Lerp(foot, math.clamp(t / Arrival.SHOTS[1], 0, 1)) + Vector3.new(0, ROOT_Y, 0)
+		return Arrival.point(top,joint,foot,t/Arrival.SHOTS[1]) + Vector3.new(0, ROOT_Y, 0)
 	end
 
 	-- The way to the stash, by studs along it.
@@ -277,6 +306,7 @@ local function begin(stop: Vector3, began: number, path: { Vector3 })
 	end
 
 	scene, handover = s, nil
+	player:SetAttribute("ArrivalComplete",nil)
 	player:SetAttribute("Arriving", true)
 	black.BackgroundTransparency = 0
 	controls:Disable()
@@ -308,7 +338,7 @@ RunService.PreSimulation:Connect(function()
 		local at = s.rampAt(t)
 		s.hum.PlatformStand = true
 		s.root.CFrame = CFrame.lookAt(at, at - Vector3.zAxis)
-		s.root.AssemblyLinearVelocity = if t > 0 then (s.foot - s.top) / down else Vector3.zero
+		s.root.AssemblyLinearVelocity = if t > 0 then (s.rampAt(t+.01)-at)*100 else Vector3.zero
 		s.root.AssemblyAngularVelocity = Vector3.zero
 		return
 	elseif not s.landed then

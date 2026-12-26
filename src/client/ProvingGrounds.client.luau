@@ -19,21 +19,19 @@ gui.Name = "ProvingGroundsHud"
 gui.ResetOnSpawn = false
 gui.Enabled = false
 
-local leaveButton = Ui.plate(gui, UDim2.fromScale(0.12, 0.06), UDim2.new(0.02, 0, 0, 10), true) :: TextButton
-Ui.text(leaveButton, "< LEAVE", UDim2.fromScale(0.8, 0.7), UDim2.fromScale(0.1, 0.15), Ui.YELLOW)
-leaveButton.Activated:Connect(function()
+Ui.button(gui, "< LEAVE", UDim2.fromScale(0.12, 0.06), UDim2.new(0.02, 0, 0, 10), Ui.YELLOW, function()
 	leave:FireServer()
 end)
 
 local panel = Ui.plate(gui, UDim2.fromScale(0.2, 0.62), UDim2.fromScale(0.78, 0.2), false)
-local title = Ui.text(panel, "PROVING GROUNDS", UDim2.new(1, -16, 0.08, 0), UDim2.new(0, 8, 0.02, 0), Ui.YELLOW)
+local title = Ui.text(panel, "PROVING GROUNDS", UDim2.new(1, -40, 0.07, 0), UDim2.new(0, 20, 0.03, 0), Ui.YELLOW)
 title.TextXAlignment = Enum.TextXAlignment.Center
-local sub = Ui.text(panel, "Try any hero, even locked ones", UDim2.new(1, -16, 0.05, 0), UDim2.new(0, 8, 0.1, 0), Ui.WHITE, Enum.Font.GothamBold)
+local sub = Ui.text(panel, "Try any hero, even locked ones", UDim2.new(1, -40, 0.05, 0), UDim2.new(0, 20, 0.1, 0), Ui.WHITE, Enum.Font.BuilderSansBold)
 sub.TextXAlignment = Enum.TextXAlignment.Center
 
 local list = Instance.new("ScrollingFrame")
-list.Size = UDim2.new(1, -12, 0.82, 0)
-list.Position = UDim2.new(0, 6, 0.17, 0)
+list.Size = UDim2.new(1, -28, 0.8, 0)
+list.Position = UDim2.new(0, 16, 0.17, 0)
 list.BackgroundTransparency = 1
 list.BorderSizePixel = 0
 list.ScrollBarThickness = 8
@@ -49,8 +47,8 @@ local rows: { [string]: GuiObject } = {}
 for i, hero in Heroes.list do
 	local row = Ui.plate(list, UDim2.new(1, -10, 0, 44), UDim2.new(), true) :: TextButton
 	row.LayoutOrder = i
-	Ui.text(row, hero.name, UDim2.new(0.55, 0, 0.7, 0), UDim2.new(0, 8, 0.15, 0), Ui.GREEN)
-	local tier = Ui.text(row, TIER[hero.tier], UDim2.new(0.4, -8, 0.45, 0), UDim2.new(0.6, 0, 0.28, 0), Ui.WHITE, Enum.Font.GothamBold)
+	Ui.text(row, hero.name, UDim2.new(0.55, 0, 0.6, 0), UDim2.new(0, 16, 0.2, 0), Ui.GREEN)
+	local tier = Ui.text(row, TIER[hero.tier], UDim2.new(0.4, -16, 0.45, 0), UDim2.new(0.6, 0, 0.28, 0), Ui.WHITE, Enum.Font.BuilderSansBold)
 	tier.TextXAlignment = Enum.TextXAlignment.Right
 	row.Activated:Connect(function()
 		tryHero:FireServer(hero.id)
@@ -94,7 +92,7 @@ hitFx.OnClientEvent:Connect(function(pos: Vector3, damage: number)
 	t.Text = tostring(damage)
 	t.TextColor3 = if damage <= 3 then Color3.fromRGB(180, 180, 180) else Ui.YELLOW -- grey: armor soaked most of it
 	t.TextStrokeTransparency = 0
-	t.Font = Enum.Font.LuckiestGuy
+	t.Font = Enum.Font.BuilderSansExtraBold
 	t.TextScaled = true
 	t.Parent = billboard
 	billboard.Parent = anchor

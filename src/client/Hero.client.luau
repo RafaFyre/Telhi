@@ -1,4 +1,4 @@
--- Input (strike, ability, rally, follow), strike feedback, the HUD, and the Tutorial's step-by-step hints. Mobile gets an on-screen button per action.
+-- Input (strike, ability, rally, follow), strike feedback, the HUD. Mobile gets an on-screen button per action.
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -14,29 +14,14 @@ local player = Players.LocalPlayer
 local abilityRemote = ReplicatedStorage:WaitForChild("Ability") :: RemoteEvent
 local strike = ReplicatedStorage:WaitForChild("Strike") :: RemoteEvent
 local order = ReplicatedStorage:WaitForChild("Order") :: RemoteEvent
-local tutorialDone = ReplicatedStorage:WaitForChild("TutorialDone") :: RemoteEvent
+local controls=ReplicatedStorage:WaitForChild("StarterControl")
 local mouse = player:GetMouse()
 
 -- HUD
 local gui = Instance.new("ScreenGui")
 gui.Name = "TelhiHud"
 gui.ResetOnSpawn = false
-local function banner(y: number, color: Color3): TextLabel
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, 0, 0, 40)
-	label.Position = UDim2.new(0, 0, 0, y)
-	label.BackgroundTransparency = 0.4
-	label.BackgroundColor3 = Color3.new(0, 0, 0)
-	label.TextColor3 = color
-	label.Font = Enum.Font.GothamBold
-	label.TextScaled = true
-	label.Parent = gui
-	return label
-end
-local hint = banner(44, Color3.fromRGB(250, 210, 50))
-hint.Visible = false
 -- Battle panel, bottom centre: name tab, health bar, five ability slots. Hidden in Strategic View.
-local DARK = Color3.fromRGB(28, 28, 28)
 local SLOT, GAP, TAB, BODY = 39, 13, 20, 79 -- the mockup's proportions at 1.5x
 local hud = Instance.new("Frame")
 hud.AnchorPoint = Vector2.new(0.5, 1)
@@ -46,58 +31,39 @@ hud.BackgroundTransparency = 1
 hud.Visible = false
 hud.Parent = gui
 local tab = Instance.new("TextLabel")
-tab.Size = UDim2.new(0.86, -TAB, 0, TAB)
-tab.BackgroundColor3 = DARK
+tab.Size = UDim2.new(1, 0, 0, TAB)
+tab.BackgroundColor3 = Ui.INK
 tab.BorderSizePixel = 0
 tab.TextColor3 = Color3.new(1, 1, 1)
-tab.Font = Enum.Font.SourceSans
+tab.Font = Enum.Font.BuilderSansBold
 tab.TextSize = 19
-local slant = Instance.new("Frame") -- the tab's angled right end: a square cut on the diagonal by a hard-edged gradient
-slant.Position = UDim2.fromScale(1, 0)
-slant.Size = UDim2.new(0, TAB, 1, 0)
-slant.BackgroundColor3 = DARK
-slant.BorderSizePixel = 0
-local cut = Instance.new("UIGradient")
-cut.Rotation = -45
-cut.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(0.501, 1), NumberSequenceKeypoint.new(1, 1) })
-cut.Parent = slant
-slant.Parent = tab
 tab.TextXAlignment = Enum.TextXAlignment.Left
 local tabPad = Instance.new("UIPadding")
 tabPad.PaddingLeft = UDim.new(0, 8)
 tabPad.Parent = tab
 tab.Parent = hud
-local body = Instance.new("Frame")
-body.Position = UDim2.new(0, 0, 0, TAB)
-body.Size = UDim2.new(1, 0, 0, BODY)
-body.BackgroundColor3 = DARK
-body.BorderSizePixel = 0
-local edge = Instance.new("UIStroke")
-edge.Color = Color3.fromRGB(75, 75, 75)
-edge.Thickness = 1
-edge.Parent = body
-body.Parent = hud
+local body = Ui.plate(hud, UDim2.new(1, 0, 0, BODY), UDim2.fromOffset(0, TAB), false, 0.2)
 local barBack = Instance.new("Frame")
 barBack.Position = UDim2.new(0, 6, 0, 6)
 barBack.Size = UDim2.new(1, -12, 0, 22)
-barBack.BackgroundColor3 = Color3.fromRGB(60, 20, 20)
+barBack.BackgroundColor3 = Ui.INK
 barBack.BorderSizePixel = 0
 barBack.Parent = body
 local barFill = Instance.new("Frame")
 barFill.Size = UDim2.fromScale(1, 1)
-barFill.BackgroundColor3 = Color3.fromRGB(40, 200, 90)
+barFill.BackgroundColor3 = Color3.fromRGB(84, 150, 72)
 barFill.BorderSizePixel = 0
 barFill.Parent = barBack
 local barText = Instance.new("TextLabel")
 barText.Size = UDim2.fromScale(1, 1)
 barText.BackgroundTransparency = 1
 barText.TextColor3 = Color3.new(1, 1, 1)
-barText.Font = Enum.Font.SourceSans
+barText.Font = Enum.Font.BuilderSansBold
 barText.TextSize = 19
 barText.Parent = barBack
 -- Slot i is the hero's ability i (Heroes.luau): 1 on E or 1, 2-4 on 2-4. A slot past the hero's kit does nothing.
 -- Its background is the ability's type color (AbilityText); an empty slot is grey.
-local EMPTY_SLOT = Color3.fromRGB(80, 80, 80)
+local EMPTY_SLOT = Ui.DARK
 local slots = {}
 for i = 1, 5 do
 	local s = Instance.new("TextButton")
@@ -108,7 +74,7 @@ for i = 1, 5 do
 	s.BackgroundColor3 = EMPTY_SLOT
 	s.BorderSizePixel = 0
 	local rim = Instance.new("UIStroke")
-	rim.Color = Color3.fromRGB(80, 80, 80)
+	rim.Color = Ui.INK
 	rim.Thickness = 1
 	rim.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	rim.Parent = s
@@ -123,7 +89,7 @@ for i = 1, 5 do
 	shade.BorderSizePixel = 0
 	shade.Text = ""
 	shade.TextColor3 = Color3.new(1, 1, 1)
-	shade.Font = Enum.Font.GothamBold
+	shade.Font = Enum.Font.BuilderSansBold
 	shade.TextSize = 16
 	shade.Parent = s
 	s.Parent = body
@@ -134,76 +100,35 @@ gui.Parent = player:WaitForChild("PlayerGui")
 -- Onslaught's upgrade panel: open between Onslaught waves, one button per Config.War.upgrades entry, paid from the
 -- defenders' shared supplies. The server checks the phase and the cost.
 local upgradeRemote = ReplicatedStorage:WaitForChild("Upgrade") :: RemoteEvent
-local upgradePanel = Instance.new("Frame")
-upgradePanel.Size = UDim2.new(0, 300, 0, 0)
+local upgradePanel = Ui.plate(gui, UDim2.fromOffset(320, 0), UDim2.fromOffset(12, 96), false)
 upgradePanel.AutomaticSize = Enum.AutomaticSize.Y
-upgradePanel.Position = UDim2.new(0, 12, 0, 96)
-upgradePanel.BackgroundTransparency = 0.4
-upgradePanel.BackgroundColor3 = Color3.new(0, 0, 0)
 upgradePanel.Visible = false
+local upgradePad = Instance.new("UIPadding")
+upgradePad.PaddingLeft, upgradePad.PaddingRight = UDim.new(0, 14), UDim.new(0, 14)
+upgradePad.PaddingTop, upgradePad.PaddingBottom = UDim.new(0, 14), UDim.new(0, 14)
+upgradePad.Parent = upgradePanel
 local listLayout = Instance.new("UIListLayout")
 listLayout.Padding = UDim.new(0, 4)
 listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 listLayout.Parent = upgradePanel
-local suppliesLabel = Instance.new("TextLabel")
-suppliesLabel.Size = UDim2.new(1, 0, 0, 30)
-suppliesLabel.BackgroundTransparency = 1
-suppliesLabel.TextColor3 = Color3.fromRGB(250, 210, 50)
-suppliesLabel.Font = Enum.Font.GothamBold
-suppliesLabel.TextScaled = true
-suppliesLabel.Parent = upgradePanel
+local suppliesLabel = Ui.text(upgradePanel, "", UDim2.new(1, 0, 0, 26), UDim2.new(), Ui.YELLOW)
+suppliesLabel.TextXAlignment = Enum.TextXAlignment.Center
 for i, u in require(ReplicatedStorage.Shared.Config).War.upgrades do
-	local b = Instance.new("TextButton")
-	b.LayoutOrder = i
-	b.Size = UDim2.new(1, 0, 0, 34)
-	b.BackgroundColor3 = Color3.fromRGB(60, 90, 160)
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Font = Enum.Font.GothamBold
-	b.TextScaled = true
-	b.Text = string.format("%s  (%d)", u.label, u.cost)
-	b.Activated:Connect(function()
+	Ui.button(upgradePanel, string.format("%s  (%d)", u.label, u.cost), UDim2.new(1, 0, 0, 38), UDim2.new(), Ui.WHITE, function()
 		upgradeRemote:FireServer(u.id)
-	end)
-	b.Parent = upgradePanel
+	end).LayoutOrder = i
 end
-upgradePanel.Parent = gui
 local function updateUpgrades()
 	local mode = player:GetAttribute("Mode")
 	upgradePanel.Visible = ReplicatedStorage:GetAttribute("UpgradeOpen") == true and mode ~= nil and mode ~= "ProvingGrounds"
-	suppliesLabel.Text = string.format("Supplies: %d", ReplicatedStorage:GetAttribute("Supplies") or 0)
+	suppliesLabel.Text = string.format("SUPPLIES: %d", ReplicatedStorage:GetAttribute("Supplies") or 0)
 end
 ReplicatedStorage:GetAttributeChangedSignal("UpgradeOpen"):Connect(updateUpgrades)
 ReplicatedStorage:GetAttributeChangedSignal("Supplies"):Connect(updateUpgrades)
 player:GetAttributeChangedSignal("Mode"):Connect(updateUpgrades)
 updateUpgrades()
 
--- Tutorial: one hint per action, each cleared by doing it.
-local steps = {
-	{ action = "Strike", text = "Click, press F or tap Strike to hit the bugs in front of you" },
-	{ action = "Rally", text = "Point at a spot and press R (or tap Rally) to send your creeps there" },
-	{ action = "Follow", text = "Press Q (or tap Follow) to call your creeps back" },
-	{ action = "Ability", text = "Press E (or tap your ability) to use your hero's special move" },
-}
-local step = 0
-
-local function advance(action: string)
-	if step == 0 or steps[step].action ~= action then
-		return
-	end
-	step += 1
-	if step > #steps then
-		step = 0
-		tutorialDone:FireServer()
-		hint.Text = "Tutorial complete! Onslaught and Quick Match are unlocked. Hold the stash!"
-		task.delay(5, function()
-			hint.Visible = false
-		end)
-	else
-		hint.Text = steps[step].text
-	end
-end
-
-local ACTIONS = { "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Ability5", "Rally", "Follow" }
+local ACTIONS = { "Sprint", "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Ability5", "Rally", "Follow" }
 
 -- The old ghost-sword arc: a neon sweep in front of the hero.
 local function ghostArc(root: BasePart)
@@ -306,6 +231,7 @@ local STRIKE_COOLDOWN = require(ReplicatedStorage.Shared.Config).Hero.cooldown
 local lastSwing = 0
 local strikeQueued = false
 local function useAbility(i: number, level: number?)
+	if player:GetAttribute("DrillCamera") or player:GetAttribute("Mode")=="Tutorial" and (player:GetAttribute("DrillStage")~="duel" or player:GetAttribute("DrillHits")~=3) then return end
 	local a = Heroes.active(player).abilities[i]
 	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) then
 		return
@@ -395,12 +321,12 @@ for i, s in slots do
 		if not (a and a.levels) then -- (a charged one went when it was let go)
 			useAbility(i)
 		end
-		advance("Ability")
+
 	end)
 end
 local function showHud()
 	local mode = player:GetAttribute("Mode")
-	hud.Visible = mode ~= nil and not player:GetAttribute("Strategic") and not player:GetAttribute("Talking") -- the general's dialogue box is there (DialogueBox)
+	hud.Visible = mode ~= nil and (mode~="Tutorial" or player:GetAttribute("DrillStage")=="duel" and not player:GetAttribute("DrillCamera")) and not player:GetAttribute("Strategic") and not player:GetAttribute("Talking") -- the general's dialogue box is there (DialogueBox)
 end
 player:GetAttributeChangedSignal("Talking"):Connect(showHud)
 player:GetAttributeChangedSignal("Strategic"):Connect(showHud)
@@ -415,7 +341,6 @@ local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInp
 		held[name] = state == Enum.UserInputState.Begin
 		if state == Enum.UserInputState.Begin then
 			fn()
-			advance(name)
 		end
 		return Enum.ContextActionResult.Pass -- don't swallow clicks from the camera / UI
 	end, true, ...)
@@ -423,7 +348,7 @@ local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInp
 end
 
 local function strikeNow()
-	if player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
+	if player:GetAttribute("DrillCamera") or player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
 		return -- clicks select units in Strategic View; you can't act yet while you arrive
 	end
 	local hero = Heroes.active(player)
@@ -479,6 +404,25 @@ task.spawn(function()
 	end
 end)
 
+local function starterAction(action)
+	if player:GetAttribute("Mode")=="Tutorial" and player:GetAttribute("DrillStage")~="duel" then
+		ReplicatedStorage.Drill:FireServer(action)
+	elseif table.find(Heroes.starters,Heroes.active(player).id) then
+		controls:FireServer(action)
+	else return false end
+	return true
+end
+UserInputService.InputBegan:Connect(function(input,processed)
+	if UserInputService:GetFocusedTextBox() or player:GetAttribute("DrillCamera") or not player:GetAttribute("Mode") or player:GetAttribute("Strategic") then return end
+	if input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift then controls:FireServer("sprint",true) end
+	if processed or player:GetAttribute("Mode")=="Tutorial" then return end
+	if input.KeyCode==Enum.KeyCode.R and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then order:FireServer("rally",mouse.Hit.Position) end
+	if input.KeyCode==Enum.KeyCode.Q and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then order:FireServer("follow") end
+end)
+UserInputService.InputEnded:Connect(function(input)
+	if input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift then controls:FireServer("sprint",false) end
+end)
+player:GetAttributeChangedSignal("DrillStage"):Connect(showHud)
 local function bindAll()
 	bind("Strike", strikeNow, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
 
@@ -487,7 +431,7 @@ local function bindAll()
 	end, Enum.KeyCode.E, Enum.KeyCode.One, Enum.KeyCode.ButtonX)
 	ContextActionService:SetTitle("Ability", Heroes.active(player).ability.name)
 	-- No touch buttons for these: on mobile the slots themselves are the buttons.
-	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 }, { Enum.KeyCode.Five } } do
+	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 }, { Enum.KeyCode.Five, Enum.KeyCode.DPadUp } } do
 		ContextActionService:BindAction("Ability" .. i + 1, function(_, state)
 			if state == Enum.UserInputState.Begin then
 				press(i + 1)
@@ -502,31 +446,46 @@ local function bindAll()
 
 	-- shortcut: rallies where the mouse points (on touch: the last tap, on gamepad: screen centre); add a proper tap-to-place mode for mobile.
 	bind("Rally", function()
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or starterAction("reload") then return end
 		order:FireServer("rally", mouse.Hit.Position)
 	end, Enum.KeyCode.R, Enum.KeyCode.ButtonL2)
 
 	bind("Follow", function()
+		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or starterAction("switch") then return end
 		order:FireServer("follow")
 	end, Enum.KeyCode.Q, Enum.KeyCode.ButtonY)
+	if player:GetAttribute("Mode")=="Tutorial" or table.find(Heroes.starters,Heroes.active(player).id) then
+		ContextActionService:SetTitle("Rally","Reload")
+		ContextActionService:SetTitle("Follow","Switch")
+		ContextActionService:BindAction("Sprint",function(_,state)
+			controls:FireServer("sprint",state==Enum.UserInputState.Begin)
+			return Enum.ContextActionResult.Pass
+		end,true,Enum.KeyCode.ButtonL3)
+		ContextActionService:SetTitle("Sprint","Sprint")
+	end
 end
 
 -- Controls are bound only while playing a mode, not while the main menu is up.
 local function onMode()
 	local mode = player:GetAttribute("Mode")
-	if mode then
+	if mode and not player:GetAttribute("DrillCamera") then
 		bindAll()
 	else
+		charging=nil
+		strikeQueued=false
+		lastSwing=-math.huge
 		for _, name in ACTIONS do
 			ContextActionService:UnbindAction(name)
 			held[name] = nil -- a release while unbound never arrives
 		end
 	end
 	showHud()
-	step = if mode == "Tutorial" then 1 else 0
-	hint.Visible = step > 0
-	if step > 0 then
-		hint.Text = steps[1].text
-	end
+	table.clear(readyAt)
 end
 player:GetAttributeChangedSignal("Mode"):Connect(onMode)
+player:GetAttributeChangedSignal("DrillCamera"):Connect(function()
+	if player:GetAttribute("Mode")=="Tutorial" then onMode() end
+end)
 onMode()
+
+require(script.Parent.DefenseHud)(hud)

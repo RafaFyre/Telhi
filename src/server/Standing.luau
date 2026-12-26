@@ -22,7 +22,8 @@ end
 
 local Standing = {}
 
--- plr -> { slot, slots, loaded, unsaved }. loaded = false after a failed load: never save over data we couldn't read.
+-- Never write a profile after a failed load. Each change advances its revision.
+local shuttingDown = false
 local profiles: { [Player]: any } = {}
 
 local function current(plr: Player)
@@ -45,14 +46,49 @@ local function sync(plr: Player)
 	end
 end
 
-local function save(plr: Player)
-	local p = profiles[plr]
-	if store and p and p.loaded then
-		p.unsaved = nil
-		local ok, err = pcall(store.SetAsync, store, "f_" .. plr.UserId, { slot = p.slot, slots = p.slots })
+local SAVE_AFTER = 2
+
+local function writePending(plr: Player, p)
+	if p.saving or p.saved == p.revision then
+		return
+	end
+	p.saving = true
+	p.timer = nil -- invalidate any earlier delayed callback
+	while p.saved ~= p.revision do
+		local revision = p.revision
+		local ok, err = pcall(store.SetAsync, store, require(script.Parent.SaveKey)("f_", plr.UserId), { slot = p.slot, slots = p.slots })
 		if not ok then
 			warn("Telhi: couldn't save " .. plr.Name .. "'s factions: " .. tostring(err))
+			break
 		end
+		p.saved = revision -- changes made while SetAsync yielded still need a write
+	end
+	p.saving = false
+end
+
+local function schedule(plr: Player, p, seconds: number)
+	if p.timer or p.saving then
+		return
+	end
+	local token = {}
+	p.timer = token
+	task.delay(seconds, function()
+		if profiles[plr] == p and p.timer == token then
+			writePending(plr, p)
+		end
+	end)
+end
+
+local function save(plr: Player, delayed: boolean?)
+	local p = profiles[plr]
+	if not store or not p or not p.loaded then
+		return
+	end
+	p.revision += 1
+	if delayed then
+		schedule(plr, p, SAVE_AFTER)
+	else
+		writePending(plr, p)
 	end
 end
 
@@ -79,19 +115,19 @@ end
 function Standing.load(plr: Player)
 	local saved, ok = nil, true
 	if store then
-		ok, saved = pcall(store.GetAsync, store, "f_" .. plr.UserId)
+		ok, saved = pcall(store.GetAsync, store, require(script.Parent.SaveKey)("f_", plr.UserId))
 		if not ok then
 			warn("Telhi: couldn't load " .. plr.Name .. "'s factions: " .. tostring(saved))
 		end
 	end
-	local p = { slot = 1, slots = {}, loaded = ok }
+	local p = { slot = 1, slots = {}, loaded = ok, revision = 0, saved = 0 }
 	for i = 1, Factions.SAVES do
 		p.slots[i] = clean(typeof(saved) == "table" and typeof(saved.slots) == "table" and saved.slots[i])
 	end
 	if typeof(saved) == "table" and typeof(saved.slot) == "number" and p.slots[saved.slot] then
 		p.slot = saved.slot
 	end
-	if plr.Parent then
+	if plr.Parent and not shuttingDown then
 		profiles[plr] = p
 		sync(plr)
 	end
@@ -106,26 +142,35 @@ function Standing.commit(plr: Player)
 end
 
 -- The same for changes that come in bursts (equipping creeps, picks on the world map): shown at once, saved together SAVE_AFTER seconds later.
-local SAVE_AFTER = 2
 function Standing.commitSoon(plr: Player)
 	sync(plr)
-	local p = profiles[plr]
-	if not p.unsaved then
-		p.unsaved = true
-		task.delay(SAVE_AFTER, function()
-			if profiles[plr] == p and p.unsaved then
-				save(plr)
-			end
-		end)
-	end
+	save(plr, true)
 end
 
--- Saves now what commitSoon is still holding, so the server plr is off to doesn't load the old save. Yields.
-function Standing.flush(plr: Player)
-	if profiles[plr] and profiles[plr].unsaved then
-		save(plr)
+-- Wait for an existing writer before deciding whether another attempt is needed.
+function Standing.flush(plr: Player): boolean
+	local p = profiles[plr]
+	if not p or not p.loaded or not store then
+		return false
 	end
+	while p.saving do
+		task.wait()
+	end
+	writePending(plr, p)
+	return p.saved == p.revision
 end
+
+-- Retry failed writes even if no more changes arrive.
+task.spawn(function()
+	while true do
+		task.wait(30)
+		for plr, p in profiles do
+			if p.saved ~= p.revision and not p.timer and not p.saving then
+				task.spawn(writePending, plr, p)
+			end
+		end
+	end
+end)
 
 -- A mission of this kind (Config.Missions) done on this server: it counts toward hiring for everyone in the battle.
 local BATTLE = { Onslaught = true, QuickMatch = true }
@@ -139,9 +184,9 @@ function Standing.mission(kind: string)
 	end
 end
 
--- May plr fight at this POI? A faction's home is members only.
+-- All factions may fight at every POI.
 function Standing.canEnter(plr: Player, poi): boolean
-	return not poi.faction or plr:GetAttribute("Faction") == poi.faction
+	return true
 end
 
 -- A battle won on this server: it counts as battle experience (Progress), and everyone fighting it aids the faction whose home this city is, if any.
@@ -181,9 +226,28 @@ cmd.OnServerEvent:Connect(function(plr, action, arg)
 	save(plr)
 end)
 
-Players.PlayerRemoving:Connect(function(plr)
-	Standing.flush(plr)
+local function finish(plr: Player)
+	local p = profiles[plr]
+	if not p or p.closing then
+		return
+	end
+	p.closing = true
+	if p.saved ~= p.revision and not Standing.flush(plr) then
+		task.wait(1)
+		Standing.flush(plr)
+	end
 	profiles[plr] = nil
+end
+
+Players.PlayerRemoving:Connect(finish)
+game:BindToClose(function()
+	shuttingDown = true
+	for plr in profiles do
+		task.spawn(finish, plr)
+	end
+	while next(profiles) do
+		task.wait()
+	end
 end)
 
 -- "/standing ant 60" sets your standing with a faction (Studio, or the game's creator live, like /coin): city servers,

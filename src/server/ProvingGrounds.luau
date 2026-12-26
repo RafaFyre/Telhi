@@ -38,7 +38,7 @@ local function label(bug, text: string)
 	t.Text = text
 	t.TextColor3 = Color3.new(1, 1, 1)
 	t.TextStrokeTransparency = 0
-	t.Font = Enum.Font.GothamBold
+	t.Font = Enum.Font.BuilderSansBold
 	t.TextScaled = true
 	t.Parent = gui
 	-- Bugs have no part in workspace (clients draw them), so the label hangs on an invisible post at the dummy's spot.
@@ -107,7 +107,7 @@ tryHero.OnServerEvent:Connect(function(plr, id)
 	plr:SetAttribute("TrialHero", id)
 	local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health > 0 then
-		HeroBody.dress(plr.Character :: Model, Heroes.byId[id])
+		HeroBody.dress(plr.Character :: Model, Heroes.active(plr)) -- with the weapon it has switched to
 	end
 end)
 

@@ -14,7 +14,7 @@ local remote = require(script.Parent.Remote)("Arrival")
 local Arrival = {}
 
 -- Players' turtles stop beside the delivery turtles' spot, each in the next of these, so they don't stand in each other.
-local FIRST, APART, SPOTS = 260, 120, 10 -- studs from the middle to the nearest, between two on a side, and how many
+local FIRST, APART, SPOTS = 260, 155, 10 -- studs from the middle to the nearest, between two on a side, and how many
 local nextSpot = 0
 
 -- A client says once that it's ready to show an arrival; until then its hero waits where it spawned.
@@ -66,10 +66,15 @@ local function wayToStash(from: Vector3): { Vector3 }
 end
 
 -- troops: who comes down the ramp after the player, as Turtles.send takes them.
-function Arrival.start(plr: Player, hum: Humanoid, troops: { any })
+function Arrival.start(plr: Player, hum: Humanoid, troops: { any }, destination: Vector3?)
 	local k = nextSpot
 	nextSpot = (nextSpot + 1) % SPOTS
 	local stop = Turtles.stop() + Vector3.new((if k % 2 == 0 then 1 else -1) * (FIRST + k // 2 * APART), 0, 0)
+	if destination then
+		stop = Vector3.new(destination.X + (k%3-1)*130,0,stop.Z)
+		Turtles.reassign(plr,destination)
+		for _,e in troops do e.destination=destination end
+	end
 	local _, foot = Shared.ramp(stop)
 	local shield = Instance.new("ForceField") -- stops TakeDamage, so nothing hurts you while you can't act
 	shield.Visible = false
@@ -79,7 +84,8 @@ function Arrival.start(plr: Player, hum: Humanoid, troops: { any })
 		shield:Destroy()
 		hum:SetAttribute("Arriving", nil)
 	end)
-	remote:FireClient(plr, stop, workspace:GetServerTimeNow() + Shared.LEAD, wayToStash(foot))
+	local path = if destination then {Vector3.new(foot.X,0,foot.Z),destination} else wayToStash(foot)
+	remote:FireClient(plr, stop, workspace:GetServerTimeNow() + Shared.LEAD, path)
 	task.spawn(Turtles.send, stop, troops, Shared.LEAD)
 end
 

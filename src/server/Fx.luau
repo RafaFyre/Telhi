@@ -23,6 +23,12 @@ end
 local FAR = 800
 Fx.focusOf = {} :: { [Player]: Vector3 }
 local Players = game:GetService("Players")
+local out={}
+local function near(p,fx,fz)
+	if typeof(p)~="Vector3" then return false end
+	local dx,dz=p.X-fx,p.Z-fz
+	return dx*dx+dz*dz<=FAR*FAR
+end
 RunService.Heartbeat:Connect(function()
 	if #queue == 0 then
 		return
@@ -34,16 +40,9 @@ RunService.Heartbeat:Connect(function()
 			continue
 		end
 		local fx, fz = f.X, f.Z
-		local function near(p): boolean
-			if typeof(p) ~= "Vector3" then
-				return false
-			end
-			local dx, dz = p.X - fx, p.Z - fz
-			return dx * dx + dz * dz <= FAR * FAR
-		end
-		local out = {}
+		table.clear(out)
 		for _, e in queue do
-			if e[1] == "crater" or near(e[2]) or near(e[3]) then
+			if e[1] == "crater" or near(e[2],fx,fz) or near(e[3],fx,fz) then
 				out[#out + 1] = e
 			end
 		end
@@ -51,7 +50,8 @@ RunService.Heartbeat:Connect(function()
 			batch:FireClient(plr, out)
 		end
 	end
-	queue = {}
+	table.clear(out)
+	table.clear(queue)
 end)
 
 -- Burst of bits where a bug died.
@@ -59,10 +59,16 @@ function Fx.puff(pos: Vector3, color: Color3)
 	send("puff", pos, color)
 end
 
--- Shot from a ranged bug: a bolt that flies to the target at `speed` studs a second, trailing a streak. Bugs.fire
--- lands the hit when it arrives (by its own timer; this is only the look of it).
+-- Early impacts cancel the matching client tween through the normal FX batch.
+local tracerId=0
 function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number)
-	send("tracer", from, to, color, speed)
+	tracerId+=1
+	send("tracer", from, to, color, speed,tracerId)
+	return tracerId
+end
+
+function Fx.stopTracer(point,id)
+	send("stopTracer",point,id)
 end
 
 -- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes.

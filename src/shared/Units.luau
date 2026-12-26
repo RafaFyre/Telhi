@@ -53,7 +53,7 @@ Units.list = {
 		weapons = { right = "Rifle" },
 		keywords = { "Insect", "Small", "Gunner" },
 		minWave = 3, weight = 3, rise = 0.5, ally = true,
-		hp = 16, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1, shellSpeed = 120, damage = 5, ap = 2, range = 26, aggro = 32, attackCooldown = 1.8,
+		hp = 16, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1, shellSpeed = 70, damage = 5, ap = 2, range = 26, aggro = 32, attackCooldown = 1.8,
 	},
 	{
 		name = "Hungry Bug",
@@ -78,13 +78,13 @@ Units.list = {
 		hp = 200, light = 2, heavy = 5, speed = 8, mass = 8, heft = 10, damage = 20, ap = 3, range = 5, aggro = 20, attackCooldown = 2,
 	},
 	{
-		-- Ranged: stops at range and shoots (a tracer, hit instantly).
+		-- Ranged: stops at range and shoots (a swept projectile).
 		name = "Flea Gunner",
 		model = "Flea",
 		weapons = { right = "Gun" },
 		keywords = { "Insect", "Small", "Gunner" },
 		minWave = 4, weight = 3, rise = 0.6, ally = true,
-		hp = 18, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1.5, shellSpeed = 100, damage = 3, ap = 1, range = 22, aggro = 30, attackCooldown = 1.5,
+		hp = 18, light = 0, heavy = 0, speed = 12, mass = 1, shell = 1.5, shellSpeed = 65, damage = 3, ap = 1, range = 22, aggro = 30, attackCooldown = 1.5,
 	},
 	{
 		-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
@@ -103,7 +103,7 @@ Units.list = {
 		weapons = { right = "Gun" },
 		keywords = { "Insect", "Medium", "Gunner", "Ant" },
 		minWave = math.huge, weight = 0,
-		hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
+		hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 70, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
 	},
 	{
 		-- The Ant Warrior with a big war flag (tools/build-ant.py -- bearer), one for every 200 of the ants' troops (Sides.luau).
@@ -205,7 +205,7 @@ Units.list = {
 		weapons = { right = "Gun" },
 		keywords = { "Mammal", "Medium", "Gunner" },
 		minWave = math.huge, weight = 0,
-		hp = 30, light = 2, heavy = 0, speed = 12, mass = 2, shell = 2, shellSpeed = 160, damage = 8, ap = 3, range = 28, aggro = 32, attackCooldown = 1.2,
+		hp = 30, light = 2, heavy = 0, speed = 12, mass = 2, shell = 2, shellSpeed = 90, damage = 8, ap = 3, range = 28, aggro = 32, attackCooldown = 1.2,
 	},
 	{
 		-- The Republic's melee (Sides.luau), so its army has a front rank.
@@ -216,6 +216,24 @@ Units.list = {
 		minWave = math.huge, weight = 0,
 		hp = 38, light = 2, heavy = 0, speed = 12, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1.1,
 	},
+	{
+		-- Rafa's sculpted mouse (tools/build-axe-mouse.py). Stats are placeholders, and no army fields him yet: he's in the Proving Grounds.
+		name = "Axe Mouse",
+		model = "Axe Mouse",
+		weapons = { right = "Axe", left = "Round Shield" },
+		keywords = { "Mammal", "Medium", "Armored" },
+		minWave = math.huge, weight = 0,
+		hp = 60, light = 3, heavy = 0, speed = 10, mass = 3, heft = 5, damage = 12, ap = 2, range = 4, aggro = 25, attackCooldown = 1.3,
+	},
+	{
+		-- The baked mouse, fat (tools/sculpt-mouse-axeman.py, tools/axe-rat.py). Stats are placeholders, and no army fields him yet: he's in the Proving Grounds.
+		name = "Axe Rat",
+		model = "Axe Rat",
+		weapons = { right = "Great Axe", left = "Quartered Shield" },
+		keywords = { "Mammal", "Medium", "Armored" },
+		minWave = math.huge, weight = 0,
+		hp = 75, light = 3, heavy = 0, speed = 9, mass = 4, heft = 6, damage = 15, ap = 2, range = 4, aggro = 25, attackCooldown = 1.6,
+	},
 	-- Escorts (Heroes.luau passives), never in a wave: they keep spawning at their hero.
 	{
 		name = "Ant Major",
@@ -223,7 +241,7 @@ Units.list = {
 		weapons = { right = "Heavy MG" },
 		keywords = { "Insect", "Large", "Armored", "Ant", "Gunner", "Shocktroop" },
 		minWave = math.huge, weight = 0,
-		hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, shell = 3, shellSpeed = 180, damage = 6, ap = 2, range = 30, aggro = 32, attackCooldown = 0.4,
+		hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, shell = 3, shellSpeed = 110, damage = 6, ap = 2, range = 30, aggro = 32, attackCooldown = 0.4,
 	},
 	{
 		name = "Bee Guard",
@@ -249,7 +267,7 @@ Units.list = {
 		weapons = { right = "Gun" },
 		keywords = { "Insect", "Medium", "Bee", "Flyer", "Gunner" },
 		minWave = math.huge, weight = 0,
-		hp = 22, light = 0, heavy = 0, speed = 14, mass = 1.5, shell = 1.5, shellSpeed = 120, damage = 6, ap = 2, range = 26, aggro = 32, attackCooldown = 1.6,
+		hp = 22, light = 0, heavy = 0, speed = 14, mass = 1.5, shell = 1.5, shellSpeed = 70, damage = 6, ap = 2, range = 26, aggro = 32, attackCooldown = 1.6,
 	},
 	{
 		name = "Bee Shielder",
@@ -319,7 +337,7 @@ Units.list = {
 		weapons = { right = "Heavy MG" },
 		keywords = { "Insect", "Large", "Bee", "Flyer", "Gunner", "Shocktroop" },
 		minWave = math.huge, weight = 0,
-		hp = 100, light = 2, heavy = 1, speed = 12, mass = 6, shell = 4, shellSpeed = 150, color = Color3.fromRGB(255, 120, 30),
+		hp = 100, light = 2, heavy = 1, speed = 12, mass = 6, shell = 4, shellSpeed = 55, color = Color3.fromRGB(255, 120, 30),
 		damage = 30, ap = 6, range = 16, aggro = 30, attackCooldown = 1.5,
 	},
 	-- Their engineers and heroes, in place of the Engineer Flea and the Enemy Hero (Sides.luau).

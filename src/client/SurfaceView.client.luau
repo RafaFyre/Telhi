@@ -15,16 +15,80 @@ while map:GetAttribute("SurfaceSum") == nil do
 	map:GetAttributeChangedSignal("SurfaceSum"):Wait()
 end
 local remote = ReplicatedStorage:WaitForChild("Surfaces") :: RemoteEvent
-local t0 = os.clock()
+local generation, latest, loading = 0,nil,false
+-- A bounded, terrain-only height cache for the last few studs of relief
+-- between Cinderveil's shared samples. All nearby units share the same cells.
+local detailStep
+local function refineGround(g)
+	if detailStep then detailStep:Disconnect(); detailStep=nil end
+	if not g or map:GetAttribute("DistrictId")~="cinderveil" then return end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = {workspace.Terrain}
+	local budget,eyeX,eyeZ = 0,0,0
+	local cache,keys,slot = {},{},0
+	detailStep = RunService.PreRender:Connect(function()
+		local camera = workspace.CurrentCamera
+		if not camera then return end
+		local p = camera.CFrame.Position
+		eyeX,eyeZ = p.X-g.x0,p.Z-g.z0
+		budget = if p.Y-g.cf.Y<240 then 96 else 0
+	end)
+	local function sample(i,j)
+		local key = j*8192+i
+		local y = cache[key]
+		if y or budget<=0 then return y end
+		budget -= 1
+		local hit = workspace:Raycast(Vector3.new(g.x0+i*4,g.cf.Y+80,g.z0+j*4),Vector3.new(0,-112,0),params)
+		if not hit then return nil end
+		slot = slot%16384+1
+		if keys[slot] then cache[keys[slot]]=nil end
+		keys[slot]=key
+		y=hit.Position.Y-g.cf.Y
+		cache[key]=y
+		return y
+	end
+	g.detail = function(u,v)
+		if math.abs(u-eyeX)>144 or math.abs(v-eyeZ)>144 then return nil end
+		local i,j=u//4,v//4
+		local a,b=sample(i,j),sample(i+1,j)
+		local c,d=sample(i,j+1),sample(i+1,j+1)
+		if not (a and b and c and d) then return nil end
+		local x,z=u/4-i,v/4-j
+		return (a+(b-a)*x)*(1-z)+(c+(d-c)*x)*z
+	end
+end
+local function refresh(packed, heights, edges, revision)
+	if revision and latest and revision<=latest then return end
+	latest=revision
+	generation+=1
+	loading=true
+	local token=generation
+	local deadline=os.clock()+0.006
+	local function cancelled() return token~=generation end
+	local function checkpoint()
+		if os.clock()>=deadline then
+			task.wait()
+			deadline=os.clock()+0.006
+		end
+	end
+	local n, links, ms = Surfaces.fromPacked(packed, heights,{replay=edges,checkpoint=checkpoint,cancelled=cancelled})
+	if cancelled() then return end
+	loading=false
+	local same = Surfaces.sum() == map:GetAttribute("SurfaceSum")
+	refineGround(Surfaces.list[1])
+	Blueprints.reset()
+	Blueprints.apply(map:GetAttribute("Built") or "")
+	if revision and not cancelled() then remote:FireServer(revision) end
+	local say = if same then print else warn
+	say(("Telhi: client made %d surfaces, %d links, %.0f ms"):format(n, links, ms))
+end
+remote.OnClientEvent:Connect(refresh)
+map:GetAttributeChangedSignal("SurfaceRevision"):Connect(function() remote:FireServer() end)
 remote:FireServer()
-local packed, heights = remote.OnClientEvent:Wait()
-local wait = (os.clock() - t0) * 1000
-local n, links, ms = Surfaces.fromPacked(packed, heights)
-local same = Surfaces.sum() == map:GetAttribute("SurfaceSum")
-local say = if same then print else warn
-say(("Telhi: client made %d surfaces, %d links, %.0f ms (boxes came in %.0f ms): %s the server's"):format(n, links, ms, wait, if same then "same as" else "NOT the same as"))
 -- What players have built, now and as it changes (Structures.luau).
 local function structures()
+	if loading then return end
 	Blueprints.apply(map:GetAttribute("Built") or "")
 end
 map:GetAttributeChangedSignal("Built"):Connect(structures)

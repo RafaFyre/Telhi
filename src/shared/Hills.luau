@@ -19,6 +19,29 @@ local SLAB, SLAB_COLOR, SLAB_OUT = Enum.Material.Limestone, Color3.fromRGB(158, 
 local WORN, WORN_COLOR, WORN_OUT, RAGGED = Enum.Material.Mud, Color3.fromRGB(150, 120, 86), 12, 5
 local ROAD_OUT = 1 -- studs a road is widened each side, so the thinnest still joins up from voxel to voxel
 
+-- The grand field uses the same half-stud encoding as Glasshollow. At 32 studs
+-- per sample its 481 x 401 grid fits in one replicated Hills value.
+function Hills.cinderveil(width: number, depth: number): string
+	local cell = 32
+	local nx, nz = width / cell + 1, depth / cell + 1
+	assert(nx%1 == 0 and nz%1 == 0)
+	local data = buffer.create(nx*nz)
+	for j=0,nz-1 do
+		local z = j*cell-depth/2
+		for i=0,nx-1 do
+			local x = i*cell-width/2
+			local broad = math.noise(x/510,z/510,4.7)
+			local rolls = math.noise(x/172,z/172,13.3)
+			local detail = math.noise(x/85,z/85,8.2)
+			local ridge = math.max(0,1-math.abs(math.abs(x)-width/5+90*broad)/360)
+			local edge = math.clamp(math.min(width/2-math.abs(x),depth/2-math.abs(z))/320,0,1)
+			local y = (19+22*broad+12*rolls+3*detail+13*ridge*ridge)*edge
+			buffer.writeu8(data,j*nx+i,BYTE+math.clamp(math.round(y*2),0,90))
+		end
+	end
+	return `{cell} {nx} {nz} ` .. buffer.tostring(data)
+end
+
 -- The hills' height at world (x, z), in world studs. top: the middle of the Ground's top.
 function Hills.read(text: string, top: Vector3): (number, number) -> number
 	local cell, nu, nv, at = text:match("^(%d+) (%d+) (%d+) ()")
@@ -91,23 +114,65 @@ local function cover(map: Instance, x0: number, x1: number, z0: number, z1: numb
 	return at, colors
 end
 
+-- Grand fields are too large to repaint every voxel. Conform the shared height
+-- grid to the finished Terrain once, before publishing it to Nav and Surfaces.
+function Hills.fitTerrain(text, top, probe, checkpoint)
+	local cell, nx, nz, start = text:match("^(%d+) (%d+) (%d+) ()")
+	cell,nx,nz = tonumber(cell),tonumber(nx),tonumber(nz)
+	local data = buffer.fromstring(text:sub(start))
+	local sum, worst, count = 0,0,0
+	local missing = {}
+	local function fit(index)
+		local x = (index%nx-(nx-1)/2)*cell
+		local z = (index//nx-(nz-1)/2)*cell
+		-- The outside edge of the last voxel can be empty.
+		local hit = probe(top.X+math.clamp(x, -(nx-1)*cell/2+2,(nx-1)*cell/2-2),
+			top.Z+math.clamp(z, -(nz-1)*cell/2+2,(nz-1)*cell/2-2))
+		if not hit then return false end
+		local y = hit-top.Y
+		local offset = y-(buffer.readu8(data,index)-BYTE)/2
+		sum += offset
+		count += 1
+		worst = math.max(worst,math.abs(offset))
+		buffer.writeu8(data,index,math.clamp(BYTE+math.round(y*2),32,126))
+		return true
+	end
+	for index=0,nx*nz-1 do
+		if not fit(index) then table.insert(missing,index) end
+		if index%512==511 then checkpoint() end
+	end
+	if #missing>0 then
+		checkpoint(true)
+		for i,index in missing do
+			fit(index)
+			if i%512==0 then checkpoint() end
+		end
+	end
+	return text:sub(1,start-1)..buffer.tostring(data),sum/math.max(1,count),worst,nx*nz-count
+end
+
 -- Paints a map's hills as Terrain, in its Ground's material and colour with its roads and the ground round its homes
 -- drawn in (cover), in place of any there. Returns how far over
 -- the hills its surface came out, in studs: on average, and the worst; and how many of the columns it checked couldn't be
 -- measured. Yields.
-function Hills.paint(map: Instance): (number, number, number)
+function Hills.paint(map: Instance, grand: boolean?): (number, number, number)
 	local height, ground = Hills.of(map), map:FindFirstChild("Ground") :: BasePart
 	assert(height, "Hills: the map has none")
 	local terrain = workspace.Terrain
 	terrain:SetMaterialColor(ground.Material, ground.Color)
 	local low, high = ground.Position - ground.Size / 2, ground.Position + ground.Size / 2
+	if grand then
+		local half = Vector3.new(map:GetAttribute("BattleWidth"),0,map:GetAttribute("BattleDepth"))/2
+		low, high = ground.Position-half,ground.Position+half
+	end
 	local x0, x1, z0, z1 = math.round(low.X / RES), math.round(high.X / RES), math.round(low.Z / RES), math.round(high.Z / RES)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { terrain }
 	local nz0 = z1 - z0
 	local columns = (x1 - x0) * nz0
-	local covered, colors = cover(map, x0, x1, z0, z1)
+	local covered, colors = {}, {}
+	if not grand then covered, colors = cover(map, x0, x1, z0, z1) end
 	for m, color in colors do
 		terrain:SetMaterialColor(m, color)
 	end
@@ -157,9 +222,12 @@ function Hills.paint(map: Instance): (number, number, number)
 	end
 	-- Roblox doesn't draw the surface just where a voxel's fill says, which buried whatever stands on the hills: so paint
 	-- them, measure how far over it came out in each column, and paint again that much lower.
-	local over = table.create(columns, 0)
-	for pass = 1, PASSES do
-		clear()
+	-- Avoid allocating a second field of 12 million corrections or measuring
+	-- every voxel by ray for the grand field. Yield between batches of tiles.
+	local over = if grand then {} else table.create(columns, 0)
+	local deadline = os.clock()+0.008
+	for pass = 1, (if grand then 1 else PASSES) do
+		if grand then terrain:Clear() else clear() end
 		for cx = x0, x1 - 1, CHUNK do
 			for cz = z0, z1 - 1, CHUNK do
 				local nx, nz = math.min(CHUNK, x1 - cx), math.min(CHUNK, z1 - cz)
@@ -167,7 +235,8 @@ function Hills.paint(map: Instance): (number, number, number)
 				for i = 1, nx do
 					local row = table.create(nz, 0)
 					for k = 1, nz do
-						local y = height((cx + i - 0.5) * RES, (cz + k - 0.5) * RES) - over[(cx + i - 1 - x0) * nz0 + cz + k - z0]
+						local correction = if grand then 0 else over[(cx + i - 1 - x0) * nz0 + cz + k - z0]
+						local y = height((cx + i - 0.5) * RES, (cz + k - 0.5) * RES) - correction
 						row[k], lo, hi = y, math.min(lo, y), math.max(hi, y)
 					end
 					tops[i] = row
@@ -190,7 +259,28 @@ function Hills.paint(map: Instance): (number, number, number)
 					material[i], filled[i] = ms, fs
 				end
 				terrain:WriteVoxels(Region3.new(Vector3.new(cx, y0, cz) * RES, Vector3.new(cx + nx, y0 + ny, cz + nz) * RES), RES, material, filled)
+				if grand and os.clock() >= deadline then
+					task.wait()
+					deadline = os.clock()+0.008
+				end
 			end
+		end
+		if grand then
+			task.wait()
+			local grid = map:FindFirstChild("Hills") :: StringValue
+			local top = ground.Position+Vector3.yAxis*(ground.Size.Y/2)
+			local fitted,mean,worst,missed = Hills.fitTerrain(grid.Value,top,function(x,z)
+				local hit = workspace:Raycast(Vector3.new(x,top.Y+80,z),Vector3.new(0,-112,0),params)
+				return hit and hit.Position.Y
+			end,function(force)
+				if force or os.clock()>=deadline then
+					task.wait()
+					deadline=os.clock()+0.008
+				end
+			end)
+			grid.Value = fitted
+			if missed>0 then warn("Cinderveil: missing terrain samples",missed) end
+			return mean,worst,missed
 		end
 		if pass < PASSES then
 			measure(1, function(k, d)

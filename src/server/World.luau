@@ -12,6 +12,19 @@ local Remote = require(script.Parent.Remote)
 local Routes = require(script.Parent.Routes)
 
 local World = {}
+local surfaceRemote = Remote("Surfaces")
+local packed, heights, edges, published
+surfaceRemote.OnServerEvent:Connect(function(plr, revision)
+	if revision ~= nil then
+		if revision == published then plr:SetAttribute("LoadedSurface", revision) end
+		return
+	end
+	if packed then surfaceRemote:FireClient(plr, packed, heights,edges,published) end
+end)
+
+function World.readyFor(plr)
+	return published ~= nil and not World.loading and plr:GetAttribute("LoadedSurface") == published
+end
 
 -- Each ClumpNode part under root (placed with the Clump Tool plugin) becomes a random saved clump (or rock, flower, grass) of its Type attribute,
 -- from Models/Clumps (the saved file) and ServerStorage.Clumps (saved in this place, not yet in a file), at a random
@@ -168,20 +181,20 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	map.Parent = workspace
 	World.fillClumpNodes(workspace) -- loose ones, outside the map
 	local stash = map:FindFirstChild("FoodStash") :: BasePart?
-	Nav.fromMap(map, stash and stash.Position) -- after the clumps are in: they're the walls
-	-- Surfaces are made from the packed boxes here too, so the server and clients start from the same numbers.
-	local packed = Surfaces.pack(map)
-	local hills = map:FindFirstChild("Hills") :: StringValue?
-	local n, links, ms = Surfaces.fromPacked(packed, hills and hills.Value)
-	print(("Telhi: %d surfaces, %d links, %.0f ms, from %d boxes (%d KB)"):format(n, links, ms, buffer.readu32(packed, 1), buffer.len(packed) // 1024))
-	-- A client asks once it sees SurfaceSum, makes the same surfaces and checks they match (SurfaceView.client.luau).
-	local remote = Remote("Surfaces")
-	remote.OnServerEvent:Connect(function(plr)
-		remote:FireClient(plr, packed, if hills then hills.Value else Surfaces.list[1] and Surfaces.list[1].heights)
-	end)
-	map:SetAttribute("SurfaceSum", Surfaces.sum())
-	local portals, routeMs = Routes.build() -- after Nav (its stash field) and the surfaces
-	print(("Telhi: %d portals costed to the stash, %.0f ms"):format(portals, routeMs))
+	-- Maps without a saved fortress still have a defensible base, four separated wall sections with open gates.
+	local fortress=false
+	for _,m in map:GetChildren() do if m:IsA("Model") and m.Name:match("^Fortress") then fortress=true end end
+	if stash and not fortress then
+		local m=Instance.new("Model");m.Name="FortressBase"
+		for i=1,4 do
+			local a=(i-1)*math.pi/2
+			local p=Instance.new("Part");p.Name="Wall";p.Anchored=true;p.Size=Vector3.new(34,10,5)
+			p.CFrame=CFrame.new(stash.Position.X,5,stash.Position.Z)*CFrame.Angles(0,a,0)*CFrame.new(0,0,36)
+			p.Material=Enum.Material.Slate;p.Color=Color3.fromRGB(125,122,118);p.Parent=m
+		end
+		m.Parent=map
+	end
+	World.refresh(map, stash)
 
 	local atmosphere = Instance.new("Atmosphere")
 	atmosphere.Density = 0.35
@@ -191,6 +204,189 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	Lighting.ClockTime = 16.5
 
 	return assert(map:FindFirstChild("FoodStash"), "the map needs a part named FoodStash") :: BasePart
+end
+
+-- Keep the same Map instance (the battle map, spawn and client map scripts hold references to it).
+function World.refresh(map, stash, stagger)
+	Nav.fromMap(map, if stagger then nil else stash and stash.Position)
+	local nextPacked = Surfaces.pack(map)
+	local hills = map:FindFirstChild("Hills")
+	local work = {record=true}
+	World.loading = work
+	work.cancelled = function() return World.loading ~= work end
+	if stagger then
+		local deadline=os.clock()+0.008
+		work.checkpoint=function()
+			if os.clock()>=deadline then
+				task.wait()
+				deadline=os.clock()+0.008
+			end
+		end
+	end
+	local n, links, ms = Surfaces.fromPacked(nextPacked, hills and hills.Value,work)
+	if work.cancelled() then return end
+	World.loading = nil
+	packed,edges=nextPacked,work.packed
+	heights = if hills then hills.Value else Surfaces.list[1] and Surfaces.list[1].heights
+	Routes.build()
+	map:SetAttribute("SurfaceSum", Surfaces.sum())
+	published=(map:GetAttribute("SurfaceRevision") or 0)+1
+	map:SetAttribute("SurfaceRevision", published)
+	print(("Telhi: %d surfaces, %d links, %.0f ms"):format(n, links, ms))
+end
+
+local buildDistrict = require(script.Parent.District)
+local siegeScenery = {}
+local displaced = {}
+local originalFloor
+local function prepareField(enabled: boolean, grand: boolean?, district: string?)
+	local map = workspace:FindFirstChild("Map")
+	local ground = map and map:FindFirstChild("Ground")
+	if not ground or not ground:IsA("BasePart") then return end
+	local extension = map:FindFirstChild("ClashGround")
+	local width = if grand then Config.Clash.grand.width else ground.Size.X * (if enabled then Config.Clash.widthMultiplier else 1)
+	local depth = if grand then Config.Clash.grand.depth else ground.Size.Z
+	if not World.loading and map:GetAttribute("DistrictId") == district and enabled == (extension ~= nil) and (not enabled or map:GetAttribute("BattleWidth") == width) then return end
+	World.loading = {}
+	if map:FindFirstChild("District") then buildDistrict(map,nil,width,depth) end
+	if extension then extension:Destroy() end
+	for _,obj in displaced do obj.Parent=map end
+	table.clear(displaced)
+	if originalFloor then
+		if originalFloor.pad then originalFloor.pad.CFrame = originalFloor.padFrame end
+		originalFloor.generated:Destroy()
+		ground.Transparency,ground.CanCollide,ground.CanQuery = originalFloor.alpha,originalFloor.solid,originalFloor.query
+		workspace.Terrain:SetMaterialColor(Enum.Material.Basalt,originalFloor.basalt)
+		if originalFloor.hills then
+			originalFloor.hills.Parent = map
+			Hills.paint(map,false)
+		else
+			workspace.Terrain:Clear()
+		end
+		originalFloor = nil
+	end
+	local stash = map:FindFirstChild("FoodStash")
+	if enabled then
+		for _, obj in map:GetChildren() do
+			if district and (obj.Name:match("^Clump_") or obj.Name=="Ruin") then
+				table.insert(displaced,obj)
+				obj.Parent=nil
+			elseif obj == stash or obj.Name:match("^Fortress") or obj.Name:match("^Tower") or obj.Name:match("^Turret") then
+				table.insert(siegeScenery,obj)
+				obj.Parent=nil
+			end
+		end
+	else
+		for _, obj in siegeScenery do obj.Parent=map end
+		table.clear(siegeScenery)
+	end
+	if grand then
+		-- Marker for the extended navigation surface. No physical extension tiles.
+		extension = Instance.new("Folder")
+		extension.Name = "ClashGround"
+		extension.Parent = map
+		local generated = Instance.new("StringValue")
+		generated.Name = "Hills"
+		generated.Value = Hills.cinderveil(width,depth)
+		local old = map:FindFirstChild("Hills")
+		originalFloor = {hills=old,generated=generated,alpha=ground.Transparency,solid=ground.CanCollide,
+			query=ground.CanQuery,basalt=workspace.Terrain:GetMaterialColor(Enum.Material.Basalt)}
+		if old then old.Parent=nil end
+		ground.Transparency = 1
+		ground.CanCollide = false
+		ground.CanQuery = false
+		generated.Parent = map
+	elseif enabled then
+		extension = Instance.new("Folder")
+		extension.Name = "ClashGround"
+		local w, d = ground.Size.X, ground.Size.Z
+		local extensionWidth = (width-w)/2
+		for _, side in {-1, 1} do
+			for ix = 1, math.ceil(extensionWidth/1024) do
+				for iz = 1, math.ceil(depth/1024) do
+					local dx, dz = math.min(1024, extensionWidth-(ix-1)*1024), math.min(1024, depth-(iz-1)*1024)
+					local p = Instance.new("Part")
+					p.Name, p.Anchored = "GroundExtension", true
+					p.Size = Vector3.new(dx, ground.Size.Y, dz)
+					p.CFrame = ground.CFrame * CFrame.new(side*(w/2+(ix-1)*1024+dx/2), 0, -depth/2+(iz-1)*1024+dz/2)
+					p.Color, p.Material = ground.Color, ground.Material
+					p.Parent = extension
+				end
+			end
+		end
+		-- Fill the central strip beyond the original north and south edges.
+		local extra = (depth-d)/2
+		for _, side in {-1, 1} do
+			for ix = 1, math.ceil(w/1024) do
+				for iz = 1, math.ceil(extra/1024) do
+					local dx, dz = math.min(1024,w-(ix-1)*1024), math.min(1024,extra-(iz-1)*1024)
+					local p = Instance.new("Part")
+					p.Name, p.Anchored = "GroundExtension", true
+					p.Size = Vector3.new(dx,ground.Size.Y,dz)
+					p.CFrame = ground.CFrame * CFrame.new(-w/2+(ix-1)*1024+dx/2,0,side*(d/2+(iz-1)*1024+dz/2))
+					p.Color, p.Material, p.Parent = ground.Color, ground.Material, extension
+				end
+			end
+		end
+		-- Re-use the existing large clumps in both wings, giving armies defensible terrain.
+		local homes=ReplicatedStorage.Shared.Models:FindFirstChild("Homes")
+		local large=homes and (homes:FindFirstChild("Clump90_1013") or homes:FindFirstChild("Clump100_1014"))
+		if not district and large and large:IsA("Model") then
+			for _,side in {-1,1} do
+				for i=1,3 do
+					local m=large:Clone()
+					local cf,size=m:GetBoundingBox()
+					local target=ground.Position+Vector3.new(side*extensionWidth+(i-2)*w*.21,ground.Size.Y/2+size.Y/2,(i-2)*d*.13)
+					m:TranslateBy(target-cf.Position)
+					for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Anchored=true end end
+					m.Parent=extension
+				end
+			end
+		end
+		extension.Parent = map
+	end
+	map:SetAttribute("BattleDepth", depth)
+	map:SetAttribute("BattleWidth", width)
+	if district then buildDistrict(map,district,width,depth) end
+	if grand then
+		Hills.paint(map,true)
+		local pad = map:FindFirstChild("HeroSpawn", true)
+		if pad and pad:IsA("BasePart") then
+			originalFloor.pad, originalFloor.padFrame = pad, pad.CFrame
+			local p = pad.Position
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = {workspace.Terrain}
+			local hit = workspace:Raycast(Vector3.new(p.X,128,p.Z),Vector3.new(0,-256,0),params)
+			local y = if hit then hit.Position.Y else Hills.of(map)(p.X,p.Z)
+			pad.Position = Vector3.new(p.X,y-pad.Size.Y/2,p.Z)
+		end
+	end
+	if not stash then
+		for _, obj in siegeScenery do
+			if obj.Name == "FoodStash" then stash = obj; break end
+		end
+	end
+	-- The stash is detached for Clash. There is no stash destination to
+	-- flood across the enlarged battlefield until siege play resumes.
+	World.refresh(map, stash or map:FindFirstChild("FoodStash"),enabled)
+end
+
+-- A hero swap can restart the round while painting or building navigation.
+-- Finish publishing the field once so the returning round can reuse it.
+local preparing = false
+local request = 0
+function World.setClashWidth(enabled: boolean, grand: boolean?, district: string?)
+	request += 1
+	local ticket = request
+	while preparing do
+		task.wait()
+		if ticket ~= request then return end
+	end
+	preparing = true
+	local ok, err = pcall(prepareField, enabled, grand, district)
+	preparing = false
+	if not ok then error(err) end
 end
 
 return World

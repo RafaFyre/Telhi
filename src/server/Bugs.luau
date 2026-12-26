@@ -23,6 +23,7 @@ local Routes = require(script.Parent.Routes)
 local Armory = require(script.Parent.Armory)
 local HERO_FEET = require(script.Parent.HeroBody).ROOT_Y -- a hero's root centre above its feet
 
+local Flight = require(script.Parent.Flight)
 local ALLY = Config.AllyFaction
 local F = Config.Field
 
@@ -46,6 +47,11 @@ Bugs.aiHeroes = {} :: { any }
 -- or numbers (only in its block's members, no position and no id, standing at its place in the ranks; `live` false).
 -- Blocks.luau decides which, and runs the numbers' fights. Each block has a u16 `id` for the network, `target`
 -- (the enemy block its general ordered it at, Field.luau), `band` (2-6) and `vx, vz` (its velocity this tick).
+local FormationIndex = require(script.Parent.FormationIndex)
+function Bugs.indexClash(enabled)
+	Bugs.shellOrders = nil
+	Bugs.spatial = if enabled then FormationIndex.new(Bugs.blocks) else nil
+end
 Bugs.blocks = {} :: { any }
 Bugs.blockById = {} :: { [number]: any }
 -- Regiments (band 6, Blocks.luau): a whole wing far from every hero, its members kept here as numbers.
@@ -140,6 +146,7 @@ local corpses = {} :: { any }
 
 -- Marching: a block that's moving carries a looped march sound (Sounds/Marching cuts) at its front rank's centre.
 -- Paste the asset IDs from Studio's Asset Manager; each block picks one, so neighbours don't march in lockstep.
+local AntAudio = require(script.Parent.AntAudio)
 local MARCH = {
 	"rbxassetid://119212460805797", -- march_loop_1
 	"rbxassetid://132287812455731", -- march_loop_2
@@ -151,7 +158,10 @@ local MARCH = {
 local marchFolder = Instance.new("Folder")
 marchFolder.Name = "BlockSounds"
 marchFolder.Parent = workspace
-local nextMarch = 0
+local stepCount = 0
+-- Preserve creation order within each snapshot bucket. Retired blocks
+-- are pruned on the next sound pass for their bucket, even without players.
+Bugs.buckets = { [0] = {}, {}, {}, {}, {} }
 -- Only blocks within MARCH_NEAR studs of some player's camera focus get a sound. Inverse rolloff from 15 studs puts a
 -- block at 150+ studs at under a tenth of full volume (very faint), tapering to nothing at MARCH_NEAR.
 local MARCH_NEAR = 300
@@ -167,16 +177,36 @@ local function fadeOutMarch(k)
 	Debris:AddItem(s.Parent, MARCH_FADE.Time)
 end
 
--- Runs every tick, so a sound starts and stops the moment its block does; only the position update is held to 2 Hz.
+-- Refresh one fifth of the sounds per tick, including starts and stops.
 local function updateMarch(now: number)
-	local move = now >= nextMarch
-	if move then
-		nextMarch = now + 0.5 -- 2 Hz is plenty for a sound's position, and keeps replication light
+	local list = Bugs.buckets[stepCount % 5]
+	-- Bin listeners once per refresh. A marching block only tests cameras
+	-- whose audible square overlaps its current coarse cell.
+	local listeners
+	if Bugs.spatial and #list >= 256 then
+		listeners = {}
+		for _,f in focusOf do
+			for gx=(f.X-MARCH_NEAR)//160,(f.X+MARCH_NEAR)//160 do
+				for gz=(f.Z-MARCH_NEAR)//160,(f.Z+MARCH_NEAR)//160 do
+					local region = gx*100003+gz
+					local bucket = listeners[region]
+					if not bucket then bucket={}; listeners[region]=bucket end
+					bucket[#bucket+1]=f
+				end
+			end
+		end
 	end
-	for _, k in Bugs.blocks do
+	local kept = 0
+	for i, k in list do
+		if k.gone then continue end
+		kept += 1
+		if kept~=i then list[kept] = k end
+		local s = k.sound
+		if not s and not k.marching then continue end
 		local near = false
-		if k.marching and not k.flies then
-			for _, f in focusOf do
+		local cameras = if listeners and k.region then listeners[k.region] else focusOf
+		if cameras and k.marching and not k.flies then
+			for _, f in cameras do
 				local dx, dz = f.X - k.cx, f.Z - k.cz
 				if dx * dx + dz * dz < MARCH_NEAR * MARCH_NEAR then
 					near = true
@@ -184,7 +214,6 @@ local function updateMarch(now: number)
 				end
 			end
 		end
-		local s = k.sound
 		if s and not near then
 			fadeOutMarch(k) -- stopped or far: free it, so a big battle holds only the sounds someone can hear
 			s = nil
@@ -195,7 +224,7 @@ local function updateMarch(now: number)
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 			p.Transparency, p.Size = 1, Vector3.one
 			s = Instance.new("Sound")
-			s.SoundId = MARCH[math.random(#MARCH)]
+			AntAudio.march(s, k.members, MARCH)
 			s.Looped, s.Volume = true, 0
 			s.RollOffMode = Enum.RollOffMode.InverseTapered -- inverse up close, fading to silence at MARCH_NEAR
 			s.RollOffMinDistance, s.RollOffMaxDistance = 15, MARCH_NEAR
@@ -206,10 +235,11 @@ local function updateMarch(now: number)
 			s:Play()
 			TweenService:Create(s, MARCH_FADE, { Volume = MARCH_VOLUME }):Play()
 		end
-		if s and move then
+		if s and near then
 			s.Parent.Position = Vector3.new(k.cx, Surfaces.ground(k.cx, k.cz) + 1, k.cz)
 		end
 	end
+	for i = #list, kept + 1, -1 do list[i] = nil end
 end
 
 local function claimId(): number
@@ -252,7 +282,25 @@ local function newBug(faction: string, stats, owner: any?, slot: number?, rally:
 	}
 end
 
--- Makes a bug live: an id and a place in Bugs.list, standing at (x, z).
+-- Only numerical members have a fallback representation. Leave one wake batch
+-- available for actions between band passes and free a slot for a direct spawn.
+local cap = Config.Bands.liveCap
+local reserve = math.min(cap // 10, math.ceil(Config.Bands.wakeRate / 4))
+local function makeRoom()
+	if #Bugs.list < cap then return end
+	local best, distance = nil, -1
+	for _, b in Bugs.list do
+		local k = b.block
+		if k and not k.owned and not b.air and not b.retreat and b.hp > 0 and not b.stun then
+			local d = if b.sleep then math.huge else k.heroD or 0
+			if d > distance then
+				best, distance = b, d
+			end
+		end
+	end
+	if best then Bugs.sleepNow(best) end
+end
+
 local function goLive(bug, x: number, z: number)
 	bug.x, bug.z = x, z
 	bug.id = claimId()
@@ -265,6 +313,7 @@ end
 -- A new bug standing at position, facing -Z like its model. owner: a Player, an AI hero or the General's table.
 function Bugs.spawn(faction: string, stats, position: Vector3, owner: any?, slot: number?, rally: Vector3?)
 	local bug = newBug(faction, stats, owner, slot, rally)
+	makeRoom()
 	goLive(bug, position.X, position.Z)
 	return bug
 end
@@ -272,6 +321,31 @@ end
 -- A new numbers member of `block` (docs/band-plan.md): no position or id until Blocks wakes it. For armies spawned far
 -- from every hero, so a battle of 100,000 never puts them all in Bugs.list.
 function Bugs.spawnNumber(faction: string, stats, block, owner: any?)
+	-- Clash ranks share immutable defaults. Each soldier owns its HP,
+	-- block and rank. Waking writes live state to that same soldier.
+	local army = block.army
+	if army and army.clash and army.blockSize and owner == nil then
+		local defaults = army.memberDefaults
+		if not defaults then defaults = {}; army.memberDefaults = defaults end
+		-- Full HP and initial rank are immutable defaults until this soldier
+		-- takes damage or changes slots. Each member remains a distinct table.
+		local ranks = defaults[stats]
+		if not ranks then ranks = {}; defaults[stats] = ranks end
+		local rank = #block.members+1
+		local mt = ranks[rank]
+		if not mt then
+			local template = newBug(faction, stats, nil, nil, nil)
+			template.army, template.muster = army, army.muster
+			template.hp, template.rank = stats.hp, rank
+			mt = { __index = table.freeze(template) }
+			ranks[rank] = mt
+		end
+		local member = setmetatable({block=block}, mt)
+		table.insert(block.members, member)
+		if Bugs.spatial and rank == 1 then Bugs.spatial.changed(block) end
+		block.dirty = true
+		return member
+	end
 	local bug = newBug(faction, stats, owner, nil, nil)
 	Bugs.join(block, bug)
 	return bug
@@ -293,7 +367,9 @@ function Bugs.newBlock(faction: string, at: Vector3, fx: number, fz: number, for
 		u = nil :: number?, v = nil :: number?, ufx = fx, ufz = fz, ts = nil :: number?,
 	}
 	table.insert(Bugs.blocks, block)
+	table.insert(Bugs.buckets[block.id % 5], block)
 	Bugs.blockById[block.id] = block
+	if Bugs.spatial then Bugs.spatial.update(block) end
 	return block
 end
 
@@ -351,11 +427,15 @@ end
 
 function Bugs.join(block, bug)
 	if bug.block and bug.block ~= block then
+		if Bugs.spatial then Bugs.spatial.wake(bug.block) end
 		bug.block.dirty = true -- so the block it left drops it next tick, numbers or not
 	end
 	table.insert(block.members, bug)
+	if Bugs.spatial and #block.members == 1 then Bugs.spatial.changed(block) end
 	bug.block, bug.rank = block, #block.members
 	block.dirty = true
+	if Bugs.spatial then Bugs.spatial.wake(block) end
+	if bug.owner then block.hasOwner = true end
 	if heroOwned(bug.owner) then
 		block.owned = true
 	end
@@ -404,7 +484,21 @@ function Bugs.place(k, rank: number): (number, number)
 	return p.X, p.Z
 end
 
--- A bug's position: where it stands if live, else its place in its block (or its regiment's centre).
+-- Every regiment member keeps a physical slot relative to the moving line.
+-- A translation moves the whole regiment without touching the individual ranks.
+local function regimentSlot(r, rank)
+	local army, files = r.army, r.files
+	local size = army.blockSize or F.size
+	local chunk, slot = (rank-1)//size, (rank-1)%size
+	local a = (chunk%files)/math.max(1,files-1)
+	local back = (chunk//files)*math.max(F.lineGap,army.rowDepth or 0) + (slot//F.files)*F.spacing
+	local across = (slot%F.files-(F.files-1)/2)*F.spacing
+	return r.x1+(r.x2-r.x1)*a-army.fx*back-army.fz*across,
+		r.z1+(r.z2-r.z1)*a-army.fz*back+army.fx*across
+end
+
+Bugs.regimentSlot = regimentSlot
+
 function Bugs.posOf(b): Vector3
 	if b.live then
 		return if b.s == 0 then Vector3.new(b.x, Surfaces.ground(b.x, b.z) + b.y, b.z) else Surfaces.frame(b.s, b.u, b.v, b.y).Position
@@ -413,7 +507,7 @@ function Bugs.posOf(b): Vector3
 		return if s == 0 then Vector3.new(u, Surfaces.ground(u, v) + b.y, v) else Surfaces.frame(s, u, v, b.y).Position
 	elseif b.regiment then
 		local r = b.regiment
-		local x, z = (r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2
+		local x, z = regimentSlot(r,b.rank)
 		return Vector3.new(x, Surfaces.ground(x, z) + b.y, z)
 	end
 	return Vector3.zero
@@ -428,8 +522,18 @@ end
 -- Every living bug: live ones, block members kept as numbers, and regiments' members. Builds a list: for once-a-
 -- second passes (Director, General, Field), not per tick.
 function Bugs.all(): { any }
-	local out = table.clone(Bugs.list)
+	-- table.move can grow the destination by exactly one block at a time.
+	-- Reserve an upper bound once, including dirty and partially live blocks.
+	local size = #Bugs.list
+	for _, k in Bugs.blocks do size += #k.members end
+	for _, r in Bugs.regiments do size += #r.members end
+	local out = table.create(size)
+	table.move(Bugs.list, 1, #Bugs.list, 1, out)
 	for _, k in Bugs.blocks do
+		if not k.dirty and not k.hasLive then
+			table.move(k.members, 1, #k.members, #out + 1, out)
+			continue
+		end
 		for _, m in k.members do
 			if not m.live and m.hp > 0 then
 				out[#out + 1] = m
@@ -458,7 +562,7 @@ function Bugs.countOwned(): { [any]: number }
 		add(b)
 	end
 	for _, k in Bugs.blocks do
-		if k.faction == ALLY then
+		if k.faction == ALLY and k.hasOwner then
 			for _, m in k.members do
 				if not m.live then
 					add(m)
@@ -476,10 +580,14 @@ function Bugs.countOwned(): { [any]: number }
 	return counts
 end
 
+function Bugs.canWake(owned: boolean?): boolean
+	return #Bugs.list < (if owned then cap else cap - reserve)
+end
+
 -- Numbers member -> live bug at its place.
-function Bugs.wake(m)
-	if m.live or m.hp <= 0 or not m.block then
-		return
+function Bugs.wake(m, action: boolean?): boolean
+	if m.live or m.hp <= 0 or not m.block or not Bugs.canWake(action or m.block.owned) then
+		return false
 	end
 	local k = m.block
 	local s, u, v = Bugs.spot(k, m.rank)
@@ -496,7 +604,10 @@ function Bugs.wake(m)
 		m.hover = if k.flies then t.fly + select(2, Traits.drift(k.id * F.size + m.rank)) else nil
 	end
 	m.near, m.lastAttack = nil, 0
-	k.dirty = true
+	-- Combat can run before the next movement pass rebuilds the live flags.
+	k.hasLive, k.dirty = true, true
+	if Bugs.spatial then Bugs.spatial.wake(k) end
+	return true
 end
 
 -- Live bug -> numbers at the end of the next tick (Bugs.step frees its id and tells the clients). Not while it's
@@ -510,11 +621,11 @@ end
 -- Live bug -> numbers right now, out of Bugs.list (not mid-tick: from once-a-second passes). For a block joining a
 -- regiment (Blocks.luau). Its id goes out as dead in the next packet.
 local sleptIds = {} :: { number }
-function Bugs.sleepNow(b)
+function Bugs.sleepNow(b, index: number?)
 	if not b.live then
 		return
 	end
-	local i = table.find(Bugs.list, b)
+	local i = index or table.find(Bugs.list, b)
 	if i then
 		Bugs.list[i] = Bugs.list[#Bugs.list]
 		Bugs.list[#Bugs.list] = nil
@@ -525,17 +636,37 @@ function Bugs.sleepNow(b)
 end
 
 -- Wakes every numbers member within r of (x, z): a hero's swing or ability is about to hit there (Main, Abilities).
--- Ignores the live cap; Blocks puts the surplus back to sleep at its rate.
+-- Use reserved slots first. At capacity trade distant detail for local attack targets.
 function Bugs.awaken(x: number, z: number, r: number)
+	local swap = #Bugs.list
+	local function exchange()
+		-- Never demote a target inside this attack. Walk the list once per cast.
+		while swap > 0 do
+			local b = Bugs.list[swap]
+			swap -= 1
+			if b.block and not b.block.owned and not b.air and not b.retreat and not b.stun and b.hp > 0
+				and (b.x - x)^2 + (b.z - z)^2 > (r + 10)^2 then
+				Bugs.sleepNow(b, swap + 1)
+				return true
+			end
+		end
+		return false
+	end
 	local reach = r + F.files * F.spacing -- a block's front centre can be half its width from its farthest member
-	for _, k in Bugs.blocks do
+	local nearby = Bugs.blocks
+	if Bugs.spatial then
+		nearby = Bugs.spatial.query(x,z,reach,{})
+		table.sort(nearby,function(a,b) return a.gridSerial < b.gridSerial end)
+	end
+	for _, k in nearby do
 		local dx, dz = k.cx - x, k.cz - z
 		if dx * dx + dz * dz < reach * reach then
 			for _, m in k.members do
 				if not m.live and m.hp > 0 then
 					local mx, mz = Bugs.place(k, m.rank)
 					if (mx - x) ^ 2 + (mz - z) ^ 2 < r * r then
-						Bugs.wake(m)
+						if #Bugs.list >= cap and not exchange() then return end
+						Bugs.wake(m, true)
 					end
 				end
 			end
@@ -546,11 +677,19 @@ end
 -- from (optional): where the hit came from. heft (optional): how heavy the weapon or shell; past the bug's mass it
 -- knocks the bug back, away from `from` (Rules.knockback).
 function Bugs.hit(bug, damage: number, ap: number, from: Vector3?, heft: number?): number
+	if Bugs.combatPaused then return 0 end
 	local dealt = Rules.damage(damage, ap, bug.stats.light, bug.stats.heavy)
+	if bug.regiment and dealt >= bug.hp then bug.regiment.dirty = true end
+	if bug.training then
+		local p=bug.training
+		p:SetAttribute("DrillDamage",(p:GetAttribute("DrillDamage") or 0)+dealt)
+		return dealt
+	end
 	bug.hp -= dealt -- removed at the end of step()
 	if not bug.live then -- numbers: its block drops it next tick; nothing to throw
 		if bug.block then
 			bug.block.dirty = true
+			if Bugs.spatial then Bugs.spatial.wake(bug.block) end
 		end
 		return dealt
 	end
@@ -661,6 +800,10 @@ function Bugs.count(faction: string): number
 	end
 	for _, k in Bugs.blocks do
 		if k.faction == faction then
+			if not k.dirty and not k.hasLive then
+				n += #k.members
+				continue
+			end
 			for _, m in k.members do
 				if not m.live and m.hp > 0 then
 					n += 1
@@ -694,8 +837,10 @@ function Bugs.removeOwner(owner: any)
 	end
 end
 
-function Bugs.clear()
+function Bugs.clear(keepPractice: boolean?)
+	Flight.clear()
 	for _, b in Bugs.list do
+		if keepPractice and typeof(b.owner)=="Instance" and b.owner:GetAttribute("Mode")=="ProvingGrounds" then continue end
 		b.hp = 0
 	end
 	for _, k in Bugs.blocks do
@@ -703,19 +848,20 @@ function Bugs.clear()
 			m.hp = 0
 		end
 		k.dirty = true
+		if Bugs.spatial then Bugs.spatial.wake(k) end
 	end
 	for _, r in Bugs.regiments do
 		r.gone = true -- Blocks drops it and tells the clients
 	end
 end
 
-local function rootOf(owner: any?): BasePart?
+local function rootOf(owner: any?): (BasePart?, Humanoid?)
 	local char = owner and owner.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if hum and hum.Health > 0 then
-		return char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		return char:FindFirstChild("HumanoidRootPart") :: BasePart?, hum
 	end
-	return nil
+	return nil,nil
 end
 
 -- Kingswrath's cost (Abilities), by Humanoid: until when its hero's light and heavy armor are multiplied by these, and
@@ -732,22 +878,38 @@ local function asTired(hum: Humanoid?, hero)
 end
 
 -- Every living hero, players' and AI: { owner, root, hum, hero, mode }. want (optional): only those whose hero passes.
+-- Passive movement checks need the humanoid only. Avoid allocating full
+-- combat records or cloning tired stats every heartbeat.
+function Bugs.visitHumanoids(want,visit,now)
+	for _,plr in Players:GetPlayers() do
+		if not plr:GetAttribute("InHub") and want(Armory.hero(plr)) then
+			local root,hum=rootOf(plr)
+			if root then visit(plr,hum,now) end
+		end
+	end
+	for _,ai in Bugs.aiHeroes do
+		if want(ai.hero) then
+			local root,hum=rootOf(ai)
+			if root then visit(ai,hum,now) end
+		end
+	end
+end
+
 function Bugs.heroes(want: ((any) -> boolean)?): { any }
 	local out = {}
 	for _, plr in Players:GetPlayers() do
-		if want and not want(Armory.hero(plr)) then
-			continue
-		end
-		local root = if plr:GetAttribute("InHub") then nil else rootOf(plr) -- the hub isn't on the battle map
+		if plr:GetAttribute("InHub") then continue end
+		local hero = Armory.hero(plr)
+		if want and not want(hero) then continue end
+		local root,hum = rootOf(plr)
 		if root then
-			local hum = (root.Parent :: Model):FindFirstChildOfClass("Humanoid")
-			table.insert(out, { owner = plr, root = root, hum = hum, hero = asTired(hum, Armory.hero(plr)), mode = plr:GetAttribute("Mode") })
+			table.insert(out, { owner = plr, root = root, hum = hum, hero = asTired(hum, hero), mode = plr:GetAttribute("Mode") })
 		end
 	end
 	for _, ai in Bugs.aiHeroes do
-		local root = if want and not want(ai.hero) then nil else rootOf(ai)
+		if want and not want(ai.hero) then continue end
+		local root,hum = rootOf(ai)
 		if root then
-			local hum = (root.Parent :: Model):FindFirstChildOfClass("Humanoid")
 			table.insert(out, { owner = ai, root = root, hum = hum, hero = asTired(hum, ai.hero), mode = "Onslaught" })
 		end
 	end
@@ -879,12 +1041,19 @@ local function xyzOf(o): (number?, number?, number?)
 	if o.live then
 		return o.px, o.py, o.pz
 	elseif o.block then
-		local s, u, v = Bugs.spot(o.block, o.rank)
-		if s == 0 then
-			return u, Surfaces.ground(u, v), v
+		-- Several attackers can query the same numerical target in a tick.
+		-- Its block has already moved and won't move again during targeting.
+		if o.measured ~= stepCount then
+			local s, u, v = Bugs.spot(o.block, o.rank)
+			if s == 0 then
+				o.px, o.py, o.pz = u, Surfaces.ground(u, v), v
+			else
+				local p = Surfaces.frame(s, u, v, 0).Position
+				o.px, o.py, o.pz = p.X, p.Y, p.Z
+			end
+			o.measured = stepCount
 		end
-		local p = Surfaces.frame(s, u, v, 0).Position
-		return p.X, p.Y, p.Z
+		return o.px, o.py, o.pz
 	end
 	return nil, nil, nil
 end
@@ -947,12 +1116,12 @@ local function canHit(b, target, isBug: boolean): boolean
 	return true -- a hero or the stash, or on the wing: 3D reach is enough
 end
 
--- Swings landing: a bug's hit lands Config.AttackWindup after it starts its swing (when BugAnim's swing connects).
--- Every swing waits the same time, so a queue in the order they started is also the order they land: one list
--- drained each frame instead of a thread per swing. Entries: { at (os.clock), b, s (its stats), target, isBug, dmg }.
-local swings, swingHead, swingTail = {}, 1, 0
+local Defense = require(script.Parent.Defense)
+-- Each delay has its own FIFO so shots never wait behind melee.
+local shots, blows = {head=1,tail=0}, {head=1,tail=0}
 
 local function land(w)
+	if Bugs.combatPaused then return end
 	local b, s, target, dmg = w.b, w.s, w.target, w.dmg
 	if b.hp <= 0 or not b.live then
 		return -- killed mid-swing, or back to numbers (nowhere to swing from)
@@ -967,7 +1136,8 @@ local function land(w)
 		end
 	elseif target.hum then
 		if target.hum.Health > 0 then
-			-- Heroes wear armor too.
+			if not target.root.Parent or (target.root.Position-Bugs.posOf(b)).Magnitude > s.range*(b.rangeMul or 1)+1 then return end
+			if Defense.absorb(target.hum,Rules.damage(dmg,s.ap,target.hero.lightArmor,target.hero.heavyArmor)*target.hero.toughness,stagger) then return end
 			if Bugs.countered(target, b, dmg, s) then
 				return
 			end
@@ -978,8 +1148,8 @@ local function land(w)
 	end
 end
 
-RunService.Heartbeat:Connect(function()
-	local now = os.clock()
+local function drain(swings,now)
+	local swingHead,swingTail=swings.head,swings.tail
 	while swingHead <= swingTail and swings[swingHead].at <= now do
 		local w = swings[swingHead]
 		swings[swingHead] = nil
@@ -991,8 +1161,14 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 	if swingHead > swingTail then
-		swingHead, swingTail = 1, 0 -- empty: start the indexes over
+		swingHead, swingTail = 1, 0
 	end
+	swings.head,swings.tail=swingHead,swingTail
+end
+RunService.Heartbeat:Connect(function()
+	local now=os.clock()
+	drain(shots,now)
+	drain(blows,now)
 end)
 
 -- Flyers (Traits.fly).
@@ -1007,7 +1183,7 @@ end
 -- Runs at 10 Hz over every bug, so it's kept lean: no bug scans for targets (its general hands it one, Field.target),
 -- distances are compared squared (no Vector2s), and each owner's hero is looked up once per tick, not once per creep.
 local UPSTAIRS = 5 -- studs over the ground a goal must be for a bug to climb to it rather than walk round
-local stepCount = 0
+
 local airTurn = {} -- faction -> whether its last block of winged shooters was one that flies: they take turns
 local stepMs = 0 -- smoothed cost of a tick, shown by the stress-test readout
 
@@ -1033,14 +1209,353 @@ local function emptyGrid(grid, pool)
 end
 local hits, hitPool = {}, {} -- HIT cell key -> bugs (and heroes), every faction
 local roots = {} -- owner -> root part, or false
-local dead = {} -- ids gone this tick, for the snapshot
+local dead = {} -- reused only after the last snapshot has drained
 
-function Bugs.step(dt: number, now: number)
-	local started = os.clock()
-	stepCount += 1
-	Nav.tick()
-	Routes.tick()
-	Climb.tick()
+local function moveFormations(dt: number, splitMotion: boolean)
+	-- Blocks: drop the fallen (in order, so the back rank steps up into the gaps), then move each toward where its
+	-- general sent it, as fast as its slowest bug.
+	local moveStart = os.clock()
+	local revision = Nav.revision()
+	-- Field.target can yield mid-scan. Keep its old array intact on removals.
+	local blocks = nil
+	local phase = ((Bugs.movePhase or 0) + 1) % 3
+	Bugs.movePhase = phase
+	local spatial, kept, removed = Bugs.spatial, 0, false
+	if spatial and (spatial.navRevision ~= revision or (spatial.paused and not Bugs.combatPaused)) then
+		spatial.navRevision = revision
+		for k in spatial.parked do spatial.wake(k) end
+	end
+	if spatial then
+		spatial.paused = Bugs.combatPaused
+		spatial.advanceMotion(phase,dt,Bugs.combatPaused)
+	end
+	local motion = if spatial then spatial.motion else Bugs.blocks
+	local obstacles = spatial and Nav.shortObstacles and Nav.shortObstacles()
+	local moved = spatial and spatial.moved
+	local parked = spatial and spatial.parked
+	local paused = Bugs.combatPaused
+	-- Keep the same dt for both batches. Leave room for snapshot capture
+	-- and live movement on the second heartbeat.
+	local splitAt = if splitMotion and spatial and #motion >= 4096 then math.floor(#motion * 0.56) else 0
+	local count = #motion
+	for index = 1, count do
+		local k = motion[index]
+		if index == splitAt then
+			if _G.profAdd then _G.profAdd("Bugs.formations", os.clock() - moveStart) end
+			coroutine.yield(true)
+			moveStart = os.clock()
+			paused = Bugs.combatPaused
+			revision = Nav.revision()
+			obstacles = Nav.shortObstacles()
+		end
+		if spatial then
+			kept += 1
+			if index ~= kept then motion[kept] = k end
+			-- An unobstructed ground rank needs no surface, route, or flight work.
+			-- Preserve the existing distant marching cadence and arrival velocity.
+			if not k.dirty and not k.hasLive and not k.winged and not k.retreat and not k.nav
+				and k.s == 0 and not k.ts and not k.flies and not paused and #k.members > 0 then
+				local x,z,tx,tz = k.cx,k.cz,k.tx,k.tz
+				local delay = k.marchDelay
+				local elapsed = dt+(delay or 0)
+				-- Both the direct and routed ground paths stagger these ranks.
+				-- Check the deadline before looking up terrain or computing a vector.
+				local band = k.band or 0
+				if band>=5 and k.marching and not k.fighting and (k.heroD or 0)>400
+					and k.id%3~=phase and elapsed<0.25 and (x~=tx or z~=tz) then
+					k.marchDelay=elapsed
+					continue
+				end
+				local dx,dz = tx-x,tz-z
+				local d2 = dx*dx+dz*dz
+				-- Short moves outside the padded obstacle cells require no
+				-- route allocation or repeated per-formation terrain probes.
+				local clear = obstacles and d2<=1600 and not obstacles[k.fineCell]
+				if clear and x==tx and z==tz and k.army and k.army.clash and not k.owned and not k.forming then
+					k.route,k.marchDelay,k.flies,k.marching,k.vx,k.vz=nil,nil,false,false,0,0
+					parked[k]=true
+					kept-=1
+					continue
+				end
+				-- Longer segments can reuse a clear rectangle until an order,
+				-- displacement or terrain revision invalidates it.
+				local route
+				if not clear and d2>0.0001 then
+					route = k.clearSegment
+					clear = route and route.rev==revision and route.x==x and route.z==z and route.tx==tx and route.tz==tz
+					if not clear and Nav.open(x,z,tx,tz) then
+						clear = true
+						if d2 > (k.speed * 0.5)^2 and k.band == 6 then
+							route = route or {}
+							route.rev,route.tx,route.tz = revision,tx,tz
+							k.clearSegment = route
+						else
+							route = nil
+						end
+					end
+				end
+				if clear and d2>0.0001 then
+					if delay then k.marchDelay=nil end
+					local speed = if k.orderSpeed and not k.retreat and not k.owned then math.min(k.speed, k.orderSpeed) else k.speed
+					local d,dist=math.sqrt(d2),speed*elapsed
+					if dx == 0 then
+						if d>dist then tz=z+dz/d*dist end
+						k.cz,k.vz=tz,(tz-z)/elapsed
+						if k.vx ~= 0 then k.vx=0 end
+					else
+						if d>dist then tx,tz=x+dx/d*dist,z+dz/d*dist end
+						k.vx,k.vz=(tx-x)/elapsed,(tz-z)/elapsed
+						k.cx,k.cz=tx,tz
+					end
+					k.marching=true
+					if route then route.x,route.z=tx,tz end
+					moved(k,tx,tz)
+					if band==6 and d > dist+k.speed*0.3 and k.id%3==phase and not k.fighting and not k.target and not k.owned
+						and not k.forming and not spatial.coverage[k.region] then
+						spatial.defer(k,phase)
+						kept -= 1
+					end
+					continue
+				end
+			end
+		end
+		-- A settled ground block needs no simulation until a move,
+		-- terrain edit, promotion or casualty invalidates its resting state.
+		if not spatial and k.resting == revision and not k.dirty and not k.hasLive and not k.retreat
+			and k.openX == k.cx and k.openZ == k.cz
+			and k.cx == k.tx and k.cz == k.tz and not k.ts and #k.members>0 then
+			if blocks then blocks[#blocks+1] = k end
+			continue
+		end
+		if not spatial and k.resting then k.resting = nil end
+		-- A live member can die or retreat outside Bugs.hit. Check those
+		-- changes without rebuilding every unchanged rank and trait.
+		if k.hasLive and not k.dirty then
+			local any = false
+			for _, m in k.members do
+				if m.hp <= 0 or m.block ~= k or (m.live and m.retreat) then
+					k.dirty = true
+					break
+				end
+				any = any or m.live
+			end
+			if not any then k.dirty = true end
+		end
+		-- A block of numbers whose members haven't changed keeps its ranks and speed: no pass over them.
+		-- Blocks can report just the number lost at the front. The remaining
+		-- ranks share one stat table, so speed, traits and network kinds stand.
+		if k.dirty and type(k.dirty) == "number" and not k.hasLive then
+			local list, lost = k.members, k.dirty
+			local n = #list
+			table.move(list, lost + 1, n, 1)
+			for i = n - lost + 1, n do list[i] = nil end
+			for i = 1, n - lost do list[i].rank = i end
+			k.dirty = false
+		elseif k.dirty then
+			if spatial and (k.winged or k.flies or k.forming) then spatial.changed(k) end
+			k.dirty = false
+			local live, slowest, any, climbs, flies, bombs = {}, math.huge, false, true, true, true
+			local bearer, common = nil, nil
+			for _, m in k.members do
+				if m.hp > 0 and m.block == k and (not m.retreat or not m.live) then
+					if m.retreat then
+						k.retreat = m.retreat -- numbers called back: the whole block marches off (below)
+					end
+					if #live == 0 then
+						common = m.stats
+					elseif m.stats ~= common or m.kind ~= live[1].kind then
+						common = nil
+					end
+					live[#live + 1] = m
+					if m.rank ~= #live then m.rank = #live end
+					if not bearer and BugNet.bears[m.kind] then
+						bearer = m
+					end
+					slowest = math.min(slowest, m.stats.speed)
+					any = any or m.live
+					climbs = climbs and Climb.climbs(m.stats)
+					flies = flies and m.stats.traits.fly ~= nil
+					bombs = bombs and m.stats.traits.bomber == true
+				end
+			end
+			if bearer then -- trades places with whoever has his
+				local from, to = bearer.rank, math.min(k.seat or F.files // 2, #live)
+				local other = live[to]
+				live[from], other.rank = other, from
+				live[to], bearer.rank = bearer, to
+			end
+			k.bearer = bearer
+			k.uniform = common ~= nil and not bearer and not any
+			k.members = live
+			k.hasLive = any
+			k.winged, k.bombs = flies, bombs -- every member can fly; every one is a bomber
+			k.climbs = climbs -- every member climbs: it may take routes over surfaces (Routes.steer)
+			if #live > 0 then
+				k.speed = slowest * 0.9 -- a little slower, so stragglers catch up
+			end
+		end
+		local live = k.members
+		if Bugs.combatPaused and #live > 0 and k.army then
+			-- Clash owns the movement and snapshot velocity during withdrawal.
+			if not k.returningHome then k.vx,k.vz,k.marching = 0,0,false end
+			k.fighting = false
+			if spatial and k.army.clash and not k.hasLive and not k.owned and not k.forming then
+				parked[k] = true
+				kept -= 1
+			end
+			if blocks then blocks[#blocks+1]=k end
+			continue
+		end
+		-- A stationary formation stays on clear ground until construction
+		-- changes the grid or its centre moves. Never cache a blocked result.
+		if k.cx == k.tx and k.cz == k.tz and #live > 0 and k.s == 0 and not k.ts and not k.retreat
+			and not k.winged and not k.flies then
+			local known = k.openRevision == revision and k.openX == k.cx and k.openZ == k.cz
+			local openCell = obstacles and not obstacles[k.fineCell]
+			if known or openCell or not Nav.blocked(k.cx, k.cz) then
+				if not known and not openCell then
+					k.openRevision, k.openX, k.openZ = revision, k.cx, k.cz
+				end
+				if k.marchDelay then k.marchDelay = nil end
+				if k.marching ~= false or k.flies ~= false or k.route or k.vx ~= 0 or k.vz ~= 0 then
+					k.route, k.flies, k.marching, k.vx, k.vz = nil, false, false, 0, 0
+				end
+				if not spatial then k.resting = revision end
+				if spatial and k.army and k.army.clash and not k.hasLive and not k.owned and not k.forming then
+					parked[k] = true
+					kept -= 1
+				end
+				if blocks then blocks[#blocks + 1] = k end
+				continue
+			end
+		end
+		-- Only stagger distant ground marches. Finish pending time immediately
+		-- on contact, promotion or a long frame. Never bank time while idle.
+		local oldX,oldZ = k.cx,k.cz
+		local elapsed = dt + (k.marchDelay or 0)
+		if k.marching and not k.hasLive and not k.fighting and not k.retreat
+			and k.band and k.band >= 5 and (k.heroD or 0) > 400 and k.s == 0 and not k.ts
+			and not k.winged and #live > 0 and not (k.nav and k.nav.waiting)
+			and (k.cx ~= k.tx or k.cz ~= k.tz) and k.id % 3 ~= phase and elapsed < 0.25 then
+			k.marchDelay = elapsed
+			if blocks then blocks[#blocks + 1] = k end
+			continue
+		end
+		if k.marchDelay then k.marchDelay = nil end
+		local dt = elapsed
+		-- In the air or on foot (Traits): in the air it goes straight, over whatever is in the way.
+		local up = false
+		if k.winged and #live > 0 then
+			if k.ranged and not k.bombs and k.air == nil then
+				airTurn[k.faction] = not airTurn[k.faction]
+				k.air = airTurn[k.faction]
+			end
+			up = k.bombs or (k.ranged and k.air) or (k.leap and not k.retreat) or false
+		end
+		if k.flies and not up and k.s == 0 then -- landing: in its ranks, on open ground
+			k.cx, k.cz = Nav.free(k.cx, k.cz)
+			k.nav = nil
+		end
+		k.flies = up
+		k.marching, k.vx, k.vz = false, 0, 0
+		if #live > 0 then
+			if k.retreat then
+				k.tx, k.tz, k.ts = k.retreat.X, k.retreat.Z, nil
+			end
+			-- Over surfaces (a block of climbers sent onto one, or on one): Routes moves it and says if it marched.
+			local over = nil
+			local speed = if k.orderSpeed and not k.retreat and not k.owned then math.min(k.speed, k.orderSpeed) else k.speed
+			if k.s ~= 0 or (k.ts or 0) ~= 0 then
+				over = Routes.steer(k, speed * dt, dt)
+			else
+				k.route = nil
+			end
+			if over ~= nil then
+				k.marching = over
+			else
+				local tx, tz = k.tx, k.tz
+				local open = not k.flies and not k.nav and Nav.open(k.cx, k.cz, tx, tz)
+				if not open and not k.flies and Nav.blocked(tx, tz) then
+					tx, tz = Nav.free(tx, tz) -- sent into a wall: to the open ground beside it, so it can arrive
+					if not k.ts then -- (sent onto a roof: it keeps that goal, and walks to beside it first)
+						k.tx, k.tz = tx, tz
+					end
+				end
+				local dx, dz = tx - k.cx, tz - k.cz
+				local d2 = dx * dx + dz * dz
+				k.marching = d2 > 0.0001
+				if k.marching then
+					local nx, nz
+					if open then
+						local d, dist = math.sqrt(d2), speed * dt
+						if d > dist then
+							nx, nz = k.cx + dx / d * dist, k.cz + dz / d * dist
+						else
+							nx, nz = tx, tz
+						end
+					elseif k.flies then
+						local a = math.min(1, speed * dt / math.sqrt(d2))
+						nx, nz = k.cx + dx * a, k.cz + dz * a
+					else
+						k.nav = k.nav or {}
+						nx, nz = Nav.along(k.nav, k.cx, k.cz, tx, tz, speed * dt, k)
+						k.marching = nx ~= k.cx or nz ~= k.cz
+					end
+					k.vx, k.vz = (nx - k.cx) / dt, (nz - k.cz) / dt
+					k.cx, k.cz = nx, nz
+				elseif k.retreat then
+					for _, m in live do
+						if not m.live then
+							m.hp = 0 -- back at camp: numbers leave the field (no puff, they weren't killed)
+						end
+					end
+					k.dirty = true
+				end
+			end
+		end
+		if #live > 0 or k.forming then
+			if Bugs.spatial and (k.cx ~= oldX or k.cz ~= oldZ) then Bugs.spatial.update(k) end
+			if blocks then blocks[#blocks + 1] = k end
+		else
+			if spatial then
+				kept -= 1
+				removed = true
+			elseif not blocks then
+				blocks = table.create(#Bugs.blocks)
+				table.move(Bugs.blocks, 1, index - 1, 1, blocks)
+			end
+			k.gone = true
+			if Bugs.spatial then Bugs.spatial.drop(k) end
+			Bugs.blockById[k.id] = nil
+			goneBlocks[#goneBlocks + 1] = k
+			if k.sound then
+				fadeOutMarch(k)
+			end
+		end
+	end
+	if spatial then
+		-- Orders can wake a parked rank between batches. Carry new entries
+		-- over to the next tick without giving them time before their order.
+		if #motion > count then
+			table.move(motion,count+1,#motion,kept+1)
+			kept += #motion-count
+		end
+		for i=kept+1,#motion do motion[i]=nil end
+		if removed then
+			blocks = table.create(#Bugs.blocks)
+			for _, k in Bugs.blocks do
+				if not k.gone then blocks[#blocks+1]=k end
+			end
+		end
+	end
+	if blocks then Bugs.blocks = blocks end
+	if _G.profAdd then _G.profAdd("Bugs.formations", os.clock() - moveStart) end
+	-- End formation movement
+end
+
+-- Build the hit grid only after all formation batches have finished. No
+-- suspended worker holds a live hit list or a half-built network snapshot.
+local function finishStep(dt: number, now: number, started: number)
 	emptyGrid(hits, hitPool)
 	table.clear(roots)
 	table.clear(dead)
@@ -1067,7 +1582,7 @@ function Bugs.step(dt: number, now: number)
 		})
 	end
 	local stash = Bugs.stash
-	if stash then
+	if stash and not Bugs.openBattle then
 		table.insert(fixed, { pos = stash.pos, px = stash.pos.X, py = Surfaces.ground(stash.pos.X, stash.pos.Z), pz = stash.pos.Z, faction = ALLY, radius = stash.radius, stash = true })
 	end
 	local heroAt, stashT = {}, nil -- hero root part -> its entry; the stash entry
@@ -1086,116 +1601,8 @@ function Bugs.step(dt: number, now: number)
 			h[#h + 1] = { px = t.px, pz = t.pz, radius = t.hit, faction = ALLY, isHero = true, mass = t.mass }
 		end
 	end
-	-- Blocks: drop the fallen (in order, so the back rank steps up into the gaps), then move each toward where its
-	-- general sent it, as fast as its slowest bug.
-	local blocks = {}
-	for _, k in Bugs.blocks do
-		-- A block of numbers whose members haven't changed keeps its ranks and speed: no pass over them.
-		if k.dirty or k.hasLive then
-			k.dirty = false
-			local live, slowest, any, climbs, flies, bombs = {}, math.huge, false, true, true, true
-			local bearer = nil
-			for _, m in k.members do
-				if m.hp > 0 and m.block == k and (not m.retreat or not m.live) then
-					if m.retreat then
-						k.retreat = m.retreat -- numbers called back: the whole block marches off (below)
-					end
-					live[#live + 1] = m
-					m.rank = #live
-					if not bearer and BugNet.bears[m.kind] then
-						bearer = m
-					end
-					slowest = math.min(slowest, m.stats.speed)
-					any = any or m.live
-					climbs = climbs and Climb.climbs(m.stats)
-					flies = flies and m.stats.traits.fly ~= nil
-					bombs = bombs and m.stats.traits.bomber == true
-				end
-			end
-			if bearer then -- trades places with whoever has his
-				local from, to = bearer.rank, math.min(k.seat or F.files // 2, #live)
-				local other = live[to]
-				live[from], other.rank = other, from
-				live[to], bearer.rank = bearer, to
-			end
-			k.bearer = bearer
-			k.members = live
-			k.hasLive = any
-			k.winged, k.bombs = flies, bombs -- every member can fly; every one is a bomber
-			k.climbs = climbs -- every member climbs: it may take routes over surfaces (Routes.steer)
-			if #live > 0 then
-				k.speed = slowest * 0.9 -- a little slower, so stragglers catch up
-			end
-		end
-		local live = k.members
-		-- In the air or on foot (Traits): in the air it goes straight, over whatever is in the way.
-		local up = false
-		if k.winged and #live > 0 then
-			if k.ranged and not k.bombs and k.air == nil then
-				airTurn[k.faction] = not airTurn[k.faction]
-				k.air = airTurn[k.faction]
-			end
-			up = k.bombs or (k.ranged and k.air) or (k.leap and not k.retreat) or false
-		end
-		if k.flies and not up and k.s == 0 then -- landing: in its ranks, on open ground
-			k.cx, k.cz = Nav.free(k.cx, k.cz)
-			k.nav = nil
-		end
-		k.flies = up
-		k.marching, k.vx, k.vz = false, 0, 0
-		if #live > 0 then
-			if k.retreat then
-				k.tx, k.tz, k.ts = k.retreat.X, k.retreat.Z, nil
-			end
-			-- Over surfaces (a block of climbers sent onto one, or on one): Routes moves it and says if it marched.
-			local over = Routes.steer(k, k.speed * dt, dt)
-			if over ~= nil then
-				k.marching = over
-			else
-				local tx, tz = k.tx, k.tz
-				if not k.flies and Nav.blocked(tx, tz) then
-					tx, tz = Nav.free(tx, tz) -- sent into a wall: to the open ground beside it, so it can arrive
-					if not k.ts then -- (sent onto a roof: it keeps that goal, and walks to beside it first)
-						k.tx, k.tz = tx, tz
-					end
-				end
-				local dx, dz = tx - k.cx, tz - k.cz
-				local d = math.sqrt(dx * dx + dz * dz)
-				k.marching = d > 0.01
-				if d > 0.01 then
-					local nx, nz
-					if k.flies then
-						local a = math.min(1, k.speed * dt / d)
-						nx, nz = k.cx + dx * a, k.cz + dz * a
-					else
-						k.nav = k.nav or {}
-						nx, nz = Nav.along(k.nav, k.cx, k.cz, tx, tz, k.speed * dt) -- round clumps in its way
-					end
-					k.vx, k.vz = (nx - k.cx) / dt, (nz - k.cz) / dt
-					k.cx, k.cz = nx, nz
-				elseif k.retreat then
-					for _, m in live do
-						if not m.live then
-							m.hp = 0 -- back at camp: numbers leave the field (no puff, they weren't killed)
-						end
-					end
-					k.dirty = true
-				end
-			end
-		end
-		if #live > 0 or k.forming then
-			blocks[#blocks + 1] = k
-		else
-			k.gone = true
-			Bugs.blockById[k.id] = nil
-			goneBlocks[#goneBlocks + 1] = k
-			if k.sound then
-				fadeOutMarch(k)
-			end
-		end
-	end
-	Bugs.blocks = blocks
 	updateMarch(now)
+	local activeStart = os.clock()
 
 	local function ownerRootOf(owner): BasePart?
 		if not owner then
@@ -1210,7 +1617,7 @@ function Bugs.step(dt: number, now: number)
 	end
 
 	for _, b in Bugs.list do
-		if b.hp <= 0 or b.stats.static then -- static: Proving Grounds dummies
+		if b.hp <= 0 or b.stats.static or (Bugs.combatPaused and (b.army or (b.block and b.block.army))) then -- static: Proving Grounds dummies
 			continue
 		end
 		if b.air then -- knocked back: flying, nothing else
@@ -1252,7 +1659,7 @@ function Bugs.step(dt: number, now: number)
 		-- Staggered: half the bugs pick their nearest hostile from their ordered target each tick and remember it; on the
 		-- other tick they only re-measure that one. It's their target if they're free to fight, and their hitbox check below.
 		local near, near2 = b.near, s.aggro * s.aggro
-		if s.stashOnly or b.retreat then -- stash-only bugs ignore other bugs
+		if Bugs.combatPaused or s.stashOnly or b.retreat or (k and k.broken) then -- stash-only bugs ignore other bugs
 			near = nil
 		elseif (b.phase + stepCount) % 2 == 0 then
 			near = nil
@@ -1307,7 +1714,7 @@ function Bugs.step(dt: number, now: number)
 			end
 		end
 		local far = if near then Traits.exposed(s, Bugs.aloft(near)) else 1
-		if free then
+		if free and not Bugs.combatPaused then
 			-- The hero its general sent it at, if any, and the stash (one point): checked every tick.
 			local ht = heroAt[if k then k.heroT else b.foeHero]
 			if ht and not s.stashOnly then
@@ -1351,13 +1758,13 @@ function Bugs.step(dt: number, now: number)
 		-- No line to it (a wall between, or on a surface its bite can't reach): close in instead, for a second.
 		local key = if not best or bestIsBug then best elseif best.root then best.root elseif best.fort then "fort" else "stash" -- (hero entries are new each tick)
 		local blocked = best ~= nil and b.noHit == key and now < (b.noHitUntil or 0)
-		if best and bestDist <= reach and not blocked and now - b.lastAttack >= s.attackCooldown and not canHit(b, best, bestIsBug) then
+		if best and bestDist <= reach and not blocked and now - b.lastAttack >= (if s.ranged then s.attackCooldown else math.max(1,s.attackCooldown)) and not canHit(b, best, bestIsBug) then
 			b.noHit, b.noHitUntil, blocked = key, now + 1, true
 		end
 		if best and bestDist <= reach and not blocked then
-			if now - b.lastAttack >= s.attackCooldown then
+			if now - b.lastAttack >= (if s.ranged then s.attackCooldown else math.max(1,s.attackCooldown)) then
 				b.lastAttack = now
-				-- Clients start the swing now (BugAnim); the hit lands when the swing connects, Config.AttackWindup later.
+				-- BugAnim stretches melee windups to one second.
 				b.attacks += 1 -- goes out in the next snapshot
 				-- A shocktroop's first blow on each new target (Traits.charge).
 				-- shortcut: only while it's a live bug; far blocks fight by their numbers alone (Blocks.luau).
@@ -1365,8 +1772,11 @@ function Bugs.step(dt: number, now: number)
 					b.charged = key
 					dmg *= s.traits.charge
 				end
-				swingTail += 1
-				swings[swingTail] = { at = os.clock() + Config.AttackWindup, b = b, s = s, target = best, isBug = bestIsBug, dmg = dmg }
+				local queue = if s.ranged then shots else blows
+				local at = os.clock() + (if s.ranged then Config.AttackWindup else 1)
+				if not s.ranged and not bestIsBug and best.hum then Defense.warn(best.hum,at) end
+				queue.tail += 1
+				queue[queue.tail] = { at = at, b = b, s = s, target = best, isBug = bestIsBug, dmg = dmg }
 			end
 		elseif best and not b.hold then -- holding (Strategic View): fights from its spot, never chases
 			goal = if bestIsBug then Bugs.posOf(best) else best.pos
@@ -1379,7 +1789,7 @@ function Bugs.step(dt: number, now: number)
 			goal = b.post -- a general, where it commands from
 		elseif b.march then
 			goal = b.march -- Carnage armies advance on the enemy's line
-		elseif b.running or b.faction ~= ALLY then
+		elseif b.running or (b.faction ~= ALLY and not Bugs.openBattle) then
 			-- Waves march on the stash (and creeps off a turtle run to it, Turtles.luau), round clumps, or over them when climbers save time that way (Routes).
 			local climb = Climb.climbs(s) and Routes.toStash(b)
 			over = climb ~= nil and climb ~= false
@@ -1577,6 +1987,7 @@ function Bugs.step(dt: number, now: number)
 	end
 	corpses = flying
 
+	if _G.profAdd then _G.profAdd("Bugs.active", os.clock() - activeStart) end
 	-- Remove the dead (swap-remove, order doesn't matter). One killed mid-throw becomes a corpse instead.
 	local i = 1
 	while i <= #Bugs.list do
@@ -1607,11 +2018,37 @@ function Bugs.step(dt: number, now: number)
 	end
 	table.move(sleptIds, 1, #sleptIds, #dead + 1, dead)
 	table.clear(sleptIds)
-	Bugs.send(dead)
+	Bugs.capture(dead)
 	stepMs += ((os.clock() - started) * 1000 - stepMs) * 0.1
 	if stepCount % 10 == 0 then
 		ReplicatedStorage:SetAttribute("BugStepMs", math.round(stepMs * 10) / 10)
 	end
+end
+
+function Bugs.step(dt: number, now: number, split: boolean?)
+	local started = os.clock()
+	stepCount += 1
+	Nav.tick()
+	Routes.tick()
+	Climb.tick()
+	local owner = Bugs.spatial
+	if split and owner and #owner.motion >= 4096 then
+		local resume = coroutine.wrap(moveFormations)
+		if resume(dt, true) then
+			local suspended = os.clock()
+			return function()
+				if Bugs.spatial ~= owner then return false end
+				started += os.clock() - suspended
+				resume()
+				finishStep(dt, now, started)
+				return true
+			end
+		end
+	else
+		moveFormations(dt, false)
+	end
+	finishStep(dt, now, started)
+	return nil
 end
 
 -- Shots (Config.Enemies' shell, shellSpeed, splash, lob): a shot flies to where its target stood when it was fired
@@ -1623,17 +2060,46 @@ local DODGE = 0.5 -- studs of slack around a hero a direct shot was aimed at
 local DIRT = Color3.fromRGB(90, 70, 50)
 local BLAST = Color3.fromRGB(255, 140, 40)
 
-local function impact(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean)
+-- Visit only rank intervals that overlap a blast or a moving hull.
+function Bugs.regimentRows(faction,x,z,extent,visit)
+	for _,reg in Bugs.regiments do
+		if reg.faction~=faction and not reg.gone and reg.count>0 then
+			local army = reg.army
+			local size = army.blockSize or F.size
+			local gap = math.max(F.lineGap,army.rowDepth or 0)
+			local stride = reg.files*size
+			-- Bound the depth interval separately for each file, including slanted fronts.
+			for file=0,reg.files-1 do
+				local a = file/math.max(1,reg.files-1)
+				local dx = x-reg.x1-(reg.x2-reg.x1)*a
+				local dz = z-reg.z1-(reg.z2-reg.z1)*a
+				if math.abs(dx*army.fz-dz*army.fx)>extent then continue end
+				local depth = -dx*army.fx-dz*army.fz
+				local first = math.max(0,math.ceil((depth-extent)/gap))
+				local last = math.min((#reg.members-1)//stride,math.floor((depth+extent)/gap))
+				for row=first,last do
+					local base = row*stride+file*size
+					visit(reg,base+1,math.min(base+size,#reg.members))
+				end
+			end
+		end
+	end
+end
+
+local function impact(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean, swept: boolean?)
+	if Bugs.combatPaused then return end
 	local splash = s.splash or 0
 	local now, missed = os.clock(), false
 	local function hitBug(o)
-		Bugs.hit(o, s.damage, s.ap, if splash > 0 then aim else from, s.shell)
+		if o.training then o.training:SetAttribute("DrillHits",bit32.bor(o.training:GetAttribute("DrillHits"),2)) end
+		Defense.strike(Bugs.hit,s.shooter,o,s.damage,s.ap, if splash > 0 then aim else from, s.shell)
 		local t = Rules.stagger(s.shell, o.stats.mass)
 		if t > 0 and o.hp > 0 and not o.stats.static then
 			o.stun = math.max(o.stun or 0, now + t)
 		end
 	end
 	local function hitHero(hum: Humanoid, hero)
+		if Defense.absorb(hum,Rules.damage(s.damage,s.ap,hero.lightArmor,hero.heavyArmor)*hero.toughness,stagger) then return end
 		local c = Bugs.counters[hum]
 		if c and now < c.untilT and faction ~= ALLY then
 			-- Counter: the shot flies back at whoever stood where it came from, harder.
@@ -1662,7 +2128,7 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 		return dx * dx + dz * dz <= r * r
 	end
 	if splash > 0 then
-		-- shortcut: a splash walks every bug; give it the step's grid if artillery gets common.
+		-- Live units are capped. Query sleeping infantry separately in the spatial index.
 		for _, o in Bugs.list do
 			if o.hp > 0 and o.faction ~= faction then
 				local x, z = o.x, o.z -- what posOf gives on the ground, without working out its height
@@ -1677,6 +2143,22 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 				end
 			end
 		end
+		-- Numeric infantry are still soldiers, including beyond the live-detail radius.
+		local extent = splash + F.files*F.spacing + 16
+		local candidates = if Bugs.spatial then Bugs.spatial.query(aim.X,aim.Z,extent,{}) else Bugs.blocks
+		for _,k in candidates do
+			if k.faction~=faction and #k.members>0 and (k.cx-aim.X)^2+(k.cz-aim.Z)^2<extent^2 then
+				for _,m in k.members do
+					if not m.live and m.hp>0 and near(Bugs.posOf(m),splash+m.radius) then hitBug(m) end
+				end
+			end
+		end
+		Bugs.regimentRows(faction,aim.X,aim.Z,extent,function(reg,first,last)
+			for i=first,last do
+				local m = reg.members[i]
+				if m.hp>0 and near(Bugs.posOf(m),splash+m.radius) then hitBug(m) end
+			end
+		end)
 		if faction ~= ALLY then
 			for _, h in Bugs.heroes() do
 				if near(h.root.Position, splash + math.max(h.root.Size.X, h.root.Size.Z) / 2) then
@@ -1684,14 +2166,14 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 				end
 			end
 			local st = Bugs.stash
-			if (st and near(st.pos, splash + st.radius)) or select(2, Bugs.nearFort(aim.X, aim.Y, aim.Z, splash)) then
+			if not Bugs.openBattle and ((st and near(st.pos, splash + st.radius)) or select(2, Bugs.nearFort(aim.X, aim.Y, aim.Z, splash))) then
 				Bugs.onStashHit(s.damage)
 			end
 		end
 		Fx.puff(aim, DIRT)
 	elseif isBug then
-		-- Bugs don't dodge: a marching block would sidestep most shots by accident. Heroes do (below).
-		if target.hp > 0 and not (s.miss and not near(Bugs.posOf(target), target.radius + DODGE)) then
+		-- Swept hits already passed the moving-body test. Check spell endpoints separately.
+		if target.hp > 0 and (swept or (Bugs.aimOf(target)-aim).Magnitude<=target.radius+DODGE) then
 			hitBug(target)
 		else
 			missed = true
@@ -1699,7 +2181,7 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 	elseif not target then
 		missed = true -- a hero's shot at empty ground
 	elseif target.hum then
-		if target.root.Parent and near(target.root.Position, target.hit + DODGE) then
+		if target.root.Parent and (swept or (target.root.Position-aim).Magnitude<=target.hit+DODGE) then
 			hitHero(target.hum, target.hero)
 		else
 			missed = true
@@ -1722,9 +2204,18 @@ local function impact(s, faction: string, from: Vector3, aim: Vector3, target, i
 end
 
 -- A shot of `s` (shell, shellSpeed, splash, lob, damage, ap) by `faction` from `from` to `aim`. target (optional):
--- what it was fired at, a bug if isBug; with none it hits only what its splash reaches.
+-- The original target is an aim hint. Direct fire can hit a different body along the way.
 function Bugs.shoot(s, faction: string, from: Vector3, aim: Vector3, target, isBug: boolean)
-	local time = (aim - from).Magnitude / s.shellSpeed
+	if Bugs.combatPaused then return end
+	local tracer
+	local distance = (aim-from).Magnitude
+	local time = distance/s.shellSpeed
+	if target and not isBug and target.hum then Defense.projectile(target.hum,time) end
+	-- Misses keep flying to weapon range. Explosives detonate at the selected point.
+	if distance>0.01 and not (s.lob or s.bolt or s.miss or (s.splash or 0)>0 or (target and target.stash)) and (s.range or 0)>distance then
+		aim=from+(aim-from)*(s.range/distance)
+		time=s.range/s.shellSpeed
+	end
 	if s.lob then
 		local ground = Vector3.new(aim.X, Surfaces.ground(aim.X, aim.Z) + 0.3, aim.Z)
 		Fx.lob(from, ground, time, s.color or DIRT)
@@ -1732,10 +2223,14 @@ function Bugs.shoot(s, faction: string, from: Vector3, aim: Vector3, target, isB
 	elseif s.bolt then
 		Fx.bolt(from, aim, s.color) -- lightning
 	else
-		Fx.tracer(from, aim, s.color or Color3.fromRGB(255, 220, 120), s.shellSpeed) -- color: Dalgo's fireballs
+		tracer=Fx.tracer(from, aim, s.color or Color3.fromRGB(255, 220, 120), s.shellSpeed) -- color: Dalgo's fireballs
 	end
-	task.delay(time, impact, s, faction, from, aim, target, isBug)
+	Flight.launch(s,faction,from,aim,target,isBug,time,tracer,Fx.stopTracer)
 end
+
+RunService.Heartbeat:Connect(function()
+	Flight.step(os.clock(),Bugs,impact,Surfaces.projectileCover,ALLY)
+end)
 
 -- A bug's shot at what it's fighting.
 function Bugs.fire(b, target, isBug: boolean)
@@ -1745,7 +2240,21 @@ function Bugs.fire(b, target, isBug: boolean)
 		s = table.clone(s)
 		s.damage *= b.dmgMul
 	end
-	Bugs.shoot(s, b.faction, Bugs.aimOf(b), aim, target, isBug)
+	local from=Bugs.aimOf(b)
+	-- Partial lead at release only. Changing direction still defeats the shot.
+	if not (s.lob or s.bolt) then
+		local v
+		if isBug and target.block then
+			v=Vector3.new(target.block.vx or 0,0,target.block.vz or 0)
+		elseif not isBug and target.root then
+			local velocity=target.root.AssemblyLinearVelocity
+			v=Vector3.new(velocity.X,0,velocity.Z)
+		end
+		if v and v.Magnitude<=30 then
+			aim+=v*math.min(0.5,(aim-from).Magnitude/s.shellSpeed)*(s.lead or 0.45)
+		end
+	end
+	Bugs.shoot(s, b.faction, from, aim, target, isBug)
 end
 
 -- The band 2 budget (10 Hz records), shared out once a second: each player gets min(their Nearby detail, an even
@@ -1785,10 +2294,15 @@ end
 -- A block's record (BugNet), plus what's compared to decide whether to send it again.
 -- Its kinds are kept until its members list is replaced or grows (Bugs.step rebuilds it; joins append), not walked
 -- for every record.
-local function blockRecord(k)
-	local kc = k.kinds
-	if not kc or kc.list ~= k.members or kc.n ~= #k.members then
-		local kind, kind2 = 0, 0
+local blockPool = {}
+local function blockRecord(k, index)
+	local kind, kind2 = 0, 0
+	if k.uniform and not k.dirty then
+		kind = k.members[1].kind
+		if BugNet.bears[kind] then kind2 = kind end
+	elseif k.kinds and k.kinds.list == k.members and k.kinds.n == #k.members then
+		kind, kind2 = k.kinds.kind, k.kinds.kind2
+	else
 		for _, m in k.members do
 			if kind == 0 then
 				kind = m.kind
@@ -1806,22 +2320,39 @@ local function blockRecord(k)
 		if kind2 == 0 and BugNet.bears[kind] then -- he's the last of it
 			kind2 = kind
 		end
-		kc = { list = k.members, n = #k.members, kind = kind, kind2 = kind2 }
-		k.kinds = kc
+		k.kinds = { list = k.members, n = #k.members, kind = kind, kind2 = kind2 }
 	end
-	local kind, kind2 = kc.kind, kc.kind2
 	local bearer = k.bearer
 	-- off the ground: its spot and facing on its surface, as live bugs' records (BugNet); vx, vz are along it then too
 	local on = k.s ~= 0
-	local facing = (if on then math.atan2(k.ufx, k.ufz) else math.atan2(k.fx, k.fz)) % (2 * math.pi)
-	return {
-		id = k.id, ally = k.faction == ALLY, alive = #k.members, kind = kind, kind2 = kind2,
-		flag = if bearer and bearer.hp > 0 and bearer.block == k then bearer.rank else 0,
-		x = if on then k.u else k.cx, z = if on then k.v else k.cz, s = k.s,
-		vx = k.vx, vz = k.vz, facing = facing, state = blockState(k), aloft = k.flies == true,
-		-- what changes count: velocity and facing as the network rounds them
-		qvx = math.round(k.vx * 4), qvz = math.round(k.vz * 4), qf = math.round(facing / (2 * math.pi) * 256) % 256,
-	}
+	local state = blockState(k)
+	local flag = if bearer and bearer.hp > 0 and bearer.block == k then bearer.rank else 0
+	-- Keep an immutable capture for stationary distant formations. Delivery
+	-- clones the record before adding recipient-specific refresh timestamps.
+	local stable = not on and k.band == 6 and not k.fighting and k.vx == 0 and k.vz == 0 and Bugs.spatial and Bugs.spatial.parked[k]
+	local saved = k.stationaryRecord
+	if stable and saved and saved.cx==k.cx and saved.cz==k.cz and saved.fx==k.fx and saved.fz==k.fz
+		and saved.alive==#k.members and saved.kind==kind and saved.kind2==kind2 and saved.flag==flag
+		and saved.ally==(k.faction==ALLY) and saved.aloft==(k.flies==true) and saved.state==state then
+		return saved
+	end
+	local r = if stable then saved or {} else blockPool[index]
+	if not r then
+		r = {}
+		blockPool[index] = r
+	end
+	r.id, r.cx, r.cz, r.ally = k.id, k.cx, k.cz, k.faction == ALLY
+	r.alive, r.kind, r.kind2 = #k.members, kind, kind2
+	r.flag = flag
+	r.s, r.x, r.z = k.s, if on then k.u else k.cx, if on then k.v else k.cz
+	r.vx, r.vz, r.state, r.aloft = k.vx, k.vz, state, k.flies == true
+	r.fx, r.fz, r.facing = if on then k.ufx else k.fx, if on then k.ufz else k.fz, nil
+	if stable then
+		k.stationaryRecord = r
+	elseif saved then
+		k.stationaryRecord = nil
+	end
+	return r
 end
 
 local function regimentRecord(r)
@@ -1838,22 +2369,25 @@ end
 --   block records: within BLOCK_NEAR every 2 s and whenever one changes, further out on new orders, on its count
 --   crossing a step of 4 (at most every 5 s), and every 30 s; each block is looked at twice a second,
 --   regiments on change and every 30 s, volleys near them, and every id that died or went back to numbers.
--- Bugs.send's scratch, reused like Bugs.step's: the live record made for each bug this tick (shared by every
--- player's packet), the LIVE_NEAR grid, each bug's order, the loose bugs, one player's near bugs and their squared
--- distances, and the packet itself (packed into a buffer before the next player's is filled).
-local recs, cells, cellPool, order, loose, near, d2Of = {}, {}, {}, {}, {}, {}, {}
-local brecs = {} -- block or regiment -> its record this tick, made once for every player; each player sent it keeps a copy
+-- Capture tick data before combat, new orders, or removals can change it.
+-- Only packet selection, encoding and delivery are deferred. The next movement
+-- tick drains remaining recipients before any scratch or dead IDs are reused.
+local cells, cellPool, liveRecords, loose, near, d2Of = {}, {}, {}, {}, {}, {}
+local regiments, regRecords = {}, {}
+local pending = nil
+local dueBlocks, unchanged, nearOnly = {}, {}, {}
+local captured = {} -- block IDs ever offered to recipients, cleared on removal
 local packet = { live = {}, blocks = {}, moved = {}, volleys = {}, regiments = {}, onto = {}, ontoB = {} }
 -- A live record into packet p, with its surface alongside if it's off the ground.
 -- shortcut: the surface goes with every record off the ground, not only on change (plan section 7), so a client never
 -- has to remember it; track what each player was told if walls fill up and onto costs show in the stress readout.
-local function addLive(p, r, b)
+local function addLive(p, r)
 	p.live[#p.live + 1] = r
-	if b.s ~= 0 then
-		p.onto[#p.onto + 1] = { id = b.id, s = b.s }
+	if r.s ~= 0 then
+		p.onto[#p.onto + 1] = { id = r.id, s = r.s }
 	end
 end
-function Bugs.send(dead: { number })
+function Bugs.capture(dead: { number })
 	if stepCount % 10 == 1 then
 		shareBudget()
 	end
@@ -1863,26 +2397,18 @@ function Bugs.send(dead: { number })
 	local goneB = table.create(#gone)
 	for i, k in gone do
 		goneB[i] = k.id
+		captured[k.id] = nil
 	end
 	local goneR = Bugs.goneRegiments
 	Bugs.goneRegiments = {}
 	local volleys = Bugs.volleys
 	Bugs.volleys = {}
-	table.clear(recs)
-	table.clear(brecs)
-	local function liveRecord(b)
-		local r = recs[b]
-		if not r then
-			local k = if b.block and not b.retreat then b.block else nil
-			r = {
-				id = b.id, kind = b.kind, owner = b.ownerIndex, ally = b.faction == ALLY,
-				x = if b.s ~= 0 then b.u else b.x, z = if b.s ~= 0 then b.v else b.z, -- off the ground: u, v (BugNet)
-				hp = b.hp / b.stats.hp, attacks = b.attacks, h = if b.air then b.air.h else b.hover or 0, -- hover: escorts flying with their hero (Abilities), creeps on a turtle's ramp or (below 0) burrowing up (Main)
-				block = if k then k.id else 0, slot = if k then b.rank else 0,
-			}
-			recs[b] = r
-		end
-		return r
+	local players = Players:GetPlayers()
+	if #players == 0 then return end
+	table.clear(regiments)
+	table.clear(regRecords)
+	for i, r in Bugs.regiments do
+		regiments[i], regRecords[i] = r, regimentRecord(r)
 	end
 	local band3, slow, bucket = stepCount % 5 == 0, stepCount % 10 == 0, stepCount % 5
 	local time = workspace:GetServerTimeNow()
@@ -1890,33 +2416,98 @@ function Bugs.send(dead: { number })
 	-- around its focus. order: each one's place in Bugs.list then corpses, which is the order its record goes out in
 	-- (the client caps ouch sounds per packet, so the order picks which bugs get one). loose: the ones in no block,
 	-- in that order, which go to every player on slow ticks.
-	-- shortcut: every player still checks every block (12 x 15,000 / 5 a tick); bucket them too if the profiler says so.
+	-- Share the current bucket across recipients.
+	table.clear(dueBlocks)
+	table.clear(unchanged)
+	table.clear(nearOnly)
+	-- A never-captured ID forces a full record for every viewer. When all
+	-- cursors agree, nobody can get past 300 such records in this packet.
+	-- Keep the full bucket length so cursors still wrap at the same place.
+	local start, aligned = nil, true
+	for _, plr in players do
+		local st = sentTo[plr]
+		local cursor = st and st.cursors[bucket] or 0
+		if start and start ~= cursor then
+			aligned = false
+			break
+		end
+		start = cursor
+	end
+	-- On deployment most buckets have a long untouched suffix. Stop
+	-- filtering once every viewer must fill a packet before wrapping.
+	-- One extra live entry preserves the exact end-of-bucket cursor rule.
+	local offset = start or 0
+	local count, guaranteed = 0, 0
+	for _, k in Bugs.buckets[bucket] do
+		if #k.members == 0 then continue end
+		count += 1
+		dueBlocks[count] = k
+		if aligned and count > offset then
+			if guaranteed == BLOCKS_PER_TICK then break end
+			if not captured[k.id] then guaranteed += 1 end
+		end
+	end
+	local unseen = 0
+	local fresh = aligned and #players > 1 and count > BLOCKS_PER_TICK
+	local index = if aligned and count > 0 then (start or 0) % count else 0
+	for _ = 1, count do
+		index = if index == count then 1 else index + 1
+		local k = dueBlocks[index]
+		dueBlocks[index] = blockRecord(k, index)
+		if not captured[k.id] then
+			captured[k.id] = true
+			unseen += 1
+			if aligned and unseen == BLOCKS_PER_TICK then break end
+		else
+			fresh = false
+		end
+	end
 	emptyGrid(cells, cellPool)
-	table.clear(order)
+	local solo = #players == 1
 	table.clear(loose)
 	local n = 0
 	for _, list in { Bugs.list, corpses } do
 		for _, b in list do
 			n += 1
-			order[b] = n
-			local cell = cellIn(cells, cellPool, cellKey(b.x // LIVE_NEAR, b.z // LIVE_NEAR))
-			cell[#cell + 1] = b
-			if not b.block then
-				loose[#loose + 1] = b
+			local k = if b.block and not b.retreat then b.block else nil
+			-- Reuse only after the previous delivery has drained. Overwrite optional fields too.
+			local r = liveRecords[n]
+			if not r then
+				r = {order = n}
+				liveRecords[n] = r
 			end
+			r.id, r.kind, r.owner, r.ally = b.id, b.kind, b.ownerIndex, b.faction == ALLY
+			r.s, r.cx, r.cz = b.s, b.x, b.z
+			r.x = if b.s ~= 0 then b.u else b.x
+			r.z = if b.s ~= 0 then b.v else b.z
+			r.hp, r.attacks = b.hp / b.stats.hp, b.attacks
+			r.h = if b.air then b.air.h else b.hover or 0
+			r.block = if k then k.id else 0
+			r.slot = if k then b.rank else 0
+			if not solo then
+				local cell = cellIn(cells, cellPool, cellKey(b.x // LIVE_NEAR, b.z // LIVE_NEAR))
+				cell[#cell + 1] = r
+			end
+			if slow and not b.block then loose[#loose + 1] = r end
 		end
 	end
 	local byOrder = function(a, b)
-		return order[a] < order[b]
+		return a.order < b.order
 	end
-	for _, plr in Players:GetPlayers() do
+	-- Shared only across deliveries of this immutable snapshot.
+	local captureCache = if solo then nil else {}
+	-- A complete batch of never-seen IDs has identical full records for
+	-- all aligned viewers, regardless of focus. Retain only this capture.
+	local initialBatch, initialSurfaces, initialCursor
+	local function deliver(plr)
+		if not plr.Parent then return end
 		local st = sentTo[plr]
 		if not st then
-			st = { blocks = {}, regs = {} }
+			st = { blocks = {}, regs = {}, cursors = {} }
 			sentTo[plr] = st
 		end
 		for _, k in gone do
-			st.blocks[k] = nil
+			st.blocks[k.id] = nil
 		end
 		local f = focusOf[plr]
 		if not f then
@@ -1936,27 +2527,40 @@ function Bugs.send(dead: { number })
 			local fx, fz = f.X, f.Z
 			table.clear(near)
 			table.clear(d2Of)
-			local cx, cz = fx // LIVE_NEAR, fz // LIVE_NEAR
-			for gx = cx - 1, cx + 1 do
-				for gz = cz - 1, cz + 1 do
-					local cell = cells[cellKey(gx, gz)]
-					if cell then
-						for _, b in cell do
-							local dx, dz = b.x - fx, b.z - fz
-							local d2 = dx * dx + dz * dz
-							if d2 < LIVE_NEAR * LIVE_NEAR then
-								near[#near + 1] = b
-								d2Of[b] = d2
+			if solo then
+				-- Records are already in packet order. Only read this tick's active prefix.
+				for i = 1, n do
+					local b = liveRecords[i]
+					local dx, dz = b.cx - fx, b.cz - fz
+					local d2 = dx * dx + dz * dz
+					if d2 < LIVE_NEAR * LIVE_NEAR then
+						near[#near + 1] = b
+						d2Of[b] = d2
+					end
+				end
+			else
+				local cx, cz = fx // LIVE_NEAR, fz // LIVE_NEAR
+				for gx = cx - 1, cx + 1 do
+					for gz = cz - 1, cz + 1 do
+						local cell = cells[cellKey(gx, gz)]
+						if cell then
+							for _, b in cell do
+								local dx, dz = b.cx - fx, b.cz - fz
+								local d2 = dx * dx + dz * dz
+								if d2 < LIVE_NEAR * LIVE_NEAR then
+									near[#near + 1] = b
+									d2Of[b] = d2
+								end
 							end
 						end
 					end
 				end
+				table.sort(near, byOrder) -- back into list order, as one pass over the lists would have them
 			end
-			table.sort(near, byOrder) -- back into list order, as one pass over the lists would have them
 			if slow then
 				for _, b in loose do
 					if not d2Of[b] then
-						addLive(p, liveRecord(b), b)
+						addLive(p, b)
 					end
 				end
 			end
@@ -1968,57 +2572,110 @@ function Bugs.send(dead: { number })
 			end
 			for i, b in near do
 				if i <= budget or band3 then
-					addLive(p, liveRecord(b), b)
+					addLive(p, b)
 				end
 			end
 
-			for _, k in Bugs.blocks do
-				if k.id % 5 ~= bucket or #k.members == 0 or #p.blocks + #p.moved >= BLOCKS_PER_TICK then
-					continue
-				end
-				local r = brecs[k]
-				if not r then
-					r = blockRecord(k)
-					brecs[k] = r
-				end
-				local last = st.blocks[k]
-				local send = last == nil
-				if last then
-					local age = now - last.t
-					-- (a new surface counts: the one event a march over surfaces needs per portal, section 8)
-					local changed = r.qvx ~= last.qvx or r.qvz ~= last.qvz or r.qf ~= last.qf or r.state ~= last.state or r.aloft ~= last.aloft or r.kind ~= last.kind or r.flag ~= last.flag or r.s ~= last.s
-					local dx, dz = k.cx - fx, k.cz - fz
-					if dx * dx + dz * dz < BLOCK_NEAR * BLOCK_NEAR then
-						send = changed or r.alive ~= last.alive or age >= 2
-					else
-						send = changed or age >= 30 or (r.alive // 4 ~= last.alive // 4 and age >= 5)
+			-- Resume after a full packet so a constantly moving front cannot starve later blocks.
+			local start = st.cursors[bucket] or 0
+			local history, count = st.blocks, #dueBlocks
+			local index = if count > 0 then start % count else 0
+			if initialBatch then
+				table.move(initialBatch, 1, #initialBatch, 1, p.blocks)
+				table.move(initialSurfaces, 1, #initialSurfaces, 1, p.ontoB)
+				for _,r in initialBatch do history[r.id] = r end
+				st.cursors[bucket] = initialCursor
+			else
+				local remaining = BLOCKS_PER_TICK
+				for _ = 1, count do
+					if index == count then index = 0 end
+					if remaining == 0 then
+						st.cursors[bucket] = index
+						break
+					end
+					index += 1
+					local k = dueBlocks[index]
+					local last = history[k.id]
+					-- A shared prior record implies the same decision except for camera distance.
+					if last and unchanged[index] == last then continue end
+					local near = last and nearOnly[index] == last
+					if near then
+						local dx, dz = k.cx - fx, k.cz - fz
+						if dx * dx + dz * dz >= BLOCK_NEAR * BLOCK_NEAR then continue end
+					end
+					local r = k
+					-- Most records in a saturated bucket are never reached. Quantize
+					-- only when a recipient visits one, once across all recipients.
+					if not r.facing then
+						-- Reuse the last encoded direction only for identical inputs.
+						if last and r.fx == last.fx and r.fz == last.fz then
+							r.facing, r.qf = last.facing, last.qf
+						else
+							r.facing = math.atan2(r.fx, r.fz) % (2 * math.pi)
+							r.qf = math.round(r.facing / (2 * math.pi) * 256) % 256
+						end
+						r.qvx, r.qvz = math.round(r.vx * 4), math.round(r.vz * 4)
+					end
+					if last and not near then
+						local age = now - last.t
+						local changed = r.qvx ~= last.qvx or r.qvz ~= last.qvz or r.qf ~= last.qf or r.state ~= last.state or r.aloft ~= last.aloft or r.kind ~= last.kind or r.kind2 ~= last.kind2 or r.flag ~= last.flag or r.s ~= last.s
+						-- Keep a margin for a saturated cursor before the 35s client expiry.
+						if not changed and age < 20 and r.qvx == 0 and r.qvz == 0
+							and r.vx == 0 and r.vz == 0 and last.vx == 0 and last.vz == 0
+							and r.x == last.x and r.z == last.z and r.alive == last.alive then
+							unchanged[index] = last
+							continue
+						end
+						if not changed and age < 30 and (age < 5 or r.alive // 4 == last.alive // 4) then
+							if age < 2 and r.alive == last.alive then
+								unchanged[index] = last
+								continue
+							end
+							nearOnly[index] = last
+							local dx, dz = k.cx - fx, k.cz - fz
+							if dx * dx + dz * dz >= BLOCK_NEAR * BLOCK_NEAR then continue end
+						end
+					end
+					remaining -= 1
+					do
+						-- Recipients of this tick's same record can share it permanently
+						-- unless their last full refresh times differ.
+						local full = now
+						-- Short record if the client already has this block's facing, state and kinds; a full one at
+						-- least every 30 s, so a client that missed one catches up.
+						if last and r.s == last.s and r.qf == last.qf and r.state == last.state and r.aloft == last.aloft and r.kind == last.kind and r.kind2 == last.kind2 and r.flag == last.flag and now - last.full < 30 then
+							p.moved[#p.moved + 1] = r
+							full = last.full
+						else
+							p.blocks[#p.blocks + 1] = r
+						end
+						-- Never retain pooled scratch in a player's history.
+						if not r.full then
+							r = table.clone(r)
+							r.t, r.full = now, full
+							dueBlocks[index] = r
+						elseif r.full ~= full then
+							r = table.clone(r)
+							r.full = full
+						end
+						history[k.id] = r
+						if k.s ~= 0 then
+							p.ontoB[#p.ontoB + 1] = { id = k.id, s = k.s }
+						end
 					end
 				end
-				if send then
-					r = table.clone(r) -- this player's own: its t and full are set below
-					-- Short record if the client already has this block's facing, state and kinds; a full one at
-					-- least every 30 s, so a client that missed one catches up.
-					if last and r.s == last.s and r.qf == last.qf and r.state == last.state and r.aloft == last.aloft and r.kind == last.kind and r.kind2 == last.kind2 and r.flag == last.flag and now - last.full < 30 then
-						p.moved[#p.moved + 1] = r
-						r.full = last.full
-					else
-						p.blocks[#p.blocks + 1] = r
-						r.full = now
-					end
-					r.t = now
-					st.blocks[k] = r
-					if k.s ~= 0 then
-						p.ontoB[#p.ontoB + 1] = { id = k.id, s = k.s }
+				if fresh and #p.blocks == BLOCKS_PER_TICK then
+					initialBatch, initialSurfaces = table.create(#p.blocks), table.clone(p.ontoB)
+					initialCursor = st.cursors[bucket]
+					-- Keep the immutable history clones, never pooled packet scratch.
+					for i, record in p.blocks do
+						initialBatch[i] = history[record.id]
 					end
 				end
 			end
 
-			for _, r in Bugs.regiments do
-				local rec = brecs[r]
-				if not rec then
-					rec = regimentRecord(r)
-					brecs[r] = rec
-				end
+			for i, r in regiments do
+				local rec = regRecords[i]
 				local last = st.regs[r]
 				if not last or now - last.t >= 30 or rec.count ~= last.count or rec.qvx ~= last.qvx or rec.qvz ~= last.qvz or rec.state ~= last.state then
 					rec = table.clone(rec) -- this player's own, as for blocks
@@ -2041,9 +2698,30 @@ function Bugs.send(dead: { number })
 			end
 		end
 		if not BugNet.empty(p) then
-			snapshot:FireClient(plr, BugNet.pack(p))
+			snapshot:FireClient(plr, BugNet.pack(p, captureCache))
 		end
 	end
+	pending = {players = players, deliver = deliver, first = 1, slices = 0}
+end
+
+-- Slice delivery between simulation deadlines. A forced drain protects scratch reuse.
+function Bugs.send(force: boolean)
+	local job = pending
+	if not job then return end
+	local start = os.clock()
+	local count = #job.players
+	job.slices += 1
+	-- Always finish by the third available frame. Combat and band passes
+	-- can occupy two of the five frames before the next 10 Hz tick.
+	local quota = math.ceil((count-job.first+1)/math.max(1,4-job.slices))
+	for i = job.first, count do
+		job.deliver(job.players[i])
+		if not force and i < count and i-job.first+1 >= quota and os.clock() - start >= 0.0015 then
+			job.first = i + 1
+			return
+		end
+	end
+	pending = nil
 end
 
 return Bugs

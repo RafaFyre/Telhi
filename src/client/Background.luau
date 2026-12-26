@@ -114,7 +114,7 @@ end
 -- view: Background.HUB or Background.BATTLE. home: the landmark you're at, to show in the
 -- parallax band instead of out with the rest: from O its near (-z) side looks to touch `edge`.
 local BAND_RATE = 4
-function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2), view: typeof(Background.HUB), home: { id: string, edge: Vector3 }?): (number) -> ()
+function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2), view: typeof(Background.HUB), home: { id: string, edge: Vector3, extra: number? }?): (number) -> ()
 	local template = WorldMapView.template() -- its cities coated into hives
 	local groups = {}
 	local fleets = {} -- the groups with ships
@@ -190,13 +190,26 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 	end
 
 	-- Fog banks: flattened, see-through blobs, long side along the ring, overlapping so the ring has no gaps.
+	-- Wrap the two near fog bands around a stadium with the original end radii.
+	local extra = if home then home.extra or 0 else 0
 	local rng = Random.new(11)
 	for _, radius in view.fog do
 		local long = radius * 0.35
-		local count = math.ceil(2 * math.pi * radius / (long * 0.6))
+		local span = if radius < 10000 then extra else 0
+		local perimeter = 2 * math.pi * radius + 4 * span
+		local count = math.ceil(perimeter / (long * 0.6))
 		for i = 1, count do
 			local h = long * rng:NextNumber(0.15, 0.3)
-			local cf = CFrame.new(O) * CFrame.Angles(0, (i + rng:NextNumber()) / count * 2 * math.pi, 0) * CFrame.new(radius, h * 0.2, 0)
+			local d = (i-1+rng:NextNumber()) / count * perimeter
+			local sign = if d < perimeter/2 then 1 else -1
+			d %= perimeter/2
+			local cf
+			if d < 2*span then
+				cf = CFrame.new(O + Vector3.new(sign*(d-span),h*.2,sign*radius)) * CFrame.Angles(0,math.pi/2,0)
+			else
+				local angle = (d-2*span)/radius-math.pi/2
+				cf = CFrame.new(O + Vector3.new(sign*span,0,0)) * CFrame.Angles(0,angle,0) * CFrame.new(sign*radius,h*.2,0)
+			end
 			local bank = blob(model, Vector3.new(long * 0.4, h, long * rng:NextNumber(0.9, 1.2)), cf, HAZE)
 			bank.Transparency = 0.5
 			bank.CastShadow = false
@@ -306,6 +319,11 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			local flat = yaw * Vector3.new(rel.X, 0, rel.Y)
 			local out = if flat.Magnitude > 0.01 then flat.Unit else Vector3.xAxis
 			local at = g.at or O + out * (g.near + g.radius + flat.Magnitude * g.spread) * g.out
+			if extra>0 and not g.at then
+				-- Move each cluster to the nearest point beyond the widened footprint.
+				local dx=at.X-O.X
+				at += Vector3.new(math.clamp(dx/1800,-1,1)*extra,0,0)
+			end
 			if homeGroup and g.out == LANDMARK_OUT and g ~= homeGroup then -- further out, if the landmark you're at is in the way
 				while (at - homeGroup.at).Magnitude < homeGroup.radius + g.radius do
 					at += out * 200
@@ -323,6 +341,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			horizon:PivotTo(CFrame.new(O) * yaw)
 		end
 	end
+	local nextShip=0
 	return function(dt: number)
 		untilNext -= dt
 		if untilNext <= 0 then
@@ -342,6 +361,8 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			end
 		end
 		local t = os.clock()
+		if t<nextShip or #shipParts==0 then return end
+		nextShip=t+1/30
 		local n = 0
 		for _, g in fleets do
 			local f = g.fleet

@@ -1,7 +1,7 @@
 # Rigs the cut mouse warrior: one skeleton, three versions (Armed; Unarmed, his stance without axe and shield; Relaxed, hands at his sides), each with an Idle, a Walk and a Run.
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b "assets/models/mouse-warrior/Mouse Warrior.blend" --python-exit-code 1 -P tools/rig-mouse-warrior.py -- <folder for the stills> Armed|Unarmed|Relaxed
-#   writes assets/models/mouse-warrior/rigged/Mouse Warrior <version>.blend and .glb: every part whole on one bone, the three moves as actions at 24 frames a second, in place.
-# Then the same with idle|walk|run|poses in the version's place films all three side by side: rigged/<move>.mp4, or rigged/versions.png.
+#   writes assets/models/mouse-warrior/rigged-2/Mouse Warrior <version>.blend and .glb: every part whole on one bone, the three moves as actions at 24 frames a second, in place.
+# Then the same with idle|walk|run|poses in the version's place films all three side by side: rigged-2/<move>.mp4, or rigged-2/versions.png.
 # Moves only turn parts, and shift the hips and chest: the game's joints can do that, but not stretch a part.
 import bmesh, bpy, math, os, sys
 import numpy as np
@@ -9,7 +9,7 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "assets", "models", "mouse-warrior", "rigged")
+OUT = os.path.join(ROOT, "assets", "models", "mouse-warrior", "rigged-2")  # rigged/ is the first version, with ears all pink
 STILLS, WHAT = sys.argv[-2:]
 VERSIONS = ("Armed", "Unarmed", "Relaxed")
 FRAMES = {"Idle": 192, "Walk": 24, "Run": 14}
@@ -32,7 +32,74 @@ from_to = lambda a, b, c, d: (frame(c, d) @ frame(a, b).transposed()).to_quatern
 ease = lambda u: u * u * (3 - 2 * u)
 
 
+def split_ear(ear):  # its front stays the pink part, and its back, up to the crest of the rim, is a new one in his fur's yellow. Each is open where they meet
+	whole, count = ear.data.copy(), sum(len(p.vertices) - 2 for p in ear.data.polygons)
+	for fewer in range(0, 400, 4):  # the cut adds triangles along the rim: the ear first gives up as many
+		bm = bmesh.new()
+		bm.from_mesh(whole)
+		bmesh.ops.triangulate(bm, faces=bm.faces)
+		if fewer:
+			ear.data = whole
+			m = ear.modifiers.new("Fewer", "DECIMATE")
+			m.ratio = (count - fewer) / count
+			bm.free()
+			bm = bmesh.new()
+			bm.from_mesh(ear.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh())
+			ear.modifiers.remove(m)
+		bm.normal_update()
+		spread = np.array([v.co for v in bm.verts])
+		axis = Vector(np.linalg.eigh(np.cov(spread.T))[1][:, 0])  # the ear is thinnest this way
+		axis = -axis if axis.y > 0 else axis
+		f = {v: v.normal.dot(axis) for v in bm.verts}
+		for _ in range(2):
+			f = {v: f[v] * 0.5 + 0.5 * sum(f[e.other_vert(v)] for e in v.link_edges) / len(v.link_edges) for v in bm.verts}
+		f = {v: (0 if abs(a) < 0.12 else a) for v, a in f.items()}  # close to the line: on it, so no slivers
+		for e in list(bm.edges):
+			a, b = e.verts
+			if f[a] * f[b] < 0:
+				at = f[a] / (f[a] - f[b])
+				new = bmesh.utils.edge_split(e, a, at)[1]
+				f[new] = 0
+		bmesh.ops.connect_verts(bm, verts=[v for v in bm.verts if f[v] == 0])
+		bmesh.ops.triangulate(bm, faces=[g for g in bm.faces if len(g.verts) > 3])
+		if len(bm.faces) <= count:
+			break
+		bm.free()
+	front = {g for g in bm.faces if sum(f[v] for v in g.verts) > 0}
+	bm.faces.index_update()
+	pieces, left = [], set(front)
+	while left:  # only the ear's own hollow, not bits behind it that happen to face ahead
+		piece, edge = set(), [left.pop()]
+		while edge:
+			g = edge.pop()
+			piece.add(g)
+			for h in {h for e in g.edges for h in e.link_faces} & left:
+				left.remove(h)
+				edge.append(h)
+		pieces.append(piece)
+	front = {g.index for g in max(pieces, key=lambda q: sum(g.calc_area() for g in q))}
+	total = len(bm.faces)
+	back = ear.copy()
+	back.name = ear.name + "Back"
+	scene.collection.objects.link(back)
+	for o, keep in ((ear, True), (back, False)):
+		part = bm.copy()
+		part.faces.ensure_lookup_table()
+		bmesh.ops.delete(part, geom=[g for g in part.faces if (g.index in front) != keep], context="FACES")
+		o.data = bpy.data.meshes.new(o.name)
+		part.to_mesh(o.data)
+		part.free()
+		o.data.shade_smooth()
+		o.data.materials.append(whole.materials[0] if keep else scene.objects["Head"].data.materials[0])
+	back.parent, back.location, back.rotation_quaternion = ear, (0, 0, 0), Quaternion()
+	print(ear.name, "was", count, "triangles, now", len(ear.data.polygons), "in front and", len(back.data.polygons), "behind")
+	assert len(ear.data.polygons) + len(back.data.polygons) == total <= count and min(len(ear.data.polygons), len(back.data.polygons)) > count * 0.2
+
+
 def build(version):
+	for s, _ in SIDES:
+		split_ear(scene.objects[s + "Ear"])
+	bpy.context.view_layer.update()
 	obs = {o.name: o for o in scene.objects}
 	parent = {n: o.parent.name if o.parent else None for n, o in obs.items()}
 	order = []
@@ -91,7 +158,7 @@ def build(version):
 	bpy.data.batch_remove([obs[n] for n in obs if n not in order])
 
 	# the skeleton: a bone at every joint that turns; the rest of the face goes with the head
-	carrier = {n: n for n in order} | {n: "Head" for n in ("UpperJaw", "Nose", "Teeth", "Mouth", "RightEye", "LeftEye")} | {"Tongue": "LowerJaw"}
+	carrier = {n: n for n in order} | {n: "Head" for n in ("UpperJaw", "Nose", "Teeth", "Mouth", "RightEye", "LeftEye")} | {"Tongue": "LowerJaw", "RightEarBack": "RightEar", "LeftEarBack": "LeftEar"}
 	bones = [n for n in order if carrier[n] == n]
 	above = {n: carrier[parent[n]] if parent[n] else "Root" for n in bones}
 	middle = lambda n: sum((v.co for v in mesh[n].vertices), Vector()) / len(mesh[n].vertices)

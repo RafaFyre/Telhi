@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 
 local Background = require(script.Parent.Background)
+local buildDistrict = require(script.Parent.DistrictScenery)
 local Journey = require(script.Parent.Journey)
 
 local player = Players.LocalPlayer
@@ -30,13 +31,23 @@ local model: Model? = nil
 local stepping: RBXScriptConnection? = nil
 local shown: string? = nil
 
+local shownWidth, shownDistrict
+local resetSky
+local sky = {
+	rustspires = {Color3.fromRGB(247,192,127), Color3.fromRGB(166,92,51),.29},
+	cinderveil = {Color3.fromRGB(196,112,103), Color3.fromRGB(94,42,57),.19},
+}
 local function update()
 	local mode = player:GetAttribute("Mode")
-	local want = if mode and mode ~= "ProvingGrounds" then landmark() else nil
-	if want == shown then
+	local district = map:GetAttribute("DistrictId")
+	local want = if mode and mode ~= "ProvingGrounds" and mode ~= "Tutorial" then district or landmark() else nil
+	local width=map:GetAttribute("BattleWidth")
+	if want == shown and shownWidth == width and shownDistrict == district then
 		return
 	end
-	shown = want
+	shown,shownWidth = want,width
+	shownDistrict = district
+	if resetSky then resetSky(); resetSky=nil end
 	if stepping then
 		stepping:Disconnect()
 		stepping = nil
@@ -58,11 +69,25 @@ local function update()
 		far.Material, far.MaterialVariant = ground.Material, ground.MaterialVariant
 	end
 	local half = if ground then ground.Size / 2 else Vector3.one * 1200
-	local edge = Vector3.new(-0.33 * half.X, -1, half.Z) -- a third of the way along toward the -x corner
+	if district then
+		buildDistrict(m,district,width or half.X*2,map:GetAttribute("BattleDepth") or half.Z*2)
+		local air = game:GetService("Lighting"):FindFirstChildOfClass("Atmosphere")
+		local palette = sky[district]
+		if air and palette then
+			local color,decay,density = air.Color,air.Decay,air.Density
+			resetSky = function() air.Color,air.Decay,air.Density = color,decay,density end
+			air.Color,air.Decay,air.Density = palette[1],palette[2],palette[3]
+		end
+		m.Parent = workspace
+		model = m
+		return
+	end
+	local extra=math.max(0,(width or half.X*2)/2-half.X)
+	local edge = Vector3.new(-0.33 * (half.X+extra), -1, half.Z) -- a third of the way along toward the -x corner
 	local at = Journey.beside(want, -Vector2.yAxis)
 	local step = Background.build(m, Vector3.zero, function()
 		return at, Vector2.xAxis
-	end, Background.BATTLE, { id = want, edge = edge })
+	end, Background.BATTLE, { id = want, edge = edge, extra = extra })
 	step(0)
 	m.Parent = workspace
 	model = m
@@ -71,4 +96,7 @@ end
 
 player:GetAttributeChangedSignal("Mode"):Connect(update)
 campaignState.Changed:Connect(update)
+map:GetAttributeChangedSignal("BattleWidth"):Connect(update)
+map:GetAttributeChangedSignal("DistrictId"):Connect(update)
+ReplicatedStorage:GetAttributeChangedSignal("CityId"):Connect(update)
 update()

@@ -1,0 +1,1566 @@
+{
+	"grey": {
+		"pulley": {
+			"x": 0,
+			"y": 0,
+			"w": 768,
+			"h": 1024
+		},
+		"gear-large": {
+			"x": 772,
+			"y": 0,
+			"w": 1008,
+			"h": 1008
+		},
+		"gear-heavy-large": {
+			"x": 0,
+			"y": 1028,
+			"w": 1008,
+			"h": 1008
+		},
+		"billboard-square-large": {
+			"x": 1012,
+			"y": 1028,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-circle-large": {
+			"x": 0,
+			"y": 2040,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-border-square-large": {
+			"x": 772,
+			"y": 2040,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-border-circle-large": {
+			"x": 0,
+			"y": 2812,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-square-large": {
+			"x": 772,
+			"y": 2812,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-circle-large": {
+			"x": 0,
+			"y": 3584,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-border-square-large": {
+			"x": 772,
+			"y": 3584,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-border-circle-large": {
+			"x": 0,
+			"y": 4356,
+			"w": 768,
+			"h": 768
+		},
+		"claw-2": {
+			"x": 772,
+			"y": 4356,
+			"w": 424,
+			"h": 704
+		},
+		"claw-3": {
+			"x": 1200,
+			"y": 4356,
+			"w": 448,
+			"h": 704
+		},
+		"gear-medium": {
+			"x": 0,
+			"y": 5128,
+			"w": 672,
+			"h": 672
+		},
+		"gear-heavy-medium": {
+			"x": 676,
+			"y": 5128,
+			"w": 672,
+			"h": 672
+		},
+		"pulley-car": {
+			"x": 1352,
+			"y": 5128,
+			"w": 448,
+			"h": 640
+		},
+		"claw-2-base": {
+			"x": 0,
+			"y": 5804,
+			"w": 288,
+			"h": 636
+		},
+		"claw-3-base": {
+			"x": 292,
+			"y": 5804,
+			"w": 264,
+			"h": 636
+		},
+		"claw-3-digit-right": {
+			"x": 560,
+			"y": 5804,
+			"w": 300,
+			"h": 568
+		},
+		"claw-3-digit-left": {
+			"x": 864,
+			"y": 5804,
+			"w": 300,
+			"h": 568
+		},
+		"claw-2-digit-right": {
+			"x": 1168,
+			"y": 5804,
+			"w": 256,
+			"h": 564
+		},
+		"claw-2-digit-left": {
+			"x": 1428,
+			"y": 5804,
+			"w": 256,
+			"h": 564
+		},
+		"claw-3-digit-middle": {
+			"x": 1688,
+			"y": 5804,
+			"w": 56,
+			"h": 532
+		},
+		"billboard-texture": {
+			"x": 0,
+			"y": 6444,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-square-medium": {
+			"x": 516,
+			"y": 6444,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-circle-medium": {
+			"x": 1032,
+			"y": 6444,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-border-square-medium": {
+			"x": 0,
+			"y": 6960,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-border-circle-medium": {
+			"x": 516,
+			"y": 6960,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-texture": {
+			"x": 1032,
+			"y": 6960,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-square-medium": {
+			"x": 0,
+			"y": 7476,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-circle-medium": {
+			"x": 516,
+			"y": 7476,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-border-square-medium": {
+			"x": 1032,
+			"y": 7476,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-border-circle-medium": {
+			"x": 0,
+			"y": 7992,
+			"w": 512,
+			"h": 512
+		},
+		"pulley-mount": {
+			"x": 516,
+			"y": 7992,
+			"w": 400,
+			"h": 500
+		},
+		"bolt-side": {
+			"x": 920,
+			"y": 7992,
+			"w": 256,
+			"h": 448
+		},
+		"screw-side": {
+			"x": 1180,
+			"y": 7992,
+			"w": 224,
+			"h": 448
+		},
+		"gear-small": {
+			"x": 1408,
+			"y": 7992,
+			"w": 432,
+			"h": 432
+		},
+		"gear-heavy-small": {
+			"x": 0,
+			"y": 8508,
+			"w": 432,
+			"h": 432
+		},
+		"menu-title": {
+			"x": 436,
+			"y": 8508,
+			"w": 1020,
+			"h": 396
+		},
+		"rail-walkway": {
+			"x": 1460,
+			"y": 8508,
+			"w": 512,
+			"h": 384
+		},
+		"pulley-wheel": {
+			"x": 0,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"burn-large-1": {
+			"x": 388,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"burn-large-2": {
+			"x": 776,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"burn-large-3": {
+			"x": 1164,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"rail-railroad": {
+			"x": 0,
+			"y": 9332,
+			"w": 512,
+			"h": 320
+		},
+		"billboard-rectangle-large": {
+			"x": 516,
+			"y": 9332,
+			"w": 960,
+			"h": 320
+		},
+		"billboard-border-rectangle-large": {
+			"x": 0,
+			"y": 9656,
+			"w": 960,
+			"h": 320
+		},
+		"billboard-rough-rectangle-large": {
+			"x": 964,
+			"y": 9656,
+			"w": 960,
+			"h": 320
+		},
+		"billboard-rough-border-rectangle-large": {
+			"x": 0,
+			"y": 9980,
+			"w": 960,
+			"h": 320
+		},
+		"pulley-counterweight": {
+			"x": 964,
+			"y": 9980,
+			"w": 132,
+			"h": 312
+		},
+		"claw-2-base-short": {
+			"x": 1100,
+			"y": 9980,
+			"w": 288,
+			"h": 288
+		},
+		"bolt-head": {
+			"x": 1392,
+			"y": 9980,
+			"w": 256,
+			"h": 256
+		},
+		"screw-phillips": {
+			"x": 1652,
+			"y": 9980,
+			"w": 256,
+			"h": 256
+		},
+		"screw-slotted": {
+			"x": 0,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"nut": {
+			"x": 260,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"washer": {
+			"x": 520,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"rivet": {
+			"x": 780,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"wing-nut": {
+			"x": 1040,
+			"y": 10304,
+			"w": 320,
+			"h": 256
+		},
+		"rail-minecart": {
+			"x": 1364,
+			"y": 10304,
+			"w": 512,
+			"h": 256
+		},
+		"billboard-square-small": {
+			"x": 0,
+			"y": 10564,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-circle-small": {
+			"x": 260,
+			"y": 10564,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rectangle-medium": {
+			"x": 520,
+			"y": 10564,
+			"w": 768,
+			"h": 256
+		},
+		"billboard-border-texture": {
+			"x": 1292,
+			"y": 10564,
+			"w": 512,
+			"h": 256
+		},
+		"billboard-border-square-small": {
+			"x": 0,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-border-circle-small": {
+			"x": 260,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-border-rectangle-medium": {
+			"x": 520,
+			"y": 10824,
+			"w": 768,
+			"h": 256
+		},
+		"billboard-rough-square-small": {
+			"x": 1292,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-circle-small": {
+			"x": 1552,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-rectangle-medium": {
+			"x": 0,
+			"y": 11084,
+			"w": 768,
+			"h": 256
+		},
+		"billboard-rough-border-texture": {
+			"x": 772,
+			"y": 11084,
+			"w": 512,
+			"h": 256
+		},
+		"billboard-rough-border-square-small": {
+			"x": 1288,
+			"y": 11084,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-border-circle-small": {
+			"x": 1548,
+			"y": 11084,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-border-rectangle-medium": {
+			"x": 0,
+			"y": 11344,
+			"w": 768,
+			"h": 256
+		},
+		"bullet-hole-large-1": {
+			"x": 772,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"bullet-hole-large-2": {
+			"x": 1032,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"bullet-hole-large-3": {
+			"x": 1292,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"scratch-claws": {
+			"x": 1552,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"burn-runs": {
+			"x": 0,
+			"y": 11604,
+			"w": 256,
+			"h": 256
+		},
+		"menu-board-1": {
+			"x": 260,
+			"y": 11604,
+			"w": 812,
+			"h": 200
+		},
+		"menu-board-2": {
+			"x": 1076,
+			"y": 11604,
+			"w": 816,
+			"h": 200
+		},
+		"menu-board-3": {
+			"x": 0,
+			"y": 11864,
+			"w": 820,
+			"h": 200
+		},
+		"menu-board-4": {
+			"x": 824,
+			"y": 11864,
+			"w": 824,
+			"h": 200
+		},
+		"menu-board-5": {
+			"x": 0,
+			"y": 12068,
+			"w": 828,
+			"h": 200
+		},
+		"chain-thin": {
+			"x": 832,
+			"y": 12068,
+			"w": 32,
+			"h": 192
+		},
+		"chain-thick": {
+			"x": 868,
+			"y": 12068,
+			"w": 64,
+			"h": 192
+		},
+		"chain-very-thick": {
+			"x": 936,
+			"y": 12068,
+			"w": 120,
+			"h": 192
+		},
+		"rope-thin": {
+			"x": 1060,
+			"y": 12068,
+			"w": 24,
+			"h": 192
+		},
+		"rope-thick": {
+			"x": 1088,
+			"y": 12068,
+			"w": 48,
+			"h": 192
+		},
+		"rope-very-thick": {
+			"x": 1140,
+			"y": 12068,
+			"w": 88,
+			"h": 192
+		},
+		"steel-cable-thin": {
+			"x": 1232,
+			"y": 12068,
+			"w": 16,
+			"h": 192
+		},
+		"steel-cable-thick": {
+			"x": 1252,
+			"y": 12068,
+			"w": 32,
+			"h": 192
+		},
+		"steel-cable-very-thick": {
+			"x": 1288,
+			"y": 12068,
+			"w": 64,
+			"h": 192
+		},
+		"belt-thin": {
+			"x": 1356,
+			"y": 12068,
+			"w": 32,
+			"h": 192
+		},
+		"belt-thick": {
+			"x": 1392,
+			"y": 12068,
+			"w": 60,
+			"h": 192
+		},
+		"belt-very-thick": {
+			"x": 1456,
+			"y": 12068,
+			"w": 116,
+			"h": 192
+		},
+		"burn-medium-1": {
+			"x": 1576,
+			"y": 12068,
+			"w": 192,
+			"h": 192
+		},
+		"burn-medium-2": {
+			"x": 1772,
+			"y": 12068,
+			"w": 192,
+			"h": 192
+		},
+		"burn-medium-3": {
+			"x": 0,
+			"y": 12272,
+			"w": 192,
+			"h": 192
+		},
+		"burn-streak": {
+			"x": 196,
+			"y": 12272,
+			"w": 512,
+			"h": 192
+		},
+		"girder": {
+			"x": 712,
+			"y": 12272,
+			"w": 512,
+			"h": 176
+		},
+		"rack-very-thick": {
+			"x": 1228,
+			"y": 12272,
+			"w": 377,
+			"h": 144
+		},
+		"pulley-cable": {
+			"x": 1609,
+			"y": 12272,
+			"w": 48,
+			"h": 128
+		},
+		"billboard-rectangle-small": {
+			"x": 1661,
+			"y": 12272,
+			"w": 384,
+			"h": 128
+		},
+		"billboard-border-rectangle-small": {
+			"x": 0,
+			"y": 12468,
+			"w": 384,
+			"h": 128
+		},
+		"billboard-rough-rectangle-small": {
+			"x": 388,
+			"y": 12468,
+			"w": 384,
+			"h": 128
+		},
+		"billboard-rough-border-rectangle-small": {
+			"x": 776,
+			"y": 12468,
+			"w": 384,
+			"h": 128
+		},
+		"bullet-hole-medium-1": {
+			"x": 1164,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"bullet-hole-medium-2": {
+			"x": 1296,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"bullet-hole-medium-3": {
+			"x": 1428,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"bullet-dent": {
+			"x": 1560,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"scratch-large-1": {
+			"x": 0,
+			"y": 12600,
+			"w": 384,
+			"h": 128
+		},
+		"scratch-large-2": {
+			"x": 388,
+			"y": 12600,
+			"w": 384,
+			"h": 128
+		},
+		"scratch-large-3": {
+			"x": 776,
+			"y": 12600,
+			"w": 384,
+			"h": 128
+		},
+		"scratch-scuff": {
+			"x": 1164,
+			"y": 12600,
+			"w": 256,
+			"h": 128
+		},
+		"rack-thick": {
+			"x": 1424,
+			"y": 12600,
+			"w": 377,
+			"h": 100
+		},
+		"bullet-graze": {
+			"x": 0,
+			"y": 12732,
+			"w": 256,
+			"h": 96
+		},
+		"burn-small-1": {
+			"x": 260,
+			"y": 12732,
+			"w": 96,
+			"h": 96
+		},
+		"burn-small-2": {
+			"x": 360,
+			"y": 12732,
+			"w": 96,
+			"h": 96
+		},
+		"burn-small-3": {
+			"x": 460,
+			"y": 12732,
+			"w": 96,
+			"h": 96
+		},
+		"rack-thin": {
+			"x": 560,
+			"y": 12732,
+			"w": 377,
+			"h": 76
+		},
+		"bullet-hole-small-1": {
+			"x": 941,
+			"y": 12732,
+			"w": 64,
+			"h": 64
+		},
+		"bullet-hole-small-2": {
+			"x": 1009,
+			"y": 12732,
+			"w": 64,
+			"h": 64
+		},
+		"bullet-hole-small-3": {
+			"x": 1077,
+			"y": 12732,
+			"w": 64,
+			"h": 64
+		},
+		"scratch-medium-1": {
+			"x": 1145,
+			"y": 12732,
+			"w": 192,
+			"h": 64
+		},
+		"scratch-medium-2": {
+			"x": 1341,
+			"y": 12732,
+			"w": 192,
+			"h": 64
+		},
+		"scratch-medium-3": {
+			"x": 1537,
+			"y": 12732,
+			"w": 192,
+			"h": 64
+		},
+		"pole": {
+			"x": 1733,
+			"y": 12732,
+			"w": 128,
+			"h": 40
+		},
+		"scratch-small-1": {
+			"x": 1865,
+			"y": 12732,
+			"w": 96,
+			"h": 32
+		},
+		"scratch-small-2": {
+			"x": 0,
+			"y": 12832,
+			"w": 96,
+			"h": 32
+		},
+		"scratch-small-3": {
+			"x": 100,
+			"y": 12832,
+			"w": 96,
+			"h": 32
+		}
+	},
+	"black": {
+		"pulley": {
+			"x": 2048,
+			"y": 0,
+			"w": 768,
+			"h": 1024
+		},
+		"gear-large": {
+			"x": 2820,
+			"y": 0,
+			"w": 1008,
+			"h": 1008
+		},
+		"gear-heavy-large": {
+			"x": 2048,
+			"y": 1028,
+			"w": 1008,
+			"h": 1008
+		},
+		"billboard-square-large": {
+			"x": 3060,
+			"y": 1028,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-circle-large": {
+			"x": 2048,
+			"y": 2040,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-border-square-large": {
+			"x": 2820,
+			"y": 2040,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-border-circle-large": {
+			"x": 2048,
+			"y": 2812,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-square-large": {
+			"x": 2820,
+			"y": 2812,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-circle-large": {
+			"x": 2048,
+			"y": 3584,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-border-square-large": {
+			"x": 2820,
+			"y": 3584,
+			"w": 768,
+			"h": 768
+		},
+		"billboard-rough-border-circle-large": {
+			"x": 2048,
+			"y": 4356,
+			"w": 768,
+			"h": 768
+		},
+		"claw-2": {
+			"x": 2820,
+			"y": 4356,
+			"w": 424,
+			"h": 704
+		},
+		"claw-3": {
+			"x": 3248,
+			"y": 4356,
+			"w": 448,
+			"h": 704
+		},
+		"gear-medium": {
+			"x": 2048,
+			"y": 5128,
+			"w": 672,
+			"h": 672
+		},
+		"gear-heavy-medium": {
+			"x": 2724,
+			"y": 5128,
+			"w": 672,
+			"h": 672
+		},
+		"pulley-car": {
+			"x": 3400,
+			"y": 5128,
+			"w": 448,
+			"h": 640
+		},
+		"claw-2-base": {
+			"x": 2048,
+			"y": 5804,
+			"w": 288,
+			"h": 636
+		},
+		"claw-3-base": {
+			"x": 2340,
+			"y": 5804,
+			"w": 264,
+			"h": 636
+		},
+		"claw-3-digit-right": {
+			"x": 2608,
+			"y": 5804,
+			"w": 300,
+			"h": 568
+		},
+		"claw-3-digit-left": {
+			"x": 2912,
+			"y": 5804,
+			"w": 300,
+			"h": 568
+		},
+		"claw-2-digit-right": {
+			"x": 3216,
+			"y": 5804,
+			"w": 256,
+			"h": 564
+		},
+		"claw-2-digit-left": {
+			"x": 3476,
+			"y": 5804,
+			"w": 256,
+			"h": 564
+		},
+		"claw-3-digit-middle": {
+			"x": 3736,
+			"y": 5804,
+			"w": 56,
+			"h": 532
+		},
+		"billboard-texture": {
+			"x": 2048,
+			"y": 6444,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-square-medium": {
+			"x": 2564,
+			"y": 6444,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-circle-medium": {
+			"x": 3080,
+			"y": 6444,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-border-square-medium": {
+			"x": 2048,
+			"y": 6960,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-border-circle-medium": {
+			"x": 2564,
+			"y": 6960,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-texture": {
+			"x": 3080,
+			"y": 6960,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-square-medium": {
+			"x": 2048,
+			"y": 7476,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-circle-medium": {
+			"x": 2564,
+			"y": 7476,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-border-square-medium": {
+			"x": 3080,
+			"y": 7476,
+			"w": 512,
+			"h": 512
+		},
+		"billboard-rough-border-circle-medium": {
+			"x": 2048,
+			"y": 7992,
+			"w": 512,
+			"h": 512
+		},
+		"pulley-mount": {
+			"x": 2564,
+			"y": 7992,
+			"w": 400,
+			"h": 500
+		},
+		"bolt-side": {
+			"x": 2968,
+			"y": 7992,
+			"w": 256,
+			"h": 448
+		},
+		"screw-side": {
+			"x": 3228,
+			"y": 7992,
+			"w": 224,
+			"h": 448
+		},
+		"gear-small": {
+			"x": 3456,
+			"y": 7992,
+			"w": 432,
+			"h": 432
+		},
+		"gear-heavy-small": {
+			"x": 2048,
+			"y": 8508,
+			"w": 432,
+			"h": 432
+		},
+		"menu-title": {
+			"x": 2484,
+			"y": 8508,
+			"w": 1020,
+			"h": 396
+		},
+		"rail-walkway": {
+			"x": 3508,
+			"y": 8508,
+			"w": 512,
+			"h": 384
+		},
+		"pulley-wheel": {
+			"x": 2048,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"burn-large-1": {
+			"x": 2436,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"burn-large-2": {
+			"x": 2824,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"burn-large-3": {
+			"x": 3212,
+			"y": 8944,
+			"w": 384,
+			"h": 384
+		},
+		"rail-railroad": {
+			"x": 2048,
+			"y": 9332,
+			"w": 512,
+			"h": 320
+		},
+		"billboard-rectangle-large": {
+			"x": 2564,
+			"y": 9332,
+			"w": 960,
+			"h": 320
+		},
+		"billboard-border-rectangle-large": {
+			"x": 2048,
+			"y": 9656,
+			"w": 960,
+			"h": 320
+		},
+		"billboard-rough-rectangle-large": {
+			"x": 3012,
+			"y": 9656,
+			"w": 960,
+			"h": 320
+		},
+		"billboard-rough-border-rectangle-large": {
+			"x": 2048,
+			"y": 9980,
+			"w": 960,
+			"h": 320
+		},
+		"pulley-counterweight": {
+			"x": 3012,
+			"y": 9980,
+			"w": 132,
+			"h": 312
+		},
+		"claw-2-base-short": {
+			"x": 3148,
+			"y": 9980,
+			"w": 288,
+			"h": 288
+		},
+		"bolt-head": {
+			"x": 3440,
+			"y": 9980,
+			"w": 256,
+			"h": 256
+		},
+		"screw-phillips": {
+			"x": 3700,
+			"y": 9980,
+			"w": 256,
+			"h": 256
+		},
+		"screw-slotted": {
+			"x": 2048,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"nut": {
+			"x": 2308,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"washer": {
+			"x": 2568,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"rivet": {
+			"x": 2828,
+			"y": 10304,
+			"w": 256,
+			"h": 256
+		},
+		"wing-nut": {
+			"x": 3088,
+			"y": 10304,
+			"w": 320,
+			"h": 256
+		},
+		"rail-minecart": {
+			"x": 3412,
+			"y": 10304,
+			"w": 512,
+			"h": 256
+		},
+		"billboard-square-small": {
+			"x": 2048,
+			"y": 10564,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-circle-small": {
+			"x": 2308,
+			"y": 10564,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rectangle-medium": {
+			"x": 2568,
+			"y": 10564,
+			"w": 768,
+			"h": 256
+		},
+		"billboard-border-texture": {
+			"x": 3340,
+			"y": 10564,
+			"w": 512,
+			"h": 256
+		},
+		"billboard-border-square-small": {
+			"x": 2048,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-border-circle-small": {
+			"x": 2308,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-border-rectangle-medium": {
+			"x": 2568,
+			"y": 10824,
+			"w": 768,
+			"h": 256
+		},
+		"billboard-rough-square-small": {
+			"x": 3340,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-circle-small": {
+			"x": 3600,
+			"y": 10824,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-rectangle-medium": {
+			"x": 2048,
+			"y": 11084,
+			"w": 768,
+			"h": 256
+		},
+		"billboard-rough-border-texture": {
+			"x": 2820,
+			"y": 11084,
+			"w": 512,
+			"h": 256
+		},
+		"billboard-rough-border-square-small": {
+			"x": 3336,
+			"y": 11084,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-border-circle-small": {
+			"x": 3596,
+			"y": 11084,
+			"w": 256,
+			"h": 256
+		},
+		"billboard-rough-border-rectangle-medium": {
+			"x": 2048,
+			"y": 11344,
+			"w": 768,
+			"h": 256
+		},
+		"bullet-hole-large-1": {
+			"x": 2820,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"bullet-hole-large-2": {
+			"x": 3080,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"bullet-hole-large-3": {
+			"x": 3340,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"scratch-claws": {
+			"x": 3600,
+			"y": 11344,
+			"w": 256,
+			"h": 256
+		},
+		"burn-runs": {
+			"x": 2048,
+			"y": 11604,
+			"w": 256,
+			"h": 256
+		},
+		"menu-board-1": {
+			"x": 2308,
+			"y": 11604,
+			"w": 812,
+			"h": 200
+		},
+		"menu-board-2": {
+			"x": 3124,
+			"y": 11604,
+			"w": 816,
+			"h": 200
+		},
+		"menu-board-3": {
+			"x": 2048,
+			"y": 11864,
+			"w": 820,
+			"h": 200
+		},
+		"menu-board-4": {
+			"x": 2872,
+			"y": 11864,
+			"w": 824,
+			"h": 200
+		},
+		"menu-board-5": {
+			"x": 2048,
+			"y": 12068,
+			"w": 828,
+			"h": 200
+		},
+		"chain-thin": {
+			"x": 2880,
+			"y": 12068,
+			"w": 32,
+			"h": 192
+		},
+		"chain-thick": {
+			"x": 2916,
+			"y": 12068,
+			"w": 64,
+			"h": 192
+		},
+		"chain-very-thick": {
+			"x": 2984,
+			"y": 12068,
+			"w": 120,
+			"h": 192
+		},
+		"rope-thin": {
+			"x": 3108,
+			"y": 12068,
+			"w": 24,
+			"h": 192
+		},
+		"rope-thick": {
+			"x": 3136,
+			"y": 12068,
+			"w": 48,
+			"h": 192
+		},
+		"rope-very-thick": {
+			"x": 3188,
+			"y": 12068,
+			"w": 88,
+			"h": 192
+		},
+		"steel-cable-thin": {
+			"x": 3280,
+			"y": 12068,
+			"w": 16,
+			"h": 192
+		},
+		"steel-cable-thick": {
+			"x": 3300,
+			"y": 12068,
+			"w": 32,
+			"h": 192
+		},
+		"steel-cable-very-thick": {
+			"x": 3336,
+			"y": 12068,
+			"w": 64,
+			"h": 192
+		},
+		"belt-thin": {
+			"x": 3404,
+			"y": 12068,
+			"w": 32,
+			"h": 192
+		},
+		"belt-thick": {
+			"x": 3440,
+			"y": 12068,
+			"w": 60,
+			"h": 192
+		},
+		"belt-very-thick": {
+			"x": 3504,
+			"y": 12068,
+			"w": 116,
+			"h": 192
+		},
+		"burn-medium-1": {
+			"x": 3624,
+			"y": 12068,
+			"w": 192,
+			"h": 192
+		},
+		"burn-medium-2": {
+			"x": 3820,
+			"y": 12068,
+			"w": 192,
+			"h": 192
+		},
+		"burn-medium-3": {
+			"x": 2048,
+			"y": 12272,
+			"w": 192,
+			"h": 192
+		},
+		"burn-streak": {
+			"x": 2244,
+			"y": 12272,
+			"w": 512,
+			"h": 192
+		},
+		"girder": {
+			"x": 2760,
+			"y": 12272,
+			"w": 512,
+			"h": 176
+		},
+		"rack-very-thick": {
+			"x": 3276,
+			"y": 12272,
+			"w": 377,
+			"h": 144
+		},
+		"pulley-cable": {
+			"x": 3657,
+			"y": 12272,
+			"w": 48,
+			"h": 128
+		},
+		"billboard-rectangle-small": {
+			"x": 3709,
+			"y": 12272,
+			"w": 384,
+			"h": 128
+		},
+		"billboard-border-rectangle-small": {
+			"x": 2048,
+			"y": 12468,
+			"w": 384,
+			"h": 128
+		},
+		"billboard-rough-rectangle-small": {
+			"x": 2436,
+			"y": 12468,
+			"w": 384,
+			"h": 128
+		},
+		"billboard-rough-border-rectangle-small": {
+			"x": 2824,
+			"y": 12468,
+			"w": 384,
+			"h": 128
+		},
+		"bullet-hole-medium-1": {
+			"x": 3212,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"bullet-hole-medium-2": {
+			"x": 3344,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"bullet-hole-medium-3": {
+			"x": 3476,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"bullet-dent": {
+			"x": 3608,
+			"y": 12468,
+			"w": 128,
+			"h": 128
+		},
+		"scratch-large-1": {
+			"x": 2048,
+			"y": 12600,
+			"w": 384,
+			"h": 128
+		},
+		"scratch-large-2": {
+			"x": 2436,
+			"y": 12600,
+			"w": 384,
+			"h": 128
+		},
+		"scratch-large-3": {
+			"x": 2824,
+			"y": 12600,
+			"w": 384,
+			"h": 128
+		},
+		"scratch-scuff": {
+			"x": 3212,
+			"y": 12600,
+			"w": 256,
+			"h": 128
+		},
+		"rack-thick": {
+			"x": 3472,
+			"y": 12600,
+			"w": 377,
+			"h": 100
+		},
+		"bullet-graze": {
+			"x": 2048,
+			"y": 12732,
+			"w": 256,
+			"h": 96
+		},
+		"burn-small-1": {
+			"x": 2308,
+			"y": 12732,
+			"w": 96,
+			"h": 96
+		},
+		"burn-small-2": {
+			"x": 2408,
+			"y": 12732,
+			"w": 96,
+			"h": 96
+		},
+		"burn-small-3": {
+			"x": 2508,
+			"y": 12732,
+			"w": 96,
+			"h": 96
+		},
+		"rack-thin": {
+			"x": 2608,
+			"y": 12732,
+			"w": 377,
+			"h": 76
+		},
+		"bullet-hole-small-1": {
+			"x": 2989,
+			"y": 12732,
+			"w": 64,
+			"h": 64
+		},
+		"bullet-hole-small-2": {
+			"x": 3057,
+			"y": 12732,
+			"w": 64,
+			"h": 64
+		},
+		"bullet-hole-small-3": {
+			"x": 3125,
+			"y": 12732,
+			"w": 64,
+			"h": 64
+		},
+		"scratch-medium-1": {
+			"x": 3193,
+			"y": 12732,
+			"w": 192,
+			"h": 64
+		},
+		"scratch-medium-2": {
+			"x": 3389,
+			"y": 12732,
+			"w": 192,
+			"h": 64
+		},
+		"scratch-medium-3": {
+			"x": 3585,
+			"y": 12732,
+			"w": 192,
+			"h": 64
+		},
+		"pole": {
+			"x": 3781,
+			"y": 12732,
+			"w": 128,
+			"h": 40
+		},
+		"scratch-small-1": {
+			"x": 3913,
+			"y": 12732,
+			"w": 96,
+			"h": 32
+		},
+		"scratch-small-2": {
+			"x": 2048,
+			"y": 12832,
+			"w": 96,
+			"h": 32
+		},
+		"scratch-small-3": {
+			"x": 2148,
+			"y": 12832,
+			"w": 96,
+			"h": 32
+		}
+	}
+}

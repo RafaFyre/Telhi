@@ -53,7 +53,8 @@ end)
 ------------------------------------------------------------------ hiring and equipping
 
 -- WarbandCmd: ("hire", id), ("equip", id, slot?), ("unequip", id) or ("fortress", one of Rules.FORTRESSES). Lobby only, outside a battle, like FactionCmd.
-remote("WarbandCmd").OnServerEvent:Connect(function(plr, action, id, slot)
+local WeaponRooms = require(ReplicatedStorage.Shared.WeaponRooms)
+remote("WarbandCmd").OnServerEvent:Connect(function(plr, action, id, slot, fortress)
 	local s = Standing.slot(plr)
 	if not s or typeof(id) ~= "string" or ReplicatedStorage:GetAttribute("ServerKind") ~= "lobby" or plr:GetAttribute("Mode") then
 		return
@@ -63,6 +64,8 @@ remote("WarbandCmd").OnServerEvent:Connect(function(plr, action, id, slot)
 		w.owned[id] = true
 		Rules.equip(w, id) -- straight into an empty slot, if there is one
 		Standing.commit(plr)
+	elseif action == "weapon" and fortress == w.fortress and WeaponRooms.set(w.weapons, w.fortress, slot, id) then
+		Standing.commitSoon(plr)
 	elseif action == "fortress" and table.find(Rules.FORTRESSES, id) then
 		w.fortress = id
 		Standing.commitSoon(plr)
@@ -128,11 +131,11 @@ end
 
 -- A battle plr just joined: none of their warband is out yet, and every slot is due. Returns the ones that come with the
 -- player, as Warband.board does.
-function Warband.muster(plr: Player, cap: number): { { plr: Player, due: any } }
+function Warband.muster(plr: Player, cap: number, all: boolean?): { { plr: Player, due: any } }
 	out[plr], due[plr] = nil, nil
 	local s, list = Standing.slot(plr), {}
 	if s then
-		due[plr] = Rules.split(s.warband, cap, Config.Warband.withYou)
+		due[plr] = Rules.split(s.warband, cap, if all then math.huge else Config.Warband.withYou)
 		for _, d in due[plr] do
 			if d.own then
 				d.aboard = true

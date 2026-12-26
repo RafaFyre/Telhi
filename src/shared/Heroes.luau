@@ -107,7 +107,7 @@ Heroes.list = {
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(200, 170, 60),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
+		gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 },
 	},
 	{
 		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
@@ -130,7 +130,7 @@ Heroes.list = {
 		sway = { twist = 0.024, roll = 0.008 },
 		heavyGun = true, -- BugAnim: walking, the gun bobs up and down instead of swinging
 		passives = { { name = "Mobile Turret", settle = 2 } },
-		gun = { shell = 3, shellSpeed = 180, range = 60, rate = 0.25, clip = 120, reload = 6, muzzle = "Top Barrel" },
+		gun = { shell = 3, shellSpeed = 110, range = 60, rate = 0.25, clip = 120, reload = 6, muzzle = "Top Barrel" },
 	},
 	-- Rides a war snail (the model's Snail group; BugAnim slithers it and sways the shell, the Ant group rides on top).
 	-- poses: his hammer swing, right to left in front of him (as Kett's, PoseSwing); slam: the Smash, the same way
@@ -149,7 +149,7 @@ Heroes.list = {
 		lookAround = true,
 		passives = {
 			{ name = "Morale Boost", radius = 50, regen = 1 },
-			{ name = "Army of Platoons", platoons = 100 },
+			{ name = "Army of Platoons", platoons = 10 },
 		},
 		color = Color3.fromRGB(150, 60, 40),
 		sway = { twist = 0.024, roll = 0.008 },
@@ -196,9 +196,9 @@ Heroes.list = {
 		passives = {
 			{ name = "Flight", flight = { time = 30, speed = 40 } },
 			{ name = "Morale Boost", radius = 50, regen = 1 },
-			{ name = "Army of Platoons", platoons = 100 },
+			{ name = "Army of Platoons", platoons = 10 },
 		},
-		alt = { gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 } },
+		alt = { gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 } },
 	},
 	-- Lightning: his abilities are electric blue (color), his dashes and strikes forking bolts (bolts, Abilities).
 	{
@@ -244,7 +244,7 @@ Heroes.list = {
 		hp = 140, damage = 10, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 5,
 		model = "Ant", weapons = { right = "Gun" }, voice = ANT_VOICE, color = Color3.fromRGB(60, 50, 60),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.25, clip = 12, reload = 2 },
+		gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 },
 	},
 	{
 		id = "zell", name = "Zell", title = "Royal Lancer", tier = "free", faction = "bee",
@@ -252,7 +252,7 @@ Heroes.list = {
 		hp = 110, damage = 12, ap = 4, lightArmor = 1, heavyArmor = 0, mass = 3,
 		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(230, 180, 30),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 200, range = 45, rate = 0.3, clip = 10, reload = 2 },
+		gun = { shell = 2, shellSpeed = 150, piercing = true, range = 45, rate = 0.3, clip = 10, reload = 2 },
 	},
 	{
 		id = "nim", name = "Nim", title = "Kaiju Rider", tier = "free", faction = "flea",
@@ -260,7 +260,7 @@ Heroes.list = {
 		hp = 100, damage = 8, ap = 1, lightArmor = 0, heavyArmor = 0, mass = 2,
 		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(150, 90, 60),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 1.5, shellSpeed = 140, range = 35, rate = 0.2, clip = 15, reload = 2 },
+		gun = { shell = 1.5, shellSpeed = 85, range = 35, rate = 0.2, clip = 15, reload = 2 },
 	},
 	{
 		id = "silk", name = "Silk", title = "Conclave Puppeteer", tier = "free", faction = "spider",
@@ -268,7 +268,7 @@ Heroes.list = {
 		hp = 115, damage = 11, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4,
 		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(110, 40, 120),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 150, range = 40, rate = 0.3, clip = 10, reload = 2 },
+		gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.3, clip = 10, reload = 2 },
 	},
 	{
 		id = "brask", name = "Brask", title = "Republic Engineer", tier = "free", faction = "rodent",
@@ -276,7 +276,7 @@ Heroes.list = {
 		hp = 130, damage = 12, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
 		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(120, 120, 130),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 180, range = 45, rate = 0.25, clip = 12, reload = 2.5 },
+		gun = { shell = 2, shellSpeed = 110, range = 45, rate = 0.25, clip = 12, reload = 2.5 },
 	},
 }
 
@@ -402,6 +402,35 @@ do
 	assert(Heroes.chargeLevel(a, 0) == 1 and Heroes.chargeLevel(a, 0.9) == 1 and Heroes.chargeLevel(a, 1) == 2 and Heroes.chargeLevel(a, 9) == 3, "charge levels")
 end
 
+-- Starter variants share animation rigs and the regular battle ability implementations.
+Heroes.starters = {"kett","armet","clovis","gnar","astra"}
+local originals = {}
+for _,h in Heroes.list do originals[h.id]=h end
+local function starter(id,name,title,base,kit)
+	local h=table.clone(originals[base])
+	h.id,h.name,h.title,h.tier=id,name,title,"free"
+	h.price,h.bxp,h.template=nil,nil,base
+	if id=="gnar" then h.heft=4 end
+	if id=="kett" then
+		originals.kett.title=title
+	else
+		table.insert(Heroes.list,h)
+	end
+	ABILITIES[id]=kit
+end
+local dash=ABILITIES.kett
+local spin=ABILITIES.sira
+local flare=ABILITIES.vey
+local ward={kind="counter",name="Counter",cooldown=10,window=3,mul=1.5}
+local evade={kind="roll",name="Reposition",cooldown=14,boost=1,fast=4}
+local moon=ABILITIES.lumen
+local cmd=ABILITIES.captain
+starter("kett","Kett","Beetle Warrior","kett",{dash,spin,ward,evade,moon})
+starter("armet","Armet","Army Ant Captain","captain",{cmd[1],cmd[2],cmd[3],cmd[4],ward})
+starter("clovis","Clovis","Spider Assassin","sira",{spin,evade,ABILITIES.nix,ward,dash})
+starter("gnar","Gnar","Army Ant Ranger","ace",{flare,evade,ward,ABILITIES.nix,ABILITIES.ace})
+starter("astra","Astra","Moth Magician","lumen",{moon,flare,ward,evade,ABILITIES.nix})
+
 Heroes.byId = {}
 for _, h in Heroes.list do
 	Heroes.byId[h.id] = h
@@ -451,6 +480,20 @@ for _, h in Heroes.list do
 	end
 end
 Heroes.default = "kett"
+for _,id in Heroes.starters do
+	local h=Heroes.byId[id]
+	local other=table.clone(h)
+	if h.gun then
+		other.gun=nil
+		other.weapons={right="Sword"}
+	else
+		other.gun=table.clone(Heroes.byId.ace.gun)
+		other.gun.damage,other.gun.ap=h.damage,h.ap
+		other.poses=nil
+		other.weapons={right="Gun"}
+	end
+	h.secondary=other
+end
 
 -- Free, or bought (a record in plr's HeroProgress). A faction hero also needs plr to be in its faction (the Faction
 -- attribute, server/Standing.luau).
@@ -473,16 +516,27 @@ assert(Heroes.byId[Heroes.default] and Heroes.unlocked(Heroes.byId[Heroes.defaul
 -- down past the hero while shots go out level. ShiftLock draws it there, Hero.client aims through it.
 Heroes.GUN_AIM_Y = 0.3
 
+Heroes.drillGunner = table.clone(Heroes.byId.ace)
+Heroes.drillGunner.hp = 26
+Heroes.drillSword = table.clone(Heroes.drillGunner)
+Heroes.drillSword.gun = nil
+Heroes.drillSword.weapons = {right="Sword"}
+Heroes.drillSword.heft = 4
+
 -- The hero a player is fighting as right now: in Proving Grounds any hero can be tried, locked ones included.
 function Heroes.active(plr: Player)
 	local id = if plr:GetAttribute("Mode") == "ProvingGrounds" then plr:GetAttribute("TrialHero") else nil
 	local h = Heroes.byId[id or plr:GetAttribute("Hero")] or Heroes.byId[Heroes.default]
+	if h.id=="ace" and plr:GetAttribute("DrillSword")~=nil then
+		return if plr:GetAttribute("DrillSword") then Heroes.drillSword else Heroes.drillGunner
+	end
+	if h.secondary and plr:GetAttribute("Secondary") then return h.secondary end
 	return if h.alt and plr:GetAttribute("AltWeapon") then h.alt else h -- Weapon Swap (Abilities) sets AltWeapon
 end
 
 local templates = script.Parent.Models.Heroes
 local function template(hero): Instance?
-	return if hero.model then script.Parent.Models.Bugs:FindFirstChild(hero.model) else templates:FindFirstChild(hero.id)
+	return if hero.model then script.Parent.Models.Bugs:FindFirstChild(hero.model) else templates:FindFirstChild(hero.template or hero.id)
 end
 for _, h in Heroes.list do
 	local m = template(h)
@@ -561,6 +615,42 @@ function Heroes.buildModel(hero): Model
 		end
 		local at = m.Body.Position
 		m:PivotTo(m:GetPivot() - Vector3.new(at.X, bottom, at.Z))
+	end
+	if hero.id=="clovis" or hero.id=="astra" then
+		local function feature(size,frame,color)
+			local p=Instance.new("Part")
+			p.Name="Carapace"
+			p.Shape=Enum.PartType.Ball
+			p.Size,p.CFrame,p.Color=size,frame,color
+			p.CanCollide,p.CanQuery,p.CanTouch=false,false,false
+			p.Parent=m
+		end
+		local body=m.Body
+		local at=CFrame.new(body.Position)
+		local v=Vector3.new
+		if hero.id=="clovis" then
+			local shell=Color3.fromRGB(49,36,65)
+			body.Color=shell
+			feature(v(1.8,1.45,2),at*CFrame.new(0,0,1),shell)
+			for _,side in {-1,1} do
+				for j=0,2 do
+					feature(v(.2,.2,.2),at*CFrame.new(side*(.18+j*.2),.7-j*.07,-body.Size.Z*.48),Color3.fromRGB(249,85,54))
+				end
+				for j=0,2 do
+					local joint=body.Position+v(side*1.65,.55,j-.2)
+					local foot=body.Position+v(side*2.3,-body.Position.Y+.1,1.5*j-.6)
+					for _,endAt in {body.Position,foot} do
+						feature(v(.17,.17,(endAt-joint).Magnitude+.14),CFrame.lookAt((joint+endAt)/2,endAt),shell)
+					end
+				end
+			end
+		else
+			for _,side in {-1,1} do
+				for j=0,1 do
+					feature(v(1.9,3-j,.24),at*CFrame.new(side*(1.3-j*.25),1-j*1.6,.75)*CFrame.Angles(0,side*-.35,side*(-.7+j*1.3)),if j==0 then Color3.fromRGB(214,197,244) else Color3.fromRGB(128,107,177))
+				end
+			end
+		end
 	end
 	local banner = Progression.bannerById[hero.banner or ""]
 	if banner then

@@ -1,5 +1,5 @@
 -- The hub: Onslaught's five open-air rooms stacked on a giant turtle walking down a road. You walk it as your hero
--- (the server spawns it on the lobby floor, Session.luau's Hub remote): climb the stairs on the turtle's head side
+-- (the server spawns it on the lobby floor, Session.luau's Hub remote): climb the outside stairs
 -- and use things in the rooms (prompts) to open the world map, hero select, factions and lore. The turtle stays
 -- put and the road and scenery scroll past (cheap). Built locally, far from the battle map and the world map, on
 -- open and destroyed on close. Config.Hub.enabled = false skips it (Menu.client.luau opens the world map instead).
@@ -22,6 +22,8 @@ local HeroSelect = require(script.Parent.HeroSelect)
 local FactionPanel = require(script.Parent.FactionPanel)
 local LoreBook = require(script.Parent.LoreBook)
 local WarbandView = require(script.Parent.WarbandView)
+local Weapons = require(script.Parent.WeaponRoomView)
+local ShellrazerRooms = require(script.Parent.ShellrazerRooms)
 
 local O = Config.Hub.origin
 local DECK = 19 -- top of the shell, where the tower stands
@@ -37,7 +39,7 @@ local DARKWOOD = Color3.fromRGB(80, 52, 30)
 local ROOMS = {
 	{ id = "Lobby", name = "MAP TABLE", blurb = "Spread out the Onslaught map and pick the next battle." },
 	{ id = "Creeps", name = "CREEP ROOM", blurb = "Your warband: the creeps that march with you in battle.\nHire them, and pick who comes." },
-	{ id = "Armory", name = "ARMORY", blurb = "Permanent upgrades, kept between matches. Coming soon.\n(Per-match upgrades: press B in battle.)" },
+	{ id = "Armory", name = "ARMORY", blurb = "Use the anvil to fit weapons on Shellrazer floors.\n(Per-match upgrades: press B in battle.)" },
 	{ id = "Mail", name = "MAILROOM", blurb = "Letters from the factions: your standing, who you fight for.\nMissions and jobs are coming soon." },
 	{ id = "Bunks", name = "BUNKS", blurb = "Your heroes rest here. Pick the one you take to the match." },
 }
@@ -48,7 +50,7 @@ local part, blob = Background.part, Background.blob
 
 -- Five open-air floors stacked on the shell, wood posts between them, a prop per room, and switchback stairs up the
 -- +x side, at size S. All of it is solid, for walking. Returns each floor's centre.
-local function buildTower(parent: Model): { Vector3 }
+local function buildLegacyTower(parent: Model): { Vector3 }
 	local model = Instance.new("Model")
 	model.Name = "Tower"
 	model.Parent = parent
@@ -134,23 +136,59 @@ local function buildTower(parent: Model): { Vector3 }
 	return centres
 end
 
--- The war turtle, tower and all, facing +x round O at double size: the turtles that bring creeps to a battle
--- (Turtles.client.luau). Returns its legs (with their hip CFrames) and its head.
-function Hub.model(model: Model): ({ { p: Part, hip: CFrame, phase: number } }, Part)
-	local legs, head = TurtleModel.base(model, O, part, blob)
-	TurtleModel.grow(model, O, S, legs)
-	buildTower(model)
-	return legs, head
-end
-
--- The hub's own turtle (Warband.FORTRESSES) under the tower, which stays where it is whichever turtle carries it (the
--- server puts your hero there). Returns where the turtle stands, so where the ground is, the Room it needs, and its walk cycle.
+-- The server spawns at a known point. Align the chosen turtle's entry
+-- deck with that point, leaving its tower at its native shell mount.
 -- Room: side: how much wider it is each side than a War Turtle. grow: how many times bigger than that calls for the
 -- scrolling area is. clear: studs further out, all round, the convoy keeps, or nil to just clear its sides: from the
 -- lobby floor the great dragon's own shell hides the ground nearer than about 1120 studs.
 type Room = { side: number, grow: number, clear: number? }
 local GREAT = { grow = 2, clear = 1100 }
-local function buildCaravan(parent: Model, name: string): (Vector3, Room, (number) -> ())
+local function buildCaravan(parent: Model, name: string, rooms)
+	if name == "Juvenile Shellrazer" or name == "Adult Shellrazer" or name == "Elder Shellrazer" then
+		local elder = name == "Elder Shellrazer"
+		local adult = elder or name == "Adult Shellrazer"
+		local m, _, rig = require(game:GetService("ReplicatedStorage").Shared.Shellrazer).build(adult, nil, true, elder)
+		rooms.weapons=Weapons.mount(rig.floors)
+		local installed=ShellrazerRooms.install(rig,name)
+		for id,room in installed do rooms[id]=room end
+		local entry=rooms.Lobby.floor
+		local stand=entry.part.CFrame * CFrame.new(entry.socket.Position) * CFrame.new(6,0,6)
+		local base=CFrame.new(Config.Hub.spawn)*CFrame.Angles(0,-math.pi/2,0)*stand:Inverse()
+		rooms.Lobby.spawn=CFrame.new(6,entry.socket.Position.Y+ROOT_Y,6)
+		local rays=RaycastParams.new()
+		rays.FilterType=Enum.RaycastFilterType.Include
+		rays.FilterDescendantsInstances={m}
+		rays.RespectCanCollide=true
+		local frames = {}
+		local function animate(t)
+			local char=Players.LocalPlayer.Character
+			local root=char and char:FindFirstChild("HumanoidRootPart")
+			local hum=char and char:FindFirstChildOfClass("Humanoid")
+			local surface,relative
+			if root and hum and hum.FloorMaterial~=Enum.Material.Air then
+				local hit=workspace:Raycast(root.Position,Vector3.new(0,-ROOT_Y-1,0),rays)
+				if hit then
+					surface=hit.Instance
+					relative=surface.CFrame:PointToObjectSpace(root.Position)
+				end
+			end
+			rig.pose(base, frames, t, t * Config.Hub.speed, 1, -10)
+			workspace:BulkMoveTo(rig.parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+			rooms.weapons.pose()
+			if surface and root then
+				root.CFrame=root.CFrame.Rotation + surface.CFrame*relative
+			end
+		end
+		rig.pose(base, frames, 0, 0, 1, -10)
+		for i,p in rig.parts do
+			p.CFrame = frames[i]
+			p.CanQuery = p.CanCollide
+		end
+		m.Parent = parent
+		return base.Position, {side = elder and 100 or adult and 65 or 25, grow = 1}, animate
+	end
+	local centres=buildLegacyTower(parent)
+	for i,room in ROOMS do rooms[room.id]={center=centres[i],targets={}} end
 	local m, legs, head, s, floor = TurtleModel.caravan(name)
 	local G = O + Vector3.new(0, DECK * S, 0) - floor
 	local swing = if TurtleModel.dragons[name] then 0.25 else 0.35 -- radians each way: any more and a dragon's front and back feet meet
@@ -366,6 +404,8 @@ local function buildWorld(model: Model, G: Vector3, room: Room): (Part, (number)
 	local ground = Background.ground(model, G, Color3.fromRGB(110, 150, 70))
 	blob(model, Vector3.new(2 * SPAN, 1, 120), CFrame.new(G + Vector3.new(0, -0.4, 0)), Color3.fromRGB(170, 130, 85), Enum.MeshType.Brick).CastShadow = false -- (longer than a part can be, round the great dragon)
 	local props = {}
+	local parts: { BasePart } = {}
+	local cframes: { CFrame } = {}
 	local rng = Random.new(7)
 	local function prop(x: number, z: number, kind: string)
 		local base = CFrame.new(G + Vector3.new(0, 0, z))
@@ -383,11 +423,11 @@ local function buildWorld(model: Model, G: Vector3, room: Room): (Part, (number)
 			made = { part(model, Vector3.new(6, 0.2, 1), base * CFrame.new(0, 0.15, 0), Color3.fromRGB(140, 100, 60)) }
 			made[1].CastShadow = false
 		end
-		local offsets = {}
-		for i, p in made do
-			offsets[i] = base:ToObjectSpace(p.CFrame)
+		-- Scenery translates along world X. Keep its original rotation and part order.
+		for _,p in made do
+			parts[#parts+1]=p
+			props[#props+1]={rest=p.CFrame,x=x}
 		end
-		table.insert(props, { parts = made, offsets = offsets, x = x, base = base })
 	end
 	for x = -SPAN, SPAN, 18 * room.grow do
 		prop(x, -24, "dash")
@@ -405,21 +445,13 @@ local function buildWorld(model: Model, G: Vector3, room: Room): (Part, (number)
 		prop(rng:NextNumber(-SPAN, SPAN), if rng:NextNumber() < 0.5 then -rng:NextNumber(80, 280) else rng:NextNumber(70, 120), "rock") -- the near side stays clear of the camera
 	end
 
-	local parts: { BasePart } = {}
-	local cframes: { CFrame } = {}
 	return ground, function(dt: number)
-		table.clear(parts)
-		table.clear(cframes)
-		for _, pr in props do
-			pr.x -= Config.Hub.speed * dt
-			if pr.x < -SPAN then
-				pr.x += 2 * SPAN
-			end
-			local base = pr.base * CFrame.new(pr.x, 0, 0)
-			for i, p in pr.parts do
-				table.insert(parts, p)
-				table.insert(cframes, base * pr.offsets[i])
-			end
+		local distance=Config.Hub.speed*dt
+		for i,pr in props do
+			local x=pr.x-distance
+			if x < -SPAN then x+=2*SPAN end
+			pr.x=x
+			cframes[i]=pr.rest+Vector3.new(x,0,0)
 		end
 		workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 	end
@@ -434,11 +466,15 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 
 	local model = Instance.new("Model")
 	model.Name = "Hub"
-	local centres = buildTower(model)
-	-- Everything but the tower: built again, round the new turtle, when you pick another Caravan Fortress.
+	local rooms = {}
+	local signs, prompts = {}, {}
+	local bindRooms
+	local equipped
+	local physics
 	local world: Model? = nil
 	local fortress: string? = nil
 	local G: Vector3, ground: Part -- where the turtle stands, and what on
+	local road: Part
 	local stepCaravan, stepWorld, showConvoy, stepConvoy, stepBands
 	local function update()
 		local saved = player:GetAttribute("Warband")
@@ -450,9 +486,16 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 			end
 			local m = Instance.new("Model")
 			m.Name = "World"
+			rooms,signs,prompts={},{},{}
 			local room: Room
-			G, room, stepCaravan = buildCaravan(m, w.fortress)
+			G, room, stepCaravan = buildCaravan(m, w.fortress,rooms)
+			bindRooms(m)
 			ground, stepWorld = buildWorld(m, G, room)
+			-- The scenery plane moves when the map opens. Keep the contact
+			-- plane fixed at the surface of the road under the caravan.
+			road = part(m, Vector3.new(2048,1,2048), CFrame.new(G-Vector3.new(0,.4,0)), WOOD)
+			road.Name, road.Transparency = "HubGround", 1
+			road.CanCollide, road.CanQuery = true, true
 			showConvoy, stepConvoy = buildConvoy(m, G, room)
 			local view = table.clone(Background.HUB) -- the mid ground and the fog before and in it, further out round a dragon: its tail is long
 			local out, grow = 2 * room.side, room.grow
@@ -463,27 +506,49 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 			m.Parent = model
 			world = m
 		end
+		if rooms.weapons then rooms.weapons.update(w.weapons[w.fortress] or {}) end
 		showConvoy(w.equipped)
 	end
-	update()
-	local equipped = player:GetAttributeChangedSignal("Warband"):Connect(update)
-	model.Parent = workspace
-
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Hub"
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- the weapon rooms open over the rest
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 10
+	local touring=player:GetAttribute("Tour")==true
+	local visited=player:GetAttribute("TourRooms") or 0
+	local tourEvent=ReplicatedStorage:WaitForChild("TourRoom")
+	local tourStart=os.clock()
+	local tourLabel=Ui.text(gui,"",UDim2.fromScale(.63,.085),UDim2.fromScale(.185,.075),Ui.YELLOW)
+	tourLabel.BackgroundColor3=Ui.INK
+	tourLabel.BackgroundTransparency=.12
+	tourLabel.Visible=touring
+	tourLabel.TextXAlignment=Enum.TextXAlignment.Center
+	local function tourHint()
+		local left={}
+		local count=0
+		for i,room in ROOMS do
+			if bit32.band(visited,2^(i-1))~=0 then count+=1
+			elseif i~=1 then table.insert(left,room.name) end
+		end
+		local msg=if os.clock()-tourStart<7 and count==0 then "This is the lobby. Customize the base loadout of your heroes and creeps here."
+			elseif #left==0 then "It's time for our first mission. Open the campaign map at the bottom war table."
+			else "Each room has a different purpose. Press E to explore: "..table.concat(left," / ")
+		tourLabel.Text="EXPLORE THE SHELLRAZER   "..count.." / 5\n"..msg
+	end
+	if touring then tourHint() task.delay(7,function() if gui.Parent then tourHint() end end) end
 	local running = true
+	local travelling = false
 	local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any):GetControls()
 	local hubRemote = ReplicatedStorage:WaitForChild("Hub") :: RemoteEvent
 
 	local function close(after: () -> ())
 		running = false
 		equipped:Disconnect()
+		physics:Disconnect()
 		RunService:UnbindFromRenderStep("HubWalk")
 		ContextActionService:UnbindAction("HubBack")
 		controls:Enable(true)
-		hubRemote:FireServer(false) -- before `after`: the server only starts a mode for a player with no hero out
+		if not travelling then hubRemote:FireServer(false) end
 		gui:Destroy()
 		model:Destroy()
 		after()
@@ -504,83 +569,164 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 		setShown(true)
 	end
 
-	local back = Ui.plate(gui, UDim2.fromScale(0.07, 0.035), UDim2.fromScale(0.03, 0.03), true) :: TextButton
-	Ui.text(back, "< MENU", UDim2.fromScale(0.8, 0.7), UDim2.fromScale(0.1, 0.15), Ui.YELLOW)
-	back.Activated:Connect(function()
+	local back = Ui.button(gui, "< MENU", UDim2.fromScale(0.09, 0.05), UDim2.fromScale(0.03, 0.025), Ui.YELLOW, function()
 		close(onClose)
 	end)
 	ContextActionService:BindAction("HubBack", function(_, state)
-		if state == Enum.UserInputState.Begin and gui.Enabled then
+		if state == Enum.UserInputState.Begin and gui.Enabled and not travelling then
 			close(onClose)
 		end
 		return Enum.ContextActionResult.Sink
 	end, false, Enum.KeyCode.ButtonSelect) -- a gamepad can't click < MENU while it walks
-	local title = Ui.text(gui, "ONSLAUGHT: ON THE ROAD", UDim2.fromScale(0.25, 0.035), UDim2.fromScale(0.72, 0.03), Ui.YELLOW)
-	title.TextXAlignment = Enum.TextXAlignment.Right
+	Ui.sign(gui, "ONSLAUGHT: ON THE ROAD", UDim2.fromScale(0.25, 0.05), UDim2.fromScale(0.72, 0.025))
 
-	-- A sign in each room, over its open front: its name and what it's for. Seen only from near the room.
-	for i, room in ROOMS do
-		local anchor = part(model, Vector3.one, CFrame.new(centres[i] + Vector3.new(0, 8, 8) * S), Color3.new())
-		anchor.Transparency = 1
-		local sign = Instance.new("BillboardGui")
-		sign.Size = UDim2.fromScale(14, 4) -- studs
-		sign.MaxDistance = 30 * S
-		sign.Parent = anchor
-		Ui.text(sign, room.name, UDim2.fromScale(1, 0.4), UDim2.new(), Ui.YELLOW).TextXAlignment = Enum.TextXAlignment.Center
-		local blurb = Ui.text(sign, room.blurb, UDim2.fromScale(1, 0.6), UDim2.fromScale(0, 0.4), Ui.WHITE, Enum.Font.GothamBold)
-		blurb.TextWrapped = true
-		blurb.TextXAlignment = Enum.TextXAlignment.Center
-	end
+	-- Rebind on a fortress change. An attachment or prop is owned by
+	-- its deck, so UI and geometry cannot drift apart.
+	bindRooms=function(parent)
+		local function anchorFor(i,at,action)
+			local record=rooms[ROOMS[i].id]
+			if record.floor then
+				if action then return assert(record.targets[action],action) end
+				local sign=Instance.new("Attachment")
+				sign.Name="RoomSign"
+				sign.Position=Vector3.new(0,math.min(11,record.floor.socket:GetAttribute("ClearHeight")*.72),0)
+				sign.Parent=record.floor.part
+				return sign
+			end
+			local anchor=part(parent,Vector3.one,CFrame.new(record.center+at*S),Color3.new())
+			anchor.Transparency=1
+			return anchor
+		end
+		for i, room in ROOMS do
+			local anchor=anchorFor(i,Vector3.new(0,8,8),nil)
+			local sign = Instance.new("BillboardGui")
+			sign.Size = UDim2.fromOffset(292, 82)
+			sign.AlwaysOnTop = true
+			sign.Enabled = false
+			signs[i] = sign
+			local panel=Ui.plate(sign,UDim2.fromScale(1,1),UDim2.new(),false,.4)
+			sign.MaxDistance = 180
+			sign.Parent = anchor
+			Ui.text(panel, room.name, UDim2.fromScale(0.88, 0.3), UDim2.fromScale(0.06, 0.14), Ui.YELLOW).TextXAlignment = Enum.TextXAlignment.Center
+			local blurb = Ui.text(panel, room.blurb, UDim2.fromScale(0.88, 0.4), UDim2.fromScale(0.06, 0.45), Ui.WHITE, Enum.Font.BuilderSansBold)
+			blurb.Name="Description"
+			blurb.TextWrapped = true
+			blurb.TextXAlignment = Enum.TextXAlignment.Center
+		end
 
-	-- The things you use: a prompt (E, or a tap) on a prop, opening the page it stands for.
-	local function prompt(room: number, at: Vector3, action: string, fn: () -> ())
-		local anchor = part(model, Vector3.one, CFrame.new(centres[room] + at * S), Color3.new())
-		anchor.Transparency = 1
-		local p = Instance.new("ProximityPrompt")
-		p.ActionText = action
-		p.ObjectText = ROOMS[room].name
-		p.HoldDuration = 0
-		p.MaxActivationDistance = if action == "Open map" then 30 else 12 -- PROF: was 12 for all; the hero isn't doubled, so props sit further from it
-		p.RequiresLineOfSight = false -- the anchors sit inside solid props
-		p.Triggered:Connect(fn)
-		p.Parent = anchor
-	end
-	prompt(1, Vector3.new(0, 4, 0), "Open map", function()
-		setShown(false)
-		WorldMapView.open(show, function()
-			close(onFallback)
+		-- The things you use: a prompt (E, or a tap) on a prop, opening the page it stands for.
+		local function prompt(room: number, at: Vector3, action: string, fn: () -> ())
+			local anchor=anchorFor(room,at,action)
+			local p = Instance.new("ProximityPrompt")
+			p.ActionText = action
+			p.ObjectText = ROOMS[room].name
+			p.HoldDuration = 0
+			p.MaxActivationDistance = if rooms.Lobby.floor then 10 elseif action=="Open map" then 22 else 12
+			p.Enabled = false
+			table.insert(prompts, {room=room, prompt=p})
+			p.RequiresLineOfSight = false -- the anchors sit inside solid props
+			p.Triggered:Connect(function()
+				if touring then
+					if room==1 and visited<30 then tourHint() return end
+					visited=bit32.bor(visited,2^(room-1))
+					tourEvent:FireServer(room)
+					tourHint()
+				end
+				fn()
+			end)
+			p.Parent = anchor
+		end
+		prompt(1, Vector3.new(0, 4, 0), "Open map", function()
+			setShown(false)
+			WorldMapView.open(show, function()
+				travelling = true
+				back.Visible = false
+				show()
+				player:GetAttributeChangedSignal("Mode"):Once(function()
+					close(function() end)
+				end)
+				onFallback()
+			end)
 		end)
-	end)
-	prompt(2, Vector3.new(0, 3, -4), "Warband", function()
-		WarbandView.open(playerGui)
-	end)
-	prompt(4, Vector3.new(-3, 4.5, -8), "Factions", function()
-		FactionPanel.open(playerGui)
-	end)
-	prompt(4, Vector3.new(6, 3.5, 1), "Lore", function()
-		LoreBook.open(playerGui)
-	end)
-	prompt(5, Vector3.new(-6, 2, -6), "Choose hero", function()
-		HeroSelect.open(playerGui, player:GetAttribute("Hero") or Heroes.default)
-	end)
+		prompt(2, Vector3.new(0, 3, -4), "Warband", function()
+			WarbandView.open(playerGui)
+		end)
+		if rooms.Armory.floor or touring then
+			prompt(3,Vector3.zero,"Weapon rooms",function()
+				Weapons.open(gui,player)
+			end)
+		end
+		prompt(4, Vector3.new(-3, 4.5, -8), "Factions", function()
+			FactionPanel.open(playerGui)
+		end)
+		prompt(4, Vector3.new(6, 3.5, 1), "Lore", function()
+			LoreBook.open(playerGui)
+		end)
+		prompt(5, Vector3.new(-6, 2, -6), "Choose hero", function()
+			HeroSelect.open(playerGui, player:GetAttribute("Hero") or Heroes.default)
+		end)
+	end
+	update()
+	equipped=player:GetAttributeChangedSignal("Warband"):Connect(update)
+	model.Parent=workspace
 
-	-- Walk cycle: legs swing in diagonal pairs, heads nod; the world scrolls past. A hero that falls off the
-	-- tower is put back on the lobby floor (its client owns it, so moving it here sticks).
+	local rays=RaycastParams.new()
+	rays.FilterType=Enum.RaycastFilterType.Include
+	rays.RespectCanCollide=true
+	rays.FilterDescendantsInstances={model}
+	local function nearRoom(root: BasePart?)
+		local current=0
+		if root and gui.Enabled and not travelling then
+			for i,info in ROOMS do
+				local room=rooms[info.id]
+				if room.floor then
+					local floor=room.floor
+					local d=floor.part.CFrame:PointToObjectSpace(root.Position)
+					local half=floor.part.Size.X/2+.5
+					local height=floor.socket:GetAttribute("ClearHeight")+floor.part.Size.Y
+					if math.abs(d.X)<=half and math.abs(d.Z)<=half and d.Y>=0 and d.Y<height then
+						current=i
+						break
+					end
+				else
+					local d=root.Position-room.center
+					if math.abs(d.X)<=23 and math.abs(d.Z)<=23 and d.Y>=0 and d.Y<FLOOR*S then
+						current=i
+						break
+					end
+				end
+			end
+		end
+		for i,sign in signs do sign.Enabled=i==current end
+		for _,entry in prompts do entry.prompt.Enabled=entry.room==current and (not touring or entry.room~=1 or visited>=30) end
+	end
 	local t = 0
-	local home = CFrame.new(Config.Hub.spawn + Vector3.new(0, ROOT_Y, 0))
+	physics=RunService.PreSimulation:Connect(function(dt)
+		if running and gui.Enabled then
+			t+=dt
+			stepCaravan(t)
+		end
+	end)
 	RunService:BindToRenderStep("HubWalk", Enum.RenderPriority.Last.Value, function(dt)
 		if not running or not gui.Enabled then
+			nearRoom(nil)
 			return -- paused under the world map
 		end
-		t += dt
-		stepCaravan(t)
 		stepConvoy(t)
 		stepWorld(dt)
 		stepBands(dt)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root and root.Position.Y < O.Y + DECK * S - 6 then
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.CFrame = home
+		nearRoom(root)
+		if root and root.Position.Y<=G.Y+ROOT_Y+.22 then
+			local hit=workspace:Raycast(root.Position,Vector3.new(0,-ROOT_Y-.12,0),rays)
+			local hum=root.Parent:FindFirstChildOfClass("Humanoid")
+			if hit and hit.Instance==road and hum and hum.FloorMaterial~=Enum.Material.Air then
+				root.AssemblyLinearVelocity=Vector3.zero
+				root.AssemblyAngularVelocity=Vector3.zero
+				local entry=rooms.Lobby
+				root.CFrame=if entry.floor then CFrame.new((entry.floor.part.CFrame*entry.spawn).Position)
+					else CFrame.new(Config.Hub.spawn+Vector3.new(0,ROOT_Y,0))
+			end
 		end
 	end)
 

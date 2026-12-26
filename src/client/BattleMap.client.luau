@@ -18,7 +18,7 @@ local status = ReplicatedStorage:WaitForChild("Status") :: StringValue
 local RATE = 0.2 -- seconds between redraws while open
 local FOV = 20 -- narrow, so the view is nearly flat and a marker's place is a plain scale of its x, z
 local SHRINK = 0.01 -- the map's copy is drawn this size: at full size the camera is ~7,000 studs up, where roofs and ground z-fight
-local FONT = Enum.Font.GothamBold
+local FONT = Enum.Font.BuilderSansBold
 local TELHI, SWARM = Config.Flags.ally, Config.Flags.enemy
 local HERO = Color3.fromRGB(120, 255, 120)
 
@@ -49,6 +49,17 @@ missionRow.Position, missionRow.Size = UDim2.fromScale(0.02, 0.065), UDim2.fromS
 missionRow.Parent = gui
 local noMissions = Ui.text(missionRow, "No missions right now", UDim2.fromScale(1, 0.3), UDim2.fromScale(0, 0.35), Ui.DIM, FONT)
 noMissions.TextXAlignment = Enum.TextXAlignment.Center
+
+local casualties = Ui.plate(missionRow, UDim2.fromScale(.64,.94), UDim2.fromScale(.18,.03), false)
+casualties.Name = "Casualties"
+local heading = Ui.text(casualties, "CASUALTIES  /  ALL DAYS", UDim2.fromScale(1,.32), UDim2.fromScale(0,.06), Ui.WHITE, FONT)
+heading.TextXAlignment = Enum.TextXAlignment.Center
+local losses = {}
+for i, color in {TELHI, SWARM} do
+	local line = Ui.text(casualties, "", UDim2.fromScale(.46,.42), UDim2.fromScale(.02+(i-1)*.5,.47), color, FONT)
+	line.TextXAlignment = Enum.TextXAlignment.Center
+	losses[i] = line
+end
 
 local view = Instance.new("Frame")
 view.AnchorPoint = Vector2.new(0.5, 0)
@@ -87,7 +98,7 @@ end
 
 -- Markers of each kind, made as needed and reused. finish() hides the ones this redraw didn't ask for.
 local function pool(make: () -> GuiObject)
-	local list, n = {}, 0
+	local list, n, visible = {}, 0, 0
 	return {
 		take = function(): any
 			n += 1
@@ -96,14 +107,14 @@ local function pool(make: () -> GuiObject)
 				g = make()
 				list[n] = g
 			end
-			g.Visible = true
+			if n>visible then g.Visible = true end
 			return g
 		end,
 		finish = function()
-			for i = n + 1, #list do
+			for i = n + 1, visible do
 				list[i].Visible = false
 			end
-			n = 0
+			visible,n = n,0
 		end,
 	}
 end
@@ -212,7 +223,7 @@ local function drawGround()
 		local cf, box = map:GetBoundingBox()
 		at, size = cf.Position, box
 	end
-	center, half = Vector3.new(at.X, 0, at.Z), math.max(size.X, size.Z) / 2
+	center, half = Vector3.new(at.X, 0, at.Z), math.max(map:GetAttribute("BattleWidth") or size.X, size.Z) / 2
 	view.BackgroundColor3 = if ground then ground.Color else Color3.fromRGB(110, 150, 70)
 	local copy = map:Clone()
 	for _, p in copy:GetDescendants() do
@@ -229,7 +240,10 @@ local function drawGround()
 end
 
 local function drawTroops()
-	for _, c in Troops.cells() do
+	-- Merge markers closer than a dot width on large maps. Keep the two sides separate.
+	local pixels=math.max(1,view.AbsoluteSize.X)
+	local cell=math.max(40,2*half/math.clamp(pixels/10,32,100))
+	for _, c in Troops.cells(cell) do
 		local dot = troops.take()
 		local size = math.clamp(3 + math.sqrt(c.n) * 1.2, 4, 18)
 		dot.Size = UDim2.fromOffset(size, size)
@@ -248,8 +262,8 @@ local function drawSites()
 		place(m, p.Position.X, p.Position.Z)
 	end
 	sites.finish()
-	local stash = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("FoodStash")
-	stashMark.Visible = stash ~= nil
+	local stash = ReplicatedStorage:GetAttribute("BattleType") ~= "Clash" and workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("FoodStash")
+	stashMark.Visible = not not stash
 	if stash then
 		place(stashMark, stash.Position.X, stash.Position.Z)
 	end
@@ -299,7 +313,15 @@ local function drawMissions()
 	end
 	rows.finish()
 	marks.finish()
-	noMissions.Visible = #list == 0
+	casualties.Visible = ReplicatedStorage:GetAttribute("ClashPhase") ~= nil
+	noMissions.Visible = #list == 0 and not casualties.Visible
+	if casualties.Visible then
+		for i, side in {"Allied","Enemy"} do
+			local dead = ReplicatedStorage:GetAttribute("Clash"..side.."Dead") or 0
+			local number = tostring(dead):reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+			losses[i].Text = side.." dead   "..number
+		end
+	end
 end
 
 local function draw()
@@ -310,6 +332,7 @@ local function draw()
 	drawMissions()
 end
 
+local drawnAt = 0
 local function setOpen(value: boolean)
 	local mode = player:GetAttribute("Mode")
 	value = value and mode ~= nil and mode ~= "ProvingGrounds" -- the arena has no battle to show
@@ -320,6 +343,7 @@ local function setOpen(value: boolean)
 	player:SetAttribute("MapOpen", value or nil) -- local only; Strategic View ignores clicks while it's set
 	if value then
 		drawGround()
+		drawnAt=os.clock()
 		draw()
 	else
 		local copy = view:FindFirstChildOfClass("ViewportFrame")
@@ -338,7 +362,6 @@ player:GetAttributeChangedSignal("Mode"):Connect(function()
 	setOpen(false)
 end)
 
-local drawnAt = 0
 RunService.Heartbeat:Connect(function()
 	if gui.Enabled and os.clock() - drawnAt >= RATE then
 		drawnAt = os.clock()

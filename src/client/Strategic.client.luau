@@ -55,9 +55,9 @@ local help = Instance.new("TextLabel")
 help.Size = UDim2.new(1, 0, 0, 28)
 help.Position = UDim2.new(0, 0, 1, -150) -- above the card track
 help.BackgroundTransparency = 0.4
-help.BackgroundColor3 = Color3.new(0, 0, 0)
-help.TextColor3 = Color3.new(1, 1, 1)
-help.Font = Enum.Font.GothamBold
+help.BackgroundColor3 = Ui.INK
+help.TextColor3 = Ui.WHITE
+help.Font = Enum.Font.BuilderSansBold
 help.TextScaled = true
 help.Parent = gui
 
@@ -67,13 +67,7 @@ help.Parent = gui
 -- Left of the track, bottom left, your hero in 3D, as on the Onslaught map.
 local CARD_W, CARD_H, SLOTS = 66, 102, 8
 local PORTRAIT_W = 120
-local rail = Instance.new("Frame")
-rail.AnchorPoint = Vector2.new(0.5, 1)
-rail.Position = UDim2.new(0.5, 0, 1, 0)
-rail.Size = UDim2.new(0.95, 0, 0, 50)
-rail.BackgroundColor3 = Color3.fromRGB(75, 75, 75)
-rail.BorderSizePixel = 0
-rail.Parent = gui
+Ui.girder(gui, UDim2.new(1, 0, 0, 50), UDim2.new(0, 0, 1, -50))
 local track = Instance.new("ScrollingFrame")
 track.AnchorPoint = Vector2.new(0, 1)
 track.Position = UDim2.new(0, PORTRAIT_W + 30, 1, -18)
@@ -109,8 +103,8 @@ local function cardText(parent: Instance, text: string, y: number, h: number, si
 	t.Size = UDim2.new(1, -4, 0, h)
 	t.RichText = true
 	t.Text = text
-	t.TextColor3 = Color3.fromRGB(40, 30, 20)
-	t.Font = Enum.Font.Fantasy
+	t.TextColor3 = Ui.WHITE
+	t.Font = Ui.FONT
 	t.TextSize = size
 	t.TextWrapped = true
 	t.Parent = parent
@@ -133,7 +127,8 @@ end
 
 local function highlight(card: GuiObject)
 	local s = Instance.new("UIStroke")
-	s.Color, s.Thickness, s.Enabled = HIGHLIGHT, 3, false
+	s.Name = "Picked"
+	s.Color, s.Thickness, s.Enabled = HIGHLIGHT, 2, false
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- on a TextButton it would outline the (empty) text
 	s.Parent = card
 end
@@ -146,33 +141,24 @@ local function redrawCards()
 		end
 	end
 	table.clear(cardOf)
-	local h = Instance.new("TextButton")
-	h.Size = UDim2.fromOffset(CARD_W, CARD_H)
-	h.BorderSizePixel = 0
-	h.BackgroundColor3 = Color3.fromRGB(190, 230, 255)
+	local h = Ui.plate(track, UDim2.fromOffset(CARD_W, CARD_H), UDim2.new(), true, 0.3) :: ImageButton
+	h.BackgroundColor3 = Ui.YELLOW
 	h.LayoutOrder = -1
-	h.Text, h.AutoButtonColor = "", true
 	h.Activated:Connect(function()
 		toggleHero()
 	end)
 	cardText(h, "<u>" .. string.upper(hero().name) .. "</u>", 2, 28, 12)
 	cardText(h, "HERO", CARD_H - 22, 20, 14)
 	highlight(h)
-	h.Parent = track
 	heroCard = h
 	local list = if platoons then platoons:GetChildren() else {}
 	for i = 1, math.max(SLOTS, #list) do
 		local data = list[i]
-		local card = Instance.new(if data then "TextButton" else "Frame") :: GuiObject
-		card.Size = UDim2.fromOffset(CARD_W, CARD_H)
-		card.BorderSizePixel = 0
-		card.BackgroundColor3 = if data then Color3.fromRGB(255, 245, 180) else Color3.fromRGB(230, 230, 230)
+		local card = Ui.plate(track, UDim2.fromOffset(CARD_W, CARD_H), UDim2.new(), data ~= nil, 0.3)
+		card.BackgroundColor3 = if data then Ui.STEEL else Ui.DARK
 		card.LayoutOrder = if data then data:GetAttribute("Order") or 0 else 2 ^ 30 -- LayoutOrder is an int; math.huge wraps negative
-		card.Parent = track
 		if data then
-			local button = card :: TextButton
-			button.Text, button.AutoButtonColor = "", true
-			button.Activated:Connect(function()
+			(card :: ImageButton).Activated:Connect(function()
 				toggleCard(data)
 			end)
 			cardText(card, "<u>" .. string.upper(data.Name) .. "</u>", 2, 28, 12)
@@ -189,7 +175,7 @@ local function showHero()
 	stage:ClearAllChildren()
 	local model = Heroes.buildModel(Progression.apply(player, h)) -- with its banner
 	Ui.viewport(stage, model, HeroSelect.fullCamera(model))
-	heroName.Text = h.name
+	heroName.Text = string.upper(h.name)
 	redrawCards()
 end
 showHero()
@@ -200,7 +186,9 @@ task.spawn(function()
 	platoons = folder
 	local function watch(card: Instance)
 		-- (not redrawn here: a fight changes every platoon's attributes at once, each remaking the whole track, seen or not)
-		card.AttributeChanged:Connect(staleCards)
+		card.AttributeChanged:Connect(function(name)
+			if name ~= "Center" then staleCards() end
+		end)
 		staleCards()
 	end
 	folder.ChildAdded:Connect(watch)
@@ -216,7 +204,7 @@ local focus, zoom = Vector3.zero, 90
 local yaw, pitch = 0, math.rad(61) -- the camera's turn about the focus, and how steeply it looks down
 local spinning: Vector2? = nil -- middle mouse held: where the mouse was last frame; moving it turns and tilts the camera
 -- Your hero (its character, with a SelectionBox) and your creeps (BugView ids; BugView draws their highlight).
-local selected: { [any]: SelectionBox | boolean } = {}
+local selected: { [any]: SelectionBox | boolean | Instance } = {}
 local picked = {} :: { [Instance]: { number } } -- selected units of a king's army, by card -> their blocks' ids
 local dragStart: Vector2? = nil
 local dragOnTrack = false -- a box drawn over the cards picks cards
@@ -295,13 +283,14 @@ local function clearSelection()
 	table.clear(selected)
 end
 
-local function pick(key: any)
+local function pick(key: any, card: Instance?)
 	if selected[key] then
+		if card then selected[key] = card end
 		return
 	end
 	if typeof(key) == "number" then
 		BugView.select(key, true)
-		selected[key] = true
+		selected[key] = card or true
 		return
 	end
 	local body = heroBody()
@@ -337,14 +326,6 @@ local function idsOf(data: Instance): { number }
 	return ids
 end
 
-local function allPicked(ids: { number }): boolean
-	for _, id in ids do
-		if not selected[id] then
-			return false
-		end
-	end
-	return #ids > 0
-end
 
 -- A platoon card: select its living units (replacing the selection unless Shift or Ctrl), or deselect them if all already are.
 toggleCard = function(data: Instance)
@@ -357,7 +338,8 @@ toggleCard = function(data: Instance)
 		return
 	end
 	local ids = idsOf(data)
-	if allPicked(ids) then
+	if picked[data] then
+		picked[data] = nil
 		for _, id in ids do
 			unpick(id)
 		end
@@ -366,8 +348,9 @@ toggleCard = function(data: Instance)
 	if not adding() then
 		clearSelection()
 	end
+	picked[data] = {}
 	for _, id in ids do
-		pick(id)
+		pick(id, data)
 	end
 end
 
@@ -468,10 +451,19 @@ local function selectArea(a: Vector2, b: Vector2, add: boolean)
 			end
 		end
 	end
-	if best then
-		pick(best)
-	else
-		pickUnits(lo, hi, click)
+	if best then pick(best) end
+	if not best then pickUnits(lo, hi, click) end
+	-- Expand a hit on any platoon member to its entire server-owned formation.
+	for data in cardOf do
+		if data:GetAttribute("Unit") then continue end
+		local ids = idsOf(data)
+		for _, id in ids do
+			if selected[id] then
+				picked[data] = {}
+				for _, member in ids do pick(member, data) end
+				break
+			end
+		end
 	end
 end
 
@@ -487,11 +479,9 @@ local function selectCards(a: Vector2, b: Vector2, add: boolean)
 	end
 	for data, card in cardOf do
 		if touches(card) then
-			if data:GetAttribute("Unit") then
-				picked[data] = blocksOf(data)
-			end
+			picked[data] = blocksOf(data)
 			for _, id in idsOf(data) do
-				pick(id)
+				pick(id, data)
 			end
 		end
 	end
@@ -583,7 +573,7 @@ local function marker(pos: Vector3, n: Vector3, color: Color3?)
 	arrow.StudsOffsetWorldSpace = Vector3.new(0, 0.5, 0)
 	local glyph = Instance.new("TextLabel")
 	glyph.BackgroundTransparency, glyph.Size, glyph.TextScaled = 1, UDim2.fromScale(1, 1), true
-	glyph.Text, glyph.Font = "▼", Enum.Font.GothamBold
+	glyph.Text, glyph.Font = "▼", Enum.Font.BuilderSansBold
 	glyph.TextColor3, glyph.TextStrokeTransparency = color :: Color3, 0
 	glyph.Parent = arrow
 	arrow.Parent = p
@@ -602,7 +592,7 @@ end
 -- A king's unit is a group of its blocks: `files` and n count blocks, not creeps.
 type Group = { ids: { number }, unit: number?, n: number, card: Instance?, at: Vector3, files: number?, front: Vector3? }
 local function groups(): { Group }
-	local out, seen = {} :: { Group }, {}
+	local out = {} :: { Group }
 	local now = os.clock()
 	local function add(ids: { number }, card: Instance?)
 		local sum = Vector3.zero
@@ -611,34 +601,21 @@ local function groups(): { Group }
 		end
 		table.insert(out, { ids = ids, n = #ids, card = card, at = sum / #ids })
 	end
-	for data in picked do
-		local sum, n = Vector3.zero, 0
-		for _, id in blocksOf(data) do
-			local b = BugView.blocks[id]
-			if b then
-				sum += BugView.blockFrame(b, now).Position
-				n += 1
-			end
+	for data, blocks in picked do
+		local unit = data:GetAttribute("Unit")
+		local center = data:GetAttribute("Center") or focus
+		if unit then
+			local b = BugView.blocks[blocks[1]]
+			if b then center = BugView.blockFrame(b, now).Position end
 		end
+		local n = if unit then #blocks else data:GetAttribute("Alive") or 0
 		if n > 0 then
-			table.insert(out, { ids = {}, unit = data:GetAttribute("Unit"), n = n, card = data, at = sum / n })
-		end
-	end
-	for data in cardOf do
-		local ids = {}
-		for _, id in idsOf(data) do
-			if selected[id] then
-				seen[id] = true
-				ids[#ids + 1] = id
-			end
-		end
-		if #ids > 0 then
-			add(ids, data)
+			table.insert(out, { ids = {}, unit = unit, n = n, card = data, at = center })
 		end
 	end
 	local rest = {}
 	for key in selected do
-		if typeof(key) == "number" and not seen[key] and BugView.bugs[key] then
+		if typeof(key) == "number" and selected[key] == true and BugView.bugs[key] then
 			rest[#rest + 1] = key
 		end
 	end
@@ -731,6 +708,7 @@ local function issue(kind: string, a: Vector3, b: Vector3, f: Vector3?, e: { id:
 		command:FireServer(g.ids, g.front, {
 			kind = kind, fx = face.X, fz = face.Z, files = g.files,
 			target = e and e.id, block = e and e.block, unit = g.unit,
+			platoon = if g.unit then nil else g.card,
 		})
 	end
 	local hum = myHum()
@@ -750,36 +728,21 @@ local function attack(e: { id: number, block: boolean, pos: Vector3 })
 end
 
 -- Command menu: pops up at a move order, for a few seconds. Hold, Patrol and Attack act on that order's spot.
-menu = Instance.new("Frame")
-menu.Size = UDim2.fromOffset(96, 3 * 30 + 8)
-menu.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-menu.BackgroundTransparency = 0.2
-menu.BorderSizePixel = 0
+menu = Ui.plate(gui, UDim2.fromOffset(110, 3 * 34 + 14), UDim2.new(), false, 0.2)
 menu.Visible = false
 menu.ZIndex = 3
-menu.Parent = gui
 local menuList = Instance.new("UIListLayout")
 menuList.Padding = UDim.new(0, 2)
 menuList.Parent = menu
 local menuPad = Instance.new("UIPadding")
-menuPad.PaddingTop, menuPad.PaddingLeft, menuPad.PaddingRight = UDim.new(0, 3), UDim.new(0, 3), UDim.new(0, 3)
+menuPad.PaddingTop, menuPad.PaddingLeft, menuPad.PaddingRight = UDim.new(0, 7), UDim.new(0, 7), UDim.new(0, 7)
 menuPad.Parent = menu
 local menuShown = 0
 local function menuButton(text: string, fn: () -> ())
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, 0, 0, 28)
-	b.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
-	b.BorderSizePixel = 0
-	b.TextColor3 = Color3.new(1, 1, 1)
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = 14
-	b.Text = text
-	b.ZIndex = 4
-	b.Activated:Connect(function()
+	Ui.button(menu, text, UDim2.new(1, 0, 0, 32), UDim2.new(), Ui.WHITE, function()
 		menu.Visible = false
 		fn()
 	end)
-	b.Parent = menu
 end
 menuButton("Hold", function()
 	if lastOrder then
@@ -900,7 +863,7 @@ end)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.Backquote then
 		if not processed and (on or not player:GetAttribute("Strategic")) then -- not while typing in chat, or picking a leap (Leap.client)
-			setOn(not on and player:GetAttribute("Mode") ~= nil and not player:GetAttribute("Arriving"))
+			setOn(not on and player:GetAttribute("Mode") ~= "Tutorial" and player:GetAttribute("Mode") ~= nil and not player:GetAttribute("Arriving"))
 		end
 	elseif not on or player:GetAttribute("MapOpen") then
 		return -- the battle map (M) is over the field
@@ -1047,7 +1010,7 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 	for k, sb in selected do
 		if typeof(k) == "number" then
 			if BugView.bugs[k] then
-				n += 1
+				if sb == true then n += 1 end
 			else
 				selected[k] = nil -- died
 			end
@@ -1088,9 +1051,11 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 		cardsAt = clock
 		for data, card in cardOf do
 			if picked[data] then
-				picked[data] = blocksOf(data) -- it loses and gains blocks
+				if not data:GetAttribute("Unit") then
+					for _, id in idsOf(data) do pick(id, data) end
+				end
 			end
-			(card:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = picked[data] ~= nil or (n > 0 and allPicked(idsOf(data)))
+			(card:FindFirstChild("Picked") :: UIStroke).Enabled = picked[data] ~= nil
 		end
 	end
 	if clock - marksAt > 1 / 15 then
@@ -1098,7 +1063,7 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 		showMarks()
 	end
 	if heroCard then
-		(heroCard:FindFirstChildOfClass("UIStroke") :: UIStroke).Enabled = player.Character ~= nil and selected[player.Character] ~= nil
+		(heroCard:FindFirstChild("Picked") :: UIStroke).Enabled = player.Character ~= nil and selected[player.Character] ~= nil
 	end
 	if menu.Visible and os.clock() - menuShown > 4 then
 		menu.Visible = false

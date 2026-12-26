@@ -18,7 +18,17 @@ Blueprints.kinds = {
 		{ Vector3.new(0, 6, 0), Vector3.new(24, 12, 18) },
 		{ Vector3.new(0, 14, 0), Vector3.new(18, 4, 12) },
 	},
-	outpost = { { Vector3.new(0, 4, 0), Vector3.new(14, 8, 14) } },
+	outpost = { -- the solid of Models/Outpost.rbxmx (tools/build-military-base.py)
+		{ Vector3.new(0, 7.7, 0), Vector3.new(25.2, 15.4, 21) },
+		{ Vector3.new(0, 17.5, 0), Vector3.new(24.2, 4.2, 22.8) },
+		{ Vector3.new(-6.3, 25.55, 0.7), Vector3.new(7.7, 11.9, 7.7) }, -- the spotlight tower
+		{ Vector3.new(-6.3, 36.1, 0.7), Vector3.new(8, 9.2, 8) },
+		{ Vector3.new(-15.4, 8.2, -10.5), Vector3.new(6, 16.4, 6) }, -- the corners' pillars, guns and all
+		{ Vector3.new(15.4, 8.2, -10.5), Vector3.new(6, 16.4, 6) },
+		{ Vector3.new(-15.4, 8.2, 10.5), Vector3.new(6, 16.4, 6) },
+		{ Vector3.new(15.4, 8.2, 10.5), Vector3.new(6, 16.4, 6) },
+		{ Vector3.new(0, 2.8, 14.2), Vector3.new(10.5, 5.6, 7.7) }, -- the General's platform
+	},
 }
 
 -- A structure's solid boxes, standing at (x, y, z).
@@ -33,6 +43,7 @@ end
 local applied = "" -- the Built list the surfaces have now
 -- Brings the surfaces in line with a Built list: adds what's new, or starts over from the map when it isn't a longer
 -- version of the last one (a new match took the old structures down).
+function Blueprints.reset() applied="" end
 function Blueprints.apply(built: string)
 	if built:sub(1, #applied) ~= applied then
 		Surfaces.trim()

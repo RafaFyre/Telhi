@@ -119,7 +119,7 @@ end
 
 -- Yields. Call before anything checks Heroes.unlocked for this player (Session does, before Cities.arrive).
 function Progress.load(plr: Player)
-	local key = "h_" .. plr.UserId
+	local key = require(script.Parent.SaveKey)("h_", plr.UserId)
 	local saved, ok = nil, true
 	if store then
 		ok, saved = pcall(store.GetAsync, store, key)

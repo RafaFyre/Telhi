@@ -13,7 +13,8 @@ local ARM = { right = "RightArm", left = "LeftArm", rightLow = "RightLowerArm", 
 -- How a weapon is held and used. Directions are the model's, for a right hand: +X out from its side, -Z ahead (a left
 -- hand's are mirrored). upper, fore: which way each half of the arm points. aim: where the weapon's -Z points; top: its +Y.
 -- sway: how much of a walk's arm swing it keeps. attack: how it strikes (BugAnim's ATTACKS), nil: it doesn't.
-export type Hold = { upper: Vector3, fore: Vector3, aim: Vector3, top: Vector3, sway: number, attack: string?, ranged: boolean? }
+-- ready: the same three directions as it strikes, for a weapon carried some other way: the arm goes there for the blow and back.
+export type Hold = { upper: Vector3, fore: Vector3, aim: Vector3, top: Vector3, sway: number, attack: string?, ranged: boolean?, ready: { upper: Vector3, fore: Vector3, aim: Vector3 }? }
 Gear.holds = {
 	-- Upright in a bent arm, chopping down: swords, clubs.
 	swing = { upper = Vector3.new(0.4, -0.85, -0.2), fore = Vector3.new(0.2, -0.1, -1), aim = Vector3.new(0, 0.95, -0.3), top = Vector3.zAxis, sway = 0.5, attack = "chop" },
@@ -25,6 +26,15 @@ Gear.holds = {
 	carry = { upper = Vector3.new(0.4, -0.85, -0.3), fore = Vector3.new(-0.1, -0.5, -1), aim = -Vector3.zAxis, top = Vector3.yAxis, sway = 0.2, attack = "kick", ranged = true },
 	-- Out in front of the body: shields.
 	guard = { upper = Vector3.new(0.5, -0.8, -0.3), fore = Vector3.new(-0.1, -0.25, -1), aim = -Vector3.zAxis, top = Vector3.yAxis, sway = 0.12 },
+	-- Axe Mouse's, as he was sculpted (printed by tools/build-axe-mouse.py): his axe across his shoulders, brought over his head to chop; his shield before his chest.
+	shoulder = {
+		upper = Vector3.new(0.597, -0.641, -0.483), fore = Vector3.new(0.306, 0.833, -0.460), aim = Vector3.new(-0.838, 0.414, 0.356), top = Vector3.new(0.443, 0.897, -0.001), sway = 0.1, attack = "chop",
+		ready = { upper = Vector3.new(0.4, -0.85, -0.2), fore = Vector3.new(0.2, -0.1, -1), aim = Vector3.new(0, 0.95, -0.3) },
+	},
+	strap = { upper = Vector3.new(0.577, -0.641, -0.505), fore = Vector3.new(-0.617, -0.334, -0.713), aim = Vector3.new(0.595, 0.221, -0.772), top = Vector3.new(0, 1, 0), sway = 0.12 },
+	-- The Axe Rat's (tools/axe-rat.py prints them: his arms as sculpted). A great axe laid back over the shoulder, and a big round shield.
+	lug = { upper = Vector3.new(0.738, -0.671, -0.067), fore = Vector3.new(0.107, 0.991, 0.08), aim = Vector3.new(-0.249, 0.449, 0.858), top = Vector3.new(0.125, 0.894, -0.431), sway = 0.15, attack = "cleave" },
+	targe = { upper = Vector3.new(0.685, -0.717, 0.130), fore = Vector3.new(0.260, 0.314, -0.913), aim = Vector3.new(0.611, 0.059, -0.789), top = Vector3.yAxis, sway = 0.12 },
 } :: { [string]: Hold }
 
 local WOOD, STEEL, GRIP, GOLD, BLACK = Color3.fromRGB(110, 70, 40), Color3.fromRGB(200, 205, 210), Color3.fromRGB(80, 50, 30), Color3.fromRGB(200, 170, 60), Color3.fromRGB(17, 17, 17)
@@ -73,10 +83,18 @@ Gear.weapons = {
 		hold = "swing", from = { "Ant Captain", "Weapon" }, scale = 0.8,
 		grip = CFrame.lookAt(v(14.545, 3.597, 11.129), v(15.298, 2.536, 8.453)),
 	},
+	-- The Axe Rat's.
+	["Great Axe"] = {
+		hold = "lug", from = { "Axe Rat", "Weapon" }, scale = 0.8355,
+		grip = CFrame.lookAt(v(1.369, 2.281, 0.071), v(1.119, 2.73, 0.929), v(0.125, 0.894, -0.431)),
+	},
+	["Quartered Shield"] = { hold = "targe", from = { "Axe Rat", "Shield" }, grip = CFrame.lookAt(v(-1.407, 1.552, -0.408), v(-2.018, 1.612, -1.197)) },
 	Bomb = { hold = "carry", parts = {
 		{ size = v(0.75, 0.75, 0.75), at = v(0, -0.3, 0), color = BLACK, shape = "ball" },
 		{ size = v(0.22, 0.2, 0.22), at = v(0, 0.1, 0), color = GOLD, metal = true },
 	} },
+	Axe = { hold = "shoulder", from = { "Axe Mouse Gear", "Axe" }, grip = CFrame.identity, scale = 0.9697 }, -- (scale: at his arms' length, as sculpted)
+	["Round Shield"] = { hold = "strap", from = { "Axe Mouse Gear", "Shield" }, grip = CFrame.identity, scale = 0.9089 },
 	Shield = { hold = "guard", parts = {
 		{ size = v(1.53, 1.53, 0.11), at = v(0, 0, -0.3), color = Color3.fromRGB(130, 130, 145), shape = "disc", metal = true },
 	} },

@@ -293,7 +293,8 @@ function Tactics.sortie(k, range: number): boolean
 		range = Tactics.FLANK
 	end
 	local foe, best = nil, range * range
-	for _, e in Bugs.blocks do
+	local nearby = if Bugs.spatial then Bugs.spatial.query(k.cx,k.cz,range*2,{}) else Bugs.blocks
+	for _, e in nearby do
 		if e.faction ~= k.faction and not e.gone and not e.retreat and #e.members > 0 then
 			local d2 = (e.cx - k.cx) ^ 2 + (e.cz - k.cz) ^ 2
 			if flank and not e.ranged then
@@ -302,7 +303,7 @@ function Tactics.sortie(k, range: number): boolean
 			if e == k.quarry then
 				d2 *= 0.25 -- it finishes what it began
 			end
-			if d2 < best then
+			if d2 < best or (d2 == best and foe and Bugs.spatial and e.gridSerial < foe.gridSerial) then
 				foe, best = e, d2
 			end
 		end
@@ -314,6 +315,7 @@ function Tactics.sortie(k, range: number): boolean
 		return false
 	end
 	k.target, k.foe, k.heroT = foe, nil, nil
+	if Bugs.spatial then Bugs.spatial.engage(k,foe) end
 	local ox, oz = foe.cx - k.cx, foe.cz - k.cz
 	local d = math.sqrt(ox * ox + oz * oz)
 	if not flank then

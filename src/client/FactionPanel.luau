@@ -18,12 +18,11 @@ function FactionPanel.open(playerGui: PlayerGui)
 	gui.DisplayOrder = 20
 	local bg = Ui.sheet(gui)
 
-	local heading = Ui.text(bg, "FACTIONS", UDim2.fromScale(0.5, 0.07), UDim2.fromScale(0.47, 0.03), Ui.YELLOW)
-	heading.TextXAlignment = Enum.TextXAlignment.Right
-	local member = Ui.text(bg, "", UDim2.fromScale(0.6, 0.045), UDim2.fromScale(0.2, 0.12), Ui.WHITE, Enum.Font.GothamBold)
+	Ui.sign(bg, "FACTIONS", UDim2.fromScale(0.2, 0.08), UDim2.fromScale(0.77, 0.025))
+	local member = Ui.text(bg, "", UDim2.fromScale(0.6, 0.045), UDim2.fromScale(0.2, 0.12), Ui.WHITE, Enum.Font.BuilderSansBold)
 
 	-- Save slots: each keeps its own standings and membership.
-	Ui.text(bg, "SAVE", UDim2.fromScale(0.07, 0.05), UDim2.fromScale(0.2, 0.04), Ui.WHITE)
+	Ui.sign(bg, "SAVE", UDim2.fromScale(0.065, 0.06), UDim2.fromScale(0.2, 0.035))
 	local saves = {}
 	for i = 1, Factions.SAVES do
 		saves[i] = Ui.button(bg, tostring(i), UDim2.fromScale(0.05, 0.06), UDim2.fromScale(0.21 + i * 0.06, 0.035), Ui.DIM, function()
@@ -36,7 +35,7 @@ function FactionPanel.open(playerGui: PlayerGui)
 		local row = Ui.plate(bg, UDim2.fromScale(0.6, 0.13), UDim2.fromScale(0.2, 0.05 + i * 0.15), false)
 		local symbol = Ui.text(row, f.symbol, UDim2.fromScale(0.1, 0.8), UDim2.fromScale(0.02, 0.1), Ui.WHITE)
 		symbol.TextXAlignment = Enum.TextXAlignment.Center
-		Ui.text(row, f.name, UDim2.fromScale(0.55, 0.35), UDim2.fromScale(0.14, 0.1), f.color:Lerp(Ui.WHITE, 0.3))
+		Ui.text(row, string.upper(f.name), UDim2.fromScale(0.55, 0.35), UDim2.fromScale(0.14, 0.1), f.color:Lerp(Ui.WHITE, 0.55))
 		local track = Instance.new("Frame") -- -100 at the left, +100 at the right; a tick marks JOIN
 		track.Size = UDim2.fromScale(0.55, 0.14)
 		track.Position = UDim2.fromScale(0.14, 0.6)
@@ -52,7 +51,7 @@ function FactionPanel.open(playerGui: PlayerGui)
 		tick.BackgroundColor3 = Ui.YELLOW
 		tick.BorderSizePixel = 0
 		tick.Parent = track
-		local value = Ui.text(row, "", UDim2.fromScale(0.1, 0.3), UDim2.fromScale(0.7, 0.52), Ui.WHITE, Enum.Font.GothamBold)
+		local value = Ui.text(row, "", UDim2.fromScale(0.1, 0.3), UDim2.fromScale(0.7, 0.52), Ui.WHITE, Enum.Font.BuilderSansBold)
 		local action = ""
 		local button = Ui.button(row, "", UDim2.fromScale(0.17, 0.6), UDim2.fromScale(0.81, 0.2), Ui.GREEN, function()
 			if action ~= "" then
@@ -84,7 +83,7 @@ function FactionPanel.open(playerGui: PlayerGui)
 			local at = (n - Factions.MIN) / (Factions.MAX - Factions.MIN)
 			r.fill.Position = UDim2.fromScale(math.min(mid, at), 0)
 			r.fill.Size = UDim2.fromScale(math.abs(at - mid), 1)
-			r.fill.BackgroundColor3 = if n >= 0 then Ui.GREEN else Color3.fromRGB(200, 60, 50)
+			r.fill.BackgroundColor3 = if n >= 0 then Ui.GREEN else Ui.RED
 			r.value.Text = string.format("%+d", math.round(n))
 			local can = n >= Factions.JOIN
 			r.setAction(if mine == f.id then "leave" elseif can then "join" else "")
@@ -95,9 +94,7 @@ function FactionPanel.open(playerGui: PlayerGui)
 	refresh()
 	local changed = player.AttributeChanged:Connect(refresh)
 
-	local back = Ui.plate(bg, UDim2.fromScale(0.14, 0.07), UDim2.fromScale(0.03, 0.03), true) :: TextButton
-	Ui.text(back, "< BACK", UDim2.fromScale(0.8, 0.7), UDim2.fromScale(0.1, 0.15), Ui.YELLOW)
-	back.Activated:Connect(function()
+	Ui.button(bg, "< BACK", UDim2.fromScale(0.14, 0.07), UDim2.fromScale(0.03, 0.03), Ui.YELLOW, function()
 		changed:Disconnect()
 		gui:Destroy()
 	end)

@@ -7,12 +7,14 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Catalog = require(ReplicatedStorage.Shared.Armory)
+local WeaponRoomView = require(script.Parent.WeaponRoomView)
 local ArmoryUi = require(script.Parent.ArmoryUi)
+local Ui = require(script.Parent.Ui)
 
 local player = Players.LocalPlayer
 local buy = ReplicatedStorage:WaitForChild("ArmoryBuy") :: RemoteEvent
 
-local ORANGE, BROWN, INK, FONT = ArmoryUi.ORANGE, ArmoryUi.BROWN, ArmoryUi.INK, ArmoryUi.FONT
+local CARD, BAR, INK, TEXT, FONT = ArmoryUi.CARD, ArmoryUi.BAR, ArmoryUi.INK, ArmoryUi.TEXT, ArmoryUi.FONT
 local box, text = ArmoryUi.box, ArmoryUi.text
 local BATTLE = { Onslaught = true, QuickMatch = true }
 local SCREEN = 3 -- the mockup's screen starts 3 px in (its own border)
@@ -21,6 +23,7 @@ local gui = Instance.new("ScreenGui")
 gui.Name = "Armory"
 gui.ResetOnSpawn = false
 gui.DisplayOrder = 5 -- over the HUD
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling -- the weapon rooms open over the rest
 gui.Parent = player:WaitForChild("PlayerGui")
 
 -- A triangle of 1 px rows, centred in its box: widths 2 to 14 over 10 rows, apex up or down (the mockup's arrows).
@@ -28,7 +31,7 @@ local function arrow(parent: GuiObject, up: boolean)
 	for r = 0, 9 do
 		local w = 2 + math.round(r * 12 / 9)
 		local y = if up then 3 + r else 11 - r
-		box(parent, 9 - w / 2, y, 9 - w / 2 + w - 1, y, INK)
+		box(parent, 9 - w / 2, y, 9 - w / 2 + w - 1, y, TEXT)
 	end
 end
 
@@ -36,33 +39,31 @@ end
 local screen = box(gui, -SCREEN, -SCREEN, 1004, 654)
 screen.Visible = false
 
-local window = box(screen, 12, 17, 424, 479) -- its 2 px rim sits on x 11 / 425, y 16 / 480
+local window = box(screen, 6, 14, 430, 540, INK)
+window.BackgroundTransparency = 0.25
 local rim = Instance.new("UIStroke")
-rim.Color, rim.Thickness = INK, 2
+rim.Color, rim.Thickness = CARD, 1
 rim.Parent = window
 
--- Header: section box with its arrows, the brown bar, the Armory plate with its two rules.
-local sectionBox = box(screen, 15, 20, 130, 86, ORANGE)
+-- Header: section box with its arrows, the dark bar, the Armory plate.
+local sectionBox = box(screen, 15, 20, 130, 86, CARD)
 local sectionLabel = text(box(sectionBox, 14, 0, 115, 66), "", 33, Enum.TextXAlignment.Left)
-local upButton = box(screen, 108, 25, 125, 40, BROWN, "TextButton")
+local upButton = box(screen, 108, 25, 125, 40, BAR, "TextButton")
 arrow(upButton, true)
-local downButton = box(screen, 108, 67, 125, 82, BROWN, "TextButton")
+local downButton = box(screen, 108, 67, 125, 82, BAR, "TextButton")
 arrow(downButton, false)
-box(screen, 15, 31, 21, 79, BROWN) -- the brown sliver over the section box's left edge
-box(screen, 131, 29, 420, 75, BROWN)
-text(box(screen, 140, 20, 327, 86, ORANGE), "Armory", 33)
-box(screen, 131, 29, 318, 35, INK)
-box(screen, 131, 69, 318, 75, INK)
+box(screen, 131, 29, 420, 75, BAR)
+text(box(screen, 140, 20, 327, 86, CARD), "ARMORY", 33)
 -- Buy?: on the bar's right end while something is selected (the second mockup, scaled back by 1.406 to the first's pixels).
 local buyButton = box(screen, 333, 37, 414, 69, INK, "TextButton") :: TextButton
 local buyLabel = text(buyButton, "Buy?", 20)
-buyLabel.TextColor3, buyLabel.Font = Color3.new(1, 1, 1), Enum.Font.SourceSans
+buyLabel.TextColor3 = Ui.YELLOW
 buyButton.Visible = false
 
 -- The shop: a scroll window of item cards, with its own scroll bar on the left.
-local track = box(screen, 15, 87, 21, 472, BROWN)
+local track = box(screen, 15, 87, 21, 472, BAR)
 local THUMB_TOP, THUMB_H = 96 - 87, 81 -- the thumb at rest, relative to the track
-local thumb = box(track, 0, THUMB_TOP, 6, THUMB_TOP + THUMB_H - 1, ORANGE, "TextButton")
+local thumb = box(track, 0, THUMB_TOP, 6, THUMB_TOP + THUMB_H - 1, Ui.DIM, "TextButton")
 local shop = Instance.new("ScrollingFrame")
 shop.Position = UDim2.fromOffset(23, 88)
 shop.Size = UDim2.fromOffset(401, 391)
@@ -99,17 +100,16 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
--- Aisle tabs and the rule under them.
+-- Aisle tabs.
 local TABS = { { 11, 121 }, { 131, 269 }, { 280, 417 } }
 local TABS4 = { { 11, 104 }, { 115, 208 }, { 219, 312 }, { 323, 417 } } -- a section with four aisles (Base)
 local tabs = {}
 for i, span in TABS4 do
-	local b = box(screen, span[1], 486, span[2], 532, ORANGE, "TextButton") :: TextButton
-	b.BorderColor3 = INK
-	b.BorderMode = Enum.BorderMode.Inset
-	tabs[i] = { button = b, label = text(b, "", 24) }
+	local b = box(screen, span[1], 486, span[2], 532, CARD, "TextButton") :: TextButton
+	local label = text(b, "", 24)
+	label.Size, label.Position = UDim2.fromScale(0.84, 1), UDim2.fromScale(0.08, 0)
+	tabs[i] = { button = b, label = label }
 end
-box(screen, 11, 538, 425, 544, INK)
 
 local section, aisle = 1, 1
 local selected: { [string]: boolean } = {} -- item ids ticked for Buy?, kept across aisles and sections
@@ -123,8 +123,11 @@ local function owned(): { [string]: boolean }
 end
 
 local function draw()
+	if Catalog.sections[section].name == "Base" and not Catalog.available({section="Base"}) then
+		section, aisle = 1, 1
+	end
 	local s = Catalog.sections[section]
-	sectionLabel.Text = s.name
+	sectionLabel.Text = string.upper(s.name)
 	for i, t in tabs do
 		local span = (if #s.aisles == 4 then TABS4 else TABS)[i]
 		t.button.Visible = span ~= nil
@@ -132,43 +135,56 @@ local function draw()
 			t.button.Position = UDim2.fromOffset(span[1], 486)
 			t.button.Size = UDim2.fromOffset(span[2] - span[1] + 1, 47)
 		end
-		t.label.TextSize = if #s.aisles == 4 then 22 else 24
 		t.label.Text = s.aisles[i] or ""
-		t.button.BorderSizePixel = if i == aisle then 2 else 0
+		t.button.BackgroundColor3 = if i == aisle then ArmoryUi.PICKED else CARD
 	end
 	for _, c in shop:GetChildren() do
 		c:Destroy()
 	end
 	local have, n = owned(), 0
 	for id in selected do
-		if have[id] then
+		if have[id] or not Catalog.available(Catalog.byId[id]) then
 			selected[id] = nil -- bought
 		end
 	end
 	buyButton.Visible = next(selected) ~= nil
 	for _, item in Catalog.items do
-		if item.section == s.name and item.aisle == s.aisles[aisle] then
+		if Catalog.available(item) and item.section == s.name and item.aisle == s.aisles[aisle] then
 			-- cards at x 107..405, 67 tall, every 77.25 px from y 98 (the mockup's 98, 175, 252, 330, 407)
 			local top = 10 + math.round(77.25 * n)
 			n += 1
-			local card = box(shop, 84, top, 382, top + 66, ORANGE)
+			local card = box(shop, 84, top, 382, top + 66, CARD)
 			-- The select box, 63 x 61 at x 33..95, 3 px below the card's top; a check mark when selected or owned.
-			local tick = box(shop, 10, top + 3, 72, top + 63, INK, "TextButton") :: TextButton
+			local tick = box(shop, 10, top + 3, 72, top + 63, BAR, "TextButton") :: TextButton
 			if selected[item.id] or have[item.id] then
 				ArmoryUi.check(tick, 1)
 			end
 			tick.Activated:Connect(function()
-				if not have[item.id] then
+				if item.id=="PersonalShellrazer" and have[item.id] then
+					WeaponRoomView.open(gui,player,true)
+				elseif not have[item.id] then
 					selected[item.id] = not selected[item.id] or nil
 					draw()
 				end
 			end)
-			text(box(card, 15, 3, 298, 32), item.name, 26, Enum.TextXAlignment.Left)
-			text(box(card, 0, 3, 288, 32), if have[item.id] then "Owned" else item.cost .. " Coin", 26, Enum.TextXAlignment.Right)
-			box(card, 0, 30, 298, 36, INK) -- over the text, as the mockup's rules cut "Armory"'s y
-			if item.blurb then
-				text(box(card, 16, 33, 290, 62), item.blurb, 19, Enum.TextXAlignment.Left)
+			if item.id=="PersonalShellrazer" then
+				text(box(card,6,2,212,30),item.name,18,Enum.TextXAlignment.Left)
+				text(box(card,198,2,294,30),have[item.id] and "Owned" or "1,000 Gold",16,Enum.TextXAlignment.Right)
+				local edit=box(card,5,33,293,63,INK,"TextButton") :: TextButton
+				edit.Text=have[item.id] and "Customize loadout" or item.blurb
+				edit.TextColor3=TEXT
+				edit.TextSize=16
+				edit.Font=FONT
+				edit.Activated:Connect(function()
+					if have[item.id] then WeaponRoomView.open(gui,player,true)
+					else selected[item.id]=not selected[item.id] or nil draw() end
+				end)
+			else
+				text(box(card,15,3,298,32),item.name,26,Enum.TextXAlignment.Left)
+				text(box(card,0,3,288,32),if have[item.id] then "Owned" else item.cost.." Coin",26,Enum.TextXAlignment.Right)
+				if item.blurb then text(box(card,16,33,290,62),item.blurb,19,Enum.TextXAlignment.Left) end
 			end
+			box(card,6,32,292,33,INK)
 			local col = 0
 			for _, k in Catalog.statOrder do
 				local v = item.stats[k]
@@ -197,7 +213,9 @@ buyButton.Activated:Connect(function()
 end)
 
 local function stepSection(by: number)
-	section = (section - 1 + by) % #Catalog.sections + 1
+	repeat
+		section = (section - 1 + by) % #Catalog.sections + 1
+	until Catalog.available({section=Catalog.sections[section].name})
 	aisle = 1
 	showAisle()
 end
@@ -214,27 +232,20 @@ for i, t in tabs do
 	end)
 end
 player:GetAttributeChangedSignal("ArmoryOwned"):Connect(draw)
+ReplicatedStorage:GetAttributeChangedSignal("BattleType"):Connect(draw)
 
 -- Coin, top right. Clicking it opens the armory too.
-local coin = Instance.new("TextButton")
+local coin = Ui.button(gui, "", UDim2.fromOffset(160, 40), UDim2.new(1, -10, 0, 10), Ui.YELLOW)
 coin.AnchorPoint = Vector2.new(1, 0)
-coin.Position = UDim2.new(1, -10, 0, 10)
-coin.Size = UDim2.fromOffset(160, 40)
-coin.BackgroundColor3 = ORANGE
-coin.BorderSizePixel = 0
-coin.AutoButtonColor = false
-coin.TextColor3 = INK
-coin.Font = FONT
-coin.TextSize = 24
 coin.Visible = false
-coin.Parent = gui
 
 local open = false
 local function refresh()
 	local inBattle = BATTLE[player:GetAttribute("Mode")] == true
 	coin.Visible = inBattle
-	coin.Text = "Coin: " .. (player:GetAttribute("Coin") or 0)
+	coin.Label.Text = "Coin: " .. (player:GetAttribute("Coin") or 0)
 	screen.Visible = inBattle and open
+	if not screen.Visible and gui:FindFirstChild("WeaponRooms") then gui.WeaponRooms:Destroy() end
 	player:SetAttribute("ArmoryOpen", screen.Visible) -- local only; ShiftLock frees the mouse while it's set
 end
 local function toggle()

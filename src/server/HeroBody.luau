@@ -1,6 +1,7 @@
 -- Builds a player's character from their hero's model (Models/Heroes): the Roblox avatar is never loaded.
 -- A Humanoid drives an invisible root box, so walking, jumping, controls and camera are Roblox's own; the model is
 -- welded to the box and only rides along, so its shape is free.
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
@@ -18,22 +19,20 @@ local DEATH_SOUNDS = {
 	"rbxassetid://99922129469106", -- hero_death_2
 }
 
--- Puts `hero`'s model on the character (replacing the one it wears) and gives it that hero's HP.
-function HeroBody.dress(char: Model, hero)
+-- Puts `hero`'s model on the character, replacing the one it wears.
+local function mount(char: Model, hero)
 	local root = char.HumanoidRootPart :: BasePart
-	local hum = char:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local old = char:FindFirstChild("HeroBody")
-	if old then
-		old:Destroy()
-	end
 
-	local model = Heroes.buildModel(hero) -- standing on y = 0 at the origin, facing -Z, like the root's own frame
+	local drawn = table.clone(hero) -- always built with the hero's own weapon; HeroBody.hold puts any other in its hands
+	drawn.weapons = Heroes.byId[hero.id].weapons
+	local model = Heroes.buildModel(drawn) -- standing on y = 0 at the origin, facing -Z, like the root's own frame
 	local body = model.Body :: BasePart
 	root.Size = Vector3.new(body.Size.X, 2, body.Size.Z) -- the hero's footprint: what bumps into walls and other heroes
-	local feet = root.CFrame * CFrame.new(0, -HeroBody.ROOT_Y, 0)
+	local feet = CFrame.new(0, -HeroBody.ROOT_Y, 0)
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
-			p.CFrame = feet * p.CFrame
+			p.CFrame = root.CFrame * feet * p.CFrame
 			p.Anchored = false
 			p.CanCollide = false
 			p.CanQuery = false -- mouse.Hit (rally) and raycasts go through your own hero
@@ -46,9 +45,25 @@ function HeroBody.dress(char: Model, hero)
 		end
 	end
 	model.Name = "HeroBody"
-	model:SetAttribute("Gun", hero.gun ~= nil) -- BugAnim: a ranged hero's shots get no sword sound
 	model:SetAttribute("Hero", hero.id) -- BugAnim: the hero's own sway
+	model:SetAttribute("Rig", #model:GetDescendants()) -- BugAnim waits for all of it to reach the client
+	if old then old:Destroy() end
 	model.Parent = char
+	HeroBody.hold(char, hero)
+end
+
+-- Puts `hero`'s weapons in its hands. The body stays as it is: this only says what it holds, and every client puts
+-- the weapon in its hand and moves its arms to hold and use it (BugAnim's hold). Any of Gear.weapons, at any time.
+function HeroBody.hold(char: Model, hero)
+	local model = (char :: any).HeroBody
+	local own = hero.weapons == Heroes.byId[hero.id].weapons
+	model:SetAttribute("Held", if own then nil else HttpService:JSONEncode(hero.weapons))
+	model:SetAttribute("Gun", hero.gun ~= nil) -- BugAnim: a ranged hero's shots get no sword sound
+end
+
+function HeroBody.dress(char: Model, hero)
+	mount(char, hero)
+	local hum = char:FindFirstChildOfClass("Humanoid") :: Humanoid
 	local SP = game:GetService("StarterPlayer") -- a leap (Leap.client) takes the place of the jump
 	hum.JumpPower = if hero.leap then 0 else SP.CharacterJumpPower
 	hum.JumpHeight = if hero.leap then 0 else SP.CharacterJumpHeight

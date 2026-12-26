@@ -72,7 +72,7 @@ end
 
 local function load(saveId: number, fresh: boolean)
 	if store and not fresh then
-		local ok, saved = pcall(store.GetAsync, store, "c_" .. saveId)
+		local ok, saved = pcall(store.GetAsync, store, require(script.Parent.SaveKey)("c_", saveId))
 		if ok and typeof(saved) == "table" and saved.phase == "map" and typeof(saved.owner) == "table" then
 			-- Drop POIs the map no longer has, and add new ones as Swarm-held.
 			local owner = {}
@@ -91,7 +91,7 @@ end
 
 local function save()
 	if store and active then
-		pcall(store.SetAsync, store, "c_" .. active.saveId, active.state)
+		pcall(store.SetAsync, store, require(script.Parent.SaveKey)("c_", active.saveId), active.state)
 	end
 end
 
@@ -100,8 +100,7 @@ local function addPlayer(p: Player)
 		table.insert(active.players, p)
 		p:SetAttribute("Campaign", true)
 		if active.battle then -- arrived mid-battle: straight in
-			p:SetAttribute("Mode", "Campaign")
-			Session.spawn(p)
+			Session.travel(p, "Campaign", WorldMap.byId[active.battle].name)
 		end
 		publish()
 	end
@@ -125,9 +124,7 @@ local function endBattle(id: string, won: boolean)
 	save()
 	publish()
 	statusValue.Value = ""
-	if Cities.kind() == "lobby" then
-		Director.start({}) -- Studio test campaign: hand the battlefield back to the lobby
-	end
+	-- The lobby watches Mode and restarts only for remaining players.
 end
 
 local function startBattle(id: string)
@@ -137,15 +134,13 @@ local function startBattle(id: string)
 	active.result = nil
 	publish()
 	for _, p in active.players do
-		p:SetAttribute("Mode", "Campaign")
-		if not p.Character then
-			Session.spawn(p)
-		end
+		Session.travel(p, "Campaign", poi.name)
 	end
 	Director.start({
 		label = poi.name,
 		cityId = id,
-		targetWaves = CampaignRules.targetWaves(poi, active.state.turn),
+		battleType = if poi.battles then poi.battles[1] else "Onslaught",
+		targetWaves = if poi.battles and poi.battles[1]=="Clash" then nil else CampaignRules.targetWaves(poi, active.state.turn),
 		onEnd = function(won)
 			endBattle(id, won)
 		end,
@@ -167,7 +162,9 @@ local function removePlayer(p: Player)
 		active = nil
 		publish()
 		if wasBattle and Cities.kind() == "lobby" then
-			Director.start({})
+			Director.stop()
+			require(script.Parent.Bugs).clear(true)
+			require(script.Parent.Turtles).cancel()
 		end
 	else
 		publish()

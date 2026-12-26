@@ -56,8 +56,10 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local want = hum ~= nil and root ~= nil and hum.Health > 0
 		and player:GetAttribute("Mode") ~= nil
+		and not player:GetAttribute("DrillCamera")
 		and not player:GetAttribute("MenuOpen")
 		and not player:GetAttribute("ArmoryOpen") -- the armory needs a free cursor
+		and not player:GetAttribute("ClashConsulting") -- select the assigned army wing
 		and not player:GetAttribute("Strategic") -- Strategic View needs a free cursor
 		and not player:GetAttribute("Arriving") -- the arrival turns your hero and the camera
 		and not GuiService.MenuIsOpen

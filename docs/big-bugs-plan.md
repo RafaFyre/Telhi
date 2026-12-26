@@ -9,6 +9,10 @@ All three are approved in their low-poly versions (2026-12-19). **Next: Rafa upl
 | Bumblebee (Kleet, "RumbleBee") | [bumblebee](img/big-bugs/bumblebee.webp), [his lower arms](img/big-bugs/bumblebee-lower-arms.webp) | approved 2026-12-19; meshes not uploaded, not in the game |
 | Ant Major | [ant major](img/big-bugs/ant-major.webp) | approved 2026-12-19; meshes not uploaded, not in the game |
 | Bee | [bee](img/big-bugs/bee.png) | approved 2026-12-19; meshes uploaded, in the game, not yet seen in Studio |
+| Stickbug | [front](img/big-bugs/stickbug-front.webp), [side](img/big-bugs/stickbug-side.webp) | shape, walk and run approved 2026-12-24; meshes not uploaded (`BB_stickbug_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
+| Stickbug 2 | [front](img/big-bugs/stickbug-2-front.webp), [side](img/big-bugs/stickbug-2-side.webp) | shape, walk and run approved 2026-12-25; meshes not uploaded (`BB_stickbug2_*` in `big-bugs-upload/`), not in the game |
+| Roach | [front](img/big-bugs/roach-front.webp), [side](img/big-bugs/roach-side.webp) | shape approved 2026-12-24; meshes not uploaded (`BB_roach_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
+| Pillbug | [naked](img/big-bugs/pillbug-naked.webp), [shell, front](img/big-bugs/pillbug-front.webp), [shell, side](img/big-bugs/pillbug-side.webp) | shape approved 2026-12-24, walk and run awaiting approval; meshes not uploaded (`BB_pillbug_*` and `BB_pillbugeyes_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
 
 ## Where things are
 
@@ -18,7 +22,7 @@ All three are approved in their low-poly versions (2026-12-19). **Next: Rafa upl
 - `assets/models/ant-major/`: the same for the Ant Major, with `bare.png` besides: him without his gear.
 - `tools/build-beetle.py`, `tools/build-bumblebee.py` and `tools/build-ant-major.py` build them; `tools/bugparts.py` is the shared part (molding, the torso and arm
   shapes, hands, rods, balls, views, the Roblox file).
-- `assets/models/bee/`: the same for the Bee, built by `tools/build-bee.py`. `tools/beeparts.py` is what it shares with Bumblebee (head, fur, leg fur, feet, colors): after changing it, rebuild both.
+- `assets/models/bee/`: the same for the Bee, built by `tools/build-bee.py`. `tools/beeparts.py` is what it shares with Bumblebee (head, fur, leg fur, feet, colors), and its eyes with the Stickbug, the Roach and the Pillbug: after changing it, rebuild all five.
 - Run: `"C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python-exit-code 1 -P tools/build-beetle.py`
 - There is no Python on this machine but Blender's own.
 - `tools/bugparts.py` is shared: after changing it, rebuild all three and look at their sheets.
@@ -137,6 +141,93 @@ uploaded 2026-12-19. After changing it, run `tools/build-bee.py`, then `tools/bu
 - Its wings swing back from their roots, a little walking and far running, or its heels would kick through them (`wings`).
 - Punch: the bugs' bare-handed one, right arm, landing 0.2 seconds in, as the server's hit does. Only the bee also turns its shoulders, leans into it and closes
   its fingers to a fist (`punch`). It punches only while its unit has no weapon.
+
+## Stickbug
+
+From Rafa, 2026-12-24, the first of the "completely new forms": four legs, two long arms, a long cylindrical L-shaped body. No head: the eyes and antennae
+sit on the upright, above the bend, and the arms sprout from behind them.
+
+Built by `tools/build-stickbug.py` as in [its sheet](../assets/models/stickbug/sheet.png) and [without the staff](../assets/models/stickbug/bare.png). The body is traced
+from the side sketch, 250 of its pixels to a stud. The eyes are the bees' (Rafa, 2026-12-24), smaller: `eyes` in `tools/beeparts.py`, so their two meshes are already uploaded. The antennae are lower than sketched, just above the eyelids (Rafa, same day). The legs are where the sketch has them: he tried them half and a quarter stud further back, and returned them. Approved by Rafa the same day, with my guesses: the size (6.1 studs to the ant's 3.61), the browns, all four feet planted (the
+side sketch shows him mid-stride), and the staff as a weapon apart from the model, as every weapon is.
+
+**How it moves** (approved by Rafa 2026-12-24 from the films, not yet seen in Studio): `Walk.gaits.stickbug`, a walk and run of its own, filmed without the staff in `walk.mp4` and `run.mp4` in its folder.
+
+- After the side sketch: the two legs on a side step together, one side planted while the other trails with its toes down; knees always bent.
+- The arms swing as a confident person's: well forward, then behind, the elbow nearly straight in the walk (7 to 21 degrees); in the run it folds to 90 degrees at the top of the forward swing (Rafa) and opens to 20 behind, drawn in to his sides (`tuck`). A first version kept the elbows far back, as he stands: Rafa found it nervous and awkward.
+- As he runs, his hands open straight, in line with the forearm (Rafa): each palm and finger carries an Attachment, `Straight`, with its place in the open hand. Not while he holds a weapon.
+- The leg angles were solved from the path of a foot, so a planted one stays still (within 0.04 studs). They hold for his leg lengths only: solve them again if the legs change.
+- For this all four legs were made the same length with level hips (the back knees moved 0.08 studs), and the feet became the bees' block, turned the way the game measures feet.
+- He has no Head, so his face stays with his body (`BugAnim`): only the eyes look around, and he can't wear a helmet.
+
+3,768 triangles in the game, without the staff: the least of the low-poly bugs (Beetle 4,184, Ant Major 4,278).
+
+Before he goes in the game: the two meshes, and an entry and a hold for the staff in `Gear.luau`.
+
+## Stickbug 2
+
+From Rafa, 2026-12-24: a new version of the Stickbug, beside the first, which stays. The head is on top, wide like the ant's; four arms, the upper pair at the
+top as shoulders, the lower from the middle of the upright; four legs.
+
+Built by `tools/build-stickbug-2.py` as in [its sheet](../assets/models/stickbug-2/sheet.png) and [without the staff](../assets/models/stickbug-2/bare.png), 72 parts, 6,184 triangles
+without the staff. The body is traced from the side sketch. My guesses: the size (6.67 studs to the top of its head, to the first's 6.1), the
+first's browns, the thorns (the side sketch's small marks down the back and sides), and the standing pose (the side sketch is mid-stride).
+The head, with its eyes and antennae, is 40% smaller than first built, and the upright is as wide all the way up, not widening to the top as sketched. Its back curves as a person's with good posture: in above the hips, the upper shoulders 0.14 studs behind the front hips. He tried a short upright with a long tail and went back. Seen from the side the antennae reach twice as far forward as sketched, and they are about twice as thick as first built. Two thin, shallow dark grooves, nearly as wide from the front as the body, cut into the body, mark his parts off: above the lower arms and round the bend above the legs, that one tilted only about 12 degrees from level seen from the side, along the line he drew (he tried 26 and went back). The two sections above the lower groove swell and close in again, long round eggs (squared off was tried, and undone); the tail below it is a plain tube with a flat end, as first built (all Rafa, same day).
+
+The feet are further back than the first's, under its weight (Rafa, 2026-12-24; the script checks it), with the knees bent more. Shape approved by Rafa 2026-12-25; the three versions came right after:
+
+- `stickbug-2/`: four arms, the staff in the upper right hand (Rafa moved it from the lower one the sketch has it in).
+- `stickbug-2-bare/` (`-- bare`): the same without the staff, all hands open. 6,088 triangles.
+- `stickbug-2-two-arms/` (`-- two`): only the upper arms, with the staff (my guess: Rafa didn't say). 5,480 triangles; `-- two bare` builds it without.
+
+They share all their meshes, so one upload does for the three.
+
+**How it moves** (approved by Rafa 2026-12-25 from the films, not yet seen in Studio): `Walk.gaits.stickbug2`, the first's own walk and run, but its upper body rocks forward and back as a rider on a horse (Rafa, 2026-12-25): once a cycle, 3 degrees each way walking and 4 running (halved from the first try, Rafa), the head and the tail staying level. For that the upright (`Body`) and the hind part (`Tail`) are two meshes, meeting at a dark ball (`Waist`) in the lower groove: `BugAnim` keeps a part named Tail with the legs, and turns the rest about the Waist. Its thighs, shins and hip height are the first's, and those angles don't depend on how it stands, so they fit: a planted foot drifts 0.04 studs at most. The lower arms swing 0.6 as far as the upper ones, in step. The hands open straight in the run, as the first's. Measured through both cycles, no limb touches another or the body. Filmed without the staff, in `walk.mp4` and `run.mp4` in `stickbug-2-bare/` and `stickbug-2-two-arms/`.
+
+Before it goes in the game: the four meshes (Body, Tail, Bands, Antennae), an entry in `Units.luau` and a hold for the staff in `Gear.luau`.
+
+## Roach
+
+From Rafa, 2026-12-24: a relatively small head, a bulbous body divided in two, antennae with a wide gap, two pairs of long arms that nearly reach the
+ground, two bent legs, hunched all over.
+
+Built by `tools/build-roach.py` as in [its sheet](../assets/models/roach/sheet.png), 54 parts, 4,288 triangles. The body is traced from both sketches, one mesh pinched
+between chest and abdomen, with a rim where the wing cases end and three folds across the belly. The bees' eyes (0.72 of the size) are
+already uploaded, so only Body and Antennae are its own.
+
+Approved by Rafa on 2026-12-24, with my guesses: the size (4.35 studs to the top of its head, to the ant's 3.61), the red-brown, and the rest pose: the side
+sketch shows it mid-stride, so the arms hang between their two swings and the feet stand side by side.
+The feet are the ant's two toes, in the skin's color (Rafa, 2026-12-24), not the sketch's dark blocks. The antennae are black, and stretched down a tenth so their roots are inside the head (Rafa, same day). The hands are held as a person's, in the model itself: thumbs forward as the arms hang, up as the forearms come up, palms to its sides (Rafa, same day; the front sketch has them flat).
+
+**How it moves** (approved by Rafa 2026-12-24, not yet seen in Studio): `Walk.gaits.roach`, a walk and run of its own, filmed in `walk.mp4` and `run.mp4` in its folder.
+
+- After the side sketch, mid-stride: a low shamble on bent knees, the arms dangling, both on a side swinging together, the lower pair less far.
+- Running, it bends further over, its head level. The upper forearms fold up as they come forward. Rafa tried the arms hovering, with 40% less swing, and went back to this.
+- The leg angles were solved from the path of a foot, as the Stickbug's: a planted one stays still within 0.04 studs. Solve them again if the legs change.
+
+Before it goes in the game: the mesh uploads and an entry in `Units.luau`.
+
+## Pillbug
+
+From Rafa, 2026-12-24: naked, a very short form with long antennae. With its shell very round, a corrugated donut, its bottom jaw sticking out like a
+medieval sallet helm. Four arms, two legs.
+
+Built by `tools/build-pillbug.py` as in [its sheet](../assets/models/pillbug/sheet.png) and [naked](../assets/models/pillbug/bare.png). Low-poly as the others: 4,266 triangles with its shell on, 2,952 in 54 parts without (Rafa asked for the PS2 level; it was 6,774). Its joints, feet and pupils are a plainer ball of its own, Joint, to upload with Body and Antennae.
+The shell is gear, as the Ant Major's is: the script leaves it out of `Pillbug.rbxmx`, and its meshes (Shell and Gap, the black inside of the opening) are in `meshes/gear/`. It is 16 plates meeting in a point on each side, its outline
+traced from the side sketch. The visor hides the eyes, as sketched. A second version ([its sheet](../assets/models/pillbug-eyes/sheet.png), the script with `-- eyes`) has the opening higher: the eyes show and the jaw covers the mouth. Its eyes are further apart and 23% bigger, and its head and antennae are as black as the opening behind them (Rafa). Of the meshes only Shell and Gap differ. Rafa's changes, same day: a broad body in two parts, kind of like the Roach's, not the sketch's narrow one; legs twice as thick; no teeth; body and antennae black (the bees'), with the bees' eyes at 0.75 of the size; the shell round from the front, so 2.5 studs wide, not the sketch's 1.8, and wound tight as a ball, with no hole in its sides; the shell solid, both ends of the opening flat, the jaw's last plate reaching the base of the head (a plate of its own: he turned down rounding the one before it); the plates wide and flat with shallow grooves; a thick lip along both edges of the opening and all between them black, in both versions; the antennae are one plain line, no points.
+
+Shape approved by Rafa on 2026-12-24, both versions, with my guesses: the size (naked 3.15 studs to the top of its head, 4.2 to the top of the shell, to the ant's 3.61), the shell's blue-grey, and the ant's toes for feet, as on the Roach. The arms stand wider than in the naked sketch, so they clear the shell. The hands are held as the Roach's (Rafa, 2026-12-24): thumbs forward as the arms hang, up as the forearms come up, palms to its sides.
+
+This is not the Pillbug in the game (`Models/Bugs/Pillbug.rbxmx`, the autocannon hero): that one is untouched, and whether this replaces it is Rafa's call.
+**How it moves** (built 2026-12-24, not yet approved, not yet seen in Studio): `Walk.gaits.pillbug`, a walk and run of its own, filmed with the shell on in `walk.mp4` and `run.mp4` in both versions' folders.
+
+- A brisk waddle on short, bent legs, the ball rocking from foot to foot. It hardly leans or turns, as the shell is stiff.
+- Running, it leans in a little and bounces a tenth of a stud off the ground. The arms swing outside the shell, both on a side together, the lower pair less far.
+- The head stays level while the shell rocks round it, as every bug's does (`BugAnim`). More rock than this shows the eyes under the first version's visor; as it is, a thin sliver of white still shows at times from the side.
+- The leg angles were solved from the path of a foot, as the Stickbug's: a planted one stays still within 0.04 studs. Solve them again if the legs change.
+- The films have the shell fixed to the Body, so in the game it has to be worn on the Body, not the Head.
+
+Before it goes in the game: the mesh uploads, how the shell is worn, and an entry in `Units.luau`.
 
 ## How they move
 

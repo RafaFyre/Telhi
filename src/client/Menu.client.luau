@@ -17,6 +17,23 @@ local play = ReplicatedStorage:WaitForChild("Play") :: RemoteEvent
 local quickMatch = ReplicatedStorage:WaitForChild("QuickMatch") :: RemoteEvent
 local joinResult = ReplicatedStorage:WaitForChild("JoinResult") :: RemoteEvent
 
+local travelGui = Instance.new("ScreenGui")
+travelGui.Name = "Travel"
+travelGui.ResetOnSpawn = false
+travelGui.DisplayOrder = 100
+local banner = Ui.text(travelGui, "", UDim2.fromScale(.56,.045), UDim2.fromScale(.22,.02), Ui.YELLOW)
+banner.TextXAlignment = Enum.TextXAlignment.Center
+banner.BackgroundColor3 = Color3.fromRGB(20,18,16)
+banner.BackgroundTransparency = .18
+local function updateTravel()
+	local place = player:GetAttribute("TravelTo")
+	travelGui.Enabled = place ~= nil
+	banner.Text = if place then "Travelling to " .. place .. "..." else ""
+end
+player:GetAttributeChangedSignal("TravelTo"):Connect(updateTravel)
+updateTravel()
+travelGui.Parent = playerGui
+
 while player:GetAttribute("TutorialDone") == nil do
 	player:GetAttributeChangedSignal("TutorialDone"):Wait()
 end
@@ -26,11 +43,11 @@ if ReplicatedStorage:GetAttribute("ServerKind") ~= "lobby" then
 	return
 end
 
--- The live map sits behind the menu.
+-- Keep the battle map out of the menu camera.
 local camera = workspace.CurrentCamera
 local function menuCamera()
 	camera.CameraType = Enum.CameraType.Scriptable
-	camera.CFrame = CFrame.lookAt(Vector3.new(70, 45, 70), Vector3.zero)
+	camera.CFrame = CFrame.lookAt(Vector3.new(0,5000,0), Vector3.new(0,5100,-1))
 end
 menuCamera()
 
@@ -42,11 +59,16 @@ gui.DisplayOrder = 10
 MenuRig.build(gui)
 
 -- One line for Quick Match progress and errors.
-local message = Ui.text(gui, "", UDim2.fromScale(0.32, 0.05), UDim2.fromScale(0.65, 0.82), Ui.WHITE, Enum.Font.GothamBold)
+local message = Ui.text(gui, "", UDim2.fromScale(0.32, 0.05), UDim2.fromScale(0.65, 0.82), Ui.WHITE, Enum.Font.BuilderSansBold)
 message.ZIndex = 4 -- over the black the claw leaves
 message.TextXAlignment = Enum.TextXAlignment.Right
 
 local function startMode(mode: string)
+	if mode=="Tutorial" then
+		if player:GetAttribute("DrillFade") then return end
+		player:SetAttribute("DrillFade",true)
+		task.wait(.95)
+	end
 	play:FireServer(mode)
 	gui.Enabled = false
 	GuiService.SelectedObject = nil
@@ -135,27 +157,43 @@ local function buildButtons()
 	MenuRig.clear()
 	firstEnabled = nil
 	local tutorialDone = player:GetAttribute("TutorialDone") == true
-	button("Onslaught", tutorialDone, "Onslaught")
+	local tour=player:GetAttribute("Tour")==true
+	button("Onslaught", tutorialDone or tour, "Onslaught",tour)
 	button("Quick Match", tutorialDone, "QuickMatch")
 	button("Campaign", tutorialDone, "Campaigns")
 	button("Proving Grounds", tutorialDone, "ProvingGrounds")
-	button("Tutorial", true, "Tutorial", not tutorialDone)
+	button("Tutorial", not tour, "Tutorial", not tutorialDone and not tour)
 end
 buildButtons()
+player:GetAttributeChangedSignal("Tour"):Connect(buildButtons)
 player:GetAttributeChangedSignal("TutorialDone"):Connect(buildButtons)
 
-MenuRig.small("SETTINGS", 354, function()
+local function smallButton(text: string, right: number, onClick: () -> ())
+	local b = MenuRig.small(text, right, onClick)
+	local function unlock() b.Visible=player:GetAttribute("TutorialDone")==true end
+	unlock()
+	player:GetAttributeChangedSignal("TutorialDone"):Connect(unlock)
+end
+smallButton("SETTINGS", 354, function()
 	(playerGui:WaitForChild("TelhiSettings"):WaitForChild("Open") :: BindableEvent):Fire()
 end)
 -- shortcut: placeholder credits card; fill in the real names.
 local credits = MenuRig.card("TELHI\nCredits coming soon")
-MenuRig.small("CREDITS", 134, function()
+smallButton("CREDITS", 134, function()
 	credits.Visible = not credits.Visible
 end)
 
 gui.Parent = playerGui
-
-showMenu()
+ReplicatedStorage:WaitForChild("Drill").OnClientEvent:Connect(function(action)
+	if action=="retry" then
+		player:SetAttribute("DrillFade",nil)
+		showMenu()
+		banner.Text="Training server unavailable. Try Tutorial again."
+		travelGui.Enabled=true
+		task.delay(5,updateTravel)
+	end
+end)
+if player:GetAttribute("Mode") then gui.Enabled=false else showMenu() end
 
 -- Leaving a mode (Proving Grounds' Leave) clears Mode on the server, and quitting a Studio test campaign clears Campaign: bring the menu back.
 -- Settings' RETURN TO HUB sets ReturnToHub first: open the hub instead (once, though both attributes may clear).

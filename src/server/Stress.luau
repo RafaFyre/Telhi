@@ -61,24 +61,12 @@ local function side(faction: string, pool, n: number, line: number, toward: numb
 		end
 		left -= #k.members
 		k.started, k.ranged = #k.members, stats.ranged == true
-		Field.file(army, w, k)
-		-- Stand it where its file will want it, so the army doesn't start as one heap at the muster point.
-		for _, file in army.files do
-			local back = nil
-			for i, q in file.queue do
-				if q == k then
-					back = #file.shooters * F.shootBack + (i - 1) * F.lineGap
-				end
-			end
-			for i, q in file.shooters do
-				if q == k then
-					back = i * F.shootBack
-				end
-			end
-			if back then
-				k.cx, k.cz = file.x, file.z - fz * back
-				k.tx, k.tz = k.cx, k.cz
-			end
+		-- Field.file already knows the new block's position in the line.
+		local file, index = Field.file(army, w, k)
+		if file then
+			local back = if k.ranged then index * F.shootBack else #file.shooters * F.shootBack + (index - 1) * F.lineGap
+			k.cx, k.cz = file.x, file.z - fz * back
+			k.tx, k.tz = k.cx, k.cz
 		end
 		if left <= 0 then
 			break

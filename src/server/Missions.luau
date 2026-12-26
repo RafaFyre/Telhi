@@ -15,6 +15,7 @@ local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Nav = require(script.Parent.Nav)
 local Armory = require(script.Parent.Armory)
+local Structures = require(script.Parent.Structures)
 
 local MS = Config.Missions
 local ALLY = Config.AllyFaction
@@ -26,6 +27,10 @@ local ITEMS = {
 	{ name = "coin", color = Color3.fromRGB(250, 205, 40) },
 	{ name = "scrap", color = Color3.fromRGB(140, 145, 155) },
 }
+local CARGO = ReplicatedStorage.Shared.Models.Cargo -- military crates and fuel drums (tools/build-cargo.py)
+local CARGO_KINDS = { "Crate", "Barrel" }
+local DEPOTS = { "Pile1_3", "Pile1_5", "Pile1_8", "Stack1", "Pallet1" } -- what stands by a pickup, after its cargo's kind
+local HEAD = 4.5 -- studs up a carried crate rides
 local TELHI, SWARM = Config.Flags.ally, Config.Flags.enemy
 
 local Missions = {}
@@ -91,11 +96,11 @@ local function takePoi(host): number
 	return i
 end
 
--- An open spot about `d` studs off a random POI, for an outpost.
+-- A plot about `d` studs off a random POI, for an outpost.
 local function siteNear(host, d: number): Vector3
 	local at = host.pois[rng:NextInteger(1, #host.pois)].Position
 	local a = rng:NextNumber(0, 2 * math.pi)
-	local x, z = Nav.free(at.X + math.cos(a) * d, at.Z + math.sin(a) * d)
+	local x, z = Structures.plot("outpost", Vector3.new(at.X + math.cos(a) * d, 0, at.Z + math.sin(a) * d))
 	return Vector3.new(x, 0, z)
 end
 
@@ -157,9 +162,36 @@ local function enemyHeroSpots(host): { Vector3 }
 	return out
 end
 
-local function outpostPart(host, site: Vector3, color: Color3)
-	part(host, "Outpost", site, Vector3.new(14, 8, 14), color).Material = Enum.Material.WoodPlanks
+-- One small crate or drum to carry, its parts welded to the first so that only that one moves: lift(ground) puts its foot there.
+local function cargo(host, kind: string)
+	local m = CARGO[kind .. "1"]:Clone()
+	local core = m:FindFirstChild(if kind == "Crate" then "Core" else "Drum")
+	local rest = core.CFrame -- its pivot is the origin
+	m.Name = "FoodCrate"
+	for _, p in m:GetChildren() do
+		p.CanCollide, p.CanQuery = false, false
+		if p ~= core then
+			local w = Instance.new("WeldConstraint")
+			w.Part0, w.Part1, w.Parent = core, p, p
+			p.Anchored, p.Massless = false, true
+		end
+	end
+	local function lift(at: Vector3)
+		core.CFrame = CFrame.new(at) * rest
+	end
+	m.Parent = host.folder
+	return m, lift
 end
+
+-- The rest of the supplies, by the pickup. shortcut: solid to players only; bugs walk through it. Give it a plot (Structures) if that shows.
+local function depot(host, kind: string, x: number, z: number): Model
+	local m = CARGO[kind .. DEPOTS[rng:NextInteger(1, #DEPOTS)]]:Clone()
+	m:PivotTo(CFrame.new(x, Surfaces.ground(x, z), z) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0))
+	m.Parent = host.folder
+	return m
+end
+
+local AROUND = 22 -- studs from the site's middle the engineers work at: outside the walls they put up
 
 local KINDS = {}
 
@@ -175,67 +207,76 @@ local function drop(cache, at: Vector3)
 end
 
 function KINDS.stash(host)
-	local item = ITEMS[rng:NextInteger(1, #ITEMS)]
-	local i = takePoi(host)
-	local p = Instance.new("Part")
-	p.Name = item.name .. "Stash"
-	p.Shape = Enum.PartType.Ball
-	p.Size = Vector3.new(3, 3, 3)
-	p.Color, p.Material = item.color, Enum.Material.Neon
-	p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, true
-	p.Parent = host.folder
-	local cache = { part = p, carrier = nil, at = host.pois[i].Position }
-	drop(cache, cache.at)
-	local mark = beacon(host, p.Position, item.color)
-	local pickup2 = MS.stash.pickup ^ 2
+	local item = ITEMS[1]
+	local i=takePoi(host)
+	local stash=Bugs.stash
+	local site=host.pois[i].Position
+	local kind=CARGO_KINDS[rng:NextInteger(1,#CARGO_KINDS)]
+	local p,lift=cargo(host,kind)
+	lift(Vector3.new(site.X,Surfaces.ground(site.X,site.Z),site.Z))
+	local mark=beacon(host,site,item.color)
+	local stats=table.clone(Sides.ours.hero)
+	stats.priority=true -- attacking generals' nearby units deliberately intercept supply runners
+	local f=Vector3.new(site.X-stash.pos.X,0,site.Z-stash.pos.Z).Unit
+	local supplies=depot(host,kind,Nav.free(site.X+f.X*10,site.Z+f.Z*10)) -- behind the crate, off the way back
+	local at=stash.pos+f*(stash.radius+16)
+	local x,z=Nav.free(at.X,at.Z)
+	at=Vector3.new(x,0,z)
+	local runner=Bugs.spawn(ALLY,stats,at)
+	runner.march,runner.hold=site,true
+	local guard,picks={},{}
+	for k=1,20 do
+		local e=Sides.pick(picks,Sides.ours.line,3,rng:NextNumber())
+		local b=Bugs.spawn(ALLY,e,ring(at,k,20,7))
+		b.hold=true
+		guard[k]=b
+	end
+	local carrier, carrying=false,false
+	local returnAt=stash.pos+f*(stash.radius+6)
+	local rx,rz=Nav.free(returnAt.X,returnAt.Z)
+	returnAt=Vector3.new(rx,0,rz)
+	local last=site
 	return {
-		text = function()
-			return if cache.carrier then `Bring the {item.name} to the stash` else `Retrieve the {item.name} stash at the marked point`
-		end,
-		where = function()
-			return p.Position
-		end,
-		step = function()
-			mark.Position = Vector3.new(p.Position.X, Surfaces.ground(p.Position.X, p.Position.Z) + mark.Size.Y / 2, p.Position.Z)
-			local heroes = Bugs.heroes() -- living heroes only
-			if cache.carrier then
-				for _, h in heroes do
-					if h.owner == cache.carrier then
-						cache.at = h.root.Position
-						local stash = Bugs.stash :: any
-						if flatDist2(h.root.Position, stash.pos) >= (stash.radius + MS.stash.pickup) ^ 2 then
-							return nil
-						end
-						if item.name == "coin" then
-							for _, plr in Players:GetPlayers() do
-								if plr:GetAttribute("Mode") then
-									Armory.give(plr, MS.stash.coin)
-								end
-							end
-						end
-						return "done"
+		text=function() return if carrying then "Escort the food convoy back to the fortress (+base health)" else "Food run: escort the hero to the marked food cache" end,
+		where=function() return last end,
+		step=function()
+			if carrier==runner and runner.hp<=0 then carrier,carrying=nil,false end
+			if carrier and carrier~=runner then
+				local found=false
+				for _,h in Bugs.heroes() do if h.owner==carrier then last=h.root.Position; found=true; break end end
+				if not found then carrier,carrying=nil,false end
+			elseif carrier==runner then last=Bugs.posOf(runner) end
+			if not carrier then
+				if runner.hp>0 and flatDist2(Bugs.posOf(runner),last)<(MS.stash.pickup+4)^2 then
+					carrier,carrying=runner,true
+					runner.march=returnAt
+				else
+					for _,h in Bugs.heroes() do
+						if h.mode~="ProvingGrounds" and flatDist2(h.root.Position,last)<MS.stash.pickup^2 then carrier,carrying=h.owner,true; break end
 					end
 				end
-				drop(cache, cache.at) -- the carrier fell (or left): it drops where they were last seen
 			end
-			for _, h in heroes do
-				if h.mode ~= "ProvingGrounds" and flatDist2(h.root.Position, p.Position) < pickup2 then
-					cache.carrier, cache.at = h.owner, h.root.Position
-					p.Anchored = false
-					p.CFrame = h.root.CFrame * CFrame.new(0, 5, 0)
-					local weld = Instance.new("WeldConstraint")
-					weld.Name = "Carry"
-					weld.Part0, weld.Part1 = h.root, p
-					weld.Parent = p
-					break
+			if runner.hp>0 then runner.march=if carrying then returnAt else last end
+			local escortAt=if runner.hp>0 and not carrying then Bugs.posOf(runner) else last
+			for k,b in guard do if b.hp>0 then b.march=ring(escortAt,k,#guard,9) end end
+			if carrying and (flatDist2(last,returnAt)<(MS.stash.pickup+10)^2 or flatDist2(last,stash.pos)<(stash.radius+MS.stash.pickup)^2) then return "done" end
+			if not carrier then
+				local enemies,friends=0,0
+				for _,b in Bugs.list do
+					if b.hp>0 and flatDist2(Bugs.posOf(b),last)<14^2 then
+						if b.faction==ALLY then friends+=1 else enemies+=1 end
+					end
 				end
+				if enemies>0 and friends==0 then return "failed" end
 			end
+			lift(Vector3.new(last.X,Surfaces.ground(last.X,last.Z)+(if carrying then HEAD else 0),last.Z))
+			mark.Position=Vector3.new(last.X,Surfaces.ground(last.X,last.Z)+mark.Size.Y/2,last.Z)
 			return nil
 		end,
-		cleanup = function()
-			p:Destroy()
-			mark:Destroy()
-			host.used[i] = nil
+		cleanup=function()
+			p:Destroy(); supplies:Destroy(); mark:Destroy(); host.used[i]=nil
+			runner.hp=0
+			for _,b in guard do b.hp=0 end
 		end,
 	}
 end
@@ -282,6 +323,8 @@ function KINDS.outpost(host)
 	local m = MS.outpost
 	local site = siteNear(host, m.near)
 	local mark = beacon(host, site, Sides.ours.engineer.flag)
+	local show = Structures.site(site, TELHI, host.folder)
+	show(0)
 	local stash = (Bugs.stash :: any)
 	local crew = {}
 	for k = 1, m.engineers do
@@ -300,7 +343,7 @@ function KINDS.outpost(host)
 		sent = true
 		detector:Destroy()
 		for k, b in crew do
-			b.rally = ring(site, k, #crew, 4)
+			b.rally = ring(site, k, #crew, AROUND)
 		end
 	end
 	if dais then
@@ -331,14 +374,16 @@ function KINDS.outpost(host)
 			end
 			if sent and canBuild(alive, site, m.radius, enemyHeroSpots(host)) then
 				built += dt
+				show(built / m.build)
 				if built >= m.build then
-					outpostPart(host, site, TELHI)
+					Structures.outpost(site)
 					return "done"
 				end
 			end
 			return nil
 		end,
 		cleanup = function()
+			show(nil)
 			mark:Destroy()
 			detector:Destroy()
 			for _, b in crew do
@@ -352,11 +397,13 @@ function KINDS.sabotage(host)
 	local m = MS.sabotage
 	local site = siteNear(host, m.near)
 	local mark = beacon(host, site, SWARM)
+	local show = Structures.site(site, SWARM, host.folder)
+	show(0)
 	local camp = host.camps[rng:NextInteger(1, #host.camps)]
 	local crew = {}
 	for k = 1, m.engineers do
 		local b = Bugs.spawn("Enemy", Sides.theirs.engineer, ring(camp, k, m.engineers, 6))
-		b.march, b.hold = ring(site, k, m.engineers, 4), true -- march: Swarm bugs otherwise head for the stash
+		b.march, b.hold = ring(site, k, m.engineers, AROUND), true -- march: Swarm bugs otherwise head for the stash
 		crew[k] = b
 	end
 	local built = 0
@@ -377,14 +424,16 @@ function KINDS.sabotage(host)
 			end
 			if canBuild(alive, site, m.radius, Missions.heroSpots()) then
 				built += dt
+				show(built / m.build)
 				if built >= m.build then
-					outpostPart(host, site, SWARM)
+					Structures.outpost(site, true)
 					return "failed"
 				end
 			end
 			return nil
 		end,
 		cleanup = function()
+			show(nil)
 			mark:Destroy()
 			for _, b in crew do
 				b.hp = 0

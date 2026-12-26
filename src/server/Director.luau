@@ -22,6 +22,8 @@ local Clash = require(script.Parent.Clash)
 local Missions = require(script.Parent.Missions)
 local Standing = require(script.Parent.Standing)
 local Turtles = require(script.Parent.Turtles)
+local World = require(script.Parent.World)
+local Structures = require(script.Parent.Structures)
 
 local Director = {}
 
@@ -39,6 +41,61 @@ horn.Name = "WaveHorn"
 horn.SoundId = "rbxassetid://98178763992442" -- war_horn_wave_start
 horn.Volume = 0.8
 horn.Parent = workspace
+
+-- Use dedicated SoundService templates when present. Otherwise distinguish
+-- signals by pitch, duration and number of blasts of the published wave horn.
+local AntAudio = require(script.Parent.AntAudio)
+local signals = {}
+local function registerSignal(key, name, speed, duration, blasts)
+	local clip = horn:Clone()
+	local id = AntAudio.onslaughtHorn(name)
+	clip.Name = name
+	clip.SoundId = id or horn.SoundId
+	clip.PlaybackSpeed = if id then 1 else speed
+	clip.Parent = workspace
+	signals[key] = {clip = clip, duration = if id then nil else duration, blasts = if id then 1 else blasts}
+end
+registerSignal("issued", "Horn_01", 1.12, 0.55, 2)
+registerSignal("done", "Horn_02", 1.32, 1.65, 1)
+registerSignal("failed", "Horn_03", 0.72, 1.9, 1)
+registerSignal("retreat", "Horn_04", 0.88, 0.85, 3)
+
+local pendingSignals = {}
+local playing
+local function stopSignals()
+	table.clear(pendingSignals)
+	if playing then playing.clip:Stop() end
+	playing = nil
+end
+local function signal(key)
+	if key == "retreat" then stopSignals() end
+	table.insert(pendingSignals, signals[key])
+	if playing then return end
+	local token = {}
+	playing = token
+	task.spawn(function()
+		while #pendingSignals > 0 do
+			local call = table.remove(pendingSignals, 1)
+			token.clip = call.clip
+			for _ = 1, call.blasts do
+				call.clip:Play()
+				if call.duration then
+					task.wait(call.duration)
+				else
+					local deadline = os.clock() + 5
+					repeat
+						task.wait(0.1)
+					until playing ~= token or not call.clip.IsPlaying or os.clock() >= deadline
+				end
+				if playing ~= token then return end
+				call.clip:Stop()
+				task.wait(0.18)
+				if playing ~= token then return end
+			end
+		end
+		playing = nil
+	end)
+end
 local ending = false
 local stashPart: BasePart, stashColor: Color3, status: StringValue
 -- The Onslaught match while one runs, else nil:
@@ -49,6 +106,7 @@ local camps, dragons, pois = {}, {}, {} -- world positions; the turtle at each (
 local markers: Folder
 
 Bugs.onStashHit = function(damage)
+	if Bugs.openBattle then return end
 	stashHp = math.max(0, stashHp - damage)
 end
 
@@ -71,7 +129,7 @@ local POI_GREEN = Color3.fromRGB(40, 200, 90)
 -- Clients read these to show the upgrade panel (Hero.client.luau).
 local function syncAttributes()
 	ReplicatedStorage:SetAttribute("Supplies", if war then war.supplies else nil)
-	ReplicatedStorage:SetAttribute("UpgradeOpen", war ~= nil and war.phase == "break")
+	if not Bugs.openBattle then ReplicatedStorage:SetAttribute("UpgradeOpen", war ~= nil and war.phase == "break") end
 end
 
 function Director.init(part: BasePart, statusValue: StringValue)
@@ -104,8 +162,7 @@ function Director.init(part: BasePart, statusValue: StringValue)
 				war.supplies -= u.cost
 				war.defMax += u.defenders or 0
 				if u.stashHp then
-					stashMax += u.stashHp
-					stashHp = stashMax
+					stashMax += u.stashHp -- food convoys are the source of repairs
 				end
 				syncAttributes()
 				return
@@ -135,19 +192,22 @@ end
 
 function Director.stop()
 	round += 1
+	stopSignals()
 	opts = nil
 	endObjective()
 	war = nil
 	carnage = nil
 	Clash.stop()
 	Field.clear()
-	Bugs.front = nil
+	Bugs.front, Bugs.openBattle = nil,false
+	ReplicatedStorage:SetAttribute("BattleType",nil)
 	markers.Parent = nil
 	syncAttributes()
 end
 
 -- Creeps that take the field in an Onslaught match come out of the defenders' pool. False when it's empty.
 function Director.takeCreep(): boolean
+	if Clash.running() or Bugs.openBattle then return false end
 	if not war then
 		return true
 	end
@@ -160,13 +220,14 @@ end
 
 -- Creeps left in the defenders' pool; only an Onslaught match has one.
 function Director.reserve(): number
-	return if war then war.reserve else math.huge
+	return if Bugs.openBattle then 0 elseif war then war.reserve else math.huge
 end
 
 local function finish(won: boolean)
 	local o = opts
+	local pitched = Bugs.openBattle
 	Director.stop()
-	status.Value = if won then `Victory! We've driven out {Sides.theirs.the}.` else if Bugs.fort then "Defeat. The fortress has fallen." else "Defeat. The stash has been eaten."
+	status.Value = if won then `Victory! We've driven out {Sides.theirs.the}.` elseif pitched then "Defeat. Our armies have fallen." elseif Bugs.fort then "Defeat. The fortress has fallen." else "Defeat. The stash has been eaten."
 	task.delay(4, function() -- let players read the result
 		Bugs.clear()
 		o.onEnd(won)
@@ -176,6 +237,7 @@ end
 local function runRound(myRound: number, o)
 	task.wait(W.firstDelay)
 	while round == myRound do
+		ReplicatedStorage:SetAttribute("UpgradeOpen",false)
 		wave += 1
 		horn:Play()
 		local n = Rules.waveSize(wave, #Players:GetPlayers() + #Bugs.aiHeroes, W)
@@ -203,6 +265,7 @@ local function runRound(myRound: number, o)
 			finish(true)
 			return
 		end
+		ReplicatedStorage:SetAttribute("UpgradeOpen",true)
 		task.wait(W.breakTime)
 	end
 end
@@ -229,9 +292,11 @@ local function stepObjective(now: number, dt: number)
 		local ms = onslaught.missions[i]
 		local result = ms.step(dt)
 		if result or now >= ms.ends then
+			signal(if result == "done" then "done" else "failed")
 			local k = O.kinds[ms.id]
 			if result == "done" then
 				war.supplies += k.reward
+				if ms.id=="stash" then stashHp=math.min(stashMax,stashHp+stashMax*.18) end
 				Standing.mission(ms.id)
 			elseif result == "failed" then
 				war.supplies = math.max(0, war.supplies - (k.penalty or 0))
@@ -248,7 +313,7 @@ local function stepObjective(now: number, dt: number)
 		war.nextObj = now + O.every
 		-- Fill the retrievals first, about half the time, while the other kinds have room too.
 		local roomStash, roomOther = stashes < O.retrieval, others < O.max - O.retrieval and #OTHER_IDS > 0
-		local id = if roomStash and (not roomOther or rng:NextNumber() < 0.5) then "stash"
+		local id = if roomStash and (stashHp<stashMax*.9 or not roomOther or rng:NextNumber() < 0.5) then "stash"
 			elseif roomOther then OTHER_IDS[rng:NextInteger(1, #OTHER_IDS)]
 			else nil
 		if id and O.kinds[id] then
@@ -260,9 +325,12 @@ local function stepObjective(now: number, dt: number)
 			local ms = Missions.start(id, onslaught)
 			ms.id, ms.ends = id, now + O.kinds[id].last
 			table.insert(onslaught.missions, ms)
+			signal("issued")
 		end
 	end
+
 	local first = onslaught.missions[1]
+	for _,ms in onslaught.missions do if ms.id=="stash" then first=ms; break end end
 	Bugs.objective = if first then first.where() else nil -- generals fight over it (Tactics.luau)
 	Bugs.objectives = {}
 	for _, ms in onslaught.missions do
@@ -311,6 +379,48 @@ local function deploy(n: number)
 end
 
 -- A camp whose general fell routs. True once every camp has.
+-- Each attacking commander chooses a secondary objective. The centre keeps crushing the fortress,
+-- while the wings take down guns and breaches/outposts, or intercept the General's food convoy.
+local function assaultObjectives(dt)
+	local food
+	for _,ms in onslaught.missions do if ms.id=="stash" then food=ms; break end end
+	local used={}
+	for i,a in war.armies do
+		if a.routed then continue end
+		local at=Bugs.stash.pos
+		local taskName="Destroy fortress"
+		local target=a.siegeTarget
+		if i==1 and food then
+			at=food.where(); target=nil; taskName="Intercept food convoy"
+		elseif i~=2 then
+			if not target or target.hp<=0 or used[target] then
+				target=nil
+				local preferences=if i==1 then {"turret","outpost","wall"} else {"wall","outpost","turret"}
+				-- Rotate priorities by wave and after each destroyed objective rather than
+				-- exhausting every wall or gun before a commander will attack an outpost.
+				local cursor=a.siegePriority or (wave-1)%#preferences+1
+				if a.siegeTarget and a.siegeTarget.hp<=0 then cursor=cursor%#preferences+1 end
+				a.siegePriority=cursor
+				for offset=0,#preferences-1 do
+					local kind=preferences[(cursor+offset-1)%#preferences+1]
+					local best=math.huge
+					for _,t in Structures.targets(kind) do
+						local d=flatDist2(Bugs.posOf(a.general),t.at)
+						if not used[t] and d<best then target,best=t,d end
+					end
+					if target then break end
+				end
+			end
+			if target then
+				used[target]=true; at=target.at; taskName="Destroy "..target.kind
+				Structures.assault(a,target,dt)
+			end
+		end
+		a.siegeTarget,a.siegeGoal=target,if i==2 or taskName=="Destroy fortress" then nil else at
+		a.wings[1].goal=at
+		a.objectiveName=taskName
+	end
+end
 local function routCamps(): boolean
 	local all = true
 	for _, a in war.armies do
@@ -337,7 +447,8 @@ local function runOnslaught(myRound: number)
 	war.breakEnd = os.clock() + WAR.firstDelay
 	syncAttributes()
 	task.wait(WAR.firstDelay)
-	for w = 1, WAR.waves do
+	local waves = opts.targetWaves or WAR.waves
+	for w = 1, waves do
 		if round ~= myRound then
 			return
 		end
@@ -349,7 +460,7 @@ local function runOnslaught(myRound: number)
 		raiseCamps()
 		war.phase = "attack"
 		horn:Play()
-		war.nextObj = os.clock() + WAR.objective.every
+		war.nextObj = os.clock() + 2
 		syncAttributes()
 		local started = os.clock()
 		while round == myRound do
@@ -359,6 +470,7 @@ local function runOnslaught(myRound: number)
 				deploy(n)
 			end
 			stepObjective(os.clock(), WAR.spawnEvery)
+			assaultObjectives(WAR.spawnEvery)
 			local left = alive + n + war.deployed - war.spawned
 			if routCamps() or left <= war.deployed * WAR.retreatAt or os.clock() - started > WAR.maxWaveTime then
 				break
@@ -372,6 +484,7 @@ local function runOnslaught(myRound: number)
 		-- The attackers call the wave back: survivors march to the nearest camp and leave the field.
 		endObjective()
 		war.phase = "retreat"
+		signal("retreat")
 		war.spawned = war.deployed
 		for _, b in Bugs.all() do -- numbers too: their blocks march off whole (Bugs.step)
 			if b.faction == "Enemy" and b.hp > 0 then
@@ -396,9 +509,10 @@ local function runOnslaught(myRound: number)
 				end
 			end
 		end
-		if w == WAR.waves then
+		if w == waves then
 			ending = true
-			status.Value = string.format("We've held all %d waves, and they're pulling back. The onslaught is over.", WAR.waves)
+			if opts.onEnd then finish(true); return end
+			status.Value = string.format("We've held all %d waves, and they're pulling back. The onslaught is over.", waves)
 			Standing.win()
 			task.delay(10, function()
 				if round == myRound then
@@ -542,13 +656,17 @@ end
 -- opts: { label: string?, cityId: string? (a campaign's target), targetWaves: number?, onEnd: ((won: boolean) -> ())? }
 local battleIndex = 0 -- Onslaught takes turns at Config.Onslaught.battles
 function Director.start(o)
-	Armory.reset() -- a new match: armory upgrades and Coin last one match
 	round += 1
+	stopSignals()
+	opts = nil
+	Turtles.cancel()
+	Armory.reset() -- a new match: armory upgrades and Coin last one match
 	wave = 0
 	stashMax = if Bugs.fort then Config.Fortress.hp else Config.Stash.hp
 	stashHp = stashMax
 	ending = false
 	opts = o
+	war=nil
 	carnage, Bugs.front = nil, nil
 	Clash.stop()
 	Field.clear() -- before newSide raises Carnage's armies
@@ -559,18 +677,30 @@ function Director.start(o)
 	Sides.draw(city and city.faction, rng:NextNumber(), rng:NextNumber()) -- before anything spawns
 	ReplicatedStorage:SetAttribute("BattleFaction", Sides.ours.id)
 	ReplicatedStorage:SetAttribute("BattleEnemy", Sides.theirs.id)
-	if o.targetWaves then
-		ReplicatedStorage:SetAttribute("BattleType", "Campaign")
-		war = nil
-		markers.Parent = nil
-		task.spawn(runRound, round, o)
-		syncAttributes()
-		return
-	end
 	local battles = city and city.battles or Config.Onslaught.battles
 	battleIndex = battleIndex % #battles + 1
-	ReplicatedStorage:SetAttribute("BattleType", battles[battleIndex])
-	if battles[battleIndex] == "Carnage" then
+	local battleType = o.battleType or battles[battleIndex]
+	ReplicatedStorage:SetAttribute("BattleType", battleType)
+	Bugs.openBattle = battleType == "Clash"
+	Bugs.indexClash(Bugs.openBattle)
+	if Bugs.openBattle then
+		markers.Parent=nil
+		ReplicatedStorage:SetAttribute("Missions","[]")
+		status.Value="Preparing armies"
+	end
+	local grand = Bugs.openBattle and city ~= nil and city.grandClash == true
+	local loadingRound = round
+	local district = if grand then "cinderveil"
+		elseif city and city.id == "rustspires" and Bugs.openBattle then "rustspires"
+		else nil
+	World.setClashWidth(Bugs.openBattle, grand, district)
+	if round ~= loadingRound or opts ~= o then return end
+	ReplicatedStorage:SetAttribute("CinderveilScenery", grand and city.id == "cinderveil")
+	Structures.setClash(Bugs.openBattle)
+	stashMax = if Bugs.fort then Config.Fortress.hp else Config.Stash.hp
+	stashHp = stashMax
+
+	if battleType == "Carnage" then
 		war = nil
 		markers.Parent = nil
 		-- The Telhi line forms in front of the fortress, its commanders too, not inside it.
@@ -584,13 +714,15 @@ function Director.start(o)
 		-- shortcut: one front for every AI hero (the field's center); give each AI an army to fight with if they bunch up.
 		Bugs.front = (Bugs.stash :: any).pos + Vector3.new(0, 0, (telhiLine + CAR.swarmLine) / 2)
 		task.spawn(runCarnage, round)
-	elseif battles[battleIndex] == "Clash" then
+	elseif battleType == "Clash" then
 		war = nil
-		markers.Parent = workspace -- its camps and POIs (the capture points)
+		markers.Parent = nil
+		Bugs.front = Vector3.zero
 		local r = round
-		Clash.start({ camps = camps, dragons = dragons, pois = pois, onEnd = function(won: boolean)
+		Clash.start({ grand = grand, onEnd = function(won: boolean)
 			ending = true
-			status.Value = if won then `Victory! No tickets left for {Sides.theirs.the}.` else "Defeat. We've run out of tickets."
+			status.Value = if won then `Victory! We defeated {Sides.theirs.the}.` else "Defeat. Our armies have fallen."
+			if o.onEnd then finish(won); return end
 			if won then
 				Standing.win()
 			end
@@ -604,10 +736,18 @@ function Director.start(o)
 	else
 		war = { phase = "break", deployed = 0, spawned = 0, reserve = WAR.defenders, defMax = WAR.defenders, supplies = 0, nextObj = 0 }
 		markers.Parent = workspace
+		for i=1,2 do
+			local p=pois[i==1 and 2 or 5].Position
+			Structures.outpost(p+Vector3.new(0,0,60)) -- our side of the POI, which missions need clear
+		end
 		task.spawn(runOnslaught, round)
 	end
 	syncAttributes()
 end
+
+function Director.isClash(): boolean return Bugs.openBattle == true end
+function Director.arrivalReady(): boolean return not Director.isClash() or Clash.ready() end
+function Director.clashArrival(plr) return Clash.arrival(plr) end
 
 function Director.wave(): number
 	return wave
@@ -625,7 +765,7 @@ end
 local function onslaughtStatus(label: string): string
 	local stash = string.format("%s %d / %d", baseName(), math.ceil(stashHp), stashMax) -- %d rejects fractional numbers
 	local defenders = Bugs.count(ALLY) + war.reserve
-	local head = string.format("%s  |  Wave %d / %d", label, wave, WAR.waves)
+	local head = string.format("%s  |  Wave %d / %d", label, wave, opts.targetWaves or WAR.waves)
 	if war.phase == "break" then
 		return string.format(
 			"%s  |  next wave in %ds  |  supplies %d  |  defenders %d  |  %s",
@@ -645,15 +785,23 @@ end
 
 -- The running missions, for the battle map (BattleMap.client.luau): { { text, x, z, ends (server time) } } as JSON.
 local function syncMissions()
-	local clash = Clash.mission()
+	if Bugs.openBattle then return end
 	local list = {}
-	for i, ms in if clash then { clash } else onslaught.missions do
+	for i, ms in onslaught.missions do
 		local at = ms.where()
 		ms.at = if at == Vector3.zero then ms.at or at else at -- zero: its bug just fell (Bugs.posOf); keep the last spot
 		list[i] = {
 			text = ms.text(), x = math.round(ms.at.X), z = math.round(ms.at.Z),
 			ends = math.round(workspace:GetServerTimeNow() + ms.ends - os.clock()),
 		}
+	end
+	if war and war.phase=="attack" then
+		for i,a in war.armies do
+			if not a.routed and a.objectiveName then
+				local p=a.wings[1].goal
+				table.insert(list,{text="Enemy army "..i..": "..a.objectiveName,x=math.round(p.X),z=math.round(p.Z),ends=math.round(workspace:GetServerTimeNow()+WAR.maxWaveTime)})
+			end
+		end
 	end
 	ReplicatedStorage:SetAttribute("Missions", HttpService:JSONEncode(list))
 end
@@ -670,13 +818,15 @@ function Director.tick()
 		stashPart.Color = stashColor
 		return
 	end
-	Clash.tick()
-	Missions.tick(onslaught) -- the Onslaught match's arrows
-	if Clash.running() then
-		if stashHp <= 0 then
-			Clash.stashLost() -- the Telhi can't fight on without their food
+	if Bugs.openBattle then
+		if not ending and Clash.running() and os.clock() >= statusAt then
+			statusAt=os.clock()+.5
+			status.Value=Clash.status(ReplicatedStorage:GetAttribute("BattlePlace") or "Outskirts")
 		end
-	elseif stashHp <= 0 and not ending and carnage then
+		return
+	end
+	Missions.tick(onslaught) -- the Onslaught match's arrows
+	if stashHp <= 0 and not ending and carnage then
 		endCarnage(carnage.sides[1]) -- the Telhi can't fight on without their food
 	elseif stashHp <= 0 and not ending then
 		ending = true
@@ -711,20 +861,7 @@ function Director.tick()
 			status.Value = carnageStatus(label)
 			return
 		end
-		if Clash.running() then
-			status.Value = Clash.status(label)
-			return
-		end
-		status.Value = string.format(
-			"%s  |  Wave %d / %d  |  enemies %d  |  %s %d / %d",
-			label,
-			wave,
-			opts.targetWaves,
-			Bugs.count("Enemy"),
-			baseName(),
-			math.ceil(stashHp),
-			stashMax
-		)
+		status.Value = "Preparing battlefield"
 	end
 end
 

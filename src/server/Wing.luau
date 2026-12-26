@@ -32,7 +32,7 @@ Wing.armies = {} :: { [any]: any } -- by king: { Name, king, count, at, musters,
 function Wing.armyOf(king)
 	local a = Wing.armies[king]
 	if not a then
-		a = { Name = "Royal Army", king = king, count = 0, at = nil :: Vector3?, musters = {}, blocks = {}, cards = {} }
+		a = { Name = "Royal Army", king = king, count = 0, at = nil :: Vector3?, musters = {}, filling = {}, blocks = {}, cards = {} }
 		Wing.armies[king] = a
 	end
 	return a
@@ -53,21 +53,31 @@ end
 
 -- A new creep of `stats` for king's army (hero.army at most), standing at `at` and mustering into its kind's block at
 -- `muster`, the block facing (fx, fz). Returns the creep, or nil if there was no room.
-function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number, fz: number): any?
+function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number, fz: number, reinforce: boolean?): any?
 	local a = Wing.armyOf(king)
 	if a.count >= hero.army then
 		return nil
 	end
 	a.count += 1 -- recounted each think; this keeps a burst within the cap meanwhile
 	local b = Bugs.spawn(ALLY, stats, at, a, nil, muster)
-	Wing.muster(a, b, muster, fx, fz)
+	Wing.muster(a, b, muster, fx, fz, reinforce)
 	return b
 end
 
 -- A creep of army a's falls in at `muster`, in its kind's block there, the block facing (fx, fz).
-function Wing.muster(a, bug, muster: Vector3, fx: number, fz: number)
+function Wing.muster(a, bug, muster: Vector3, fx: number, fz: number, reinforce: boolean?)
 	local kind = bug.stats.traits.line
-	local id = `{kind}@{muster.X // 4},{muster.Z // 4}`
+	local id = if reinforce then kind else `{kind}@{muster.X // 4},{muster.Z // 4}`
+	-- Keep feeding the same deployed formation across small reinforcement batches.
+	local partial = a.filling[id]
+	if partial then
+		if not partial.gone and #partial.members > 0 and partial.started < F.size and #partial.members < F.size then
+			Bugs.join(partial, bug)
+			partial.started += 1
+			return
+		end
+		a.filling[id] = nil
+	end
 	local k = a.musters[id]
 	if k and #k.members >= F.size then -- full, and off on the next think: the rest of a big summons start another
 		a.musters[`{id}#{k.id}`] = k
@@ -83,6 +93,7 @@ end
 
 -- Blocks joining an army as they are (Royal Claim's turned blocks).
 function Wing.adopt(king, k)
+	k.hasOwner = true
 	local a = Wing.armyOf(king)
 	for _, m in k.members do
 		m.owner = a
@@ -170,13 +181,14 @@ local function showCards(king, a, units)
 		for _, u in units do
 			local card = a.cards[u] or Instance.new("Configuration")
 			cards[u] = card
-			u.total = math.max(u.total or 0, u.n)
+			u.total = math.max(u.total or 0, u.n, u.blocks[1].started or 0)
 			local ids = {}
 			for i, k in u.blocks do
 				ids[i] = k.id
 			end
 			card.Name = NAMES[u.tier]
 			card:SetAttribute("Unit", u.id)
+			card:SetAttribute("Center", Vector3.new(math.round(u.x), 0, math.round(u.z)))
 			card:SetAttribute("Alive", u.n)
 			card:SetAttribute("Total", u.total)
 			card:SetAttribute("Across", math.min(u.across, #u.blocks))
@@ -315,6 +327,7 @@ function Wing.think()
 				k.forming, k.started = nil, #k.members
 				Traits.mark(k, k.kind)
 				table.insert(a.blocks, k)
+				if k.started < F.size then a.filling[id] = k end
 				a.musters[id] = nil
 			elseif #k.members == 0 and now - k.since > STALE then
 				k.forming = nil -- empty and not forming: Bugs.step drops it
@@ -331,7 +344,7 @@ function Wing.think()
 			end
 		end
 		a.blocks = live
-		local units = Mass.units(live)
+		local units = Mass.units(live, true)
 		showCards(king, a, units)
 		place(a, roots[king], clusters, units) -- (place sorts clusters and stamps each with its distance: fine to share)
 	end

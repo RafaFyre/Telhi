@@ -21,10 +21,9 @@ local heroCmd = ReplicatedStorage:WaitForChild("HeroCmd") :: RemoteEvent
 
 local HeroSelect = {}
 
-local ORANGE = Color3.fromRGB(255, 165, 20)
-local BLUE = Color3.fromRGB(0, 160, 255)
+local ORANGE = Color3.fromRGB(230, 150, 60)
+local BLUE = Color3.fromRGB(125, 175, 210)
 local DARK = Color3.fromRGB(55, 55, 55)
-local PAPER = Color3.fromRGB(225, 225, 228)
 local LOCKED = Color3.fromRGB(110, 110, 110) -- tints a locked hero's portrait
 local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" }
 local SLIDE = 0.34 -- how far left the screen moves for the side window (of its width)
@@ -83,7 +82,7 @@ local function token(parent: Instance, glyph: string, color: Color3, pos: UDim2,
 	round.Parent = f
 	local rim = Instance.new("UIStroke")
 	rim.Color = Ui.INK
-	rim.Thickness = 2
+	rim.Thickness = 1
 	rim.Parent = f
 	centred(Ui.text(f, glyph, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1), Ui.WHITE))
 	return f
@@ -99,7 +98,7 @@ local function scroller(parent: Instance, size: UDim2, pos: UDim2): ScrollingFra
 	s.VerticalScrollBarPosition = Enum.VerticalScrollBarPosition.Left
 	s.VerticalScrollBarInset = Enum.ScrollBarInset.Always
 	s.ScrollBarThickness = 10
-	s.ScrollBarImageColor3 = Ui.INK
+	s.ScrollBarImageColor3 = Ui.DIM
 	s.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	s.CanvasSize = UDim2.new()
 	local pad = Instance.new("UIPadding") -- room for the rims
@@ -147,12 +146,11 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 		gui:Destroy()
 	end
 
-	-- Right: the hero on paper.
+	-- Right: the hero on a plate.
 	local paper = Ui.plate(main, UDim2.fromScale(0.385, 0.87), UDim2.fromScale(0.595, 0.1), false)
-	paper.BackgroundColor3 = PAPER
-	local disc = token(paper, "", Ui.WHITE, UDim2.fromScale(0.5, 0.42), 0.62)
+	local disc = token(paper, "", Ui.INK, UDim2.fromScale(0.5, 0.42), 0.62)
 	disc.AnchorPoint = Vector2.new(0.5, 0.5)
-	disc.BackgroundTransparency = 0.3;
+	disc.BackgroundTransparency = 0.6;
 	(disc:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = Ui.DIM
 	local stage = clear(paper, UDim2.fromScale(1, 0.8), UDim2.fromScale(0, 0.02))
 
@@ -165,7 +163,6 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	local titleLabel = Ui.text(main, "", UDim2.fromScale(0.145, 0.045), UDim2.fromScale(0.437, 0.175), Ui.WHITE)
 
 	local statBox = Ui.plate(main, UDim2.fromScale(0.225, 0.29), UDim2.fromScale(0.355, 0.25), false)
-	statBox.BackgroundColor3 = Color3.fromRGB(165, 130, 75)
 	local statLabels = {}
 	for i in STATS do
 		local l = Ui.text(statBox, "", UDim2.fromScale(0.9, 0.15), UDim2.fromScale(0.05, 0.05 + (i - 1) * 0.185), Ui.WHITE)
@@ -174,7 +171,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	end
 
 	local function menuButton(text: string, y: number, color: Color3, onClick: () -> ())
-		Ui.button(main, text, UDim2.fromScale(0.165, 0.095), UDim2.fromScale(0.355, y), color, onClick).BackgroundColor3 = DARK
+		Ui.button(main, text, UDim2.fromScale(0.165, 0.095), UDim2.fromScale(0.355, y), color, onClick)
 	end
 	menuButton("Abilities", 0.575, Ui.WHITE, function()
 		openSide("Abilities")
@@ -187,7 +184,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	end)
 
 	-- Left: the hero window, and Upgrades under it: each one is a level, which is a point for the skill tree.
-	Ui.text(main, "Hero Select", UDim2.fromScale(0.22, 0.05), UDim2.fromScale(0.055, 0.11), Ui.WHITE)
+	Ui.text(main, "HERO SELECT", UDim2.fromScale(0.22, 0.05), UDim2.fromScale(0.055, 0.11), Ui.WHITE)
 	local window = Ui.plate(main, UDim2.fromScale(0.29, 0.56), UDim2.fromScale(0.04, 0.17), false)
 	local scroll = scroller(window, UDim2.new(1, -12, 1, -12), UDim2.fromOffset(6, 6))
 	local grid = Instance.new("UIGridLayout")
@@ -234,6 +231,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 			close()
 		end
 	end)
+	Ui.plate(top, UDim2.fromScale(0.59, 0.88), UDim2.fromScale(0.355, 0.08), false, 0.3) -- keeps the girder from behind the numbers
 	local nextLabel = Ui.text(top, "", UDim2.fromScale(0.27, 0.55), UDim2.fromScale(0.36, 0.25), Ui.WHITE)
 	nextLabel.TextXAlignment = Enum.TextXAlignment.Right
 	nextLabel.RichText = true
@@ -267,8 +265,8 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 		icon.SizeConstraint = Enum.SizeConstraint.RelativeYY
 		icon.BackgroundTransparency = 0
 		icon.BackgroundColor3 = Ui.STEEL
-		Ui.text(c, title, UDim2.new(0.95, -height, 0.24, 0), UDim2.new(0.02, height, 0.1, 0), Ui.YELLOW)
-		local body = Ui.text(c, text, UDim2.new(0.95, -height, 0.54, 0), UDim2.new(0.02, height, 0.39, 0), Ui.WHITE, Enum.Font.GothamMedium)
+		Ui.text(c, string.upper(title), UDim2.new(0.95, -height, 0.24, 0), UDim2.new(0.02, height, 0.1, 0), Ui.YELLOW)
+		local body = Ui.text(c, text, UDim2.new(0.95, -height, 0.54, 0), UDim2.new(0.02, height, 0.39, 0), Ui.WHITE, Enum.Font.BuilderSansMedium)
 		body.TextWrapped = true
 		body.TextYAlignment = Enum.TextYAlignment.Top;
 		(body:FindFirstChildOfClass("UIStroke") :: UIStroke):Destroy() -- small text reads better plain
@@ -331,7 +329,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 				c:Destroy()
 			end
 		end
-		sideTitle.Text = sideKind
+		sideTitle.Text = string.upper(sideKind)
 		local hero = Heroes.byId[selectedId]
 		if sideKind == "Abilities" then
 			fillAbilities(hero)
@@ -381,7 +379,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 				nextAt = math.min(nextAt, h.bxp)
 			end
 		end
-		nextLabel.Text = if nextAt < math.huge then `Next hero at <font color="#FAD232">{commas(nextAt)}</font>` else ""
+		nextLabel.Text = if nextAt < math.huge then `Next hero at <font color="#{Ui.YELLOW:ToHex()}">{commas(nextAt)}</font>` else ""
 
 		for id, c in cells do
 			local open = Heroes.unlocked(Heroes.byId[id], player)
@@ -391,12 +389,12 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 		end
 
 		levelLabel.Text = tostring(level)
-		nameLabel.Text = hero.name
+		nameLabel.Text = string.upper(hero.name)
 		titleLabel.Text = hero.title
 		for i, s in STATS do
 			local base = hero[s[1]]
 			local more = mine[s[1]] - base
-			statLabels[i].Text = string.format("%s: %g", s[2], base) .. (if more > 0 then string.format(' <font color="#50E632">(+%g)</font>', more) else "")
+			statLabels[i].Text = string.format("%s: %g", s[2], base) .. (if more > 0 then string.format(' <font color="#%s">(+%g)</font>', Ui.GREEN:ToHex(), more) else "")
 		end
 
 		local n = if unlocked then Progression.affordable(level, coin) else 0
@@ -457,10 +455,9 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	for i, hero in Heroes.list do
 		local cell = Ui.plate(scroll, UDim2.new(), UDim2.new(), true) :: TextButton
 		cell.LayoutOrder = i
-		cell.BackgroundColor3 = Ui.YELLOW
 		local model = Heroes.buildModel(hero)
 		local face = Ui.viewport(cell, model, HeroSelect.faceCamera(model))
-		local lock = Ui.text(cell, "🔒", UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.6, 0.6), Ui.WHITE, Enum.Font.GothamBold)
+		local lock = Ui.text(cell, "🔒", UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.6, 0.6), Ui.WHITE, Enum.Font.BuilderSansBold)
 		cells[hero.id] = { button = cell, face = face, lock = lock }
 		cell.Activated:Connect(function()
 			selectedId = hero.id
@@ -492,7 +489,7 @@ function HeroSelect.button(parent: Instance, size: UDim2, pos: UDim2): TextButto
 		stage:ClearAllChildren()
 		local model = Heroes.buildModel(Progression.apply(player, hero))
 		Ui.viewport(stage, model, HeroSelect.fullCamera(model))
-		label.Text = hero.name
+		label.Text = string.upper(hero.name)
 	end
 	refresh()
 	local conns = {
