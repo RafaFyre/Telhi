@@ -1008,7 +1008,7 @@ do
 		end
 		return k
 	end
-	local me, ahead, beside = at("A", 0, 0), at("B", 0, 40), at("B", 30, 10)
+	local me, ahead, beside = at("A", 0, 0), at("B", 0, PITCH * 0.55 + 12), at("B", PITCH * 0.55, 10) -- just outside the lane, and nearer
 	assert(pickTarget(me, cellsOf({ me, ahead, beside })) == ahead, "Field: lane target first")
 	assert(pickTarget(me, cellsOf({ me, beside })) == beside, "Field: nearest when the lane is empty")
 	assert(pickTarget(me, cellsOf({ me, at("A", 0, 20) })) == nil, "Field: no friendly targets")

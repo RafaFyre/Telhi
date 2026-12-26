@@ -1,0 +1,399 @@
+// Draws the UI's machine parts (gears, bolts, rails, claws, pulley, chains, ropes, belts, billboards), each in a grey and a black finish: SVGs shot with
+// headless Chrome onto one transparent sheet and cut into PNGs by ffmpeg, like ability-icons.js. All at one scale.
+// The style is cut metal, sharp and precise: hard facets and hairlines, never an outline round a shape.
+// Usage: node tools/ui-parts.js   ->  assets/ui/<finish>/<part>.png, assets/ui/preview.html (all of them, moving),
+//   and assets/ui/spritesheet.png (all of them, still) with each one's place on it in spritesheet.json
+//
+// To animate them in Roblox, where Rotation always turns a GuiObject about its centre:
+// - Gears share one tooth size, so any two mesh when their centres are (teeth + teeth) * MODULE / 2 apart.
+// - Claw digits and the pulley wheel are centred on their pivot. The offsets are in CLAW and PULLEY below.
+// - Rails and racks tile sideways and chains, ropes, cables and belts tile downwards (ScaleType.Tile), with no seam.
+// - billboard-texture tiles both ways; billboard-border-texture, framed top and bottom, sideways only.
+const fs = require("fs"), os = require("os"), path = require("path");
+const { execFileSync } = require("child_process");
+const { pathToFileURL } = require("url");
+const OUT = path.join(path.dirname(__dirname), "assets", "ui");
+const BROWSER = "C:/Program Files/Google/Chrome/Application/chrome.exe";
+
+const FINISHES = {
+	grey: { hi: "#f2f5f7", light: "#bcc3c8", base: "#8d959b", dark: "#5b6268", deep: "#2d3135", cut: "#131517" },
+	black: { hi: "#a3abb2", light: "#4d5359", base: "#2e3236", dark: "#1d2023", deep: "#111315", cut: "#050606" },
+};
+const MODULE = 24, GEARS = { "gear-small": 16, "gear-medium": 26, "gear-large": 40 };
+const CLAW = { two: [84, 96], three: [74, 84], middle: [0, 104] }; // knuckles from the base's centre; left is mirrored
+const RACK = { width: 377, teeth: 5, pitch: 26 }; // a gear rolls on a rack with its centre teeth * MODULE / 2 above this pitch line, from the top
+const PULLEY = { cable: 150 }; // the cables hang this far either side of the axle
+
+const TAU = 2 * Math.PI;
+const n = (v) => +v.toFixed(2);
+const p = (d, fill, more = "") => `<path d="${d}" fill="${fill}" ${more}/>`;
+const poly = (points, fill) => p("M" + points.map((q) => q.map(n).join(",")).join("L") + "Z", fill);
+const hair = (d, color, w = 2) => `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}"/>`;
+const c = (x, y, r, fill) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+const ring = (r, color, w = 2, more = "") => `<circle r="${r}" fill="none" stroke="${color}" stroke-width="${w}" ${more}/>`;
+const ticks = (r, count, long, color, w = 2) => ring(r, color, long, `stroke-dasharray="${w} ${(TAU * r) / count - w}"`);
+const r = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
+const at = (x, y, body, rot = 0) => `<g transform="translate(${x} ${y}) rotate(${rot})">${body}</g>`;
+const mirror = (body) => `<g transform="scale(-1 1)">${body}</g>`;
+const both = (body) => body + mirror(body);
+const times = (count, f) => Array.from({ length: count }, (_, i) => f(i)).join("");
+const around = (count, body, turn = 0) => times(count, (i) => at(0, 0, body, turn + (i * 360) / count));
+const xy = (a, d) => [d * Math.cos(a), d * Math.sin(a)];
+const polar = (a, d) => xy(a, d).map(n).join(",");
+const hole = (d, x = 0, y = 0) => `M${x - d},${y}a${d},${d} 0 1 0 ${2 * d},0a${d},${d} 0 1 0 ${-2 * d},0Z`;
+const HOLES = 'fill-rule="evenodd"';
+// Openings from radius a to b between `count` spokes, which are wa wide at a and wb at b.
+const windows = (count, a, b, wa, wb) => Array.from({ length: count }, (_, i) => {
+	const from = (i * TAU) / count, to = ((i + 1) * TAU) / count, ia = wa / 2 / a, ib = wb / 2 / b;
+	return `M${polar(from + ia, a)}L${polar(from + ib, b)}A${b},${b} 0 0 1 ${polar(to - ib, b)}L${polar(to - ia, a)}A${a},${a} 0 0 0 ${polar(from + ia, a)}Z`;
+}).join("");
+// The shaded half of each of those spokes.
+const spokes = (P, count, a, b, wa, wb) => around(count, poly([[a - 1, 0], [b + 1, 0], [b + 1, wb / 2], [a - 1, wa / 2]], P.dark) + hair(`M${a},0L${b},0`, P.hi, 1.5));
+// A half shape right of x = 0, and its mirror: the left side lit, the right in shade, meeting in a hard ridge.
+const cut = (points, left, right) => mirror(poly([...points, [-0.5, points.at(-1)[1]], [-0.5, points[0][1]]], left)) + poly(points, right);
+// A bar seen from the side, lit from above (or from the left, stood up).
+const bar = (P, x, y, w, h) => r(x, y, w, h, P.base) + r(x, y + h * 0.55, w, h * 0.45, P.dark) + r(x, y, w, Math.max(2, h * 0.14), P.hi);
+const post = (P, x, y, w, h) => r(x, y, w, h, P.base) + r(x + w * 0.55, y, w * 0.45, h, P.dark) + r(x, y, Math.max(2, w * 0.14), h, P.hi);
+// A turned edge from radius b in to a: eight flats, brightest at the top left.
+const bevel = (P, b, a, sides = 8, turn = 0) => times(sides, (i) => {
+	const from = turn + (i * TAU) / sides, to = from + TAU / sides, away = Math.cos((from + to) / 2 + (3 * Math.PI) / 4);
+	const tone = away > 0.8 ? P.hi : away > 0.3 ? P.light : away > -0.3 ? P.base : away > -0.8 ? P.dark : P.deep;
+	return sides === 6 ? poly([xy(from, b), xy(to, b), xy(to, a), xy(from, a)], tone) : p(`M${polar(from, b)}A${b},${b} 0 0 1 ${polar(to, b)}L${polar(to, a)}A${a},${a} 0 0 0 ${polar(from, a)}Z`, tone);
+});
+const hexagon = (d) => Array.from({ length: 6 }, (_, i) => xy((i * TAU) / 6, d));
+
+// Small pieces reused on the big ones, centred on 0,0.
+const pin = (P, s = 22) => c(0, 0, s, P.cut) + ring(s - 3, P.light, 2) + c(0, 0, s * 0.62, P.dark) + p(`M${-s * 0.62},0A${s * 0.62},${s * 0.62} 0 0 1 ${s * 0.62},0Z`, P.light) + c(0, 0, s * 0.2, P.cut);
+const dot = (P, s = 6) => c(0, 0, s, P.cut) + c(0, 0, s * 0.55, P.hi);
+const eye = (P) => p(hole(30) + hole(20), P.base, HOLES) + p("M0,-30A30,30 0 0 1 0,30L0,20A20,20 0 0 0 0,-20Z", P.dark) + ring(29, P.hi, 1.5);
+
+// The same all the way round, so a spinning gear's light doesn't spin with it.
+const gearRoot = (teeth) => (teeth / 2 - 1.15) * MODULE;
+function gearBody(P, teeth, open) {
+	const root = gearRoot(teeth), tip = (teeth / 2 + 0.9) * MODULE, step = TAU / teeth;
+	const rim = "M" + Array.from({ length: teeth }, (_, i) => [[-0.33, root], [-0.09, tip], [0.09, tip], [0.33, root]].map(([a, d]) => polar((i + a) * step, d)).join("L")).join("L") + "Z";
+	return p(rim + open, P.base, HOLES) + around(teeth, poly([[root - 6, 0], [tip, 0], xy(0.09 * step, tip), xy(0.33 * step, root)], P.dark) + hair(`M${root - 6},0L${tip},0`, P.hi, 1.5));
+}
+const gearHub = (P, hub) => c(0, 0, hub, P.dark) + ring(hub - 1, P.hi) + ring(hub * 0.8, P.cut, hub * 0.14) + ticks(hub * 0.8, 36, hub * 0.08, P.base)
+	+ around(6, poly([[0, 0], xy(0, hub * 0.6), xy(TAU / 12, hub * 0.6 * Math.cos(TAU / 12))], P.light) + poly([[0, 0], xy(TAU / 12, hub * 0.6 * Math.cos(TAU / 12)), xy(TAU / 6, hub * 0.6)], P.base))
+	+ c(0, 0, hub * 0.24, P.cut) + ring(hub * 0.24, P.hi, 1.5);
+function gear(P, teeth) {
+	const root = gearRoot(teeth);
+	const [hub, inner, count, wa, wb] = { 16: [62, root - 34, 5, 26, 12], 26: [84, root - 42, 6, 38, 14], 40: [112, 262, 6, 58, 26] }[teeth];
+	const large = teeth === 40, outer = [288, root - 46, 18, 16, 9];
+	const open = windows(count, hub, inner, wa, wb) + (large ? windows(outer[2], outer[0], outer[1], outer[3], outer[4]) : "");
+	const band = large ? outer[1] : inner;
+	return gearBody(P, teeth, open)
+		+ ring((root + band) / 2 - 2, P.deep, root - band - 14) + ring(root - 4, P.hi) + ring(band + 3, P.light) + ticks(root - 15, teeth * 4, 10, P.light, 1.5) + ticks(root - 18, teeth, 16, P.hi, 2.5)
+		+ spokes(P, count, hub, inner, wa, wb) + (large ? spokes(P, ...[outer[2], ...outer.slice(0, 2), ...outer.slice(3)]) + ring(275, P.dark, 18) + ring(286, P.hi) + ring(264, P.hi) + ticks(275, 72, 8, P.light) : "")
+		+ gearHub(P, hub);
+}
+// The same teeth on a thick rim: two bevelled bands meeting in a ridge, bolted together in segments.
+function heavyGear(P, teeth) {
+	const root = gearRoot(teeth), [hub, inner, count, wa, wb, plates, bolt] = { 16: [48, 94, 5, 26, 20, 8, 5], 26: [74, 178, 6, 44, 28, 13, 7], 40: [112, 306, 6, 74, 42, 20, 9] }[teeth];
+	const outer = root - 22, ridge = inner + (outer - inner) * 0.42, bolts = (ridge + outer) / 2, half = 180 / plates;
+	return gearBody(P, teeth, windows(count, hub, inner, wa, wb)) + ring(root - 4, P.hi) + ring(root - 13, P.deep, 14) + ticks(root - 11, teeth * 4, 10, P.light, 1.5) + ticks(root - 13, teeth, 14, P.hi, 2.5)
+		+ ring((ridge + outer) / 2, P.light, outer - ridge) + ring((inner + ridge) / 2, P.dark, ridge - inner) + ring(ridge, P.hi) + ring(outer, P.hi, 1.5) + ring(inner + 1, P.hi) + ring(inner + 7, P.deep, 3)
+		+ around(plates, hair(`M${inner + 9},0L${outer},0`, P.cut, 2.5) + at(0, 0, at(n(bolts), 0, dot(P, bolt)), half))
+		+ spokes(P, count, hub, inner, wa, wb) + gearHub(P, hub);
+}
+
+// A threaded shank down from y0 to y1, `w` half wide, then to a needle point at tipY when given.
+function shank(P, w, y0, y1, tipY) {
+	const half = (y) => (tipY && y > y1 ? (w * (tipY - y)) / (tipY - y1) : w);
+	const strip = (a, b, tone) => poly([[a * w, y0], [b * w, y0], [b * w, y1], ...(tipY ? [[0, tipY]] : [[b * w * 0.86, y1 + 8], [a * w * 0.86, y1 + 8]]), [a * w, y1]], tone);
+	let threads = "";
+	for (let y = y0 + 34; y < (tipY || y1) - 14; y += 13) {
+		const b = half(y), o = b + 9;
+		threads += poly([[-o, y + 4], [-b, y - 1], [b, y - 9], [o, y - 4]], P.light) + poly([[-o, y + 4], [o, y - 4], [b, y + 1], [-b, y + 9]], P.deep) + hair(`M${n(-o)},${n(y + 4)}L0,${n(y)}`, P.hi, 1.5);
+	}
+	return strip(-1, -0.55, P.light) + strip(-0.55, 0.25, P.base) + strip(0.25, 1, P.dark) + threads;
+}
+const threadHole = (P, d) => ring(d, P.cut, 7) + ring(d + 5, P.hi, 1.5);
+const face = (P, d) => c(0, 0, d, P.base) + p(`M${polar(-Math.PI / 4, d)}A${d},${d} 0 0 1 ${polar((3 * Math.PI) / 4, d)}Z`, P.dark) + [0.94, 0.82, 0.7].map((s) => ring(d * s, P.light, 1)).join("");
+
+// Right-hand digits, hung from their knuckle at 0,0. A bright outer blade and a shaded inner one.
+const digit2 = (P) => poly([[-22, -14], [8, -32], [34, -24], [120, 78], [122, 128], [64, 232], [-68, 274], [38, 214], [94, 124], [90, 90], [6, -4]], P.light)
+	+ poly([[-22, -14], [6, -4], [90, 90], [94, 124], [38, 214], [-68, 274], [-60, 246], ...Array.from({ length: 5 }, (_, i) => [[-54 + i * 16, 226 - i * 7], [-44 + i * 16, 239 - i * 7]]).flat(), [30, 188], [70, 121], [66, 100], [-20, 22]], P.dark)
+	+ hair("M8,-31L34,-23L119,78L121,128L64,231L-66,273", P.hi) + poly([[28, 4], [38, 4], [98, 78], [92, 82]], P.cut) + hair("M100,140L56,220", P.base, 3) + at(96, 106, pin(P, 13));
+const digit3 = (P) => p("M-20,-22C90,-40 152,48 142,140C132,212 70,258 -68,280C54,240 110,202 118,140C124,64 72,-6 -6,0Z", P.light)
+	+ p("M-20,-22L-6,0C72,-6 124,64 118,140C110,202 54,240 -68,280C36,226 92,188 96,138C100,80 48,22 -20,22Z", P.dark)
+	+ hair("M-20,-21C90,-39 151,48 141,140C131,212 70,257 -66,279", P.hi) + hair("M72,28L97,12M100,120L136,117M86,195L115,199", P.cut, 4) + at(108, 66, dot(P, 5)) + at(119, 158, dot(P, 5));
+const digitMiddle = (P) => cut([[0, -30], [24, -6], [22, 112], [0, 262]], P.light, P.dark) + hair("M0,-30L-24,-6L-22,112L0,262", P.hi) + hair("M-24,108L0,122L24,108", P.cut, 4) + poly([[-3, 30], [0, 24], [3, 30], [3, 92], [0, 98], [-3, 92]], P.cut) + pin(P, 17);
+const knuckles = (P, [x, y]) => both(at(x, y, pin(P, 24)));
+const rod = (P) => at(0, -284, eye(P)) + poly([[-14, -256], [14, -256], [9, -240], [-9, -240]], P.light) + post(P, -9, -242, 18, 100) + [-226, -218, -210].map((y) => r(-14, y, 28, 3, P.light)).join("");
+const base2 = (P) => rod(P) + cut([[0, -160], [44, -160], [70, -128], [70, -20], [0, -20]], P.base, P.dark) + hair("M-70,-20L-70,-128L-44,-160L44,-160", P.hi)
+	+ times(6, (i) => both(poly([[14, -122 + i * 13], [54, -122 + i * 13], [50, -117 + i * 13], [14, -117 + i * 13]], P.cut))) + r(-1, -160, 2, 140, P.hi)
+	+ cut([[0, -26], [84, -26], [136, 78], [116, 128], [62, 128], [34, 84], [0, 84]], P.light, P.base) + hair("M-116,127L-135,78L-84,-25L84,-25L135,78", P.hi)
+	+ cut([[0, -8], [66, -8], [90, 42], [22, 42], [12, 60], [0, 60]], P.deep, P.cut) + hair("M-86,34L86,34", P.base, 1.5) + ticksLine(P, -60, 60, 34, 10) + at(0, 8, dot(P, 7)) + knuckles(P, CLAW.two);
+const base3 = (P) => rod(P) + cut([[0, -156], [34, -156], [40, -138], [0, -138]], P.light, P.dark)
+	+ cut([[0, -140], [40, -140], [92, -84], [112, 4], [0, 4]], P.base, P.dark) + poly([[-40, -140], [0, -140], [-34, 4], [-112, 4], [-92, -84]], P.light) + poly([[0, -140], [34, 4], [-34, 4]], P.base) + hair("M-112,4L-92,-84L-40,-140L40,-140L92,-84L112,4M0,-140L-34,4M0,-140L34,4", P.hi, 1.5)
+	+ r(-102, -34, 204, 5, P.cut) + r(-108, -18, 216, 2, P.hi)
+	+ cut([[0, 4], [124, 4], [116, 58], [96, 112], [52, 112], [36, 70], [0, 70]], P.base, P.dark) + r(-124, 4, 248, 3, P.hi) + ticksLine(P, -96, 96, 24, 12) + knuckles(P, CLAW.three);
+function ticksLine(P, from, to, y, gap) {
+	let d = "";
+	for (let x = from; x <= to; x += gap) d += `M${x},${y - 5}L${x},${y + 5}`;
+	return hair(d, P.light, 1.5);
+}
+const claw = (base, digit, [x, y]) => at(x, y, digit) + mirror(at(x, y, digit)) + base;
+
+const mount = (P) => both(poly([[70, -222], [128, -222], [20, 22], [0, 30], [0, 0]], P.dark) + poly([[70, -222], [96, -222], [8, 12], [0, 14], [0, 0]], P.light) + hair("M71,-222L0,-2", P.hi) + hair("M74,-126L0,-126", P.base, 6) + hair("M74,-129L0,-129", P.hi, 1.5))
+	+ bar(P, -196, -246, 392, 20) + both(poly([[128, -226], [178, -226], [112, -186]], P.dark) + at(180, -236, dot(P, 5)) + at(156, -236, dot(P, 5))) + ticksLine(P, -110, 110, -231, 10) + c(0, 0, 34, P.deep);
+const wheel = (P) => p(hole(176) + windows(6, 50, 122, 26, 12), P.base, HOLES) + ring(151, P.deep, 34) + ring(174, P.hi) + ring(169, P.light, 5) + ring(150, P.cut, 12) + ring(133, P.light) + ring(123, P.hi, 1.5) + ticks(161, 72, 6, P.base) + ticks(139, 36, 6, P.light)
+	+ spokes(P, 6, 50, 122, 26, 12) + c(0, 0, 50, P.dark) + ring(49, P.hi) + ticks(40, 24, 7, P.light) + around(6, poly([[0, 0], xy(0, 28), xy(TAU / 12, 24.2)], P.light) + poly([[0, 0], xy(TAU / 12, 24.2), xy(TAU / 6, 28)], P.base)) + c(0, 0, 9, P.cut);
+// `turns` 16px twists of cable down from y = 0.
+const cable = (P, turns) => r(-7, 0, 14, turns * 16, P.dark) + times(turns, (i) => poly([[-7, i * 16 + 8], [7, i * 16], [7, i * 16 + 6], [-7, i * 16 + 14]], P.light) + hair(`M-7,${i * 16 + 8}L7,${i * 16}`, P.hi, 1.5));
+const car = (P) => at(224, 32, eye(P)) + at(224, 0, both(poly([[0, 60], [8, 60], [200, 126], [200, 134], [172, 134], [0, 76]], P.dark) + hair("M0,60L8,60L200,126", P.hi) + hair("M96,130L96,94M144,130L44,76", P.base, 3)) + r(-3, 60, 6, 74, P.light))
+	+ bar(P, 14, 130, 420, 22) + [24, 408].map((x) => post(P, x, 152, 16, 420)).join("")
+	+ at(224, 0, both(poly([[184, 152], [184, 214], [122, 152]], P.dark) + poly([[184, 572], [184, 510], [122, 572]], P.dark) + hair("M122,152L184,214M122,572L184,510", P.hi, 1.5) + at(172, 164, dot(P, 4)) + at(172, 560, dot(P, 4)) + hair("M184,362L176,354L176,370Z", P.hi, 1.5)))
+	+ bar(P, 10, 572, 428, 18) + times(13, (i) => poly([[22 + i * 32, 612], [38 + i * 32, 592], [46 + i * 32, 592], [30 + i * 32, 612]], P.light)) + r(18, 590, 412, 2, P.cut) + poly([[18, 612], [430, 612], [414, 620], [34, 620]], P.dark) + r(18, 611, 412, 1.5, P.hi);
+const weight = (P) => at(66, 32, eye(P)) + poly([[60, 58], [72, 58], [116, 84], [16, 84]], P.dark) + hair("M16,84L60,58L72,58L116,84", P.hi) + times(9, (i) => bar(P, i % 2 ? 22 : 18, 86 + i * 22, i % 2 ? 88 : 96, 20)) + [18, 106].map((x) => r(x, 84, 8, 204, P.deep) + r(x, 84, 1.5, 204, P.hi)).join("") + poly([[14, 286], [118, 286], [104, 302], [28, 302]], P.base) + r(14, 285, 104, 2, P.hi);
+
+// Mine sleepers: hand-hewn, so no two alike, with split ends.
+const plank = (P, x, w, top, bottom, tilt) => at(x, 128, poly([[-w / 2, top + 8], [-w / 6, top], [-w / 10, top + 16], [w / 12, top + 2], [w / 2, top + 10], [w / 2 - 3, bottom - 6], [w / 5, bottom], [w / 9, bottom - 20], [0, bottom - 3], [-w / 2 + 2, bottom - 9]], P.dark)
+	+ poly([[-w / 2, top + 8], [-w / 6, top], [-w / 5, bottom - 6], [-w / 2 + 2, bottom - 9]], P.base) + hair(`M${-w / 2 + 1},${top + 8}L${-w / 2 + 3},${bottom - 9}`, P.hi)
+	+ hair(`M${-w / 10},${top + 16}L${-w / 14},${bottom - 40}M${w / 9},${bottom - 20}L${w / 7},${top + 50}M${w / 3},${top + 22}L${w / 3.2},${bottom - 60}`, P.cut), tilt);
+
+// Chain, rope, steel cable and belt hang from y = 0 and repeat every LENGTH, so each one's pitch must divide it.
+const LENGTH = 192;
+const every = (pitch, f) => times(LENGTH / pitch + 8, (i) => f((i - 4) * pitch));
+const oct = (w, h, k) => [[-w + k, -h], [w - k, -h], [w, -h + k], [w, h - k], [w - k, h], [-w + k, h], [-w, h - k], [-w, -h + k]];
+// Links of wire `t` thick, by turns face on and edge on; the edge-on ones pass in front.
+function chain(P, t) {
+	const rims = [oct(1.7 * t, 2.5 * t, 0.9 * t), oct(1.2 * t, 2 * t, 0.68 * t), oct(0.7 * t, 1.5 * t, 0.45 * t)];
+	const tones = [P.light, P.base, P.dark, P.deep, P.deep, P.dark, P.light, P.hi]; // top, then clockwise
+	const face = times(8, (i) => { const j = (i + 1) % 8, [a, b, d] = rims; return poly([a[i], a[j], b[j], b[i]], tones[i]) + poly([b[i], b[j], d[j], d[i]], tones[(i + 4) % 8]); })
+		+ r(-0.68 * t, -2.5 * t, 1.36 * t, t, P.cut) + r(-0.68 * t, 1.5 * t, 1.36 * t, t, P.cut);
+	const edge = cut([[0, -2.5 * t], [0.28 * t, -2.5 * t], [0.55 * t, -2 * t], [0.55 * t, 2 * t], [0.28 * t, 2.5 * t], [0, 2.5 * t]], P.light, P.dark) + hair(`M0,${-2.5 * t}L0,${2.5 * t}`, P.hi, Math.max(1.5, t / 12));
+	return every(6 * t, (y) => at(0, y + 1.5 * t, face)) + every(6 * t, (y) => at(0, y + 4.5 * t, edge));
+}
+// Fat matte strands, bulging at the edges, with loose fibres. `h` is half its width.
+function rope(P, h) {
+	const pitch = h * 1.5, up = h * 0.8, w = h * 0.84, fibre = Math.max(1, h / 22);
+	return every(pitch, (y) => poly([[-w, y + up], [w, y - up], [h, y - up + pitch * 0.45], [-h, y + up + pitch * 0.55]], P.base) + poly([[-h, y + up + pitch * 0.55], [h, y - up + pitch * 0.45], [w, y - up + pitch], [-w, y + up + pitch]], P.dark)
+		+ [0.22, 0.4, 0.58, 0.76].map((k, i) => hair(`M${n(-w * (0.9 - i * 0.12))},${n(y + up * (0.9 - i * 0.12) + pitch * k)}L${n(w * (0.5 + i * 0.13))},${n(y - up * (0.5 + i * 0.13) + pitch * k)}`, i < 2 ? P.light : P.deep, fibre)).join("")
+		+ hair(`M${-w},${n(y + up)}L${w},${n(y - up)}`, P.cut, Math.max(1.5, h / 11)))
+		+ every(LENGTH / 2, (y) => hair(`M${n(h * 0.8)},${y + 20}L${n(h * 1.22)},${n(y + 20 - h * 0.5)}M${n(-h * 0.8)},${y + 66}L${n(-h * 1.2)},${n(y + 66 + h * 0.55)}`, P.base, fibre));
+}
+// Tight bright strands of fine wire, dead straight at the edges.
+function steelCable(P, h, pitch) {
+	const up = h * 1.1, wire = Math.max(1, pitch / 18);
+	return r(-h, 0, 2 * h, LENGTH, P.base) + every(pitch, (y) => poly([[-h, y + up + pitch * 0.55], [h, y - up + pitch * 0.55], [h, y - up + pitch], [-h, y + up + pitch]], P.dark)
+		+ [0.2, 0.4, 0.62, 0.8].map((k, i) => (pitch > 10 ? hair(`M${-h},${n(y + up + pitch * k)}L${h},${n(y - up + pitch * k)}`, i < 2 ? P.light : P.base, wire) : "")).join("") + hair(`M${1 - h},${n(y + up)}L${h - 1},${n(y - up)}`, P.cut, Math.max(1.5, pitch / 10)))
+		+ p(`M${h * 0.35},0L${h},0L${h},${LENGTH}L${h * 0.35},${LENGTH}Z`, P.cut, 'opacity="0.45"') + p(`M${-h * 0.7},0L${-h * 0.35},0L${-h * 0.35},${LENGTH}L${-h * 0.7},${LENGTH}Z`, P.hi, 'opacity="0.5"') + r(-h, 0, Math.max(1, h / 16), LENGTH, P.light);
+}
+
+// A flat belt seen face on: chevron grip, stitched edges and one row of steel lacing. `h` is half its width.
+function belt(P, h, pitch) {
+	const e = h * 0.76, rise = h * 0.42, thin = Math.max(1, h / 28), plates = h > 20 ? 6 : 4, w = (2 * e) / plates;
+	return r(-h, 0, 2 * h, LENGTH, P.dark) + every(pitch, (y) => cut([[0, y - rise], [e, y], [e, y + pitch * 0.42], [0, y - rise + pitch * 0.42]], P.base, P.deep) + hair(`M${-e},${y}L0,${n(y - rise)}L${e},${y}`, P.light, thin))
+		+ r(-h, 0, h - e, LENGTH, P.base) + r(e, 0, h - e, LENGTH, P.deep) + [-e, e].map((x) => r(x - thin, 0, 2 * thin, LENGTH, P.cut)).join("") + r(-h, 0, Math.max(1.5, h / 28), LENGTH, P.hi)
+		+ every(12, (y) => both(r((h + e) / 2 - thin / 2, y + 3, thin, 6, P.light)))
+		+ r(-h, 95, 2 * h, 2.5, P.cut) + times(plates, (i) => at(-e + (i + 0.5) * w, 96, poly([[-w * 0.36, -h * 0.2 - 4], [w * 0.36, -h * 0.2 - 4], [w * 0.36, h * 0.2 + 4], [-w * 0.36, h * 0.2 + 4]], P.light) + r(0, -h * 0.2 - 4, w * 0.36, h * 0.4 + 8, P.base) + r(-w * 0.36, -h * 0.2 - 4, w * 0.72, thin, P.hi)));
+}
+// A straight gear, teeth up, over a bar `deep` thick. RACK.width is five teeth, to 1/100 px.
+function rack(P, deep) {
+	const { width, teeth, pitch } = RACK, step = width / teeth, tip = pitch - 0.9 * MODULE, root = pitch + 1.15 * MODULE, end = root + deep;
+	const each = (f) => times(teeth, (i) => at(n((i + 0.5) * step), 0, f));
+	const slots = Array.from({ length: teeth }, (_, i) => { const x = (i + 0.5) * step, a = root + 22, b = end - 10; return deep > 60 ? `M${x - 30},${b}L${x - 4},${a}L${x + 4},${a}L${x + 30},${b}Z` : ""; }).join("");
+	return each(poly([[-0.33 * step, root + 1], [-0.09 * step, tip], [0, tip], [0, root + 1]], P.base) + poly([[0, root + 1], [0, tip], [0.09 * step, tip], [0.33 * step, root + 1]], P.dark) + hair(`M0,${root}L0,${tip}`, P.hi, 1.5))
+		+ p(`M0,${root}L${width},${root}L${width},${end}L0,${end}Z${slots}`, P.base, HOLES) + r(0, root, width, 2, P.hi) + r(0, root + 5, width, 11, P.deep) + times(teeth * 4, (i) => r(n((i + 0.5) * step / 4) - 0.75, root + 5, 1.5, i % 4 ? 5 : 11, i % 4 ? P.light : P.hi))
+		+ (deep > 60 ? each(hair(`M-30,${end - 10}L-4,${root + 22}L4,${root + 22}L30,${end - 10}Z`, P.hi, 1.5)) + times(teeth + 1, (i) => at(n(i * step), root + 34, dot(P, 6))) : deep > 30 ? each(poly([[-22, root + 28], [-17, root + 23], [17, root + 23], [22, root + 28], [17, root + 33], [-17, root + 33]], P.cut)) + times(teeth + 1, (i) => at(n(i * step), root + 28, dot(P, 5))) : "")
+		+ r(0, end - 6, width, 6, P.dark) + r(0, end - 7, width, 1.5, P.light);
+}
+
+// Billboards: one slab of dark brushed metal, engraved near its edges only, so the middle is clear for lettering.
+// The first version, riveted plates, is in assets/ui/old.
+// Brushing over w x h from 0,0 that repeats both ways: hairs of random length, the same on every run.
+function brushed(P, w, h) {
+	let seed = 7;
+	const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+	const tones = [[P.light, 0.05], [P.light, 0.09], [P.hi, 0.06], [P.cut, 0.06], [P.cut, 0.11], [P.deep, 0.16]], strokes = tones.map(() => "");
+	for (let i = 0; i < (w * h) / 420; i++) {
+		const x = Math.round(random() * w), y = Math.floor(random() * h) + 0.5, long = Math.round(30 + random() ** 3 * w * 0.8), k = Math.floor(random() * tones.length);
+		strokes[k] += `M${x},${y}h${long}` + (x + long > w ? `M${x - w},${y}h${long}` : "");
+	}
+	return r(0, 0, w, h, P.dark) + strokes.map((d, i) => `<path d="${d}" stroke="${tones[i][0]}" stroke-opacity="${tones[i][1]}" fill="none"/>`).join("");
+}
+const FALL = '<linearGradient id="fall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/></linearGradient>';
+const clipped = (id, shape, body) => `<clipPath id="${id}">${shape}</clipPath><g clip-path="url(#${id})">${body}</g>`;
+const through = (points) => "M" + points.map((q) => q.map(n).join(",")).join("L");
+// A rectangle, two opposite corners cut off, `d` inside the one that is w x h with cuts of k.
+const slabShape = (w, h, k, d = 0) => { const X = w / 2 - d, Y = h / 2 - d, q = k - d * 0.586; return [[-X + q, -Y], [X, -Y], [X, Y - q], [X - q, Y], [-X, Y], [-X, -Y + q]]; };
+const turned = (body) => body + `<g transform="rotate(180)">${body}</g>`;
+
+// `u` sizes a board's detailing.
+function slab(P, w, h, u, framed) {
+	const k = u * 2.4, shape = slabShape(w, h, k), X = w / 2, Y = h / 2, m = u * 1.1, ruler = Math.floor((w * 0.24) / 8);
+	const x0 = -X + k + u * 0.6;
+	return FALL + clipped(`slab-${n(w)}-${n(h)}`, poly(shape), at(-X, -Y, brushed(P, w, h)) + r(-X, -Y, w, h, "url(#fall)"))
+		+ hair(through([shape[5], shape[0], shape[1]]), P.hi, 1.5) + hair(through([shape[2], shape[3], shape[4]]), P.cut, 2)
+		// engraved: a groove along the top and the bottom, a brace in each square corner (a frame has its own), a bar along each cut one
+		+ [-1, 1].map((s) => { const y = s * (Y - m * 1.9), a = -X + m, b = X - m; return hair(`M${n(a)},${n(y)}H${n(b)}`, P.cut, 2) + p(`M${n(a)},${n(y + 1)}H${n(b)}v1H${n(a)}Z`, P.light, 'opacity="0.5"'); }).join("")
+		+ (framed ? "" : turned(hair(through([[X - m - u * 2, -Y + m], [X - m, -Y + m], [X - m, -Y + m + u * 2]]), P.light, 1.5)))
+		+ poly([[-X + u * 0.55, -Y + k], [-X + k, -Y + u * 0.55], [-X + k + u * 0.25, -Y + u * 0.55], [-X + u * 0.55, -Y + k + u * 0.25]].map(([x, y]) => [x + u * 0.25, y + u * 0.25]), P.light)
+		+ poly([[X - u * 0.8, Y - k], [X - k, Y - u * 0.8], [X - k - u * 0.25, Y - u * 0.8], [X - u * 0.8, Y - k - u * 0.25]], P.base)
+		+ hair(times(ruler, (i) => `M${n(x0 + i * 8)},${n(-Y + m * 1.9 - 4)}v${n(-u * (i % 5 ? 0.3 : 0.62))}`), P.light, 1.5)
+		+ times(6, (i) => { const x = X - k - u * 1.1 - i * u * 0.62, y = Y - m * 1.9 + 5; return poly([[x, y], [x + u * 0.3, y], [x - u * 0.15, y + u * 0.62], [x - u * 0.45, y + u * 0.62]], i < 3 ? P.light : P.base); });
+}
+function framedSlab(P, w, h, u) {
+	const f = u * 0.42, gap = u * 0.42, k = u * 3, X = w / 2, Y = h / 2, outer = slabShape(w, h, k), inner = slabShape(w, h, k, f), deep = f + gap + u * 0.5, tones = [P.light, P.base, P.base, P.dark, P.base, P.hi];
+	const clamp = (x) => poly([[x - u * 2.4, -Y], [x + u * 2.4, -Y], [x + u * 1.7, -Y + deep], [x - u * 1.7, -Y + deep]], P.base) + hair(through([[x - u * 2.4, -Y + 0.75], [x + u * 2.4, -Y + 0.75]]), P.hi, 1.5) + r(n(x - u), n(-Y + deep * 0.55), n(u * 2), 2, P.cut);
+	const long = u * 5, blade = poly([[X - long, -Y], [X, -Y], [X, -Y + long], [X - deep, -Y + long - deep], [X - deep, -Y + deep], [X - long + deep, -Y + deep]], P.base) + hair(through([[X - long, -Y + 0.75], [X - 0.75, -Y + 0.75], [X - 0.75, -Y + long]]), P.hi, 1.5) + hair(through([[X - long + deep * 1.3, -Y + deep * 0.62], [X - deep * 0.62, -Y + deep * 0.62], [X - deep * 0.62, -Y + long - deep * 1.3]]), P.cut, 2) + at(n(X - deep * 0.62), n(-Y + deep * 0.62), dot(P, u * 0.26));
+	const corner = [[-X + k, -Y], [-X + k + u * 2.4, -Y], [-X + k + u * 1.5, -Y + deep], [-X + k + deep * 0.41, -Y + deep], [-X + deep, -Y + k + deep * 0.41], [-X + deep, -Y + k + u * 1.5], [-X, -Y + k + u * 2.4], [-X, -Y + k]];
+	const plate = poly(corner, P.light) + hair(through([corner[6], corner[7], corner[0], corner[1]]), P.hi, 1.5) + hair(through([[-X + k + u * 0.9, -Y + deep * 0.55], [-X + k + deep * 0.23, -Y + deep * 0.55], [-X + deep * 0.55, -Y + k + deep * 0.23], [-X + deep * 0.55, -Y + k + u * 0.9]]), P.cut, 2);
+	return slab(P, w - 2 * (f + gap), h - 2 * (f + gap), u, true) + times(6, (i) => poly([outer[i], outer[(i + 1) % 6], inner[(i + 1) % 6], inner[i]], tones[i])) + turned((w > h * 2 ? [-w / 6, w / 6] : [0]).map(clamp).join("") + blade + plate);
+}
+// A band from radius b in to a between two angles in degrees, its ends slanting in by `lean`.
+const arcBand = (b, a, from, to, fill, lean = 0) => { const q = (d) => (d * TAU) / 360; return p(`M${polar(q(from), b)}A${b},${b} 0 0 1 ${polar(q(to), b)}L${polar(q(to - lean), a)}A${a},${a} 0 0 0 ${polar(q(from + lean), a)}Z`, fill); };
+const arc = (d, from, to, color, w = 1.5) => { const q = (v) => (v * TAU) / 360; return hair(`M${polar(q(from), d)}A${d},${d} 0 ${to - from > 180 ? 1 : 0} 1 ${polar(q(to), d)}`, color, w); };
+function disc(P, d, u) {
+	const m = d - u * 1.9, tick = (8 / m) * (360 / TAU);
+	return FALL + clipped(`disc-${n(d)}`, c(0, 0, d, "#000"), at(-d, -d, brushed(P, 2 * d, 2 * d)) + r(-d, -d, 2 * d, 2 * d, "url(#fall)")) + arc(d - 0.75, 150, 345, P.hi) + arc(d - 1, -15, 150, P.cut, 2)
+		+ ring(m, P.cut, 2) + ring(m - 1.5, P.light, 1, 'opacity="0.5"') + turned(arcBand(d - u * 0.7, d - u * 0.95, 205, 245, P.light)) + times(4, (i) => at(0, 0, poly([[m - 1, -u * 0.5], [m - 1, u * 0.5], [m - u * 0.8, 0]], P.light), i * 90))
+		+ times(Math.floor(48 / tick), (i) => at(0, 0, hair(`M${n(m + 4)},0h${n(u * (i % 5 ? 0.3 : 0.62))}`, P.light), n(276 + i * tick)) + (i < 6 ? at(0, 0, r(n(m + 4), 0, n(u * 0.62), n(u * 0.28), i < 3 ? P.light : P.base), n(96 + (i * u * 0.6 * 360) / TAU / m)) : ""));
+}
+function framedDisc(P, d, u) {
+	const f = u * 0.42, gap = u * 0.42, deep = f + gap + u * 0.5, wide = (u * 5 * 360) / TAU / d, small = (u * 2 * 360) / TAU / d;
+	return disc(P, d - f - gap, u) + bevel(P, d, d - f, 16, TAU / 32) + [45, 135, 225, 315].map((a) => arcBand(d, d - deep, a - wide, a + wide, a === 225 ? P.light : P.base, wide * 0.18) + arc(d - 0.75, a - wide, a + wide, P.hi) + arc(d - deep * 0.6, a - wide * 0.7, a + wide * 0.7, P.cut, 2)).join("")
+		+ [0, 90, 180, 270].map((a) => arcBand(d, d - deep, a - small, a + small, P.base, small * 0.3) + arc(d - 0.75, a - small, a + small, P.hi) + at(0, 0, at(n(d - deep * 0.5), 0, dot(P, u * 0.24)), a)).join("");
+}
+// The slab with a frame along its top and bottom, to run sideways to any length.
+function borderedTexture(P, u) {
+	const f = n(u * 0.42), top = 2 * f, deep = top + u * 0.5, m = top + u * 1.6;
+	const side = (tone, edge) => r(0, -128, 512, f, tone) + r(0, -128, 512, 1.5, edge) + r(0, n(-128 + m), 512, 2, P.cut) + [128, 384].map((x) => poly([[x - u * 2.4, -128], [x + u * 2.4, -128], [x + u * 1.7, -128 + deep], [x - u * 1.7, -128 + deep]], P.base) + r(x - u * 2.4, -128, u * 4.8, 1.5, P.hi) + r(x - u, n(-128 + deep * 0.55), u * 2, 2, P.cut)).join("");
+	return at(0, 128, `<svg x="0" y="${top - 128}" width="512" height="${256 - 2 * top}">${brushed(P, 512, 256)}</svg>` + r(0, top - 128, 512, 1.5, P.hi) + side(P.light, P.hi) + `<g transform="scale(1 -1)">${side(P.dark, P.base)}</g>`
+		+ times(64, (i) => r(i * 8 + 3, n(-128 + m - 4 - u * (i % 8 ? 0.3 : 0.62)), 1.5, n(u * (i % 8 ? 0.3 : 0.62)), P.light)));
+}
+const BOARDS = { small: [256, 10, [384, 128], 8], medium: [512, 16, [768, 256], 13], large: [768, 22, [960, 320], 17] }; // square and circle, 3:1 rectangle, and their detailing
+const boards = (kind, draw, drawRound) => Object.fromEntries(Object.entries(BOARDS).flatMap(([size, [s, u, [w, h], v]]) => [
+	[`${kind}-square-${size}`, [s, s, (P) => draw(P, s, s, u), true]],
+	[`${kind}-rectangle-${size}`, [w, h, (P) => draw(P, w, h, v), true]],
+	[`${kind}-circle-${size}`, [s, s, (P) => drawRound(P, s / 2, u), true]],
+]));
+
+// name: [width, height, drawing, true when 0,0 is the middle]
+const PARTS = {
+	...Object.fromEntries(Object.entries(GEARS).map(([name, teeth]) => { const s = Math.ceil(((teeth + 1.8) * MODULE + 4) / 4) * 4; return [name, [s, s, (P) => gear(P, teeth), true]]; })),
+	...Object.fromEntries(Object.entries(GEARS).map(([name, teeth]) => { const s = Math.ceil(((teeth + 1.8) * MODULE + 4) / 4) * 4; return [name.replace("gear", "gear-heavy"), [s, s, (P) => heavyGear(P, teeth), true]]; })),
+	"bolt-head": [256, 256, (P) => bevel(P, 120, 98, 6) + poly(hexagon(98), P.base) + poly(hexagon(98).slice(0, 4), P.dark) + face(P, 74) + ring(75, P.hi) + around(3, hair("M26,0L52,0", P.hi, 3) + hair("M26,4L52,4", P.cut, 3), 30) + ring(14, P.light, 1.5), true],
+	"bolt-side": [256, 448, (P) => at(128, 0, shank(P, 34, 96, 430) + poly([[-92, 84], [92, 84], [84, 98], [-84, 98]], P.dark) + r(-92, 84, 184, 2.5, P.hi) + poly([[-86, 24], [-68, 10], [68, 10], [86, 24], [86, 82], [-86, 82]], P.base) + poly([[-86, 24], [-68, 10], [-44, 24], [-44, 82], [-86, 82]], P.light) + poly([[44, 24], [68, 10], [86, 24], [86, 82], [44, 82]], P.deep) + hair("M-86,24L-68,11L68,11L86,24M-44,82L-44,24", P.hi) + hair("M-44,24Q0,12 44,24", P.light))],
+	"screw-phillips": [256, 256, (P) => bevel(P, 118, 100) + face(P, 100) + ring(101, P.hi, 1.5) + around(4, poly([[0, 0], [64, -9], [64, 0]], P.deep) + poly([[0, 0], [64, 0], [64, 9]], P.cut) + hair("M12,10L64,9L64,-9", P.hi, 1.5)) + poly([[-20, 0], [0, -20], [20, 0], [0, 20]], P.cut) + hair("M-20,0L0,-20L20,0L0,20ZM-20,0L20,0M0,-20L0,20", P.base, 1.5), true],
+	"screw-slotted": [256, 256, (P) => bevel(P, 118, 100) + face(P, 100) + ring(101, P.hi, 1.5) + at(0, 0, r(-99, -10, 198, 10, P.cut) + r(-99, 0, 198, 10, P.deep) + r(-98, 10, 196, 2, P.hi), -35), true],
+	"screw-side": [224, 448, (P) => at(112, 0, shank(P, 24, 74, 330, 440) + poly([[-92, 26], [92, 26], [26, 84], [-26, 84]], P.base) + poly([[-92, 26], [-40, 26], [-12, 84], [-26, 84]], P.light) + poly([[34, 26], [92, 26], [26, 84], [10, 84]], P.deep) + poly([[-92, 26], [-70, 12], [70, 12], [92, 26]], P.dark) + hair("M-92,26L-70,13L70,13L92,26Z", P.hi) + poly([[-10, 12], [10, 12], [6, 24], [-6, 24]], P.cut))],
+	"nut": [256, 256, (P) => `<mask id="nut" maskUnits="userSpaceOnUse" x="-128" y="-128" width="256" height="256"><rect x="-128" y="-128" width="256" height="256" fill="#fff"/><circle r="50" fill="#000"/></mask><g mask="url(#nut)">` + bevel(P, 120, 98, 6) + poly(hexagon(98), P.base) + poly(hexagon(98).slice(0, 4), P.dark) + ring(84, P.hi, 1.5) + ring(76, P.light, 1) + bevel(P, 66, 50, 8, Math.PI) + `</g>` + threadHole(P, 54), true],
+	"washer": [256, 256, (P) => bevel(P, 116, 106) + p(hole(107) + hole(54), P.base, HOLES) + p(`M${polar(-Math.PI / 4, 106)}A106,106 0 0 1 ${polar((3 * Math.PI) / 4, 106)}L${polar((3 * Math.PI) / 4, 54)}A54,54 0 0 0 ${polar(-Math.PI / 4, 54)}Z`, P.dark) + [98, 88, 78, 68].map((d) => ring(d, P.light, 1)).join("") + ring(55, P.hi), true],
+	"rivet": [256, 256, (P) => c(0, 0, 116, P.deep) + ring(115, P.hi, 1.5) + ticks(104, 48, 10, P.base) + bevel(P, 90, 56) + bevel(P, 56, 26, 8) + c(0, 0, 27, P.light) + ring(90, P.hi, 1.5), true],
+	"wing-nut": [320, 256, (P) => at(160, 128, both(poly([[26, 52], [58, 6], [74, -96], [128, -112], [150, -70], [96, 40], [28, 84]], P.base) + poly([[26, 52], [58, 6], [74, -96], [100, -104], [74, 22], [28, 70]], P.light) + hair("M26,52L58,6L74,-96L128,-112L150,-70", P.hi)) + cut([[0, -34], [40, -34], [62, 96], [0, 96]], P.base, P.dark) + poly([[-40, -34], [-20, -34], [-30, 96], [-62, 96]], P.light) + hair("M-62,96L-40,-34L40,-34", P.hi) + poly([[-40, -34], [-28, -42], [28, -42], [40, -34], [28, -26], [-28, -26]], P.light) + poly([[-22, -34], [0, -39], [22, -34], [0, -29]], P.cut) + r(-62, 90, 124, 2, P.hi))],
+	"rail-walkway": [512, 384, (P) => times(4, (i) => at(i * 128, 0, poly([[0, 318], [8, 318], [68, 362], [60, 362]], P.dark) + poly([[128, 318], [120, 318], [60, 362], [68, 362]], P.base) + hair("M120,318L60,362", P.hi, 1.5) + poly([[48, 366], [54, 354], [74, 354], [80, 366]], P.light) + at(64, 361, dot(P, 4))))
+		+ bar(P, 0, 296, 512, 22) + bar(P, 0, 362, 512, 12) + times(32, (i) => poly([[i * 16 + 3, 312], [i * 16 + 8, 302], [i * 16 + 11, 302], [i * 16 + 6, 312]], P.light))
+		+ [118, 206].map((y) => bar(P, 0, y, 512, 7)).join("") + r(0, 272, 512, 24, P.deep) + r(0, 272, 512, 2, P.hi) + times(16, (i) => r(i * 32 + 15, 280, 2, 8, P.base))
+		+ poly([[244, 30], [256, 30], [256, 296], [234, 296]], P.light) + poly([[256, 30], [268, 30], [278, 296], [256, 296]], P.dark) + hair("M244,40L234,296M256,40L256,296", P.hi, 1.5) + poly([[278, 296], [277, 250], [306, 296]], P.base) + poly([[234, 296], [235, 250], [206, 296]], P.light)
+		+ bar(P, 0, 18, 512, 16) + r(0, 38, 512, 3, P.base) + poly([[232, 12], [280, 12], [272, 46], [240, 46]], P.base) + poly([[256, 12], [280, 12], [272, 46], [256, 46]], P.dark) + hair("M240,46L232,12L280,12", P.hi) + [121.5, 209.5].map((y) => at(256, y, poly([[-20, 0], [0, -11], [20, 0], [0, 11]], P.deep) + hair("M-20,0L0,-11L20,0", P.hi, 1.5) + dot(P, 4))).join("") + at(256, 27, dot(P, 5))],
+	"rail-railroad": [512, 320, (P) => times(4, (i) => at(i * 128 + 64, 0, poly([[-26, 20], [-20, 10], [20, 10], [26, 20], [26, 300], [20, 310], [-20, 310], [-26, 300]], P.dark) + poly([[-26, 20], [-20, 10], [-12, 20], [-12, 300], [-20, 310], [-26, 300]], P.base) + hair("M-25,300L-25,20L-20,11L20,11", P.hi, 1.5) + r(8, 124, 2, 72, P.cut) + r(14, 136, 2, 48, P.cut)))
+		+ [82, 238].map((y) => times(4, (i) => at(i * 128 + 64, y, poly([[-36, -30], [-30, -36], [30, -36], [36, -30], [36, 30], [30, 36], [-30, 36], [-36, 30]], P.deep) + hair("M-36,30L-36,-30L-30,-36L30,-36", P.light, 1.5) + [[-26, -27], [26, 27], [26, -27], [-26, 27]].map(([a, b]) => at(a, b, dot(P, 5))).join("")))
+			+ r(0, y - 18, 512, 36, P.dark) + r(0, y - 18, 512, 2, P.hi) + r(0, y + 16, 512, 2, P.cut) + r(0, y - 9, 512, 18, P.light) + r(0, y + 2, 512, 7, P.base) + r(0, y - 9, 512, 2, P.hi) + r(0, y + 9, 512, 3, P.cut)
+			+ at(256, y, poly([[-26, -22], [26, -22], [22, -12], [-22, -12]], P.base) + poly([[-22, 12], [22, 12], [26, 22], [-26, 22]], P.base) + hair("M-26,-22L26,-22M-22,12L22,12", P.hi, 1.5) + r(-1, -9, 2, 18, P.cut) + [-14, 14].map((x) => at(x, -17, dot(P, 3)) + at(x, 17, dot(P, 3))).join(""))).join("")],
+	"rail-minecart": [512, 256, (P) => plank(P, 62, 62, -114, 106, -3) + plank(P, 190, 48, -102, 114, 4) + plank(P, 316, 70, -116, 104, 1) + plank(P, 446, 54, -104, 112, -5)
+		+ [76, 180].map((y) => [62, 190, 316, 446].map((x) => poly([[x - 16, y - 18], [x + 12, y - 18], [x + 16, y + 18], [x - 12, y + 18]], P.deep) + hair(`M${x - 12},${y + 18}L${x - 16},${y - 18}L${x + 12},${y - 18}`, P.light, 1.5)).join("") + bar(P, 0, y - 8, 512, 16) + r(0, y + 8, 512, 2, P.cut)
+			+ [62, 190, 316, 446].map((x) => at(x, y, poly([[-9, -14], [0, -18], [9, -14], [5, 0], [-5, 0]], P.light) + poly([[0, -18], [9, -14], [5, 0], [0, 0]], P.dark))).join("")).join("")],
+	"claw-2": [424, 704, (P) => at(212, 320, claw(base2(P), digit2(P), CLAW.two))],
+	"claw-2-base": [288, 636, base2, true],
+	"claw-2-digit-right": [256, 564, digit2, true],
+	"claw-2-digit-left": [256, 564, (P) => mirror(digit2(P)), true],
+	"claw-3": [448, 704, (P) => at(224, 320, claw(base3(P), digit3(P), CLAW.three) + at(...CLAW.middle, digitMiddle(P)))],
+	"claw-3-base": [264, 636, base3, true],
+	"claw-3-digit-right": [300, 568, digit3, true],
+	"claw-3-digit-left": [300, 568, (P) => mirror(digit3(P)), true],
+	"claw-3-digit-middle": [56, 532, digitMiddle, true],
+	"pulley": [768, 1024, (P) => at(384, 256, mount(P) + at(-PULLEY.cable, 0, cable(P, 10)) + at(PULLEY.cable, 0, cable(P, 24)) + wheel(P)) + at(384 - PULLEY.cable - 224, 390, car(P)) + at(384 + PULLEY.cable - 66, 620, weight(P))],
+	"pulley-mount": [400, 500, mount, true],
+	"pulley-wheel": [384, 384, wheel, true],
+	"pulley-cable": [48, 128, (P) => at(24, 0, cable(P, 8))],
+	"pulley-car": [448, 640, car],
+	"pulley-counterweight": [132, 312, weight],
+	"chain-thin": [32, LENGTH, (P) => at(16, 0, chain(P, 8))],
+	"chain-thick": [64, LENGTH, (P) => at(32, 0, chain(P, 16))],
+	"chain-very-thick": [120, LENGTH, (P) => at(60, 0, chain(P, 32))],
+	"rope-thin": [24, LENGTH, (P) => at(12, 0, rope(P, 8))],
+	"rope-thick": [48, LENGTH, (P) => at(24, 0, rope(P, 16))],
+	"rope-very-thick": [88, LENGTH, (P) => at(44, 0, rope(P, 32))],
+	"steel-cable-thin": [16, LENGTH, (P) => at(8, 0, steelCable(P, 5, 8))],
+	"steel-cable-thick": [32, LENGTH, (P) => at(16, 0, steelCable(P, 12, 16))],
+	"steel-cable-very-thick": [64, LENGTH, (P) => at(32, 0, steelCable(P, 26, 32))],
+	"belt-thin": [32, LENGTH, (P) => at(16, 0, belt(P, 14, 16))],
+	"belt-thick": [60, LENGTH, (P) => at(30, 0, belt(P, 28, 32))],
+	"belt-very-thick": [116, LENGTH, (P) => at(58, 0, belt(P, 56, 48))],
+	"rack-thin": [RACK.width, 76, (P) => rack(P, 22)],
+	"rack-thick": [RACK.width, 100, (P) => rack(P, 46)],
+	"rack-very-thick": [RACK.width, 144, (P) => rack(P, 90)],
+	"billboard-texture": [512, 512, (P) => brushed(P, 512, 512)],
+	...boards("billboard", slab, disc),
+	"billboard-border-texture": [512, 256, (P) => borderedTexture(P, 16)],
+	...boards("billboard-border", framedSlab, framedDisc),
+};
+
+// The spritesheet: a column per finish, tallest pieces first, with a gap so that neighbours never bleed in.
+const COLUMN = 2048, GAP = 4, tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ui-parts-")), sheet = path.join(OUT, "spritesheet.png"), page = path.join(tmp, "sheet.html");
+let html = "<style>*{margin:0}svg{position:absolute}</style>", H = 0, x = 0, y = 0;
+const crops = [], rects = Object.fromEntries(Object.keys(FINISHES).map((finish) => [finish, {}]));
+for (const [name, [w, h, draw, middle]] of Object.entries(PARTS).sort((a, b) => b[1][1] - a[1][1])) {
+	if (w > 1024 || h > 1024) throw new Error(`${name} is ${w} x ${h}: Roblox shrinks images over 1024`);
+	if (x + w > COLUMN) [x, y] = [0, H + GAP];
+	Object.entries(FINISHES).forEach(([finish, P], i) => {
+		html += `<svg style="left:${i * COLUMN + x}px;top:${y}px" width="${w}" height="${h}" viewBox="${middle ? `${-w / 2} ${-h / 2}` : "0 0"} ${w} ${h}">${draw(P)}</svg>`;
+		crops.push({ file: path.join(OUT, finish, name + ".png"), at: `${w}:${h}:${i * COLUMN + x}:${y}` });
+		rects[finish][name] = { x: i * COLUMN + x, y, w, h };
+	});
+	x += w + GAP;
+	H = Math.max(H, y + h);
+}
+// shortcut: one sheet for everything, past Roblox's 4096 px; split it if the game is to load a sheet, not the separate PNGs.
+if (H > 16384) throw new Error(`the spritesheet is ${H} px tall: Chrome's screenshots stop at 16384`);
+fs.writeFileSync(page, html);
+fs.writeFileSync(path.join(OUT, "spritesheet.json"), JSON.stringify(rects, null, "\t"));
+execFileSync(BROWSER, ["--headless", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--default-background-color=00000000",
+	`--user-data-dir=${path.join(tmp, "profile")}`, `--window-size=${COLUMN * 2},${H}`, `--screenshot=${sheet}`, pathToFileURL(page).href], { stdio: "ignore" });
+for (const finish of Object.keys(FINISHES)) fs.mkdirSync(path.join(OUT, finish), { recursive: true });
+execFileSync("ffmpeg", ["-v", "error", "-y", "-i", sheet, "-filter_complex",
+	`[0]split=${crops.length}${crops.map((_, i) => `[s${i}]`).join("")};` + crops.map((k, i) => `[s${i}]crop=${k.at}[o${i}]`).join(";"),
+	...crops.flatMap((k, i) => ["-map", `[o${i}]`, "-frames:v", "1", "-update", "1", k.file])]);
+
+// The preview: the PNGs themselves, moved the way the game would move them. S is its scale.
+const S = 0.42, px = (v) => `${n(v * S)}px`;
+const preview = (finish) => {
+	const src = (name) => `data:image/png;base64,${fs.readFileSync(path.join(OUT, finish, name + ".png")).toString("base64")}`;
+	const img = (name, x, y, style = "") => { const [w, h] = PARTS[name]; return `<img alt="" src="${src(name)}" style="left:${px(x - w / 2)};top:${px(y - h / 2)};width:${px(w)};${style}">`; };
+	const box = (title, w, h, body) => `<figure><div class="box" style="width:${px(w)};height:${px(h)}">${body}</div><figcaption>${title}</figcaption></figure>`;
+	const spin = (teeth, way, start = 0) => `--from:${start}deg;--to:${start + way * 360}deg;animation:spin ${teeth * 0.5}s linear infinite`;
+	const far = (a, b) => ((GEARS[a] + GEARS[b]) * MODULE) / 2;
+	const L = [520, 520], M = [520 + far("gear-large", "gear-medium"), 520], lean = 75, T = xy((lean / 360) * TAU, far("gear-medium", "gear-small")).map((v, i) => v + M[i]);
+	// The small gear starts turned so that its gap meets the medium one's tooth.
+	const mesh = lean + 180 - (360 / 16) * (0.5 - (lean - 180 / 26) / (360 / 26));
+	const gears = (kind) => img(kind + "-large", ...L, spin(40, 1)) + img(kind + "-medium", ...M, spin(26, -1, 180 / 26)) + img(kind + "-small", ...T, spin(16, 1, mesh));
+	const swing = (name, [x, y], open, side) => img(name, 400 + side * x, 330 + y, `--from:0deg;--to:${-side * open}deg;animation:spin 1.6s ease-in-out infinite alternate`);
+	const claws = box("claw-2 (opens at the knuckles)", 800, 740, swing("claw-2-digit-left", CLAW.two, 34, -1) + swing("claw-2-digit-right", CLAW.two, 34, 1) + img("claw-2-base", 400, 330))
+		+ box("claw-3", 800, 740, swing("claw-3-digit-left", CLAW.three, 34, -1) + swing("claw-3-digit-right", CLAW.three, 34, 1) + img("claw-3-base", 400, 330) + img("claw-3-digit-middle", 400, 330 + CLAW.middle[1], "animation:reach 1.6s ease-in-out infinite alternate"));
+	const cableX = (side) => 384 + side * PULLEY.cable, travel = 150;
+	const hang = (name, side, y, move) => { const [w, h] = PARTS[name]; return `<div class="hang" style="--move:${px(move)}"><i style="left:${px(cableX(side) - 24)};width:${px(48)};top:${px(y - 1024)};height:${px(1024 + 20)};background:url(${src("pulley-cable")}) 0 100%/100% auto"></i><img alt="" src="${src(name)}" style="left:${px(cableX(side) - w / 2)};top:${px(y)};width:${px(w)}"></div>`; };
+	const lift = box("pulley (wheel turns as the car rises)", 768, 1240, img("pulley-mount", 384, 260) + `<div class="shaft" style="top:${px(260)};height:${px(980)}">${hang("pulley-car", -1, 330, -travel)}${hang("pulley-counterweight", 1, 300, travel)}</div>`
+		+ img("pulley-wheel", 384, 260, `--from:0deg;--to:${n((travel / PULLEY.cable) * 57.296)}deg;animation:spin 3s ease-in-out infinite alternate`));
+	const rails = ["rail-walkway", "rail-railroad", "rail-minecart"].map((name) => { const [w, h] = PARTS[name]; return box(name, 1700, h, `<i class="slide" style="inset:0;--move:${px(-w)};background:url(${src(name)}) 0 0/${px(w)} auto"></i>`); }).join("");
+	const small = Object.keys(PARTS).filter((k) => /^(bolt|screw|nut|washer|rivet|wing)/.test(k)).map((name) => { const [w, h] = PARTS[name]; return box(name, w, 448, img(name, w / 2, 224, /head|phillips|slotted|^nut/.test(name) ? "--from:0deg;--to:180deg;animation:spin 2.4s ease-in-out infinite alternate" : "")); }).join("");
+	const roll = (GEARS["gear-small"] * MODULE) / 2, above = 220 + roll - RACK.pitch;
+	const racks = ["rack-thin", "rack-thick", "rack-very-thick"].map((name, i) => { const [w, h] = PARTS[name], top = i ? 0 : above; return box(name + (i ? "" : " (the gear rolls along it)"), 1700, h + top, `<i class="slide" style="left:0;right:0;bottom:0;height:${px(h)};--move:${px(-w)};animation-duration:${(8 * RACK.teeth) / GEARS["gear-small"]}s;background:url(${src(name)}) 0 0/${px(w)} auto"></i>` + (i ? "" : img("gear-small", (w / RACK.teeth) * 8, 220, spin(16, 1)))); }).join("");
+	const lines = Object.keys(PARTS).filter((k) => /^(chain|rope|steel|belt)/.test(k)).map((name) => { const [w] = PARTS[name]; return box(name, 380, 760, `<i class="slide down" style="top:0;bottom:0;left:0;width:${w}px;background:url(${src(name)})"></i>`); }).join("");
+	const signs = ["billboard", "billboard-border"].map((kind) => box(kind + "-texture (repeated)", 1700, kind === "billboard" ? 512 : 256, `<i style="inset:0;background:url(${src(kind + "-texture")}) 0 0/${px(512)} auto"></i>`)
+		+ ["square", "rectangle", "circle"].map((shape) => `<div class="row">${Object.keys(BOARDS).map((size) => { const name = `${kind}-${shape}-${size}`, [w, h] = PARTS[name]; return box(name, w, h, img(name, w / 2, h / 2)); }).join("")}</div>`).join("")).join("");
+	return `<section class="${finish}"><h2>${finish}</h2>${box("gear-large, gear-medium, gear-small (one tooth size, so they mesh)", 1730, 1240, gears("gear"))}${box("gear-heavy-large, gear-heavy-medium, gear-heavy-small (they mesh with the others too)", 1730, 1240, gears("gear-heavy"))}<div class="row">${small}</div>${rails}${racks}<div class="row">${claws}</div>${lift}<h3>Chains, ropes, cables and belts, full size</h3><div class="row">${lines}</div><h3>Billboards</h3>${signs}</section>`;
+};
+fs.writeFileSync(path.join(OUT, "preview.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Telhi UI parts</title><style>
+body{margin:0;padding:24px;background:#15181b;color:#dde2e6;font:14px system-ui,sans-serif}.grey,body:has(#swap:checked) .black{background:#1f2428;color:#dde2e6}.black,body:has(#swap:checked) .grey{background:#cfd5d9;color:#15181b}
+main{display:flex;flex-wrap:wrap;gap:40px}section{width:${px(1730)};max-width:calc(100% - 48px);padding:8px 24px}h2{margin:16px 0;font-size:20px;text-transform:capitalize}.row{display:flex;flex-wrap:wrap;gap:12px}
+figure{margin:0 0 24px}figcaption{margin-top:6px}.box{position:relative;overflow:hidden;max-width:100%}.box img,.box i{position:absolute}label{margin-right:16px}
+.shaft{position:absolute;left:0;right:0;overflow:hidden}.hang{position:absolute;inset:0;animation:move 3s ease-in-out infinite alternate}.box .slide{animation:slide 4s linear infinite}.box .down{animation-name:down}
+@keyframes spin{from{rotate:var(--from)}to{rotate:var(--to)}}@keyframes reach{to{scale:1 .72}}@keyframes move{to{translate:0 var(--move)}}@keyframes down{to{background-position-y:${LENGTH}px}}@keyframes slide{to{background-position-x:var(--move)}}
+@media(prefers-reduced-motion){*{animation-play-state:paused!important}}
+</style><h1>UI parts</h1><label><input type="checkbox" id="swap"> swap the backgrounds</label>
+<main>${Object.keys(FINISHES).map(preview).join("")}</main></html>`);
+console.log(`${crops.length} images, preview.html and a spritesheet ${COLUMN * 2} x ${H} in ${OUT}`);
