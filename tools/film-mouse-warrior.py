@@ -1,5 +1,5 @@
 # Walks and swings the cut mouse warrior, to check his joints: assets/models/mouse-warrior/walk.mp4, swing.mp4, sheet.png, parts.png, and each move keyed in "Mouse Warrior <move>.blend".
-# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b "assets/models/mouse-warrior/Mouse Warrior.blend" --python-exit-code 1 -P tools/film-mouse-warrior.py -- <folder for the stills> sheet|walk|swing|close
+# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b "assets/models/mouse-warrior/Mouse Warrior.blend" --python-exit-code 1 -P tools/film-mouse-warrior.py -- <folder for the stills> sheet|walk|swing|mouth|close
 # The legs step as in Walk.gaits.bruiser. The arms, the swing and the cape are posed here: the game holds weapons its own way (Gear.luau).
 import bpy, math, os, sys
 import numpy as np
@@ -40,7 +40,11 @@ G = walkrig.gait("bruiser")["walk"]
 def walk(t):  # t: 0 to 1, two steps
 	way, p = {}, t * math.tau
 	body = turn(Y, G["roll"] * math.sin(p)) @ turn(Z, G["twist"] * math.cos(p))
-	way |= {"Hips": turn(Y, G["roll"] * math.sin(p)), "Chest": body, "Head": turn(Y, -0.03 * math.sin(p)), "Tail": turn(Z, 0.15 * math.sin(p + 1)), "Cloak": body @ turn(X, 0.05 + 0.03 * math.cos(2 * p))}
+	way |= {"Hips": turn(Y, G["roll"] * math.sin(p)), "Chest": body, "Head": turn(Y, -0.03 * math.sin(p)), "Cloak": body @ turn(X, 0.05 + 0.03 * math.cos(2 * p))}
+	tail = Quaternion()
+	for i in range(1, 8):  # a wave down it
+		tail = tail @ turn(Z, 0.10 * math.sin(p + 1 - i * 0.6))
+		way[f"Tail{i}"] = tail
 	for s, off in (("Right", 0.5), ("Left", 0)):
 		thigh, knee, foot = (walkrig.at(G["leg"], k, t + off) for k in (1, 2, 3))
 		thigh, knee = (thigh - math.radians(15)) * 0.75, knee * 0.55
@@ -87,6 +91,11 @@ def swing(t):
 	body = turn(Z, yaw) @ turn(X, lean)
 	pose({"Hips": turn(Z, yaw * 0.25), "Chest": body, "Head": turn(X, lean * 0.4), "RightThigh": turn(X, -0.12 * lean / 0.2), "RightShin": turn(X, 0), "RightFoot": Quaternion(), "LeftThigh": turn(X, 0), "LeftShin": Quaternion(), "LeftFoot": Quaternion(),
 		"RightUpperArm": arm, "RightForearm": fore, "RightHand": hand})
+
+
+def talk(t):  # shut, wide open, shut
+	drop = 0.42 * math.sin(math.pi * min(1, max(0, (t - 0.15) / 0.7))) ** 0.8
+	pose({"LowerJaw": turn(X, drop)})
 
 
 scene.render.engine = "BLENDER_WORKBENCH"
@@ -139,6 +148,10 @@ if WHAT == "sheet":
 		if "Finger" in n or "Thumb" in n:
 			s = n.split("Finger")[0].split("Thumb")[0]
 			far[n] = far[s + "Hand"] + (Vector(obs[n]["mid"]) - Vector(obs[s + "Hand"]["mid"])) * 1.6
+	for n, v in (("UpperJaw", (0, -50, -2)), ("Nose", (0, -66, 0)), ("Teeth", (0, -58, -12)), ("Mouth", (0, -36, -18)), ("LowerJaw", (0, -58, -30)), ("Tongue", (0, -58, -21))):
+		far[n] = far["Head"] + Vector(v)
+	for i in range(1, 8):
+		far[f"Tail{i}"] = Vector((20 + i * 5, 25, -12 + i * 3))
 	far["Cloak"], far["Axe"], far["Shield"] = Vector((0, 60, 45)), Vector((25, 20, 88)), Vector((45, -40, -15))
 	for s in ("Right", "Left"):
 		far[s + "Pupil"], far[s + "Brow"] = far["Head"] + Vector((0, -45, -4)), far["Head"] + Vector((0, -35, 12))
@@ -149,12 +162,19 @@ if WHAT == "sheet":
 		o.location = REST[n] + far[n]
 	bpy.context.view_layer.update()
 	keep([[shot(a, 310, (0, 0, 92), 1100) for a in (-math.pi / 5, math.pi * 0.8)]], "parts.png")
-elif WHAT == "close":  # the seams, for checking
-	pose({})
-	keep([[shot(a, w, m, 640) for a, w, m in row] for row in (((0, 60, (-14, 0, 75)), (-0.35, 45, (-55, 0, 55)), (-1.9, 45, (-55, 0, 55))), ((-1.0, 45, (12, -15, 37)), (-0.4, 65, (-10, 0, 14)), (2.6, 75, (10, 0, 35))))], sys.argv[-2] + "/close.png")
+elif WHAT == "close":  # his face, shut and open, and his tail, for checking
+	rows = []
+	for t in (0, 0.5):
+		talk(t)
+		rows.append([shot(a, 34, (-14, -10, 71), 640) for a in (0, -0.7, 0.75)])
+	rows.append([])
+	for t in (None, 0.2, 0.7):  # and his tail, still and in the walk
+		pose({}) if t is None else walk(t)
+		rows[-1].append(shot(2.7, 62, (40, 10, 56), 640))
+	keep(rows, sys.argv[-2] + "/close.png")
 else:
-	move, frames = {"walk": (walk, 24), "swing": (swing, 36)}[WHAT]
-	views = {"walk": (-math.pi / 2, math.pi / 7), "swing": (-math.pi / 2.6, math.pi / 7)}[WHAT]
+	move, frames = {"walk": (walk, 24), "swing": (swing, 36), "mouth": (talk, 24)}[WHAT]
+	views = {"walk": (-math.pi / 2, math.pi / 7), "swing": (-math.pi / 2.6, math.pi / 7), "mouth": (0, -0.7)}[WHAT]
 	folder = os.path.join(bpy.app.tempdir, WHAT)
 	os.makedirs(folder, exist_ok=True)
 	stills = []
@@ -164,7 +184,7 @@ else:
 		for o in obs.values():
 			o.keyframe_insert("rotation_quaternion", frame=f + 1)
 		obs["Hips"].keyframe_insert("location", frame=f + 1)
-		pair = np.concatenate([shot(a, 320, (-10, -12, 90), 540) for a in views], 1)
+		pair = np.concatenate([shot(a, *((75, (-14, 0, 80)) if WHAT == "mouth" else (320, (-10, -12, 90))), 540) for a in views], 1)
 		img = bpy.data.images.new("f", 1080, 540)
 		img.pixels = pair.ravel()
 		img.filepath_raw, img.file_format = os.path.join(folder, f"{f:03}.png"), "PNG"

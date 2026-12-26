@@ -1,4 +1,4 @@
-# Cuts Rafa's one-piece mouse warrior (an .stl) into closed, jointed parts in the Bumblebee's triangle budget, then walks and swings him.
+# Cuts Rafa's one-piece mouse warrior (an .stl) into closed, jointed parts, his mouth and tail made anew, in the Bumblebee's triangle budget, then walks and swings him.
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python-exit-code 1 -P tools/cut-mouse-warrior.py -- "<mouse warrior 3d model.stl>"
 # Writes assets/models/mouse-warrior/: Mouse Warrior.blend and .glb (parts hung from each other, each one's origin at its joint), meshes/<Part>.obj, the pictures and films.
 # The .stl is shapes merged together, so sharp creases run where they met: every part grows from a few points on it (SEED) and stops at the creases.
@@ -9,7 +9,7 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import walkrig
+import bugparts, walkrig
 
 OUT = os.path.join(walkrig.MODELS, "mouse-warrior")
 TARGET = 15968  # the Bumblebee's triangles in the game (docs/big-bugs-plan.md)
@@ -20,10 +20,11 @@ r = math.radians
 # The views the points were picked in: turn, tilt, middle, width, on a 900 px square
 VIEWS = {"F": (0, 0, (0, 0, 67), 150), "L": (r(-90), 0, (0, 0, 67), 150), "R": (r(90), 0, (0, 0, 67), 150), "B": (r(180), 0, (0, 0, 67), 150), "D": (0, r(-89), (0, 0, 67), 150),
 	"H": (r(-20), r(10), (-55, 0, 55), 45), "H2": (r(-110), r(10), (-55, 0, 55), 45), "FA": (0, 0, (-18, 0, 72), 55), "AB": (r(150), r(5), (25, 10, 40), 70), "LE": (r(-25), r(-15), (-10, 0, 15), 70),
-	"SB": (r(200), r(-10), (25, 0, 35), 80), "C1": (r(-60), r(-30), (22, -15, 37), 50), "C2": (r(-150), r(-35), (22, -15, 37), 60), "C5": (r(-60), r(30), (22, -15, 37), 40),
+	"SB": (r(200), r(-10), (25, 0, 35), 80), "C1": (r(-60), r(-30), (22, -15, 37), 50), "C2": (r(-150), r(-35), (22, -15, 37), 60), "C5": (r(-60), r(30), (22, -15, 37), 40), "M": (0, 0, (-14.5, -28, 65), 24),
 	"W": (r(-30), r(5), (-12, 0, 55), 150), "W2": (r(150), r(5), (-12, 0, 55), 150)}
 SEED = {
-	"Head": "FA 530 150 FA 515 400 FA 430 480 FA 510 690 FA 510 565 FA 500 520 FA 280 540 FA 830 540 B 530 350 L 400 350 FA 290 205 FA 750 215 FA 570 450 FA 530 330 FA 320 560 FA 365 600",
+	"Head": "FA 530 150 FA 280 540 FA 830 540 B 530 350 L 400 350 FA 290 205 FA 750 215 FA 530 330 FA 320 560",
+	"Nose": "M 480 60 M 470 120", "UpperJaw": "M 360 200 M 560 200 M 200 120 M 690 130", "Gape": "M 440 340 M 420 480 M 345 400 M 555 360 M 200 400 M 700 400 M 450 680 M 330 480 M 440 580",
 	"RightEar": "F 240 260 B 650 260 FA 260 110 F 338 250 FA 430 50", "LeftEar": "F 500 260 B 400 260 FA 770 100 FA 610 50",
 	"RightBrow": "FA 440 200 FA 480 225", "LeftBrow": "FA 640 200 FA 585 215",
 	"RightEye": "FA 290 330 FA 300 400", "LeftEye": "FA 700 400 FA 760 330", "RightPupil": "FA 393 285 FA 393 345", "LeftPupil": "FA 665 285 FA 665 350",
@@ -40,17 +41,21 @@ SEED = {
 	"RightShin": "LE 310 440 LE 370 480", "LeftShin": "LE 690 470 LE 690 510 C2 570 590", "RightFoot": "LE 330 590 F 300 830", "LeftFoot": "LE 750 580 LE 750 620",
 	"Cloak": "FA 300 600 FA 450 720 FA 650 700 FA 250 700 FA 700 740 B 540 490 B 540 445 B 420 415 B 660 410 F 205 400 F 200 430 B 420 600 B 650 600 B 560 590 F 170 720 D 300 590 H2 365 180 H2 440 200 AB 520 110 AB 540 160 H2 330 300 H2 250 330",
 }
-PARENT = {"Hips": None, "Chest": "Hips", "Cloak": "Chest", "Head": "Chest", "Tail": "Hips", "Axe": "RightHand", "Shield": "LeftForearm"}
+PARENT = {"Hips": None, "Chest": "Hips", "Cloak": "Chest", "Head": "Chest", "Nose": "UpperJaw", "UpperJaw": "Head", "Teeth": "UpperJaw", "Mouth": "Head", "LowerJaw": "Head", "Tongue": "LowerJaw", "Tail1": "Hips", "Axe": "RightHand", "Shield": "LeftForearm"}
+PARENT |= {f"Tail{i}": f"Tail{i - 1}" for i in range(2, 8)}
 for s in ("Right", "Left"):
 	PARENT |= {s + a: b if b in ("Head", "Chest", "Hips") else s + b for a, b in (("Ear", "Head"), ("Brow", "Head"), ("Eye", "Head"), ("Pupil", "Eye"), ("UpperArm", "Chest"), ("Forearm", "UpperArm"), ("Hand", "Forearm"),
 		("Thigh", "Hips"), ("Shin", "Thigh"), ("Foot", "Shin"))}
 	PARENT |= {n: s + "Hand" for n in SEED if n.startswith((s + "Finger", s + "Thumb"))}
 # How far a cut end bulges out into its neighbor, in radii of the cut, so a joint shows no gap as it bends; below 0: hollow. Else flat.
 BULGE = {("Head", "Cloak"): 0.6, ("Forearm", "UpperArm"): 0.7, ("Hand", "Forearm"): 0.6, ("Thigh", "Hips"): 0.8, ("Thigh", "Shin"): 0.45,
-	("Shin", "Thigh"): 0.4, ("Shin", "Foot"): 0.6, ("Foot", "Shin"): 0.6, ("Ear", "Head"): 0.2, ("Head", "Eye"): -0.6, ("Chest", "Hips"): 0.3, ("Finger", "Hand"): 0.4, ("Thumb", "Hand"): 0.4}
+	("Shin", "Thigh"): 0.4, ("Shin", "Foot"): 0.6, ("Foot", "Shin"): 0.6, ("Ear", "Head"): 0.2, ("Head", "Eye"): -0.6, ("Head", "UpperJaw"): 0.45, ("Head", "Gape"): 0.45, ("UpperJaw", "Gape"): -0.3, ("Chest", "Hips"): 0.3, ("Finger", "Hand"): 0.4, ("Thumb", "Hand"): 0.4}
 FUR, ARMOR, LEATHER, CLOTH, SKIN = (0.86, 0.68, 0.16), (0.36, 0.36, 0.39), (0.32, 0.16, 0.10), (0.25, 0.11, 0.08), (0.90, 0.52, 0.36)  # after docs/img/rodents/mouse-axeman.png
-COLOR = {"Head": FUR, "Ear": SKIN, "Brow": (0.1, 0.08, 0.07), "Eye": (0.95, 0.94, 0.9), "Pupil": (0.13, 0.06, 0.04), "UpperArm": FUR, "Forearm": LEATHER, "Hand": SKIN, "Thumb": SKIN, "Finger": SKIN, "Axe": (0.55, 0.57, 0.6),
+COLOR = {"Head": FUR, "UpperJaw": FUR, "LowerJaw": FUR, "Nose": (0.1, 0.08, 0.07), "Teeth": (0.95, 0.91, 0.78), "Mouth": (0.22, 0.04, 0.05), "Tongue": (0.80, 0.33, 0.33), "Ear": SKIN, "Brow": (0.1, 0.08, 0.07), "Eye": (0.95, 0.94, 0.9), "Pupil": (0.13, 0.06, 0.04), "UpperArm": FUR, "Forearm": LEATHER, "Hand": SKIN, "Thumb": SKIN, "Finger": SKIN, "Axe": (0.55, 0.57, 0.6),
 	"Shield": (0.88, 0.42, 0.12), "Tail": SKIN, "Chest": ARMOR, "Hips": ARMOR, "Thigh": FUR, "Shin": LEATHER, "Foot": LEATHER, "Cloak": CLOTH}
+MID = -14.4  # the middle of his face
+HINGE = Vector((MID, -11, 69.4))  # his jaw's, under the cheeks
+smile = lambda y: np.interp(y, (-31, -21.8), (72.0, 69.6))  # the height of his lips along the side of the muzzle, from the sculpt's mouth corners back to the cheek
 kind = lambda n: n.removeprefix("Right").removeprefix("Left").rstrip("0123456789")
 
 
@@ -97,6 +102,13 @@ def share_out(V, F, E):  # each triangle's part: the one with the easiest way to
 				near[j], part[j] = d + c, part[i]
 				heapq.heappush(queue, (d + c, j))
 	names = list(SEED)
+	head, upper, gape = (names.index(n) for n in ("Head", "UpperJaw", "Gape"))
+	x, y, z = abs(C[:, 0] - MID), C[:, 1], C[:, 2]
+	for k in (upper, gape):  # the muzzle has no crease along its sides: its back is a flat cut at the cheeks, its lips the smile
+		part[(part == k) & ((y > -21.8) | (z > 78.6))] = head
+	muzzle = (part == head) & (y < -21.8) & (x < 11.8) & (z < 78.6)
+	part[muzzle] = np.where(z[muzzle] > smile(y[muzzle]), upper, gape)
+	part[(part == upper) & (x > 5.9) & (z < smile(y))] = gape
 	for s in ("Right", "Left"):
 		shin, foot = names.index(s + "Shin"), names.index(s + "Foot")
 		boot = (part == shin) | (part == foot)
@@ -181,11 +193,14 @@ def piece(name, V, F, part, names):  # one part's own closed mesh, and where it 
 	return verts, faces, {n: max(c)[1:] if len(c) == 1 else max(c, key=lambda x: x[0])[1:] for n, c in cuts.items()}
 
 
-def tube(path, radii, around=16):  # a closed rod along the points
+def tube(path, radii, around=16, ways=None):  # a closed rod along the points. ways: how each ring faces, else as the points run
 	verts, faces = [], []
 	for i, (p, w) in enumerate(zip(path, radii)):
 		d = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
 		q = d.to_track_quat("Z", "Y")
+		if ways:  # no twist from ring to ring
+			x = (Vector((0, 1, 0)) - ways[i] * ways[i].y).normalized()
+			q = Matrix((x, ways[i].cross(x), ways[i])).transposed().to_quaternion()
 		verts += [p + q @ Vector((math.cos(j * math.tau / around) * w, math.sin(j * math.tau / around) * w, 0)) for j in range(around)]
 	for i in range(len(path) - 1):
 		for j in range(around):
@@ -224,7 +239,7 @@ for n in names:
 	v, f, cut[n] = piece(n, V, F, part, names)
 	mesh[n] = [list(v), f]
 def at(a, b):  # the middle of the line two parts meet along
-	i, j = names.index(a), names.index(b)
+	i, j = list(SEED).index(a), list(SEED).index(b)
 	line = [(V[u] + V[v]) / 2 for f, g, u, v, _ in E if {part[f], part[g]} == {i, j}]
 	if line:
 		return Vector(np.mean(line, axis=0))
@@ -248,14 +263,81 @@ new = {i: k for k, i in enumerate(far)}
 mesh["Axe"] = [[v[i] for i in far], [[new[i] for i in t] for t in f if all(i in new for i in t)]]
 butt = grip[0] + way * ((-74 - grip[0].x) / way.x)
 add(mesh["Axe"], tube([butt, butt + way * 0.6, grip[1]], [wide * 0.8, wide * 0.96, wide * 0.96]))
+
+# his mouth: made shut, and the jaw drops from there. The sculpt's was open, all in one with the muzzle; its lip pads, nose and muzzle above the lips stay
+def solid(name, low, high, f, step=0.3, smooth=2):
+	bugparts.mold(name, low, high, step, f, 4000, smooth)
+	v, t, mid, _ = bugparts.molds[name]
+	mesh[name] = [[p + mid for p in v], [[a[0], a[i], a[i + 1]] for a in t for i in range(1, len(a) - 1)]]
+
+
+def egg_of(p, step, rows):  # squarish rounds, each row its height, half width and depth, about the muzzle's axis
+	x, y, z = p[0] - MID, p[1] + 20, p[2]
+	rows = np.array(rows)
+	low, top = rows[0, 0], rows[-1, 0]
+	wide, deep = (bugparts.line(rows[:, (0, k)], np.clip(z, low, top)) for k in (1, 2))
+	d = (((abs(x) / wide) ** 2.3 + (abs(y) / deep) ** 2.3) ** (1 / 2.3) - 1) * np.minimum(wide, deep)
+	return bugparts.true(np.maximum(d, np.maximum(low - z, z - top)), step)
+
+
+def jaw(p, step):  # as wide as the muzzle's sides where they meet, then in to a chin
+	z = p[2]
+	d = egg_of(p, step, ((57.4, 1.5, 1.5), (58.2, 4.6, 4.2), (59.8, 7.0, 6.4), (62, 8.8, 8.1), (64.5, 9.9, 9.5), (67, 10.4, 10.4), (69.5, 10.4, 10.9), (74, 10.0, 11)))
+	d = np.maximum(d, z - smile(p[1]) - 1.4)  # up behind the lips
+	d = np.maximum(d, p[1] + 13)
+	return np.maximum(d, -bugparts.egg(p, (MID, -20.5, 71), (8.3, 8.9, 5.2)))
+
+
+solid("LowerJaw", (MID - 13, -34, 55), (MID + 13, -11, 75), jaw)
+solid("Tongue", (MID - 8, -30, 62), (MID + 8, -10, 71), lambda p, step: bugparts.blend(bugparts.egg(p, (MID - 1.6, -21.2, 67.6), (3.8, 7.8, 1.9)), bugparts.egg(p, (MID + 1.6, -21.2, 67.6), (3.8, 7.8, 1.9)), 0.6))
+solid("Mouth", (MID - 11, -29, 60), (MID + 11, -6, 75), lambda p, step: np.minimum(bugparts.egg(p, (MID, -17.6, 67.4), (9.6, 7.8, 5.0)), bugparts.egg(p, (MID, -21.5, 70.2), (9.7, 7.4, 1.2))))  # and a roof, or his eyes show through its corners
+solid("Cheeks", (MID - 14, -28, 51), (MID + 14, -9, 74), lambda p, step: np.maximum(egg_of(p, step, ((53, 3.5, 0.8), (55, 5.2, 1.6), (57.5, 7.0, 2.2), (61, 9.2, 2.8), (65, 11.1, 3.2), (68, 11.7, 3.2), (70, 10.6, 2.4))), p[1] + 11))
+add(mesh["Head"], mesh.pop("Cheeks"))  # behind the jaw, down to the throat
+solid("Teeth", (MID - 4, -34, 63), (MID + 4, -27, 75), lambda p, step: np.minimum(*[bugparts.slab((p[0] - (1.28 - (72 - p[2]) * 0.012) * k, p[1] - (72 - p[2]) * 0.08, p[2]), (MID, -31.0, 69.6), (1.24, 0.7, 2.9), 0.65) for k in (-1, 1)]), 0.12, 1)
+
+# his tail: seven rods with round ends along the sculpt's, the first two from his hips to where it comes out
 _, root, out, wide = max(((n, *c) for n, c in cut["Tail"].items()), key=lambda c: c[3])
 rump = Vector((-6, 6, 30))
+ps = V[np.unique(F[part == names.index("Tail")])]
+line, dirs = [root], out * -1
+while True:  # along it, a step at a time, from the middle of one slice to the next
+	near = [Vector(p) for p in ps if abs((Vector(p) - line[-1] - dirs * 3).dot(dirs)) < 1.5 and (Vector(p) - line[-1] - dirs * 3).length < 8]
+	if len(near) < 12:
+		break
+	n = [p - (line[-1] + dirs * 3) for p in near]
+	mid = line[-1] + dirs * 3 + sum((Vector(q) for q in n), Vector()) / len(n)
+	dirs = (dirs * 0.4 + (mid - line[-1]).normalized() * 0.6).normalized()
+	line.append(mid)
+tip = max((Vector(p) for p in ps), key=lambda p: p.z)  # it curls up
+line = [p for p in line if (p - tip).length > 3]
+girth = [wide] + [float(np.median([(Vector(p) - q).cross(d).length for p in ps if abs((Vector(p) - q).dot(d)) < 1.5])) for q, d in ((line[i], (line[min(i + 1, len(line) - 1)] - line[i - 1]).normalized()) for i in range(1, len(line)))]
+for _ in range(3):  # evened out, thinning all the way to its tip
+	line = [line[0]] + [(a + b * 2 + c) / 4 for a, b, c in zip(line, line[1:], line[2:] + [tip])]
+girth = [float(g) for g in np.minimum(np.minimum.accumulate(girth), np.linspace(3.2, 1.5, len(girth)))]
 bend = root + out * 14
-add(mesh["Tail"], tube([(root - out * 2) * (1 - t) ** 2 + bend * 2 * t * (1 - t) + rump * t * t for t in np.linspace(0, 1, 7)], [wide * (0.8 + 0.3 * t) for t in np.linspace(0, 1, 7)]))
+way_in = [rump * (1 - t) ** 2 + bend * 2 * t * (1 - t) + root * t * t for t in np.linspace(0, 1, 9)[:-1]]
+curve, thick = way_in + line + [tip], [girth[0] * 1.15] * len(way_in) + girth + [girth[-1] * 0.5]
+arc = np.r_[0, np.cumsum([(b - a).length for a, b in zip(curve, curve[1:])])]
+print("tail", arc[-1].round(1), "long, comes out at", arc[len(way_in)].round(1), "girth", np.round(girth, 1))
+along = lambda t: Vector([np.interp(t, arc, [p[i] for p in curve]) for i in range(3)])
+girth_at = lambda t: float(np.interp(t, arc, thick))
+hidden = arc[len(way_in)]
+exact = {}  # parts the Decimate below leaves as they are
+stops = [0, hidden / 2, *np.linspace(hidden, arc[-1], 6)]
+for i, (a, b) in enumerate(zip(stops, stops[1:]), 1):
+	ts = np.linspace(a, b, 4)
+	pts, rs, ds = [along(t) for t in ts], [girth_at(t) for t in ts], [(along(min(t + 1.5, arc[-1])) - along(max(t - 1.5, 0))).normalized() for t in ts]
+	ball_ = lambda k, sign: [(pts[k] + ds[k] * sign * rs[k] * 0.93 * math.sin(h), rs[k] * 0.93 * math.cos(h)) for h in (0, 0.8, 1.45)]
+	low, high = ball_(0, -1)[::-1], ball_(-1, 1)  # neighbors share their last ring, so no seam shows; inside it each goes on as a ball, so none opens as it bends
+	exact[f"Tail{i}"] = tube([c[0] for c in low] + pts + [c[0] for c in high], [c[1] for c in low] + rs + [c[1] for c in high], 9, [ds[0]] * 3 + ds + [ds[-1]] * 3)
+del mesh["Tail"], mesh["Gape"]
+names = list(mesh)
 
 # where each part turns
 SHOULDER = {"Right": Vector((-40, 3, 55)), "Left": Vector((8, 3, 55))}
-JOINT = {"Hips": at("Chest", "Hips"), "Chest": at("Chest", "Hips"), "Cloak": at("Head", "Cloak"), "Head": at("Head", "Cloak"), "Tail": rump, "Axe": at("RightHand", "RightFinger2"), "Shield": at("LeftForearm", "LeftHand")}
+JOINT = {"Hips": at("Chest", "Hips"), "Chest": at("Chest", "Hips"), "Cloak": at("Head", "Cloak"), "Head": at("Head", "Cloak"), "Axe": at("RightHand", "RightFinger2"), "Shield": at("LeftForearm", "LeftHand")}
+JOINT |= {f"Tail{i}": along(t) for i, t in enumerate(stops[:-1], 1)}
+JOINT |= {"LowerJaw": HINGE, "Tongue": Vector((MID, -14, 66.6)), "Mouth": Vector((MID, -17.5, 68)), "Teeth": Vector((MID, -31, 71)), "UpperJaw": Vector((MID, -21.8, 72)), "Nose": at("Nose", "UpperJaw")}
 JOINT["Axe"] = grip[0] + way * (at("RightHand", "RightForearm") - grip[0]).dot(way)
 for s in ("Right", "Left"):
 	JOINT[s + "UpperArm"] = SHOULDER[s]
@@ -284,13 +366,18 @@ me.attributes.new("whose", "INT", "FACE").data.foreach_set("value", whose)
 whole = bpy.data.objects.new("All", me)
 bpy.context.scene.collection.objects.link(whole)
 m = whole.modifiers.new("Fewer", "DECIMATE")
-m.ratio = TARGET / len(faces)
+m.ratio = (TARGET - sum(len(f) - 2 for _, t in exact.values() for f in t)) / len(faces)
 small = whole.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
 whose = np.zeros(len(small.polygons), int)
 small.attributes["whose"].data.foreach_get("value", whose)
 points, tris = [v.co.copy() for v in small.vertices], [list(p.vertices) for p in small.polygons]
+for n, (v, t) in exact.items():
+	tris += [[f[0] + len(points), f[i] + len(points), f[i + 1] + len(points)] for f in t for i in range(1, len(f) - 1)]
+	points += [Vector(p) for p in v]
+	names.append(n)
+	whose = np.append(whose, [len(names) - 1] * (len(tris) - len(whose)))
 tree = BVHTree.FromPolygons(points, tris)
-off = np.sort([tree.find_nearest(V[i])[3] for i in np.unique(F[(part != names.index("Axe")) | (V[F].mean(1)[:, 0] > 0)])[::7]])  # but for the new handle
+off = np.sort([tree.find_nearest(V[i])[3] for i in np.unique(F[~np.isin(part, [list(SEED).index(n) for n in ("Axe", "Gape", "Tail")]) | (part == list(SEED).index("Axe")) & (V[F].mean(1)[:, 0] > 0)])[::7]])  # but for the new handle, mouth and tail
 print("off the .stl by", off.mean().round(2), "on average,", off[int(len(off) * 0.99)].round(2), "at 99%,", off[-1].round(2), "at most, of 150 wide")
 assert off[int(len(off) * 0.99)] < 1, "he keeps his shape"
 bpy.ops.wm.read_factory_settings(use_empty=True)
