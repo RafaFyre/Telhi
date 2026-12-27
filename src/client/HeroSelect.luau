@@ -1,7 +1,7 @@
 -- The hero screen (laid out after BH2's): on the left every hero three wide (scroll bar on the far left) over the Upgrades
--- button; in the middle the picked hero's level, name and stats, with Abilities, Skill Tree and Banners underneath; on
+-- button; in the middle the picked hero's level, name and stats, with Abilities, Skill Tree, Equipment, Weapons and Banners underneath; on
 -- the right its model over the button that equips or buys it; battle experience and Coin at the top right.
--- Abilities and Banners slide all that left to make room for a window of cards.
+-- Abilities, Equipment (the weapons it carries: Equipment.luau), Weapons (their permanent upgrades) and Banners slide all that left to make room for a window.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,9 +13,11 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Factions = require(ReplicatedStorage.Shared.Factions)
 local Progression = require(ReplicatedStorage.Shared.Progression)
+local WeaponUpgrades = require(ReplicatedStorage.Shared.WeaponUpgrades)
 local AbilityText = require(ReplicatedStorage.Shared.AbilityText)
 local Ui = require(script.Parent.Ui)
 local SkillTree = require(script.Parent.SkillTree)
+local Equipment = require(script.Parent.Equipment)
 local pickHero = ReplicatedStorage:WaitForChild("PickHero") :: RemoteEvent
 local heroCmd = ReplicatedStorage:WaitForChild("HeroCmd") :: RemoteEvent
 
@@ -31,10 +33,9 @@ local SLIDE_TIME = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirecti
 
 local STATS = {
 	{ "hp", "Max HP" },
-	{ "damage", "Damage" },
-	{ "ap", "Armor Piercing" },
 	{ "lightArmor", "Light Armor" },
 	{ "heavyArmor", "Heavy Armor" },
+	{ "speed", "Speed" },
 }
 
 -- 12345 -> "12,345"
@@ -133,7 +134,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	local conns: { RBXScriptConnection } = {}
 	local spin: RBXScriptConnection? = nil
 	local selectedId = currentId
-	local sideKind: string? = nil -- "Abilities" or "Banners" while the side window is open
+	local sideKind: string? = nil -- "Abilities", "Equipment", "Weapons" or "Banners" while the side window is open
 	local openSide: (string?) -> ()
 
 	local function close()
@@ -154,7 +155,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	(disc:FindFirstChildOfClass("UIStroke") :: UIStroke).Color = Ui.DIM
 	local stage = clear(paper, UDim2.fromScale(1, 0.8), UDim2.fromScale(0, 0.02))
 
-	-- Middle: level, name, title and stats, then the three buttons.
+	-- Middle: level, name, title and stats, then the five buttons.
 	local levelPlate = Ui.plate(main, UDim2.fromScale(0.07, 0.125), UDim2.fromScale(0.355, 0.1), false)
 	levelPlate.BackgroundColor3 = BLUE
 	centred(Ui.text(levelPlate, "LEVEL", UDim2.fromScale(0.8, 0.22), UDim2.fromScale(0.1, 0.08), Ui.WHITE))
@@ -164,22 +165,28 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 
 	local statBox = Ui.plate(main, UDim2.fromScale(0.225, 0.29), UDim2.fromScale(0.355, 0.25), false)
 	local statLabels = {}
-	for i in STATS do
-		local l = Ui.text(statBox, "", UDim2.fromScale(0.9, 0.15), UDim2.fromScale(0.05, 0.05 + (i - 1) * 0.185), Ui.WHITE)
+	for i = 1, #STATS + 2 do -- and its two weapons
+		local l = Ui.text(statBox, "", UDim2.fromScale(0.9, 0.13), UDim2.fromScale(0.05, 0.05 + (i - 1) * 0.155), Ui.WHITE)
 		l.RichText = true
 		statLabels[i] = l
 	end
 
 	local function menuButton(text: string, y: number, color: Color3, onClick: () -> ())
-		Ui.button(main, text, UDim2.fromScale(0.165, 0.095), UDim2.fromScale(0.355, y), color, onClick)
+		Ui.button(main, text, UDim2.fromScale(0.165, 0.073), UDim2.fromScale(0.355, y), color, onClick)
 	end
-	menuButton("Abilities", 0.575, Ui.WHITE, function()
+	menuButton("Abilities", 0.56, Ui.WHITE, function()
 		openSide("Abilities")
 	end)
-	menuButton("Skill Tree", 0.69, BLUE, function()
+	menuButton("Skill Tree", 0.64, BLUE, function()
 		SkillTree.open(playerGui, Heroes.byId[selectedId])
 	end)
-	menuButton("Banners", 0.805, Ui.YELLOW, function()
+	menuButton("Equipment", 0.72, Ui.GREEN, function()
+		openSide("Equipment")
+	end)
+	menuButton("Weapons", 0.8, ORANGE, function()
+		openSide("Weapons")
+	end)
+	menuButton("Banners", 0.88, Ui.YELLOW, function()
 		openSide("Banners")
 	end)
 
@@ -254,6 +261,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	list.Padding = UDim.new(0, 8)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = cards
+	local equipment, showEquipment = Equipment.new(side)
 
 	-- One card: an icon box on the left (returned first, to fill), the name at the top right of it, the text underneath.
 	local function card(order: number, title: string, text: string, onClick: (() -> ())?): (Frame, GuiObject)
@@ -318,6 +326,34 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 		end
 	end
 
+	-- The permanent upgrades for its melee weapon's class, then for its ranged one's. A click buys the next level.
+	local function fillWeapons(hero)
+		local unlocked = Heroes.unlocked(hero, player)
+		local rec = Progression.of(player)[hero.id] or Progression.newRecord()
+		local coin = player:GetAttribute("Bank") or 0
+		for i, u in WeaponUpgrades.list do
+			if not WeaponUpgrades.fits(hero, u) then
+				continue
+			end
+			local level = rec.weapons[u.id] or 0
+			local cost = WeaponUpgrades.cost(hero, rec.weapons, u.id)
+			local text = `{hero.arsenal[u.category]} ({if u.weapons then "its own upgrade" else hero.weaponTags[u.category] .. " " .. u.category})\n`
+				.. (if level > 0 then `Now: {WeaponUpgrades.describe(u, level)}\n` else "")
+				.. (if not unlocked then "Unlock this hero first."
+					elseif cost then `{commas(cost)} Coin: {WeaponUpgrades.describe(u, level + 1)}`
+					else "Top level")
+			local canBuy = unlocked and cost ~= nil and coin >= cost
+			local box, c = card(i, u.name .. (if level > 0 then " " .. ROMAN[level] else ""), text, function()
+				if canBuy then
+					heroCmd:FireServer("weapon", hero.id, u.id) -- the server checks the Coin
+				end
+			end)
+			centred(Ui.text(box, u.icon, UDim2.fromScale(0.8, 0.8), UDim2.fromScale(0.1, 0.1), Ui.WHITE));
+			(c :: TextButton).AutoButtonColor = canBuy;
+			(c:FindFirstChild("Rim") :: UIStroke).Color = if canBuy then Ui.GREEN elseif cost then Ui.INK else Ui.YELLOW
+		end
+	end
+
 	local function fillSide()
 		if not sideKind then
 			return
@@ -330,9 +366,17 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 			end
 		end
 		sideTitle.Text = string.upper(sideKind)
-		local hero = Heroes.byId[selectedId]
+		local hero = Heroes.equipped(player, Heroes.byId[selectedId])
+		cards.Visible = sideKind ~= "Equipment"
+		if sideKind == "Equipment" then
+			showEquipment(hero, Heroes.unlocked(hero, player))
+			return
+		end
+		equipment.Visible = false
 		if sideKind == "Abilities" then
 			fillAbilities(hero)
+		elseif sideKind == "Weapons" then
+			fillWeapons(hero)
 		else
 			fillBanners(hero)
 		end
@@ -364,7 +408,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 
 	-- Draws everything for the selected hero and what the player has now.
 	local function render()
-		local hero = Heroes.byId[selectedId]
+		local hero = Heroes.equipped(player, Heroes.byId[selectedId])
 		local rec = Progression.of(player)[selectedId]
 		local mine = Progression.with(hero, rec)
 		local level = if rec then rec.level else 1
@@ -395,6 +439,15 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 			local base = hero[s[1]]
 			local more = mine[s[1]] - base
 			statLabels[i].Text = string.format("%s: %g", s[2], base) .. (if more > 0 then string.format(' <font color="#%s">(+%g)</font>', Ui.GREEN:ToHex(), more) else "")
+		end
+
+		for i, h in { hero, hero.secondary } do
+			local with = Progression.with(h, rec) -- skills and upgrades add to the weapon's own damage
+			local function stat(key: string): string
+				local more = with[key] - h[key]
+				return string.format("%g", h[key]) .. (if more > 0 then string.format(' <font color="#%s">(+%g)</font>', Ui.GREEN:ToHex(), more) else "")
+			end
+			statLabels[#STATS + i].Text = `{h.weapon}: {stat("damage")} dmg, {stat("ap")} AP`
 		end
 
 		local n = if unlocked then Progression.affordable(level, coin) else 0
@@ -429,7 +482,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 				else "Unlock"
 		end
 
-		local key = `{selectedId} {mine.banner} {unlocked}`
+		local key = `{selectedId} {mine.banner} {unlocked} {hero.weapon}`
 		if key ~= shown then
 			shown = key
 			if spin then
@@ -487,7 +540,7 @@ function HeroSelect.button(parent: Instance, size: UDim2, pos: UDim2): TextButto
 	local function refresh()
 		local hero = Heroes.byId[player:GetAttribute("Hero")] or Heroes.byId[Heroes.default]
 		stage:ClearAllChildren()
-		local model = Heroes.buildModel(Progression.apply(player, hero))
+		local model = Heroes.buildModel(Progression.apply(player, Heroes.equipped(player, hero)))
 		Ui.viewport(stage, model, HeroSelect.fullCamera(model))
 		label.Text = string.upper(hero.name)
 	end

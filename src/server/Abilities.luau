@@ -24,7 +24,10 @@ local lastUse: { [any]: { [any]: number } } = {} -- owner -> ability slot -> whe
 local healing: { [any]: { untilT: number, heal: number, radius: number } } = {} -- Charge's heal-on-hit, by owner
 -- Planted flags (We Hold Here): where, until when, and their buff.
 local flags: { { pos: Vector3, radius: number, untilT: number, damage: number, range: number, model: Model } } = {}
-local NORMAL_WALK = 16 -- a Humanoid's default WalkSpeed; HeroBody leaves it there
+-- The hero's own walking speed (Heroes.SPEED; HeroBody sets it).
+local function normalWalk(hum: Humanoid): number
+	return hum:GetAttribute("Walk") :: number
+end
 local FIRE = Color3.fromRGB(255, 120, 30) -- burning bugs' puffs, fire walls
 local WRATH = Color3.fromRGB(220, 10, 20) -- Kingswrath's lightning (and black)
 local MAX_BURN_PUFFS = 40 -- a tick: a wall through a whole block would send hundreds of fire puffs to each player
@@ -202,9 +205,9 @@ local function travel(root: BasePart, to: Vector3, time: number, arc: number, ho
 	end
 end
 
--- The flag of We Hold Here: a copy of the Ant Captain's CreepFlag, three times its size, standing upright.
+-- The flag of We Hold Here: a copy of the old Ant Captain's (Models/Bugs/Creep Flag), three times its size, standing upright.
 local FLAG = (ReplicatedStorage.Shared.Models.Bugs :: Instance):FindFirstChild("CreepFlag", true) :: BasePart
-assert(FLAG, "Ant Captain model needs a CreepFlag (We Hold Here plants a copy)")
+assert(FLAG, "Models/Bugs needs a CreepFlag (We Hold Here plants a copy)")
 local function plantFlag(at: Vector3, yaw: number): Model
 	local m = Instance.new("Model")
 	m.Name = "HoldFlag"
@@ -488,7 +491,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 			if b.hp > 0 and b.faction ~= Config.AllyFaction then
 				local off = Vector3.new(b.x - from.X, 0, b.z - from.Z)
 				local along = off:Dot(dir)
-				if along > 0 and along < math.min(len, first) and (off - dir * along).Magnitude <= b.radius + 0.5 then
+				if along > 0 and along < math.min(len, first) and (off - dir * along).Magnitude <= b.radius + math.max(0.5, g.projectileRadius or 0) then
 					first = along
 				end
 			end
@@ -528,10 +531,18 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		shot=table.clone(g)
 		shot.shooter=owner
 	end
-	Bugs.shoot(shot, Config.AllyFaction, from, at, target, target ~= nil)
+	-- A shotgun's pellets: ordinary shots side by side, evenly across its spread, each a little off its place.
+	local pellets = g.pellets or 1
+	for i = 1, pellets do
+		local off = if pellets == 1 then 0 else (i - 0.5 + (math.random() - 0.5) * 0.6) / pellets - 0.5
+		Bugs.shoot(shot, Config.AllyFaction, from, from + CFrame.Angles(0, math.rad((g.spread or 0) * off), 0) * (at - from), target, target ~= nil)
+	end
 	showAmmo(owner, g, st)
 	return true
 end
+
+-- A hero's basic attack, for abilities that make one: Main.server puts its heroStrike here.
+Abilities.strike = nil :: any
 
 -- An enemy struck by `owner`'s basic attack, `hits` of them (Main's heroStrike): under Charge, each heals the
 -- creeps around the hero.
@@ -573,7 +584,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	end
 	local slot = index or 1
 	local a = if slot == "leap" then hero.leap else hero.abilities[slot]
-	if not a or (a.levels and hum:GetAttribute("Flying")) then -- (no Kingswrath in mid leap)
+	if not a or (a.levels and hum:GetAttribute("Flying")) or (Heroes.GUN_ONLY[a.kind] and not hero.gun) then -- (no Kingswrath in mid leap)
 		return false
 	end
 	local charged = a.levels and a.levels[math.clamp(level or 1, 1, #a.levels)]
@@ -594,7 +605,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		HeroBody.move(char :: Model, a.move)
 	elseif a.kind == "wrath" or (a.kind == "smash" and hero.slam) then
 		HeroBody.slam(char :: Model)
-	else
+	elseif a.kind ~= "power" then -- (its blow or shot swings by itself)
 		HeroBody.swing(char :: Model)
 	end
 
@@ -733,11 +744,11 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		end)
 		local h = hum :: Humanoid
 		h:SetAttribute("Rush", r.slow)
-		setWalk(h, NORMAL_WALK * Rules.rush(r, now))
+		setWalk(h, normalWalk(h) * Rules.rush(r, now))
 		for _, at in { r.fast, r.slow } do
 			task.delay(at - now, function()
 				if h:GetAttribute("Rush") == r.slow then
-					setWalk(h, NORMAL_WALK * Rules.rush(r, os.clock() + 0.01))
+					setWalk(h, normalWalk(h) * Rules.rush(r, os.clock() + 0.01))
 				end
 			end)
 		end
@@ -834,10 +845,10 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		Fx.ring(root.Position, 4, color)
 	elseif a.kind == "roll" then
 		local h = hum :: Humanoid
-		setWalk(h, NORMAL_WALK * (1 + a.boost))
+		setWalk(h, normalWalk(h) * (1 + a.boost))
 		task.delay(a.fast, function()
 			if not hunker[owner] then -- hunkering mid-roll already stopped it
-				setWalk(h, NORMAL_WALK)
+				setWalk(h, normalWalk(h))
 			end
 		end)
 		Fx.ring(root.Position, 4, color)
@@ -851,7 +862,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			task.delay(a.delay, function()
 				if hunker[owner] == off then
 					hunker[owner] = nil
-					setWalk(h, NORMAL_WALK)
+					setWalk(h, normalWalk(h))
 					h.JumpPower, h.JumpHeight = SP.CharacterJumpPower, SP.CharacterJumpHeight
 				end
 			end)
@@ -958,13 +969,20 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				end
 			end
 		end)
-	elseif a.kind == "swap" then
-		if typeof(owner) == "Instance" then
-			owner:SetAttribute("AltWeapon", not owner:GetAttribute("AltWeapon") or nil)
-			local body = char:FindFirstChild("HeroBody")
-			if body then
-				body:SetAttribute("Gun", Heroes.active(owner).gun ~= nil) -- BugAnim: no sword sound on shots
-			end
+	elseif a.kind == "power" then
+		-- Overpower: the weapon it has out, once, stronger. The same blow or shot as a click's.
+		local with = table.clone(hero)
+		with.damage *= a.mul
+		with.ap += a.ap
+		if hero.gun then
+			with.gun = table.clone(hero.gun)
+			with.gun.damage, with.gun.ap, with.gun.shell = with.damage, with.ap, hero.gun.shell * 1.5
+			gunOf(owner, with.gun).barrage += 1 -- not a round of the clip, and it doesn't wait on a reload
+			Abilities.shoot(owner, root, with, aim or root.Position + look * hero.gun.range)
+		else
+			with.heft *= 2
+			with.reach = (hero.reach or 1) * 1.3
+			task.spawn(Abilities.strike, owner, root, with, nil, plr)
 		end
 		Fx.ring(root.Position, 4, color)
 	elseif a.kind == "hole" then
@@ -1072,8 +1090,10 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				table.insert(keywords, "Vulnerable")
 			end
 			Bugs.tired[hum] = { untilT = os.clock() + charged.tired, light = charged.light, heavy = charged.heavy, keywords = keywords }
-			setWalk(hum, NORMAL_WALK * (1 - charged.slow))
-			task.delay(charged.slowFor, setWalk, hum, NORMAL_WALK)
+			setWalk(hum, normalWalk(hum) * (1 - charged.slow))
+			task.delay(charged.slowFor, function()
+				setWalk(hum, normalWalk(hum))
+			end)
 		end)
 	elseif a.kind == "claim" then
 		-- Royal Claim: enemy blocks of ants alone (none of them loyal: Traits) within radius turn to his side.
@@ -1178,21 +1198,22 @@ controls.OnServerEvent:Connect(function(p,action,on)
 		if not phase and not table.find(Heroes.starters,hero.id) then return end
 		if hum:GetAttribute("Sprinting")~= (on==true) then
 			local v=hum:GetAttribute("BaseWalk") or hum.WalkSpeed
-			if v==NORMAL_WALK or (not on and v==NORMAL_WALK*1.6) then
-				setWalk(hum,if on then NORMAL_WALK*1.6 else NORMAL_WALK)
+			local normal=normalWalk(hum)
+			if v==normal or (not on and v==normal*1.6) then
+				setWalk(hum,if on then normal*1.6 else normal)
 			end
 			hum:SetAttribute("Sprinting",on==true)
 		end
 		return
 	end
 	if phase and phase~="duel" then return end
-	if not table.find(Heroes.starters,hero.id) then return end
+	if not Heroes.canSwitch(hero) then return end
 	if action=="switch" and os.clock()>(swaps[p] or 0) then
 		swaps[p]=os.clock()+.35
 		p:SetAttribute("Secondary",not p:GetAttribute("Secondary"))
 		HeroBody.hold(char,require(script.Parent.Armory).hero(p))
 	elseif action=="reload" and hero.gun then
-		local g=hero.gun
+		local g=require(script.Parent.Armory).hero(p).gun -- with its upgrades
 		local st=gunOf(p,g)
 		if st.ammo>0 and st.ammo<g.clip then
 			st.ammo,st.reloadAt=0,os.clock()+g.reload

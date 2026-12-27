@@ -58,6 +58,7 @@ function HeroBody.hold(char: Model, hero)
 	local model = (char :: any).HeroBody
 	local own = hero.weapons == Heroes.byId[hero.id].weapons
 	model:SetAttribute("Held", if own then nil else HttpService:JSONEncode(hero.weapons))
+	model:SetAttribute("Weapon", hero.weapon) -- BugAnim: whose swing or kick it is
 	model:SetAttribute("Gun", hero.gun ~= nil) -- BugAnim: a ranged hero's shots get no sword sound
 end
 
@@ -67,6 +68,11 @@ function HeroBody.dress(char: Model, hero)
 	local SP = game:GetService("StarterPlayer") -- a leap (Leap.client) takes the place of the jump
 	hum.JumpPower = if hero.leap then 0 else SP.CharacterJumpPower
 	hum.JumpHeight = if hero.leap then 0 else SP.CharacterJumpHeight
+	hum:SetAttribute("Walk", hero.speed) -- its own pace; BaseWalk: that with whatever is speeding or slowing it (Abilities)
+	hum:SetAttribute("BaseWalk", hero.speed)
+	if os.clock() >= (hum:GetAttribute("StunUntil") or 0) then
+		hum.WalkSpeed = hero.speed
+	end
 	hum.MaxHealth = hero.hp
 	hum.Health = hero.hp
 end

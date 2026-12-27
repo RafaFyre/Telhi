@@ -7,6 +7,9 @@
 import collections, math, os
 import bmesh, bpy, numpy
 from mathutils import Matrix, Vector as V
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from obj_names import named
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "models", "mereum")
@@ -278,7 +281,8 @@ os.makedirs(os.path.join(OUT, "meshes"), exist_ok=True)
 for piece in MESH_IDS:
 	for ob in scene.objects:
 		ob.select_set(ob.name == piece)
-	bpy.ops.wm.obj_export(filepath=os.path.join(OUT, "meshes", piece + ".obj"), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+	bpy.ops.wm.obj_export(filepath=(file := os.path.join(OUT, "meshes", piece + ".obj")), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+	named(file)
 
 scene.render.engine = "BLENDER_WORKBENCH"
 sh = scene.display.shading

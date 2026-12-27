@@ -1,7 +1,8 @@
 -- The fortress, the towers and what players build round them.
 -- The map's own: every Model directly in it named Fortress... is what the Telhi defend (Bugs.fort: the attackers go for
 -- its walls as they do the stash, and both cost the same HP, Director.luau), and every Model named Tower... gets a
--- turret on top. A map with neither plays as before, round its stash.
+-- turret on top. Models named Perimeter... are walls round it all (World.luau, tools/place-walls.mjs): not the fortress's, so no one bites them,
+-- and the General's shooters man them (Tactics.luau). A map with neither plays as before, round its stash.
 -- Built: the armory's Base items with a `build` (Armory.luau), each on its own plot round the base. They're solid to
 -- everything the map's clumps are (Nav, Surfaces, Routes), so bugs path round them, climb them and shoot from them.
 -- They last the match.
@@ -23,7 +24,8 @@ local T = Config.Turret
 local ALLY = Config.AllyFaction
 local STONE = Color3.fromRGB(125, 122, 118)
 local GAP = 6 -- studs of open ground a plot needs round it
-local SHIFT = 24 -- studs a plot may move to find that
+local SHIFT, FAR = 24, 120 -- studs a plot may move to find that; where walls are in the way
+local DOOR_NEAR = 60 -- studs from a gate of the perimeter walls that anyone opens its blast door
 local OUTPOST = ReplicatedStorage.Shared.Models.Outpost -- a Model of each stage (tools/build-military-base.py)
 local STAGES = { { from = 0, name = "Worksite" }, { from = 0.25, name = "Frame" }, { from = 0.75, name = "Partial" } } -- share built; stand() puts up the finished one
 local OUTPOST_REACH = 22 -- studs from its middle to its corners
@@ -39,7 +41,7 @@ local turrets = {} -- { at (what it turns about, world), head, built, and a fort
 local objectives = {}
 local fortressParts = {}
 local clash = false
-local fort, home
+local fort, home, walls
 local MG = {damage=26,ap=2,range=155,cooldown=.15,shell=1,shellSpeed=340}
 local ART = {damage=100,ap=4,range=math.huge,cooldown=5,shell=6,shellSpeed=650,splash=15,lob=true}
 local function objective(kind, model, at, hp, built)
@@ -186,7 +188,7 @@ local function fire()
 	end
 end
 
--- Where a structure of `kind` goes: the open ground nearest `at`, within SHIFT.
+-- Where a structure of `kind` goes: the open ground nearest `at`, within SHIFT, else FAR.
 local function plot(kind: string, at: Vector3): (number, number)
 	local hx, hz = 0, 0
 	for _, p in Blueprints.kinds[kind] do
@@ -203,12 +205,17 @@ local function plot(kind: string, at: Vector3): (number, number)
 		return true
 	end
 	local best, bx, bz = math.huge, at.X, at.Z
-	for dx = -SHIFT, SHIFT, 4 do
-		for dz = -SHIFT, SHIFT, 4 do
-			local d = dx * dx + dz * dz
-			if d < best and open(at.X + dx, at.Z + dz) then
-				best, bx, bz = d, at.X + dx, at.Z + dz
+	for _, shift in { SHIFT, FAR } do
+		for dx = -shift, shift, 4 do
+			for dz = -shift, shift, 4 do
+				local d = dx * dx + dz * dz
+				if d < best and open(at.X + dx, at.Z + dz) then
+					best, bx, bz = d, at.X + dx, at.Z + dz
+				end
 			end
+		end
+		if best < math.huge then
+			break
 		end
 	end
 	if best == math.huge then
@@ -367,13 +374,64 @@ local function clear()
 	reroute()
 end
 
+-- The perimeter walls' gates. Everyone walks through them (Nav has one grid for both sides), so a door opens for anyone who
+-- comes near, of either side, and shuts behind the last: only looks, moved by BlastDoor.client.luau.
+local function doors(gates: { Model })
+	local at = {}
+	for i, g in gates do
+		at[i] = g:GetBoundingBox().Position
+	end
+	while true do
+		task.wait(0.5)
+		if clash then
+			continue
+		end
+		local open = {}
+		local function near(x: number, z: number)
+			for i, p in at do
+				if not open[i] and (x - p.X) ^ 2 + (z - p.Z) ^ 2 < DOOR_NEAR * DOOR_NEAR then
+					open[i] = true
+				end
+			end
+		end
+		for _, k in Bugs.blocks do
+			if #k.members > 0 then
+				near(k.cx, k.cz)
+			end
+		end
+		for _, b in Bugs.list do
+			if b.hp > 0 and not b.block then
+				near(b.x, b.z)
+			end
+		end
+		for _, h in Bugs.heroes() do
+			near(h.root.Position.X, h.root.Position.Z)
+		end
+		for i, g in gates do
+			g:SetAttribute("Open", open[i] == true)
+		end
+	end
+end
+
 -- After World.build and Bugs.stash.
 function Structures.init(battleMap: Instance)
 	map = battleMap
 	keep, routed = #Surfaces.list, #Surfaces.list
 	local boxes = {}
-	local towers = {}
+	local towers, gates = {}, {}
 	for _, m in map:GetChildren() do
+		if m:IsA("Model") and m.Name:match("^Perimeter") then
+			local cf, size = m:GetBoundingBox()
+			local r, l = cf.RightVector, cf.LookVector
+			local ex, ez = (math.abs(r.X) * size.X + math.abs(l.X) * size.Z) / 2, (math.abs(r.Z) * size.X + math.abs(l.Z) * size.Z) / 2
+			local w = walls or { x0 = math.huge, x1 = -math.huge, z0 = math.huge, z1 = -math.huge }
+			w.x0, w.x1 = math.min(w.x0, cf.X - ex), math.max(w.x1, cf.X + ex)
+			w.z0, w.z1 = math.min(w.z0, cf.Z - ez), math.max(w.z1, cf.Z + ez)
+			walls = w
+			if m.Name:match("gate") then
+				table.insert(gates, m)
+			end
+		end
 		if m:IsA("Model") and m.Name:match("^Fortress") then
 			-- A fortress with Models named Breakable... loses only those, each whole; one without, any of its big walls.
 			local whole, walls = false, {}
@@ -409,6 +467,11 @@ function Structures.init(battleMap: Instance)
 		Bugs.home = { pos = Vector3.new((x0 + x1) / 2, 0, (z0 + z1) / 2), radius = math.sqrt((x1 - x0) ^ 2 + (z1 - z0) ^ 2) / 2 }
 	end
 	fort,home=Bugs.fort,Bugs.home
+	Bugs.walls = walls
+	if walls then
+		home.reach = math.max(home.radius, home.pos.Z - walls.z0) -- how far the base goes toward the enemy
+		task.spawn(doors, gates)
+	end
 	for i=1,4 do
 		local angle=(i-.5)*math.pi/2
 		if towers[i] and towers[i].dome then mounted(towers[i].dome); continue end
@@ -436,6 +499,7 @@ function Structures.setClash(enabled)
 	clash=enabled
 	folder.Parent=if enabled then nil else workspace
 	Bugs.home=home or Bugs.stash
+	Bugs.walls=if enabled then nil else walls
 	keep,routed=#Surfaces.list,#Surfaces.list
 	for _,t in turrets do
 		if t.fort then continue end -- shooters still man the roofs round these

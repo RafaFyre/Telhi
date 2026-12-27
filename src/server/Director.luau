@@ -705,7 +705,7 @@ function Director.start(o)
 		markers.Parent = nil
 		-- The Telhi line forms in front of the fortress, its commanders too, not inside it.
 		local home = Bugs.home :: any
-		local telhiLine = math.min(CAR.telhiLine, home.pos.Z - home.radius - (Bugs.stash :: any).pos.Z - CAR.back)
+		local telhiLine = math.min(CAR.telhiLine, home.pos.Z - (home.reach or home.radius) - (Bugs.stash :: any).pos.Z - CAR.back)
 		local s = CAR.swarmLine - telhiLine
 		carnage = { phase = "muster", startAt = 0, sides = {
 			newSide(ALLY, Sides.ours, telhiLine, CAR.swarmLine, CAR.back * math.sign(-s)),

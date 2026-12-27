@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Swings = require(ReplicatedStorage.Shared.Swings)
 local Bugs = require(script.Parent.Bugs)
 local HeroBody = require(script.Parent.HeroBody)
 local Session = require(script.Parent.Session)
@@ -337,7 +338,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		return n
 	end
 	-- Each ability when it would pay off; Abilities.use keeps every slot's cooldown, so a slot still cooling is a no-op.
-	-- shortcut: AI never uses swap (only players carry AltWeapon) or hunker (a toggle it would have to undo).
+	-- shortcut: AI never uses hunker (a toggle it would have to undo).
 	ai.waits = ai.waits or {} -- per slot: don't try before this (its cooldown, or a short retry after a dud)
 	for i, a in ai.hero.abilities do
 		local k = a.kind
@@ -350,6 +351,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 			or (k == "wrath" and around(a.levels[1].radius) >= 8) -- shortcut: never charges it; hold for a bigger blow if it should
 			or ((k == "bomb" or k == "wall" or k == "hole") and dist <= a.range)
 			or (k == "smash" and dist <= a.distance)
+			or (k == "power" and dist <= (if gun then gun.range else Swings.reach(ai.hero, root)))
 			or (k == "grab" and dist <= a.reach)
 			or (k == "counter" and dist <= 6)
 			or ((k == "summon" or k == "flag" or k == "rush") and dist <= 40)
@@ -375,7 +377,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		ai.waits.leap = now + leap.cooldown
 		Abilities.use(ai, char, ai.hero, nil, "leap", target)
 	end
-	local near = dist <= (if gun then gun.range else Config.Hero.range) * (if airGun then 1 else 0.7)
+	local near = dist <= (if gun then gun.range else Swings.reach(ai.hero, root)) * (if airGun then 1 elseif gun then 0.7 else 0.9)
 	if airGun then
 		moveTo(ai, hum, standoff(pos, target, gun.range * STANDOFF, ai.post), -1, true)
 	elseif near then

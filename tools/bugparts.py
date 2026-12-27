@@ -4,6 +4,7 @@
 import collections, math, os
 import bmesh, bpy, numpy as np, openvdb
 from mathutils import Matrix, Vector as V
+from obj_names import named
 
 W, H = 640, 720
 MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models")
@@ -303,7 +304,8 @@ def save(name, counts, tall, ids, walk, gear=()):
 		ob.matrix_world = to_blender @ Matrix.Rotation(math.pi if piece == "Body" else 0, 4, "Y")
 		bpy.ops.object.select_all(action="DESELECT")
 		ob.select_set(True)
-		bpy.ops.wm.obj_export(filepath=os.path.join(out, "meshes", "" if piece in ids else "gear", piece + ".obj"), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+		bpy.ops.wm.obj_export(filepath=(file := os.path.join(out, "meshes", "" if piece in ids else "gear", piece + ".obj")), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+		named(file)
 		bpy.data.objects.remove(ob)
 	for p in parts:
 		ob = bpy.data.objects.new(p["name"], meshes[p["piece"]])

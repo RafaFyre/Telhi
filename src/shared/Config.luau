@@ -11,6 +11,9 @@ local Config = {
 	-- e.g. ForceMap = { Onslaught = "Ruins" }. Maps are made and saved with the Clump Tool plugin.
 	ForceMap = {},
 
+	-- The walls round a map's fortress, where it has some (Models/Walls/<map>): "Towers on corners" or "Corner towers"; nil: either, at random.
+	Perimeter = nil :: string?,
+
 	-- Studio only: draw the walkable surfaces near the camera and their links (SurfaceView.client.luau).
 	ShowSurfaces = false,
 
@@ -22,7 +25,7 @@ local Config = {
 	-- The fortress's own guns (Structures.luau; its casemates and watchtower have the towers' guns): range is flat studs; shell, shellSpeed as bugs' (below); one shot every cooldown seconds.
 	Turret = { damage = 20, ap = 3, range = 155, cooldown = 0.5, shell = 2, shellSpeed = 220 },
 
-	Hero = { range = 10, cooldown = 0.6 }, -- damage, armor piercing and HP come from the picked hero (Heroes.luau)
+	Hero = { cooldown = 0.6 }, -- (what a weapon reaches: Swings.luau) damage, armor piercing and HP come from the picked hero (Heroes.luau)
 	HeroSlots = 1, -- heroes a player may equip at once (Heroes.loadout); above 1, hero select numbers them by priority
 
 	-- Creeps: each hero has up to what that hero commands (Heroes.luau) and the stash's General up to General.cap.

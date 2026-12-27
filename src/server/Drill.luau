@@ -176,13 +176,12 @@ event.OnServerEvent:Connect(function(p,action,value)
 		s.trevor.training=p
 		p:SetAttribute("DrillSword",nil)
 		p:SetAttribute("Secondary",nil)
-		p:SetAttribute("AltWeapon",nil)
 		p:SetAttribute("Ammo",nil)
 		require(script.Parent.Abilities).forget(p)
 		p:SetAttribute("Hero",s.choice)
 		p:SetAttribute("HeroLoadout",s.choice)
 		local at=CFrame.new(origin+Vector3.new(0,Body.ROOT_Y+.2,64))
-		local heroChar=Body.spawn(p,Heroes.byId[s.choice],at)
+		local heroChar=Body.spawn(p,Heroes.equipped(p,Heroes.byId[s.choice]),at)
 		heroChar.PrimaryPart.Anchored=true
 		s.heroChar=heroChar
 		stage(p,"handoff")

@@ -10,6 +10,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bugparts, walkrig
+from obj_names import named
 
 OUT = os.path.join(walkrig.MODELS, "mouse-warrior")
 TARGET = 15968  # the Bumblebee's triangles in the game (docs/big-bugs-plan.md)
@@ -407,7 +408,8 @@ for k, n in enumerate(names):
 	print("%-14s %5d triangles, joint %s" % (n, len(fs), tuple(round(c, 1) for c in JOINT[n])))
 	ob.select_set(True)
 	bpy.context.view_layer.objects.active = ob
-	bpy.ops.wm.obj_export(filepath=os.path.join(OUT, "meshes", n + ".obj"), export_selected_objects=True, export_materials=False)
+	bpy.ops.wm.obj_export(filepath=(file := os.path.join(OUT, "meshes", n + ".obj")), export_selected_objects=True, export_materials=False)
+	named(file)
 	ob.select_set(False)
 assert set(obs) == set(PARENT) == set(JOINT) and total <= TARGET, (total, set(obs) ^ set(PARENT))
 for n, ob in obs.items():

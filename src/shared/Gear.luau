@@ -38,6 +38,7 @@ Gear.holds = {
 } :: { [string]: Hold }
 
 local WOOD, STEEL, GRIP, GOLD, BLACK = Color3.fromRGB(110, 70, 40), Color3.fromRGB(200, 205, 210), Color3.fromRGB(80, 50, 30), Color3.fromRGB(200, 170, 60), Color3.fromRGB(17, 17, 17)
+local IRON = Color3.fromRGB(58, 60, 64)
 local METAL = Enum.Material.Metal
 local function v(x: number, y: number, z: number): Vector3
 	return Vector3.new(x, y, z)
@@ -72,6 +73,10 @@ Gear.weapons = {
 		{ size = v(0.41, 0.28, 0.62), at = v(0, 0.08, -0.43), color = Color3.fromRGB(223, 223, 222) },
 		{ size = v(0.24, 0.41, 0.41), at = v(0, -0.26, -0.45), color = Color3.fromRGB(99, 95, 98) },
 	} },
+	Pistol = { hold = "shoot", parts = { -- every melee hero's second weapon (Heroes.luau): grip, slide
+		{ size = v(0.18, 0.42, 0.22), at = v(0, -0.05, 0.04), color = BLACK, tilt = 0.2 },
+		{ size = v(0.22, 0.24, 0.85), at = v(0, 0.22, -0.25), color = BLACK },
+	} },
 	["Heavy MG"] = { hold = "shoot", from = { "Pillbug", "Heavy MG" }, grip = CFrame.new(-2.24, 1.9, -6.4), scale = 0.25 }, -- the Pillbug's autocannon
 	-- Twice the autocannon, its barrels six times as long, all white.
 	["Screw Sniper"] = {
@@ -81,8 +86,18 @@ Gear.weapons = {
 	-- The Ant Captain's, held by the grip, its head ahead.
 	Hammer = {
 		hold = "swing", from = { "Ant Captain", "Weapon" }, scale = 0.8,
-		grip = CFrame.lookAt(v(14.545, 3.597, 11.129), v(15.298, 2.536, 8.453)),
+		grip = CFrame.lookAt(v(0.834, 4.312, -0.568), v(1.587, 3.251, -3.243)), -- (printed by tools/build-ant-captain.py)
 	},
+	-- shortcut: blocks in the approved model's proportions, use its mesh (big-bugs-upload/weapons/BB_weapon_Masher.obj) once it's uploaded.
+	Masher = { hold = "swing", parts = { -- grip, rod, waist, two ends, their teeth
+		{ size = v(0.15, 0.15, 0.855), at = v(0, 0, 0.18), color = IRON, metal = true },
+		{ size = v(0.1, 0.1, 0.79), at = v(0, 0, -0.641), color = IRON, shape = "round", metal = true },
+		{ size = v(0.275, 0.34, 0.275), at = v(0, 0, -1.125), color = IRON, metal = true },
+		{ size = v(0.36, 0.17, 0.36), at = v(0, 0.253, -1.125), color = IRON, metal = true },
+		{ size = v(0.36, 0.17, 0.36), at = v(0, -0.253, -1.125), color = IRON, metal = true },
+		{ size = v(0.3, 0.054, 0.3), at = v(0, 0.365, -1.125), color = Color3.fromRGB(85, 87, 92), metal = true },
+		{ size = v(0.3, 0.054, 0.3), at = v(0, -0.365, -1.125), color = Color3.fromRGB(85, 87, 92), metal = true },
+	} },
 	-- The Axe Rat's.
 	["Great Axe"] = {
 		hold = "lug", from = { "Axe Rat", "Weapon" }, scale = 0.8355,
@@ -100,13 +115,86 @@ Gear.weapons = {
 	} },
 }
 
+-- Weapon tags: every weapon by category and how heavy it is (its weight, not its role). A hero's two (Heroes.luau, weaponTags) decide which permanent weapon
+-- upgrades it can get. A new weapon goes in here too. Shields have none. Mounted guns (Shellrazer rooms and cannons,
+-- turrets) are all Ranged, Super Heavy; no hero carries one, so they aren't listed.
+Gear.classes = {
+	Melee = {
+		Light = { "Claws", "Light Fists" }, -- knives go here
+		Medium = { "Sword", "Spear", "Club", "Axe", "Blades" },
+		Heavy = { "Great Axe", "Hammer", "Masher", "Fists" },
+		["Super Heavy"] = { "Branch", "Scepter" },
+	},
+	Ranged = {
+		Light = { "Pistol", "Fireball" },
+		Medium = { "Gun", "Rapid Gun", "Long Gun", "Piercing Gun", "Rifle" },
+		Heavy = { "Mortar", "Bomb" }, -- ordinary snipers go here
+		["Super Heavy"] = { "Heavy MG", "Screw Sniper" }, -- (the Screw Sniper is twice the Heavy MG's size)
+	},
+}
+Gear.tags = {} :: { [string]: { category: string, weight: string } } -- by weapon
+for category, weights in Gear.classes :: { [string]: { [string]: { string } } } do
+	for weight, names in weights do
+		for _, name in names do
+			assert(not Gear.tags[name], name .. " is in two weapon classes")
+			Gear.tags[name] = { category = category, weight = weight }
+		end
+	end
+end
+
+-- What each weapon does in a hero's hands: heroes have no damage of their own (units do: Units.luau). heft: how hard it
+-- knocks back (Rules.knockback). gun: it shoots, where you point (Abilities.shoot): shell, shellSpeed, splash, lob and
+-- piercing as for bugs, out to `range` studs, every `rate` seconds, `clip` shots, then `reload` seconds to refill. blast:
+-- bursts on the first enemy in its path. pellets: a shotgun's, this many a shot, fanned over `spread` degrees side to side; damage is each one's. projectileRadius: how thick its shots are (Flight). How a weapon moves, and what a melee one hits: Swings.luau. muzzle: shots leave from the hero model's front-most part of that name, else the root.
+Gear.stats = {
+	Claws = { damage = 24, ap = 4, heft = 3 },
+	Sword = { damage = 22, ap = 2, heft = 5 },
+	Blades = { damage = 32, ap = 2, heft = 5 },
+	Hammer = { damage = 24, ap = 2, heft = 8 },
+	Masher = { damage = 24, ap = 2, heft = 8 }, -- as the Hammer
+	Fists = { damage = 24, ap = 2, heft = 8 },
+	["Light Fists"] = { damage = 24, ap = 2, heft = 8 }, -- Kaido's: as Fists, but quick
+	Branch = { damage = 20, ap = 1, heft = 5 },
+	Scepter = { damage = 34, ap = 3, heft = 12 },
+	Pistol = { damage = 8, ap = 1, gun = { shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, range = 35, rate = 0.3, clip = 10, reload = 1.5 } },
+	Fireball = { damage = 14, ap = 3, gun = { shell = 2, projectileRadius = 0.8, shellSpeed = 90, splash = 2.5, blast = true, color = Color3.fromRGB(255, 120, 30), range = 45, rate = 0.45, clip = 10, reload = 1.5 } },
+	Gun = { damage = 9, ap = 2, gun = { shell = 2, projectileRadius = 0.25, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 } },
+	["Rapid Gun"] = { damage = 8, ap = 1, gun = { shell = 1.5, projectileRadius = 0.15, shellSpeed = 85, range = 35, rate = 0.2, clip = 15, reload = 2 } },
+	["Long Gun"] = { damage = 12, ap = 4, gun = { shell = 2, projectileRadius = 0.2, shellSpeed = 110, range = 45, rate = 0.25, clip = 12, reload = 2.5 } },
+	["Piercing Gun"] = { damage = 12, ap = 4, gun = { shell = 2, projectileRadius = 0.3, shellSpeed = 150, piercing = true, range = 45, rate = 0.3, clip = 10, reload = 2 } },
+	Mortar = { damage = 30, ap = 4, gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 } },
+	["Heavy MG"] = { damage = 8, ap = 2, gun = { shell = 3, projectileRadius = 0.35, shellSpeed = 110, range = 60, rate = 0.25, clip = 120, reload = 6, muzzle = "Top Barrel" } },
+}
+for name, s in Gear.stats :: { [string]: any } do
+	assert((Gear.tags[name].category == "Ranged") == (s.gun ~= nil) and (s.heft or s.gun), name .. ": a ranged weapon needs a gun, a melee one a heft (Gear.stats)")
+	assert(not s.gun or (s.gun.pellets == nil) == (s.gun.spread == nil), name .. ": pellets need a spread, and a spread pellets (Gear.stats)")
+end
+
 -- on: the part it goes over. size and at are in that part's own sizes, in its own space.
 -- shortcut: plain domes; give each its own mesh once there's art.
 Gear.armor = {
 	Helmet = { on = "Head", size = v(1.14, 0.66, 1.1), at = v(0, 0.3, 0.14), color = Color3.fromRGB(150, 154, 160) },
 	["Hard Hat"] = { on = "Head", size = v(1.14, 0.66, 1.1), at = v(0, 0.3, 0.14), color = Color3.fromRGB(240, 210, 40) }, -- engineers
 	Breastplate = { on = "Body", size = v(1.16, 0.62, 1.2), at = v(0, 0.14, 0), color = Color3.fromRGB(150, 154, 160) },
+	-- Whole sets, cut for the ant models that wear them (tools/build-ant-clothes.py): shirt, trousers, scarf, belt, boots, helmet;
+	-- and on the third, for the Ant Major, a padded vest, a chestplate, arm guards and shin plates over them.
+	["Armor 1"] = { suit = "Ant Clothes" },
+	["Armor 3"] = { suit = "Ant Armor 3" },
 }
+
+-- The modelled guns (Guns.luau): each a weapon, with its class and its stats.
+for name, g in require(script.Parent.Guns).list do
+	assert(not Gear.weapons[name] and not Gear.tags[name], name .. " is a weapon already")
+	Gear.weapons[name] = { hold = "shoot", from = { "Guns", name }, grip = CFrame.identity }
+	table.insert(Gear.classes.Ranged[g.class], name)
+	Gear.tags[name] = { category = "Ranged", weight = g.class }
+	local gun = table.clone(require(script.Parent.Guns).kinds[g.kind])
+	for k, v in g do
+		gun[k] = v
+	end
+	Gear.stats[name] = { damage = gun.damage, ap = gun.ap, gun = gun }
+	assert((gun.pellets == nil) == (gun.spread == nil), name .. ": pellets need a spread, and a spread pellets")
+end
 
 -- Whether a unit's weapons shoot.
 function Gear.ranged(weapons: { [string]: string }?): boolean
@@ -296,10 +384,54 @@ local function arm(m: Model, hand: string, a: Arm, w)
 	end
 end
 
+-- Puts a suit on a model as it was drawn (before its arms take up a weapon), each piece on the part that carries it: the nearest of
+-- its name. Boots go in place of his feet. hat: he wears a helmet of his own, so not the suit's.
+local function dress(m: Model, suit: string, hat: boolean)
+	local cut = assert((script.Parent :: Instance).Models.Bugs[suit]:FindFirstChild(m.Name), `no {suit} cut for the {m.Name}`)
+	local feet, on = {}, {}
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then
+			on[p.Name] = on[p.Name] or {}
+			table.insert(on[p.Name], p)
+		end
+	end
+	for _, piece in cut:GetChildren() do
+		if hat and piece.Name == "Head" then
+			continue
+		end
+		local best, d = nil, math.huge
+		for _, p in assert(on[piece.Name], `{m.Name} has no {piece.Name} to wear`) do
+			local dd = (p.Position - piece.Position).Magnitude
+			if dd < d then
+				best, d = p, dd
+			end
+		end
+		local p = piece:Clone()
+		if p.Name == "Foot" then
+			feet = on.Foot
+			wear(p, best.Parent)
+		else
+			p.Name = "Armor" -- (no limb's name, or BugAnim would take it for one)
+			wear(p, best)
+		end
+	end
+	for _, p in feet do
+		p:Destroy()
+	end
+end
+
 -- Gives a model its unit's weapons (hand -> name) and armor (names), taking away any weapon it was drawn holding. With
 -- weapons nil it keeps what it was drawn with; with an empty table it's bare-handed and strikes with its own WeaponArm.
 -- The model stands facing -Z, its arms an upper stick and a lower one (Arm and Forearm, WeaponArm and WeaponForearm).
 function Gear.equip(m: Model, weapons: { [string]: string }?, armor: { string }?)
+	local suit, hat = nil, false
+	for _, name in armor or {} do
+		suit = Gear.armor[name].suit or suit
+		hat = hat or Gear.armor[name].on == "Head"
+	end
+	if suit then
+		dress(m, suit, hat)
+	end
 	if weapons then
 		for _, p in m:GetDescendants() do
 			if p.Name == "Weapon" or p.Name == "Shield" then
@@ -323,6 +455,9 @@ function Gear.equip(m: Model, weapons: { [string]: string }?, armor: { string }?
 	end
 	for _, name in armor or {} do
 		local piece = Gear.armor[name]
+		if piece.suit then
+			continue
+		end
 		local on = assert(m:FindFirstChild(piece.on, true), `{m.Name} has no {piece.on} to wear a {name} on`) :: BasePart
 		local p = make({ size = on.Size * piece.size, at = Vector3.zero, color = piece.color, shape = "ball", metal = true })
 		p.Name = name
@@ -331,10 +466,43 @@ function Gear.equip(m: Model, weapons: { [string]: string }?, armor: { string }?
 	end
 end
 
+-- A weapon by itself, as it lies in its own space (pointing down -Z), to look at.
+function Gear.model(name: string): Model
+	local m = Instance.new("Model")
+	for _, p in partsOf(Gear.weapons[name]) do
+		wear(p, m)
+	end
+	return m
+end
+
+-- Gives the weapon a model was drawn holding the look of another, for a hero whose keyframes swing the drawn one. The drawn
+-- shaft stays, unseen, for them to move. as: the drawn part the new one's head goes on (its -Z ahead, +Y up), how many
+-- studs from there to the palm, and the new one's scale.
+function Gear.redraw(m: Model, name: string, as: { head: string, out: number, scale: number })
+	local shaft = m:FindFirstChild("Weapon", true) :: BasePart
+	local at = (shaft:FindFirstChild(as.head) :: BasePart).CFrame * CFrame.new(0, 0, as.out)
+	for _, p in shaft:GetChildren() do
+		if p:IsA("BasePart") then
+			p:Destroy()
+		end
+	end
+	shaft.Transparency = 1
+	shaft.CastShadow = false
+	for _, p in partsOf(Gear.weapons[name]) do
+		p.Name = "Look" -- (no pose of its own: BugAnim moves it with the shaft)
+		p.Size *= as.scale
+		p.CFrame = at * (p.CFrame.Rotation + p.CFrame.Position * as.scale)
+		wear(p, shaft)
+	end
+end
+
 do
 	for name, w in Gear.weapons :: { [string]: any } do
 		assert(Gear.holds[w.hold], name .. ": no such hold")
 		assert(w.parts or w.from, name .. " needs parts")
+		local hold, tag = Gear.holds[w.hold], Gear.tags[name]
+		assert((tag ~= nil) == (hold.attack ~= nil), name .. ": a weapon that strikes needs a class (Gear.classes), a shield has none")
+		assert(not tag or (tag.category == "Ranged") == (hold.ranged == true), name .. " is in the wrong category (Gear.classes)")
 	end
 	assert(Gear.ranged({ left = "Gun" }) and Gear.ranged({ right = "Sword", left = "Rifle" }) and not Gear.ranged({ right = "Sword" }) and not Gear.ranged(nil), "a unit that holds a gun shoots")
 end

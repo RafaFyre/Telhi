@@ -346,6 +346,7 @@ do
   all.ShellrazerCrew=(function()
 `+read('../client/ShellrazerCrew').replace('(finish-start).Magnitude','vector.magnitude(finish-start)').replace('start:Lerp(finish,','vector.lerp(start,finish,')+`
   end)()
+  all.Ui={} -- only the refit screen uses it, which this never opens
   local View=(function()
 `+read('../client/WeaponRoomView').replace('direction.Magnitude','vector.magnitude(direction)').replace('hand:Lerp(breech,','vector.lerp(hand,breech,')+`
   end)()

@@ -21,12 +21,24 @@ local function keyed(chains,head)
     end
     return false
 end
+do -- a war flag on a hero: the emblem goes with the strip it lies on (frames are words here: a product is one after the other)
+    local F F={__index=function(s,k) return k=="Rotation" and s or nil end,__add=function(a) return a end,__mul=function(a,b) return setmetatable({w=a.w.." "..b.w},F) end}
+    local word=function(w) return setmetatable({w=w},F) end
+    local CFrame={Angles=function() return word("turn") end,new=function() return word("half") end}
+    local Vector3={new=function() return word("end") end}
+    local FLAP,now={rate=6},0
+    local parts,cframes,cf={},{},word("body")
+    local a={breath=0,flag={hoist=word("hoist"),on="wide",marks={{part="mark",rest=word("rest")}},strips={{part="thin",half=1,turn=1,behind=0},{part="wide",half=1,turn=1,behind=0}}}}
+    ${section(anim,"if a.flag then\n\t\t\tlocal hinge","for _, c in a.chains do")}
+    assert(#parts==3 and #cframes==3 and parts[2]=="wide" and parts[3]=="mark" and cframes[3].w==cframes[2].w.." rest")
+end
 local part={Name="Foot",IsA=function(_,kind) return kind=="BasePart" end}
 local leg={kind="leg",lower=true,extras={{part=part}}}
 local missing={kind="leg",lower=true,extras={}}
 assert(keyed({leg,leg},part))
 assert(not keyed({missing},part) and not keyed({leg,missing},part))
-assert(not keyed({},part) and not keyed({leg},nil))
+assert(not keyed({},part) and not keyed({leg},{IsA=function() return false end}))
+assert(keyed({leg},nil)) -- the Stickbug has no Head
 
 local workspace = {CurrentCamera={CFrame={Position={X=0,Z=0}}}}
 local BugView = {blocks={},regiments={}}
@@ -39,10 +51,12 @@ local function placeOf(b,slot,now)
     if b.s==0 then return blockXZ(b,now) end
     return b.x,0
 end
-local camCF
+local Vector3={new=function(x,y,z) return {X=x,Y=y,Z=z} end}
+local Surfaces={ground=function() return 0 end}
+local allInView={PointToObjectSpace=function() return {X=0,Y=0,Z=-10} end}
+local camCF=allInView -- till the frustum checks
 local function meshFrame(b)
-    if camCF then return {Position=b.point},{Magnitude=40} end
-    return b.id,1
+    return {Position=b.point},{Magnitude=40}
 end
 local regimentFrame = meshFrame
 -- This harness counts draws without creating Roblox row parts.
@@ -57,7 +71,7 @@ local os = {clock=function() return 0 end}
 ${section(view,"local closeIds","-- Whether p is on screen")}
 ${section(view,"local meshAt, farAt","-- Heartbeat, so")}
 for id=1,15000 do
-    BugView.blocks[id]={id=id,x=500,alive=20,synth={},at=0,members=false}
+    BugView.blocks[id]={id=id,x=500,z=0,vx=0,vz=0,alive=20,synth={},at=0,s=0,members=false,rows={},flags={}}
     setFar(id,true)
     locate(id,BugView.blocks[id])
 end
@@ -107,6 +121,13 @@ assert(draws==1)
 sample.point.X=900
 drawBlock(sample.id,22,false)
 assert(draws==1)
+-- A block near the camera but behind it takes no individual models.
+camCF={PointToObjectSpace=function() return {X=0,Y=0,Z=500} end}
+layoutBlocks(22)
+assert(#closeIds==0 and not BugView.blocks[1].members and not BugView.blocks[2].members and farSlot[1] and farSlot[2])
+camCF=allInView
+layoutBlocks(22)
+assert(BugView.blocks[1].members and BugView.blocks[2].members)
 -- Six armies of 5,000 ranks. Check the spatial shortlist against an exhaustive layout.
 table.clear(BugView.blocks)
 table.clear(regions)
@@ -117,7 +138,7 @@ table.clear(previousClose)
 meshCap=0
 for id=1,30000 do
     local b={id=id,x=((id-1)%300-150)*50,z=((id-1)//300-50)*50,
-        vx=id%21,vz=0,at=0,s=0,members=false,alive=100,synth={}}
+        vx=id%21,vz=0,at=0,s=0,members=false,alive=100,synth={},rows={},flags={}}
     BugView.blocks[id]=b
     setFar(id,true)
     locate(id,b)

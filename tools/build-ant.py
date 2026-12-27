@@ -198,7 +198,7 @@ if BEARER:
 	headMesh = [v.co.copy() for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces]
 	bm.free()
 	with open(os.path.join(OUT, "BannerHead.obj"), "w") as f:
-		f.write("o BannerHead\n" + "".join("v %.6f %.6f %.6f\n" % tuple(v) for v in headMesh[0]) + "".join("f %d %d %d\n" % tuple(i + 1 for i in face) for face in headMesh[1]))
+		f.write("o BannerHead\n" + "".join("v %.6f %.6f %.6f\n" % tuple(v) for v in headMesh[0]) + "g BannerHead\n" + "".join("f %d %d %d\n" % tuple(i + 1 for i in face) for face in headMesh[1]))
 	size = V((WIDE, HIGH, DEEP))
 	skull = part("Mark", "mesh", emblem @ V((0, -0.75, 0)), size, GOLD, flat)
 	skull["mesh"] = BANNER_HEAD, size, [V([a / b for a, b in zip(v, size)]) for v in headMesh[0]], headMesh[1]

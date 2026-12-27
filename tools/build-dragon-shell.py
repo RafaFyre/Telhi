@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh, bpy
 from mathutils.bvhtree import BVHTree
 from bugparts import MODELS, Matrix, V, keep, molded, molds, root, xml
+from obj_names import named
 
 MESH_IDS = {"DragonRim": "", "DragonDome": ""}
 STRAIGHT = 13.6  # the sides are level, and at z = 15, this far each way: past the outermost ramp (12.6, half of it 0.44)
@@ -121,7 +122,8 @@ for name, (points, faces, middle, size) in molds.items():
 	ob.matrix_world = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))  # the exporter turns it back
 	bpy.ops.object.select_all(action="DESELECT")
 	ob.select_set(True)
-	bpy.ops.wm.obj_export(filepath=os.path.join(out, name + ".obj"), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+	bpy.ops.wm.obj_export(filepath=(file := os.path.join(out, name + ".obj")), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+	named(file)
 if all(MESH_IDS.values()):
 	root["name"] = "DragonShell"
 	molded("Rim", "DragonRim", (43, 59, 29))

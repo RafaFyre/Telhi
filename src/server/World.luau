@@ -109,6 +109,28 @@ function World.pickMap(mode: string, folder: Instance, cityId: string?): Model?
 	return pool[math.random(math.max(1, #pool))]
 end
 
+-- The walls round the map's fortress, with the towers on them: the version Config.Perimeter names, or either
+-- (tools/place-walls.mjs). In place of any towers of the map's own. map: its Ground's top already at the origin.
+local function surround(map: Model, name: string)
+	local folder = ReplicatedStorage.Shared.Models:FindFirstChild("Walls")
+	local versions = folder and folder:FindFirstChild(name)
+	if not versions or map:FindFirstChild("Perimeter gate 1") then
+		return
+	end
+	local all = versions:GetChildren()
+	local version = if Config.Perimeter then assert(versions:FindFirstChild(Config.Perimeter), "Config.Perimeter: no walls " .. Config.Perimeter .. " for " .. name) else all[math.random(#all)]
+	for _, m in map:GetChildren() do
+		if m.Name:match("^Tower") then
+			m:Destroy()
+		end
+	end
+	local walls = version:Clone()
+	for _, m in walls:GetChildren() do
+		m.Parent = map
+	end
+	print("Telhi: perimeter walls: " .. version.Name)
+end
+
 -- cityId: a city server's city, which plays from its own maps when it has some.
 function World.build(cityId: string?): BasePart -- returns the stash
 	for _, old in workspace:GetChildren() do
@@ -132,6 +154,7 @@ function World.build(cityId: string?): BasePart -- returns the stash
 			end
 		end
 	end
+	local name = map.Name
 	map.Name = "Map"
 	-- A map with Hills (Shared/Hills.luau) has them painted below. Else each map brings its own Terrain: a TerrainRegion named Terrain inside it, pasted at its Corner attribute (in
 	-- cells). A Terrain map has no Ground part (Surfaces.pack takes the ground's heights from Terrain only then).
@@ -153,6 +176,7 @@ function World.build(cityId: string?): BasePart -- returns the stash
 	if ground then
 		map:PivotTo(map:GetPivot() - (ground.Position + Vector3.new(0, ground.Size.Y / 2, 0)))
 	end
+	surround(map, name)
 	-- The map is scenery: bugs are data, not physics. A part left unanchored (GlassView's fortress and towers) would be
 	-- a wall to Nav but no surface (Surfaces.pack skips loose parts), so nothing could climb it. Before the map is in
 	-- the world and before painting, which waits: physics must never step it loose.
@@ -271,7 +295,7 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 			if district and (obj.Name:match("^Clump_") or obj.Name=="Ruin") then
 				table.insert(displaced,obj)
 				obj.Parent=nil
-			elseif obj == stash or obj.Name:match("^Fortress") or obj.Name:match("^Tower") or obj.Name:match("^Turret") then
+			elseif obj == stash or obj.Name:match("^Fortress") or obj.Name:match("^Tower") or obj.Name:match("^Perimeter") or obj.Name:match("^Turret") then
 				table.insert(siegeScenery,obj)
 				obj.Parent=nil
 			end

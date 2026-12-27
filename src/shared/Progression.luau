@@ -1,8 +1,9 @@
 -- What a player keeps between battles: Coin (the bank, not the match Coin the armory spends), battle experience, and
--- for each hero its level, skills and banner. Rules and reading only; server/Progress.luau changes and saves it.
--- Clients read the attributes Bank, Bxp and HeroProgress (JSON: hero id -> { level, skills = { [id] = true }, banner }).
+-- for each hero its level, skills, weapon upgrades (WeaponUpgrades.luau), equipped weapons and banner. Rules and reading only; server/Progress.luau changes and saves it.
+-- Clients read the attributes Bank, Bxp and HeroProgress (JSON: hero id -> { level, skills = { [id] = true }, weapons = { [upgrade id] = level }, arsenal = { Melee, Ranged } (what's equipped in place of its own), banner }).
 -- A hero with a record there is owned; free heroes (Heroes.luau) need none until something is bought for them.
 local HttpService = game:GetService("HttpService")
+local WeaponUpgrades = require(script.Parent.WeaponUpgrades)
 
 local Progression = {}
 
@@ -11,7 +12,7 @@ Progression.BXP_WIN = 100 -- and for a battle won
 -- Coin for Robux: make a developer product on the Creator Dashboard and put its id here. 0: not on sale, the + is hidden.
 Progression.COIN_PRODUCT = { id = 0, coin = 5000 }
 
--- Decorative back banners (Heroes.buildModel): the Ant Captain's, in each primary color.
+-- Decorative back banners (Heroes.buildModel): the old Ant Captain's, in each primary color.
 Progression.banners = {
 	{ id = "red", name = "Red Banner", color = Color3.fromRGB(200, 35, 35), blurb = "For heroes who want to be seen coming." },
 	{ id = "yellow", name = "Yellow Banner", color = Color3.fromRGB(250, 205, 40), blurb = "Bright as noon over the tall grass." },
@@ -70,7 +71,7 @@ function Progression.affordable(level: number, coin: number): number
 end
 
 function Progression.newRecord(): any
-	return { level = 1, skills = {} }
+	return { level = 1, skills = {}, weapons = {}, arsenal = {} }
 end
 
 -- Skill points not spent yet.
@@ -112,7 +113,7 @@ function Progression.of(plr: Player): { [string]: any }
 	return c.heroes
 end
 
--- `hero` with a record's skills and banner on it (the hero itself when there's no record).
+-- `hero` with a record's skills, weapon upgrades and banner on it (the hero itself when there's no record).
 function Progression.with(hero, rec)
 	if not rec then
 		return hero
@@ -128,6 +129,9 @@ function Progression.with(hero, rec)
 	h.hp = math.round(h.hp)
 	if h.gun then
 		h.gun = table.clone(h.gun)
+	end
+	WeaponUpgrades.apply(h, hero, rec.weapons)
+	if h.gun then
 		h.gun.damage, h.gun.ap = h.damage, h.ap -- a gun's shots carry their own (Heroes.luau)
 	end
 	return h

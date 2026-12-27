@@ -40,12 +40,18 @@ end
 assert(Heroes.idleDelay(0) == 5 and math.abs(Heroes.idleDelay(4 / 9) - 9) < 1e-9 and Heroes.idleDelay(0.999999) < 14)
 
 -- tier: "free" (from first launch) or "grind": bought for `price` Coin (Progression.luau) once the player has `bxp` battle experience.
+-- A hero has no damage: it brings skills, health, armor and walking speed (by its size, Heroes.SPEED, or its own `speed`), and its weapons hit for their own (Gear.stats).
+-- arsenal: what it fights with, by category (names in Gear.classes), where its `weapons` don't say: a weapon that's part of
+-- the model, bare hands, a gun that isn't an ordinary one. A category with nothing in it is the issued Sword or Pistol.
+-- wields: the weapons it may be given besides (docs/hero-weapons.md), by class or by kind of gun (Heroes.canWield).
 -- sway: running, radians the body turns with the arms (twist) and rocks side to side (roll); BugAnim.
 Heroes.list = {
 	{
 		id = "kett", name = "Kett", title = "Beetle Guard", tier = "free",
 		keywords = { "Insect", "Large", "Armored" },
-		hp = 160, damage = 20, ap = 1, lightArmor = 3, heavyArmor = 1, mass = 12, heft = 5,
+		arsenal = { Melee = "Branch", Ranged = "Hand Cannon" },
+		wields = { Melee = { "Heavy", "Super Heavy" }, Ranged = { "Light" } },
+		hp = 160, lightArmor = 3, heavyArmor = 1, mass = 12,
 		voice = BEETLE_VOICE, -- his model and swing are built by tools/build-beetle.py
 		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Kett.luau. The
 		-- branch is the hitbox, from mid to finish; it holds the end until hold and is back in idle by back.
@@ -56,83 +62,96 @@ Heroes.list = {
 	{
 		id = "sira", name = "Sira", title = "Mantis Blade", tier = "free",
 		keywords = { "Insect", "Medium" },
-		hp = 110, damage = 32, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 5,
+		arsenal = { Melee = "Blades", Ranged = "Compact 45" },
+		wields = { Melee = { "Light", "Medium" }, Ranged = { "Pistol" } },
+		hp = 110, lightArmor = 1, heavyArmor = 0, mass = 4,
 		color = Color3.fromRGB(140, 200, 80), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "vey", name = "Vey", title = "Firefly Scout", tier = "free",
 		keywords = { "Insect", "Small" },
-		hp = 90, damage = 22, ap = 4, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
+		arsenal = { Melee = "Claws", Ranged = "Stubby SMG" },
+		wields = { Melee = { "Light" }, Ranged = { "Light" } },
+		hp = 90, lightArmor = 0, heavyArmor = 0, mass = 3,
 		color = Color3.fromRGB(60, 50, 40), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "drum", name = "Drum", title = "Dung Roller", tier = "grind", price = 3000, bxp = 150,
 		keywords = { "Insect", "Large", "Armored" },
-		hp = 200, damage = 16, ap = 0, lightArmor = 4, heavyArmor = 2, mass = 8, heft = 6,
+		arsenal = { Melee = "Fists", Ranged = "Shorty 12g" },
+		wields = { Melee = { "Heavy" }, Ranged = { "Light", "Shotgun" } },
+		hp = 200, lightArmor = 4, heavyArmor = 2, mass = 8,
 		color = Color3.fromRGB(90, 60, 40), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "nix", name = "Nix", title = "Weevil Sapper", tier = "grind", price = 5000, bxp = 400,
 		keywords = { "Insect", "Medium", "Sieger" },
-		hp = 120, damage = 26, ap = 6, lightArmor = 1, heavyArmor = 0, mass = 4, heft = 4,
+		arsenal = { Melee = "Claws", Ranged = "Drum Launcher" },
+		wields = { Melee = { "Light" }, Ranged = { "Light", "Launcher" } },
+		hp = 120, lightArmor = 1, heavyArmor = 0, mass = 4,
 		color = Color3.fromRGB(110, 100, 130), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "oru", name = "Oru", title = "Stag Warden", tier = "grind", price = 10000, bxp = 900,
 		keywords = { "Insect", "Large", "Armored" },
-		hp = 180, damage = 28, ap = 3, lightArmor = 3, heavyArmor = 2, mass = 7, heft = 8,
+		arsenal = { Melee = "Fists", Ranged = "Hand Cannon" },
+		wields = { Melee = { "Heavy" }, Ranged = { "Light" } },
+		hp = 180, lightArmor = 3, heavyArmor = 2, mass = 7,
 		color = Color3.fromRGB(120, 40, 30), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 	{
 		id = "lumen", name = "Lumen", title = "Moth Seer", tier = "grind", price = 15000, bxp = 1500,
 		keywords = { "Insect", "Medium" },
-		hp = 100, damage = 30, ap = 5, lightArmor = 0, heavyArmor = 0, mass = 3, heft = 3,
+		arsenal = { Melee = "Claws", Ranged = "Compact 45" },
+		wields = { Melee = { "Light" }, Ranged = { "Pistol" } },
+		hp = 100, lightArmor = 0, heavyArmor = 0, mass = 3,
 		color = Color3.fromRGB(210, 200, 170), -- tints ability effects; the look is Models/Heroes/<id>
 		sway = { twist = 0.024, roll = 0.008 },
 	},
-	-- Ranged heroes: gun replaces the sword. Each click shoots where you point (Abilities.shoot): shell, shellSpeed,
-	-- splash and lob as for bugs (Config.Enemies), out to `range` studs, every `rate` seconds, `clip` shots and
-	-- then `reload` seconds to refill. Damage and armor piercing are the hero's.
+	-- Ranged heroes: their own weapon is a gun (Gear.stats), so each click shoots where you point.
 	-- model: the character model he borrows (Models/Bugs), at its own size. weapons, armor: as a unit's (Units.luau).
 	{
 		id = "ace", name = "Ace", title = "Ant Gunner", tier = "free",
 		keywords = { "Insect", "Medium", "Gunner" },
-		hp = 120, damage = 9, ap = 2, lightArmor = 2, heavyArmor = 0, mass = 4,
-		model = "Ant", weapons = { right = "Gun" },
+		arsenal = { Ranged = "Carbine" },
+		wields = { Melee = { "Light", "Medium" }, Ranged = { "Rifle", "LMG" } },
+		hp = 120, lightArmor = 2, heavyArmor = 0, mass = 4,
+		model = "Ant", weapons = { right = "Carbine" }, armor = { "Armor 1" },
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(200, 170, 60),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 },
 	},
 	{
 		id = "maus", name = "Maus", title = "Ant Bombardier", tier = "free",
 		keywords = { "Insect", "Medium", "Mortar" },
-		hp = 130, damage = 30, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
-		model = "Ant", weapons = { right = "Gun" },
+		arsenal = { Ranged = "Mortar" },
+		wields = { Melee = { "Medium" }, Ranged = { "Launcher" } },
+		hp = 130, lightArmor = 2, heavyArmor = 1, mass = 5,
+		model = "Ant", weapons = { right = "Gun" }, armor = { "Armor 1" },
 		voice = ANT_VOICE,
 		color = Color3.fromRGB(110, 90, 70),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 15, shellSpeed = 45, splash = 7, lob = true, range = 45, rate = 0.4, clip = 1, reload = 2.5 },
 	},
-	-- A gigantic autocannon. muzzle: shots leave from the hero model's part of that name (the front-most, its top barrel),
-	-- else the root. settle passive (Abilities): it fires only after standing still that many seconds.
+	-- A gigantic autocannon. settle passive (Abilities): it fires only after standing still that many seconds.
 	{
 		id = "pillbug", name = "Pillbug", title = "Pillbug Autocannon", tier = "free",
 		keywords = { "Insect", "Large", "Heavily Armored", "Gunner" },
-		hp = 200, damage = 8, ap = 2, lightArmor = 4, heavyArmor = 2, mass = 10,
+		arsenal = { Melee = "Masher", Ranged = "Heavy MG" }, shoots = true,
+		wields = { Melee = { "Heavy" }, Ranged = { "LMG" } },
+		hp = 200, lightArmor = 4, heavyArmor = 2, mass = 10,
 		model = "Pillbug",
 		color = Color3.fromRGB(120, 120, 130),
 		sway = { twist = 0.024, roll = 0.008 },
 		heavyGun = true, -- BugAnim: walking, the gun bobs up and down instead of swinging
 		passives = { { name = "Mobile Turret", settle = 2 } },
-		gun = { shell = 3, shellSpeed = 110, range = 60, rate = 0.25, clip = 120, reload = 6, muzzle = "Top Barrel" },
 	},
 	-- Rides a war snail (the model's Snail group; BugAnim slithers it and sways the shell, the Ant group rides on top).
+	-- drawn: the weapon he was drawn with, which any other melee one takes the look of (Gear.redraw).
 	-- poses: his hammer swing, right to left in front of him (as Kett's, PoseSwing); slam: the Smash, the same way
 	-- (keys slamwindup, slammid, slamfinish of Poses/AntCaptain.luau). lookAround: standing, he turns his head to
 	-- look over his troops (BugAnim). passives (Abilities): with `regen`, creeps within `radius` regen that many HP a
@@ -141,7 +160,10 @@ Heroes.list = {
 	{
 		id = "captain", name = "Captain", title = "Army Ant Captain", tier = "free",
 		keywords = { "Insect", "Large", "Armored" },
-		hp = 220, damage = 24, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 10, heft = 8,
+		arsenal = { Melee = "Masher", Ranged = "Shotgun" },
+		wields = { Melee = { "Heavy" }, Ranged = { "Light", "Shotgun" } },
+		drawn = { weapon = "Hammer", head = "HammerHead", out = 2.475, scale = 2.2 },
+		hp = 220, lightArmor = 3, heavyArmor = 1, mass = 10,
 		model = "Ant Captain",
 		voice = ANT_VOICE,
 		poses = { name = "AntCaptain", windup = 0.25, mid = 0.35, finish = 0.47, hold = 0.6, back = 1.0 },
@@ -166,31 +188,34 @@ Heroes.list = {
 	{
 		id = "dalgo", name = "Dalgo", title = "Fire Moth", tier = "free",
 		keywords = { "Insect", "Medium" },
-		hp = 120, damage = 14, ap = 3, lightArmor = 1, heavyArmor = 0, mass = 4,
+		arsenal = { Ranged = "Fireball" }, shoots = true,
+		wields = { Melee = { "Light", "Medium" }, Ranged = { "Light" } },
+		hp = 120, lightArmor = 1, heavyArmor = 0, mass = 4,
 		model = "Ant", voice = ANT_VOICE,
 		look = { color = Color3.fromRGB(190, 40, 30), wings = Color3.fromRGB(255, 150, 60) },
 		color = Color3.fromRGB(255, 110, 30),
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = { { name = "Flight", flight = { time = 30, speed = 40 } }, { name = "Fierce Wings", burn = 1, radius = 4, burnFor = 4 } },
-		-- A magician: fireballs from his hand, bursting on the first enemy in their path (blast).
-		gun = { shell = 2, shellSpeed = 90, splash = 2.5, blast = true, color = Color3.fromRGB(255, 120, 30), range = 45, rate = 0.45, clip = 10, reload = 1.5 },
 	},
 	{
 		id = "kleet", name = "Kleet", title = "RumbleBee", tier = "free",
 		keywords = { "Insect", "Large", "Bee" },
-		hp = 190, damage = 22, ap = 2, lightArmor = 2, heavyArmor = 1, mass = 9, heft = 9,
+		arsenal = { Melee = "Fists", Ranged = "Shorty 12g" },
+		wields = { Melee = { "Heavy", "Super Heavy" }, Ranged = { "Light" } },
+		hp = 190, lightArmor = 2, heavyArmor = 1, mass = 9,
 		voice = BEETLE_VOICE, -- his model is built by tools/build-bumblebee.py; he punches
 		color = Color3.fromRGB(240, 200, 40),
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = { { name = "Flight", flight = { time = 30, speed = 20 } }, { name = "Brawler", toughness = 0.9, splash = 5 } },
 	},
-	-- alt: Weapon Swap flips her between this (sword) and alt's fields laid over it (gun), Heroes.active.
 	{
 		id = "sara", name = "Sara", title = "Bee Captain", tier = "free",
 		keywords = { "Insect", "Large", "Bee" },
-		hp = 200, damage = 22, ap = 2, lightArmor = 0, heavyArmor = 0, mass = 8, heft = 7,
+		arsenal = { Melee = "Sword", Ranged = "Bullpup" },
+		wields = { Melee = { "Medium" }, Ranged = { "SMG", "Rifle" } },
+		hp = 200, lightArmor = 0, heavyArmor = 0, mass = 8,
 		model = "Bee", voice = ANT_VOICE,
-		weapons = { right = "Sword", left = "Gun" }, -- the arm with the one she's using strikes
+		weapons = { right = "Sword" },
 		color = Color3.fromRGB(240, 200, 40),
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = {
@@ -198,13 +223,14 @@ Heroes.list = {
 			{ name = "Morale Boost", radius = 50, regen = 1 },
 			{ name = "Army of Platoons", platoons = 10 },
 		},
-		alt = { gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 } },
 	},
 	-- Lightning: his abilities are electric blue (color), his dashes and strikes forking bolts (bolts, Abilities).
 	{
 		id = "kaido", name = "Kaido", title = "Bee Prince", tier = "free",
 		keywords = { "Insect", "Large", "Armored", "Bee", "Royalty" },
-		hp = 360, damage = 30, ap = 3, lightArmor = 6, heavyArmor = 4, mass = 12, heft = 10,
+		arsenal = { Melee = "Light Fists", Ranged = "Hand Cannon" },
+		wields = { Melee = { "Light" }, Ranged = { "Light" } },
+		hp = 360, lightArmor = 6, heavyArmor = 4, mass = 12,
 		model = "Bumblebee", weapons = {}, voice = BEETLE_VOICE, -- he punches
 		look = { scale = 1.7 },
 		color = Color3.fromRGB(120, 200, 255), bolts = true,
@@ -220,7 +246,9 @@ Heroes.list = {
 	{
 		id = "mereum", name = "Mereum", title = "Ant King", tier = "free",
 		keywords = { "Insect", "Large", "Heavily Armored", "Ant", "Royalty" },
-		hp = 210, damage = 34, ap = 3, lightArmor = 8, heavyArmor = 12, mass = 14, heft = 12,
+		arsenal = { Melee = "Scepter", Ranged = "Hand Cannon" },
+		wields = { Melee = {}, Ranged = { "Pistol" } },
+		hp = 210, lightArmor = 8, heavyArmor = 12, mass = 14,
 		voice = ANT_VOICE, -- his model is built by tools/build-mereum.py
 		color = Color3.fromRGB(200, 160, 60),
 		sway = { twist = 0.1, roll = 0.035 }, -- keyed walk: roll is how far he lists over each foot
@@ -241,42 +269,47 @@ Heroes.list = {
 	{
 		id = "vashka", name = "Vashka", title = "Queensguard Captain", tier = "free", faction = "ant",
 		keywords = { "Insect", "Medium", "Gunner" },
-		hp = 140, damage = 10, ap = 2, lightArmor = 3, heavyArmor = 1, mass = 5,
-		model = "Ant", weapons = { right = "Gun" }, voice = ANT_VOICE, color = Color3.fromRGB(60, 50, 60),
+		arsenal = { Ranged = "Bullpup" },
+		wields = { Melee = { "Medium" }, Ranged = { "Rifle", "Shotgun" } },
+		hp = 140, lightArmor = 3, heavyArmor = 1, mass = 5,
+		model = "Ant", weapons = { right = "Bullpup" }, armor = { "Armor 1" }, voice = ANT_VOICE, color = Color3.fromRGB(60, 50, 60),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.25, clip = 12, reload = 2 },
 	},
 	{
 		id = "zell", name = "Zell", title = "Royal Lancer", tier = "free", faction = "bee",
 		keywords = { "Insect", "Medium", "Gunner" },
-		hp = 110, damage = 12, ap = 4, lightArmor = 1, heavyArmor = 0, mass = 3,
+		arsenal = { Ranged = "Piercing Gun" },
+		wields = { Melee = { "Medium" }, Ranged = { "Marksman" } },
+		hp = 110, lightArmor = 1, heavyArmor = 0, mass = 3,
 		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(230, 180, 30),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 150, piercing = true, range = 45, rate = 0.3, clip = 10, reload = 2 },
 	},
 	{
 		id = "nim", name = "Nim", title = "Kaiju Rider", tier = "free", faction = "flea",
 		keywords = { "Insect", "Small", "Gunner" },
-		hp = 100, damage = 8, ap = 1, lightArmor = 0, heavyArmor = 0, mass = 2,
-		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(150, 90, 60),
+		arsenal = { Ranged = "Stubby SMG" },
+		wields = { Melee = { "Light" }, Ranged = { "SMG" } },
+		hp = 100, lightArmor = 0, heavyArmor = 0, mass = 2,
+		model = "Ant", weapons = { right = "Stubby SMG" }, color = Color3.fromRGB(150, 90, 60),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 1.5, shellSpeed = 85, range = 35, rate = 0.2, clip = 15, reload = 2 },
 	},
 	{
 		id = "silk", name = "Silk", title = "Conclave Puppeteer", tier = "free", faction = "spider",
 		keywords = { "Insect", "Medium", "Gunner" },
-		hp = 115, damage = 11, ap = 2, lightArmor = 1, heavyArmor = 0, mass = 4,
-		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(110, 40, 120),
+		arsenal = { Ranged = "Lever Gun" },
+		wields = { Melee = { "Light" }, Ranged = { "Light", "Marksman" } },
+		hp = 115, lightArmor = 1, heavyArmor = 0, mass = 4,
+		model = "Ant", weapons = { right = "Lever Gun" }, color = Color3.fromRGB(110, 40, 120),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 90, range = 40, rate = 0.3, clip = 10, reload = 2 },
 	},
 	{
 		id = "brask", name = "Brask", title = "Republic Engineer", tier = "free", faction = "rodent",
 		keywords = { "Mammal", "Medium", "Gunner" },
-		hp = 130, damage = 12, ap = 4, lightArmor = 2, heavyArmor = 1, mass = 5,
-		model = "Ant", weapons = { right = "Gun" }, color = Color3.fromRGB(120, 120, 130),
+		arsenal = { Ranged = "Shotgun" },
+		wields = { Melee = { "Medium" }, Ranged = { "Shotgun", "LMG" } },
+		hp = 130, lightArmor = 2, heavyArmor = 1, mass = 5,
+		model = "Ant", weapons = { right = "Shotgun" }, color = Color3.fromRGB(120, 120, 130),
 		sway = { twist = 0.024, roll = 0.008 },
-		gun = { shell = 2, shellSpeed = 110, range = 45, rate = 0.25, clip = 12, reload = 2.5 },
 	},
 }
 
@@ -332,7 +365,8 @@ local ABILITIES = {
 	-- travels at that many studs a second instead of at once; `push`: throws everything along the dash. will: stuns
 	-- bugs within `radius` without the Bee or Royalty keyword, allies `ally` seconds and enemies `enemy`. grab: seize
 	-- the nearest enemy within `reach` ahead, throw it up and dash into it `hits` times (the last `slam` damage, back
-	-- down), then crash on it for `finish` within `radius`. swap: flip the hero's weapon (hero.alt). summon `burrow`
+	-- down), then crash on it for `finish` within `radius`. power: one blow or shot of the weapon it has out, `mul` times its
+	-- damage and with `ap` more armor piercing (melee: farther and knocking harder; a gun: no round spent). summon `burrow`
 	-- (hero.army only): `count` of them dig up out of the ground on both sides of him, ten at a time, into his wing
 	-- (Wing.luau). hole: an ant hole for `life` seconds
 	-- sending `per` of `unit` every `every` seconds, `max` standing per hero. claim: enemy
@@ -390,8 +424,8 @@ local ABILITIES = {
 		{ kind = "claim", name = "Royal Claim", cooldown = 180, radius = 100 },
 	},
 }
--- The Bee Captain: Weapon Swap, then all of the Ant Captain's.
-ABILITIES.sara = { { kind = "swap", name = "Weapon Swap", cooldown = 1 }, table.unpack(ABILITIES.captain) }
+-- The Bee Captain: a stronger go with whatever weapon she has out, then all of the Ant Captain's.
+ABILITIES.sara = { { kind = "power", name = "Overpower", cooldown = 8, mul = 3, ap = 2 }, table.unpack(ABILITIES.captain) }
 
 -- Which of a charged ability's levels its key has been held long enough for.
 function Heroes.chargeLevel(a, held: number): number
@@ -406,11 +440,11 @@ end
 Heroes.starters = {"kett","armet","clovis","gnar","astra"}
 local originals = {}
 for _,h in Heroes.list do originals[h.id]=h end
-local function starter(id,name,title,base,kit)
+local function starter(id,name,title,base,kit,arms)
 	local h=table.clone(originals[base])
+	for k,v in arms or {} do h[k]=v end -- its own weapons, where they aren't its base's
 	h.id,h.name,h.title,h.tier=id,name,title,"free"
 	h.price,h.bxp,h.template=nil,nil,base
-	if id=="gnar" then h.heft=4 end
 	if id=="kett" then
 		originals.kett.title=title
 	else
@@ -427,22 +461,97 @@ local moon=ABILITIES.lumen
 local cmd=ABILITIES.captain
 starter("kett","Kett","Beetle Warrior","kett",{dash,spin,ward,evade,moon})
 starter("armet","Armet","Army Ant Captain","captain",{cmd[1],cmd[2],cmd[3],cmd[4],ward})
-starter("clovis","Clovis","Spider Assassin","sira",{spin,evade,ABILITIES.nix,ward,dash})
-starter("gnar","Gnar","Army Ant Ranger","ace",{flare,evade,ward,ABILITIES.nix,ABILITIES.ace})
+starter("clovis","Clovis","Spider Assassin","sira",{spin,evade,ABILITIES.nix,ward,dash},{wields={Melee={"Light","Medium"},Ranged={"Light"}}})
+starter("gnar","Gnar","Army Ant Ranger","ace",{flare,evade,ward,ABILITIES.nix,ABILITIES.ace},{
+	arsenal={Ranged="Long Rifle"},weapons={right="Long Rifle"},wields={Melee={"Light","Medium"},Ranged={"Marksman","Sniper"}},
+})
 starter("astra","Astra","Moth Magician","lumen",{moon,flare,ward,evade,ABILITIES.nix})
+
+-- Puts a weapon in a hero's hands: what it does is what the hero's basic attack does. Skills and match weapons add to it
+-- (Progression.with, server/Armory.luau).
+local function wield(h, name: string)
+	local w = assert(Gear.stats[name], `{h.id}: {name} has no Gear.stats`) :: any
+	h.weapon, h.damage, h.ap, h.heft, h.gun = name, w.damage, w.ap, w.heft, nil
+	if w.gun then
+		h.gun = table.clone(w.gun)
+		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
+	end
+end
+
+-- A copy of a hero with one of Gear.weapons in its right hand in place of what it has out.
+local function holding(h, name: string)
+	local other = table.clone(h)
+	wield(other, name)
+	other.weapons = { right = name }
+	other.heavyGun, other.poses, other.mace, other.secondary = nil, nil, nil, nil -- (they go with its own weapon)
+	return other
+end
+
+-- Studs a second a hero walks, by its size keyword. shortcut: Medium stays 16, which the tutorial tells a sprint by (Drill).
+Heroes.SPEED = { Small = 18, Medium = 16, Large = 14 }
+
+-- Whether a weapon is one of those a hero's `wields` lets it carry: its class, or its kind of gun (Guns.luau), is in there.
+local function wields(h, name: string): boolean
+	local tag, stats = Gear.tags[name], Gear.stats[name] :: any
+	local may = h.wields and tag and h.wields[tag.category]
+	return may ~= nil and stats ~= nil and (table.find(may, tag.weight) ~= nil or stats.gun ~= nil and table.find(may, stats.gun.kind) ~= nil)
+end
+
+-- Whether a hero can be given a weapon: its own two, and those its `wields` lets it carry. Never one with no Gear.stats (a
+-- unit's only) or one that's part of another hero's body (no Gear.weapons).
+function Heroes.canWield(h, name: string): boolean
+	local own = Heroes.byId[h.id].arsenal
+	return name == own.Melee or name == own.Ranged or Gear.weapons[name] ~= nil and wields(h, name)
+end
+
+local GUN_KINDS = {}
+for _, s in Gear.stats :: { [string]: any } do
+	if s.gun and s.gun.kind then
+		GUN_KINDS[s.gun.kind] = true
+	end
+end
 
 Heroes.byId = {}
 for _, h in Heroes.list do
+	for _, k in h.keywords do
+		h.speed = h.speed or Heroes.SPEED[k]
+	end
+	assert(h.speed, "hero needs a size keyword in Heroes.SPEED, or a speed: " .. h.id)
 	Heroes.byId[h.id] = h
 	h.command = h.command or 100 -- most creeps this hero commands; give a hero its own `command` above to change it
 	local a = assert(ABILITIES[h.id], "hero has no ability: " .. h.id)
 	h.abilities = if a.kind then { a } else a
 	h.ability = h.abilities[1] -- the one on E
-	-- mass: pushes lighter bodies aside (half of it against enemies); heft: its basic attack's weapon. Rules.luau.
+	-- arsenal, filled in: its melee and its ranged weapon. weaponTags: how heavy each is ({ Melee = weight, Ranged = weight }),
+	-- which decides the permanent weapon upgrades it can get. It starts with its gun out if its `weapons` or `shoots` say so.
+	local own = {}
+	for _, name in h.weapons or {} do
+		local tag = Gear.tags[name]
+		if tag then
+			own[tag.category] = name
+		end
+	end
+	for category, name in h.arsenal or {} do
+		own[category] = name
+	end
+	h.arsenal = { Melee = own.Melee or "Sword", Ranged = own.Ranged or "Pistol" }
+	h.weaponTags = {}
+	for category, name in h.arsenal do
+		local tag = Gear.tags[name]
+		assert(tag and tag.category == category, `{h.id}: {name} is not a {category} weapon (Gear.classes)`)
+		h.weaponTags[category] = tag.weight
+	end
+	for category, may in h.wields or {} do
+		for _, k in may do
+			assert(Gear.classes[category][k] or category == "Ranged" and GUN_KINDS[k], `{h.id}: no such class or kind of gun: {k}`)
+		end
+	end
+	wield(h, if h.shoots or Gear.ranged(h.weapons) then h.arsenal.Ranged else h.arsenal.Melee)
+	-- mass: pushes lighter bodies aside (half of it against enemies). Rules.luau.
 	assert(h.tier == "free" or h.price and h.bxp, "a hero that isn't free needs a price and bxp: " .. h.id)
-	assert(h.mass and (h.heft or h.gun), "hero needs mass and heft (or a gun): " .. h.id)
+	assert(h.mass, "hero needs mass: " .. h.id)
 	for _, ab in h.abilities do
-		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "swap", "hole", "claim", "wrath" }, ab.kind)
+		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "power", "hole", "claim", "wrath" }, ab.kind)
 		assert(ab.heft or not hits, "hero ability needs a heft: " .. h.id .. " " .. ab.name)
 		assert(not ab.burrow or h.army, "a burrowing summon joins a royal army: " .. h.id)
 		assert(not ab.levels or ab ~= h.ability, "slot 1's key can't be held to charge (Hero.client): " .. h.id)
@@ -463,37 +572,72 @@ for _, h in Heroes.list do
 			h.flight.crash = p.crash
 		end
 	end
-	assert((h.alt ~= nil) == (h.abilities[1].kind == "swap"), "a swap hero needs an alt, and its swap in slot 1: " .. h.id)
-	if h.alt then
-		-- The other weapon: the same hero with alt's fields over it (alt.gun: she shoots instead of swinging).
-		local other = table.clone(h)
-		for k, v in h.alt do
-			other[k] = v
-		end
-		other.alt = nil
-		h.alt = other
-	end
-	for _, x in { h, h.alt } do
-		if x.gun then
-			x.gun.damage, x.gun.ap = x.damage, x.ap -- a shot carries what Bugs.shoot needs
-		end
-	end
 end
 Heroes.default = "kett"
-for _,id in Heroes.starters do
-	local h=Heroes.byId[id]
-	local other=table.clone(h)
-	if h.gun then
-		other.gun=nil
-		other.weapons={right="Sword"}
-	else
-		other.gun=table.clone(Heroes.byId.ace.gun)
-		other.gun.damage,other.gun.ap=h.damage,h.ap
-		other.poses=nil
-		other.weapons={right="Gun"}
-	end
-	h.secondary=other
+-- Every hero's second weapon, switched to with Q: melee for one who shoots, a gun for one who doesn't.
+for _,h in Heroes.list do
+	h.secondary=holding(h,if h.gun then h.arsenal.Melee else h.arsenal.Ranged)
 end
+
+-- The weapons a hero can be given in a category ("Melee" or "Ranged"), lightest first.
+local WEIGHTS = { "Light", "Medium", "Heavy", "Super Heavy" }
+function Heroes.choices(hero, category: string): { string }
+	local out = {}
+	for name, tag in Gear.tags do
+		if tag.category == category and Heroes.canWield(hero, name) then
+			table.insert(out, name)
+		end
+	end
+	table.sort(out, function(a, b)
+		local x, y = table.find(WEIGHTS, Gear.tags[a].weight), table.find(WEIGHTS, Gear.tags[b].weight)
+		return if x == y then a < b else x < y
+	end)
+	return out
+end
+
+-- A hero (from Heroes.byId) with the weapons picked for it, { Melee = name, Ranged = name }, in place of its own; one that's
+-- missing, or it can't be given, leaves its own. The same table each time for the same weapons: callers compare heroes.
+local armed = {}
+function Heroes.equip(h, picks: { [string]: string }?)
+	local arsenal, tags = {}, {}
+	for category, own in h.arsenal do
+		local name = picks and picks[category]
+		local tag = name and Gear.tags[name]
+		arsenal[category] = if tag and tag.category == category and Heroes.canWield(h, name) then name else own
+		tags[category] = Gear.tags[arsenal[category]].weight
+	end
+	if arsenal.Melee == h.arsenal.Melee and arsenal.Ranged == h.arsenal.Ranged then
+		return h
+	end
+	local key = `{h.id}|{arsenal.Melee}|{arsenal.Ranged}`
+	if not armed[key] then
+		local e = table.clone(h)
+		e.arsenal, e.weaponTags = arsenal, tags
+		local first, second = arsenal.Melee, arsenal.Ranged
+		if h.gun then
+			first, second = second, first
+		end
+		if h.drawn and not h.gun then
+			wield(e, first) -- swung as its own is (buildModel gives that one its look)
+		elseif first ~= h.weapon then
+			e = holding(e, first)
+		end
+		e.secondary = holding(e, second)
+		armed[key] = e
+	end
+	return armed[key]
+end
+
+-- plr's hero `h` with the weapons they equipped on it (their record's `arsenal`: Progression.luau).
+function Heroes.equipped(plr: Player, h)
+	local rec = Progression.of(plr)[h.id]
+	return Heroes.equip(h, rec and rec.arsenal)
+end
+-- Whether a hero (either weapon out) has a second weapon to switch to.
+function Heroes.canSwitch(hero): boolean
+	return Heroes.byId[hero.id].secondary ~= nil
+end
+Heroes.GUN_ONLY = { barrage = true, clip = true } -- ability kinds that load the gun: no use with the sword out
 
 -- Free, or bought (a record in plr's HeroProgress). A faction hero also needs plr to be in its faction (the Faction
 -- attribute, server/Standing.luau).
@@ -518,10 +662,11 @@ Heroes.GUN_AIM_Y = 0.3
 
 Heroes.drillGunner = table.clone(Heroes.byId.ace)
 Heroes.drillGunner.hp = 26
+wield(Heroes.drillGunner, "Gun") -- the tutorial counts its 12 rounds (Drill)
+Heroes.drillGunner.weapons = {right="Gun"}
 Heroes.drillSword = table.clone(Heroes.drillGunner)
-Heroes.drillSword.gun = nil
+wield(Heroes.drillSword, "Sword")
 Heroes.drillSword.weapons = {right="Sword"}
-Heroes.drillSword.heft = 4
 
 -- The hero a player is fighting as right now: in Proving Grounds any hero can be tried, locked ones included.
 function Heroes.active(plr: Player)
@@ -530,8 +675,18 @@ function Heroes.active(plr: Player)
 	if h.id=="ace" and plr:GetAttribute("DrillSword")~=nil then
 		return if plr:GetAttribute("DrillSword") then Heroes.drillSword else Heroes.drillGunner
 	end
+	if plr:GetAttribute("Mode") ~= "ProvingGrounds" then
+		h = Heroes.equipped(plr, h) -- (the Proving Grounds try every hero as it comes)
+	end
 	if h.secondary and plr:GetAttribute("Secondary") then return h.secondary end
-	return if h.alt and plr:GetAttribute("AltWeapon") then h.alt else h -- Weapon Swap (Abilities) sets AltWeapon
+	return h
+end
+
+-- That hero with what the player has bought for it (skills, weapon upgrades), as the server has it fight. The Proving
+-- Grounds try every hero as it comes.
+function Heroes.mine(plr: Player)
+	local h = Heroes.active(plr)
+	return if plr:GetAttribute("Mode") == "ProvingGrounds" then h else Progression.apply(plr, h)
 end
 
 local templates = script.Parent.Models.Heroes
@@ -544,23 +699,14 @@ for _, h in Heroes.list do
 	Gear.check(h.id, h.weapons, h.armor)
 end
 
--- The back banner (hero.banner, Progression.banners): a copy of one of the Ant Captain's, standing on the hero's back. The
--- Captain's own two just change color. Its parts get their own names, so BugAnim's poses and the team color skip them.
+-- The back banner (hero.banner, Progression.banners): a copy of the old Ant Captain's (Models/Bugs/Creep Flag), standing on
+-- the hero's back. The Captain's own war flag just changes color. Its parts get their own names, so BugAnim's poses and the team color skip them.
 local BACK_FLAG = script.Parent.Models.Bugs:FindFirstChild("CreepFlag", true) :: BasePart
-assert(BACK_FLAG and BACK_FLAG:FindFirstChild("Banner"), "Ant Captain model needs a CreepFlag with a Banner (hero banners copy it)")
+assert(BACK_FLAG and BACK_FLAG:FindFirstChild("Banner"), "Models/Bugs needs a CreepFlag with a Banner (hero banners copy it)")
 local function wearBanner(m: Model, color: Color3)
-	local own = false
-	for _, p in m:GetDescendants() do
-		if p:IsA("BasePart") and p.Name == "Banner" and (p.Parent :: Instance).Name == "CreepFlag" then
-			p.Color, own = color, true
-		end
-	end
-	if own then
-		return
-	end
 	local flag, cloth = Heroes.buildBanner(color)
 	local back = (m:FindFirstChild("Back", true) or m:FindFirstChild("Body")) :: BasePart
-	local k = back.Size.Y / 1.5 -- the Captain's Body is 1.5 studs
+	local k = back.Size.Y / 1.5 -- the flag was made for a Body of 1.5 studs
 	flag:ScaleTo(k)
 	local pole = flag.PrimaryPart :: BasePart
 	local off = pole.CFrame:PointToObjectSpace(cloth.Position)
@@ -616,6 +762,9 @@ function Heroes.buildModel(hero): Model
 		local at = m.Body.Position
 		m:PivotTo(m:GetPivot() - Vector3.new(at.X, bottom, at.Z))
 	end
+	if hero.drawn and not hero.weapons and hero.arsenal.Melee ~= hero.drawn.weapon then
+		Gear.redraw(m, hero.arsenal.Melee, hero.drawn)
+	end
 	if hero.id=="clovis" or hero.id=="astra" then
 		local function feature(size,frame,color)
 			local p=Instance.new("Part")
@@ -653,14 +802,15 @@ function Heroes.buildModel(hero): Model
 		end
 	end
 	local banner = Progression.bannerById[hero.banner or ""]
-	if banner then
+	local own = hero.model == "Ant Captain" -- his snail carries a war flag already
+	if banner and not own then
 		wearBanner(m, banner.color)
 	end
 	for _, p in m:GetDescendants() do
 		if p:IsA("BasePart") then
 			p.Anchored = true -- a borrowed bug model has loose parts (bugs weld them in BugView)
-			if p.Name == "Banner" and not (banner and (p.Parent :: Instance).Name == "CreepFlag") then
-				p.Color = Config.Flags.ally -- heroes fly the player's team flag
+			if p.Name == "Banner" then
+				p.Color = if banner and own then banner.color else Config.Flags.ally -- heroes fly the player's team flag
 			end
 		end
 	end

@@ -15,7 +15,7 @@ local Nav = {}
 
 local CELL = 4
 local CLIMB = 4 -- studs above the ground: taller parts block
-local OVERHEAD = { Leaf = true, Bloom = true } -- flower parts bugs walk under (the Map Tools' Nature.luau): only the stem blocks
+local OVERHEAD = { Leaf = true, Bloom = true, Lintel = true } -- parts bugs walk under: flowers' (the Map Tools' Nature.luau; only the stem blocks), and over a gate in the perimeter walls
 local PAD = 1 -- studs added round each blocking part, so bug centres keep off its walls
 local BUDGET = 40000 -- A* cells expanded per tick, over all searches; a search past it gives up and retries later
 local RETRY = 2 -- seconds before a block whose search gave up tries again

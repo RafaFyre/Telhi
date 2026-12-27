@@ -189,7 +189,9 @@ local function draw()
 			for _, k in Catalog.statOrder do
 				local v = item.stats[k]
 				if v then
-					text(box(card, 16 + 135 * col, 33, 16 + 135 * col + 134, 62), v .. " " .. Catalog.statNames[k], 19, Enum.TextXAlignment.Left)
+					local guns = if k == "damage" then item.stats.gunDamage else nil
+					local line = v .. " " .. Catalog.statNames[k] .. (if guns then string.format("\nGuns: +%d%%", math.round(guns * 100)) else "")
+					text(box(card, 16 + 135 * col, 33, 16 + 135 * col + 134, 62), line, if guns then 14 else 19, Enum.TextXAlignment.Left)
 					col += 1
 				end
 			end

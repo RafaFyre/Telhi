@@ -30,6 +30,7 @@ local Arrivals = require(ReplicatedStorage.Shared.Arrival)
 local CampaignRules = require(ReplicatedStorage.Shared.CampaignRules)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Mace = require(ReplicatedStorage.Shared.Mace)
+local Swings = require(ReplicatedStorage.Shared.Swings)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 Rules.selfTest()
@@ -63,11 +64,38 @@ local function rootAndHum(plr: Player)
 	return nil, nil
 end
 
--- Hero basic attack: a frontal sweep from root, or for a ranged hero a shot at `aim` (straight ahead without one).
+-- Hero basic attack: a swing of the weapon it has out, hitting what that weapon reaches (Swings.luau), or for a ranged hero a shot at `aim` (straight ahead without one).
 -- owner (a Player or an AI hero) keys a gun's clip. plr (optional) sees damage numbers in Proving Grounds. AI heroes
 -- use it too.
 local REACH_UP = 3 -- studs above or below a hero's weapon (or past its root's height) a bug can still be struck
 local Defense=require(script.Parent.Defense)
+
+-- Splash (Kleet's Brawler, the Wide Swing upgrade): every enemy struck (enemy -> where it stood) also hits those near it.
+-- Returns how many more.
+local function spill(hero, struck: { [any]: Vector3 }): number
+	local splash = hero.splash or 0
+	for _, p in hero.passives or {} do
+		splash += p.splash or 0
+	end
+	if splash == 0 or not next(struck) then
+		return 0
+	end
+	local hits = 0
+	for _, b in Bugs.list do
+		if b.hp > 0 and b.faction ~= Config.AllyFaction and not struck[b] then
+			local p = Bugs.posOf(b)
+			for _, at in struck do
+				if (p - at).Magnitude <= splash then
+					hits += 1
+					Bugs.hit(b, hero.damage, hero.ap, at, hero.heft)
+					break
+				end
+			end
+		end
+	end
+	return hits
+end
+
 local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: Player?)
 	if Bugs.combatPaused then return end
 	if hero.gun then
@@ -76,7 +104,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 	end
 	HeroBody.swing(root.Parent :: Model)
 	Bugs.awaken(root.Position.X, root.Position.Z, 30) -- block members kept as numbers here become bugs it can hit
-	local h = Config.Hero
+	local swing = Swings.list[hero.weapon]
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds" -- damage numbers only where players test heroes
 	local model = (root.Parent :: Model):FindFirstChild("HeroBody")
 	local weapon = model and model:FindFirstChild("Weapon", true) :: BasePart?
@@ -92,7 +120,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			end
 		end
 		assert(row, "hero poses have no Weapon part: " .. hero.id)
-		local half, reach = weapon.Size.X / 2, math.min(weapon.Size.Y, weapon.Size.Z) / 2 -- along its length (X); its thickness
+		local half, reach = weapon.Size.X / 2, math.min(weapon.Size.Y, weapon.Size.Z) / 2 + swing.pad -- along its length (X); its thickness
 		local struck = {}
 		local SAMPLES = 4
 		for k = 0, SAMPLES - 1 do
@@ -111,7 +139,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 						-- and within REACH_UP studs of the blade's height: a bug high on a wall is out of reach (mobility plan section 6)
 						local gap = math.max(0, math.min(a.Y, b.Y) - p.Y, p.Y - math.max(a.Y, b.Y))
 						if gap <= REACH_UP and PoseSwing.flatDistance(p, a, b) <= reach + math.max(size.X, size.Z) / 2 then
-							struck[bug] = true
+							struck[bug] = p
 							hits += 1
 							if bug.training==plr and plr then plr:SetAttribute("DrillHits",bit32.bor(plr:GetAttribute("DrillHits"),1)) end
 							local dealt = Defense.strike(Bugs.hit,plr,bug, hero.damage, hero.ap, root.Position, hero.heft)
@@ -121,6 +149,9 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 						end
 					end
 				end
+				if k == SAMPLES - 1 then
+					hits += spill(hero, struck) -- once the swing is through
+				end
 				Abilities.landed(owner, root, hits)
 			end)
 		end
@@ -128,24 +159,28 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 	end
 	local from, air = root.Position, nil
 	if hero.mace and model then
-		-- The hit lands as the mace comes round, and what it strikes is thrown high, off to the side it's swung toward.
+		-- What the mace strikes is thrown high, off to the side it's swung toward.
 		local _, side = Mace.sweep((model:FindFirstChild("Body") :: BasePart):GetAttribute("Attack"))
-		task.wait(Mace.HIT)
-		local hum = (root.Parent or workspace):FindFirstChildOfClass("Humanoid")
-		if not hum or hum.Health <= 0 then
-			return
-		end
-		Bugs.awaken(root.Position.X, root.Position.Z, 30)
-		from, air = (root.CFrame * CFrame.new(side * 5, 0, 0)).Position, Mace.AIR
+		air = Mace.AIR
+		task.wait(swing.hit)
+		from = (root.CFrame * CFrame.new(side * 5, 0, 0)).Position
+	else
+		task.wait(swing.hit)
+		from = root.Position
 	end
+	local hum = (root.Parent or workspace):FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 or Bugs.combatPaused then
+		return -- it fell before the swing connected
+	end
+	Bugs.awaken(root.Position.X, root.Position.Z, 30)
 	local hits = 0
 	local struck = {}
+	local reach = Swings.reach(hero, root)
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction then
 			-- in the hero's own frame, so a hero on a wall sweeps along it; height is reach too (mobility plan section 6)
 			local d = root.CFrame:VectorToObjectSpace(Bugs.posOf(b) - root.Position)
-			local flat = Vector3.new(d.X, 0, d.Z)
-			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and flat.Magnitude <= h.range and (flat.Magnitude < 2 or flat.Unit:Dot(-Vector3.zAxis) > 0.3) then
+			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and Swings.lands(swing, reach, root.Size.X, d, b.radius) then
 				hits += 1
 				struck[b] = Bugs.posOf(b)
 				if b.training==plr and plr then plr:SetAttribute("DrillHits",bit32.bor(plr:GetAttribute("DrillHits"),1)) end
@@ -159,27 +194,11 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			end
 		end
 	end
-	-- Brawler (Kleet): every enemy struck also hits those within splash studs of it.
-	local splash = 0
-	for _, p in hero.passives or {} do
-		splash = p.splash or splash
-	end
-	if splash > 0 and next(struck) then
-		for _, b in Bugs.list do
-			if b.hp > 0 and b.faction ~= Config.AllyFaction and not struck[b] then
-				local p = Bugs.posOf(b)
-				for _, at in struck do
-					if (p - at).Magnitude <= splash then
-						hits += 1
-						Bugs.hit(b, hero.damage, hero.ap, at, hero.heft)
-						break
-					end
-				end
-			end
-		end
-	end
+	hits += spill(hero, struck)
 	Abilities.landed(owner, root, hits)
 end
+
+Abilities.strike = heroStrike
 
 -- Server checks cooldown, range and arc; the client only says "I swung", and for a ranged hero where it points.
 local lastStrike: { [Player]: number } = {}
@@ -187,10 +206,12 @@ strike.OnServerEvent:Connect(function(plr, aim)
 	if Defense.stunned(plr) then return end
 	local now = os.clock()
 	local hero = Armory.hero(plr)
-	if now - (lastStrike[plr] or 0) < (if hero.gun then hero.gun.rate else Config.Hero.cooldown) then
+	local cooldown = if hero.gun then hero.gun.rate else Config.Hero.cooldown / (hero.haste or 1)
+	if now - (lastStrike[plr] or 0) < cooldown then
 		return
 	end
 	lastStrike[plr] = now
+	Armory.swinging[plr] = if hero.gun then nil else now + cooldown
 	local root = rootAndHum(plr)
 	if root then
 		-- written this way so NaN and infinity fail too
@@ -813,7 +834,7 @@ task.spawn(function()
 		end
 		Armory.run(Director.wave, Director.running)
 		AiHeroes.run(function(...)
-			task.spawn(heroStrike, ...) -- a mace's hit waits for its swing: don't hold up the other heroes
+			task.spawn(heroStrike, ...) -- a hit waits for its swing: don't hold up the other heroes
 		end, Director.running)
 	end
 end)

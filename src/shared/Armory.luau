@@ -83,7 +83,7 @@ add("Hero", "Armor", "armor", function(t)
 	return { lightArmor = 10 * t, heavyArmor = t }
 end)
 add("Hero", "Weapons", "weapon", function(t)
-	return { damage = 5 * t, ap = t }
+	return { damage = 5 * t, gunDamage = 0.1 * t, ap = t } -- gunDamage: a gun gets this fraction of its own damage instead (it fires too fast for a flat bonus)
 end)
 add("Hero", "Equipment", "equipment", function(t)
 	return { hp = 20 * t }

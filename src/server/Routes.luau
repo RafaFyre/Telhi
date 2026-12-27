@@ -356,7 +356,8 @@ function Routes.steer(k, dist: number, dt: number): boolean?
 	else
 		goal = Vector3.new(k.tx, Surfaces.ground(k.tx, k.tz), k.tz)
 	end
-	if k.s == 0 and (k.cx - goal.X) ^ 2 + (k.cz - goal.Z) ^ 2 > ROUTE_NEAR * ROUTE_NEAR then
+	local foot = if ts ~= 0 and k.foot then k.foot else goal -- (a wall's ramp: Tactics.luau)
+	if k.s == 0 and (k.cx - foot.X) ^ 2 + (k.cz - foot.Z) ^ 2 > ROUTE_NEAR * ROUTE_NEAR then
 		k.route = nil
 		return nil -- walk nearer on the ground first
 	end

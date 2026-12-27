@@ -7,6 +7,9 @@ const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).reso
 const read=f=>fs.readFileSync(new URL('../src/'+f+'.luau',import.meta.url),'utf8').replaceAll('\r','')
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('Missing '+a);return s.slice(i,j)}
 const anim=read('client/BugAnim.client'),body=read('server/HeroBody')
+const gear=read('shared/Gear').replaceAll('\r','').split('Gear.classes = {')[1].split('-- on: the part it goes over')[0]
+// the modelled guns, as Gear.luau adds them
+const guns=`Gear.weapons={} do local Guns=(function() ${read('shared/Guns')}\nend)() local script,CFrame={Parent={}},{} local function require() return Guns end\n${read('shared/Gear').split('-- The modelled guns')[1].split('\n').slice(1).join('\n').split('-- Whether a unit')[0]} end`
 const heroes=read('shared/Heroes').split('local Heroes = {}')[1].split('local templates =')[0]
 const state=await LuauState.createAsync()
 for(const f of ['client/BugAnim.client','server/HeroBody','server/Abilities','server/ProvingGrounds'])state.loadstring(read(f),f,true) // compiles
@@ -16,11 +19,13 @@ local Keywords={check=function() end}
 local Color3={fromRGB=function() return {} end}
 local script={Parent={}}
 local function require() return {byId={ant=true,bee=true,flea=true,spider=true,rodent=true}} end
+local Gear Gear={ranged=function(w) for _,n in w or {} do if Gear.tags[n].category=="Ranged" then return true end end return false end}
+Gear.classes = {${gear}
+${guns}
 local Heroes={}
 ${heroes}
 local json={}
 local HttpService={JSONEncode=function(_,t) local k="" for h,w in t do k..=h.."="..w end json[k]=t return k end,JSONDecode=function(_,k) return json[k] end}
-local Gear={ranged=function(w) for _,n in w do if n=="Gun" then return true end end return false end}
 local Instance={new=function() return {} end}
 local built=0
 local function model(id)

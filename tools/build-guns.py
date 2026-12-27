@@ -1,19 +1,21 @@
-# The nine guns, chunky, with double-thick barrels, and the eight other weapons to match. Looks only, not in the game yet.
-# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-guns.py -- guns|weapons
+# The nine guns, chunky, with double-thick barrels, and the twenty-one other weapons to match. Looks only, not in the game yet.
+# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-guns.py -- guns|weapons ["Heavy MG" ...]
+# Names after the set: only their close-ups are drawn again, which is quicker.
 # Writes assets/models/guns/ (or weapons/): a .blend and pictures. Sizes are centimetres of a real gun (x ahead, z up, the top of the
 # grip at 0), made chunky as each piece is built (gunparts.py).
 import math
 import os
 import sys
 
+import bmesh
 import bpy
 from mathutils import Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gunparts
-from gunparts import WIDE, _plate, at, bar, barrel, box, camera, finish, grip, plate, rail, rod, stage, start, top_handle, trigger
+from gunparts import WIDE, _plate, at, bar, barrel, box, camera, finish, grip, plate, rail, rod, strip, stage, start, top_handle, trigger
 
-SET = sys.argv[-1]
+SET, *ONLY = sys.argv[sys.argv.index("--") + 1:]
 assert SET in ("guns", "weapons"), "end the command with -- guns or -- weapons"
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models", SET)
 def carbine():
@@ -244,13 +246,13 @@ def slab(points, x0, x1, color, bevel=0.35):
 	return ob
 
 
-def thread(x0, x1, z, r, out, turns, color):
-	"""A screw's ridge round a barrel of radius r."""
-	verts, faces, n = [], [], turns * 12
+def thread(x0, x1, z, r, out, turns, color, way=1):
+	"""A screw's ridge round a barrel of radius r. way: -1 winds it the other way."""
+	verts, faces, n = [], [], turns * 8
 	a, b = at(x0), at(x1)
 	half = (b - a) / turns * 0.24
 	for i in range(n + 1):
-		turn = i / 12 * math.tau
+		turn = way * i / 8 * math.tau
 		c, k, x = math.cos(turn), math.sin(turn), a + (b - a) * i / n
 		verts += [(x - half, r * c, z + r * k), (x, out * c, z + out * k), (x + half, r * c, z + r * k)]
 		if i:
@@ -258,7 +260,7 @@ def thread(x0, x1, z, r, out, turns, color):
 			faces += [(j - 3, j, j + 1, j - 2), (j - 2, j + 1, j + 2, j - 1)]
 	faces += [(0, 1, 2), (3 * n + 2, 3 * n + 1, 3 * n)]
 	me = bpy.data.meshes.new("thread")
-	me.from_pydata(verts, [], faces)
+	me.from_pydata(verts, [], [f[::way] for f in faces])
 	ob = bpy.data.objects.new("thread", me)
 	bpy.context.collection.objects.link(ob)
 	return finish(ob, color, 0)
@@ -298,6 +300,325 @@ def club():
 			c, k = math.cos(a), math.sin(a)
 			rod((x, 5 * c, 5 * k), (x, 11.6 * c, 11.6 * k), 1.9, "brass", 6, 0, tip=0.25)
 	rod((51.5, 0, 0), (58, 0, 0), 2.6, "brass", 6, 0, tip=0.3)
+
+
+def studs(spots, rings, sides, color):
+	"""Studs or spikes as one mesh, open where they stand: spots is [(foot, which way it points)], rings [(height, radius)] going up, 0 for a point."""
+	verts, faces = [], []
+	for foot, up in spots:
+		up = Vector(up).normalized()
+		a = up.cross((1, 0, 0))
+		b, below = up.cross(a), None
+		for high, r in rings:
+			j, n = len(verts), sides if r else 1
+			for i in range(n):
+				turn = math.tau * (i + 0.5) / sides
+				verts.append(Vector(foot) + up * high + (a * math.cos(turn) + b * math.sin(turn)) * r)
+			if below is not None:
+				faces += [(below + i, below + (i + 1) % sides, j + (i + 1) % sides, j + i) if r else (below + i, below + (i + 1) % sides, j) for i in range(sides)]
+			below = j
+		if r:
+			faces.append(tuple(range(below, below + sides)))
+	me = bpy.data.meshes.new("studs")
+	me.from_pydata(verts, [], faces)
+	ob = bpy.data.objects.new("studs", me)
+	bpy.context.collection.objects.link(ob)
+	return finish(ob, color, 0)
+
+
+def kanabo():
+	start("Kanabo", chunk=REAL)
+	rod((-13, 0, 0), (13, 0, 0), 2.5, "dark", 8, 0)
+	for way in (1, -1):  # its wrap, crossed into diamonds
+		thread(-12.4, 12.4, 0, 2.4, 3.2, 5, "steel", way)
+	rod((-15, 0, 0), (-12.4, 0, 0), 3.5, "bare", 8, 0.3)
+	rod((-14.8, 0, 0), (-18, 0, 0), 2.9, "steel", 8, 0, tip=1.5)
+	rod((12.4, 0, 0), (15, 0, 0), 3.5, "bare", 8, 0.3)
+	rod((14.6, 0, 0), (24, 0, 0), 2.9, "oak", 8, 0, tip=3.3)  # the bare wood
+	rod((23.4, 0, 0), (34.4, 0, 0), 3.7, "steel", 8, 0, tip=5.4)
+	rod((34.3, 0, 0), (120.8, 0, 0), 5.4, "steel", 8, 0, tip=6.6)
+	rod((120.7, 0, 0), (123.8, 0, 0), 6.55, "steel", 8, 0, tip=4.6)
+	spots = []
+	for i in range(8):  # studs down the middle of its flats, every other row half a step on
+		a = math.radians(45 * i + 22.5)
+		c, k = math.cos(a), math.sin(a)
+		for j in range(8):
+			x = 39.5 + 10.3 * j + 5.15 * (i % 2)
+			r = (5.4 + 1.2 * (x - 34.3) / 86.5) * math.cos(math.pi / 8)  # out to the flat
+			spots.append(((x, r * c, r * k), (0, c, k)))
+	studs(spots, [(-0.4, 1.9), (0.7, 1.75), (1.5, 0.9)], 6, "brass")
+
+
+def great_kanabo():
+	start("Great Kanabo", chunk=REAL)
+	rod((-26, 0, 0), (17, 0, 0), 2.8, "dark", 8, 0)  # long enough for two hands
+	thread(-25, 16, 0, 2.7, 3.5, 10, "oak")
+	rod((-28.6, 0, 0), (-25, 0, 0), 4.4, "bare", 8, 0.4)
+	rod((-28.4, 0, 0), (-32, 0, 0), 3.4, "steel", 8, 0, tip=1.8)
+	rod((15.4, 0, 0), (18.4, 0, 0), 4.4, "bare", 8, 0.4)
+	rod((18, 0, 0), (25, 0, 0), 4, "steel", 8, 0, tip=6.4)
+	rod((24.6, 0, 0), (27.4, 0, 0), 7.6, "oak", 8, 0)
+	spots = []
+	for i in range(8):  # its tiers, each wider than the last, a band ahead of each, a stud on each flat
+		x, r = 27 + 10.4 * i, 7.2 + 1.25 * i
+		rod((x, 0, 0), (x + 8.4, 0, 0), r, "steel", 8, 0, tip=r + 0.6)
+		rod((x + 8, 0, 0), (x + 10.6, 0, 0), r + 1.2, "oak", 8, 0)
+		flat = (r + 0.3) * math.cos(math.pi / 8)
+		for j in range(8):
+			a = math.radians(45 * j + 22.5)
+			c, k = math.cos(a), math.sin(a)
+			spots.append(((x + 4.2, flat * c, flat * k), (0, c, k)))
+	studs(spots, [(-0.4, 1.9), (1.7, 0.9)], 6, "brass")
+	rod((110, 0, 0), (113.4, 0, 0), 15, "steel", 8, 0.5)  # its stepped end
+	rod((113, 0, 0), (116, 0, 0), 10.5, "bare", 8, 0.5)
+
+
+def cutlery_handle():
+	"""Black scales riveted to a steel tang: the kitchen set's."""
+	shape = [(-22, -4.2), (-19, -4.6), (-10, -2.9), (0, -3.2), (7, -2.4), (7, 2.6), (-8, 3), (-20, 2.4), (-23, 0.6)]
+	plate(shape, 1.6, "bare", 0.2)
+	plate([(x * 0.98, z * 0.88) for x, z in shape], 4.8, "dark", 0.8)
+	for x in (-15, -7, 1):
+		rod((x, -2.6, -0.4), (x, 2.6, -0.4), 1, "brass", 10, 0)
+	plate([(6, -3.2), (10, -2.4), (10, 2.8), (6, 3.2)], 4.8, "bare", 0.6)
+
+
+def bend(ob):
+	"""A fork's curve: down past the handle, then up to the tips."""
+	for v in ob.data.vertices:
+		if v.co.x > 10:
+			v.co.y += 4.5 * math.sin((v.co.x - 10) / 46 * math.pi)
+
+
+def fork():
+	start("Fork", chunk=REAL)
+	cutlery_handle()
+	line = [(9, 2.1), (14, 1.7), (19, 1.7), (24, 2), (28, 3.2), (31, 5.4), (34, 7), (38, 7.6), (43, 7.6)]
+	bend(strip([(x, z) for x, z in line], [(x, -z) for x, z in line], 2.2, "bare", 0.3))
+	for i in range(4):
+		z = -6.45 + 4.3 * i
+		line = [(39, 1.15), (47, 1.15), (52, 1.1), (57, 1.05), (62, 0.95), (66, 0.75), (69, 0.25)]
+		bend(strip([(x, z + w) for x, w in line], [(x, z - w) for x, w in line], 2, "bare", 0.25))
+
+
+def knife():
+	start("Knife", chunk=REAL)
+	cutlery_handle()
+	plate([(10, -8.6), (44, -8.4), (56, -6.6), (65, -3.4), (71, 0.4), (60, 2.6), (46, 3.2), (10, 3.2)], 1, "brass", 0.3)  # its edge
+	plate([(9.4, -6.6), (43, -6.4), (54, -4.8), (63, -1.9), (69, 0.9), (60, 2.9), (46, 3.5), (9.4, 3.5)], 2.4, "bare", 0.5)
+
+
+def square(x0, x1, half, color, bevel=0.3, tip=None):
+	"""A square rod with its flats up, down and to the sides, `half` from its middle to a flat."""
+	ob = rod((x0, 0, 0), (x1, 0, 0), half * math.sqrt(2), color, 4, bevel, tip=None if tip is None else tip * math.sqrt(2))
+	ob.rotation_euler.rotate_axis("Z", math.pi / 4)
+	return ob
+
+
+def jishin_kanabo():
+	start("Jishin Kanabo", chunk=REAL)
+	rod((-28, 0, 0), (18, 0, 0), 2.8, "dark", 8, 0)  # long enough for two hands
+	thread(-27, 17, 0, 2.7, 3.5, 11, "red")
+	square(-31, -27, 3.8, "bare", 0.5)
+	bar([(-30, 0), (-34, -1), (-36, -5), (-36, -10)], 1, 1, "red", 0)  # its tassel, on a cord
+	rod((-36, 0, -9), (-36, 0, -11.6), 1.8, "bare", 8, 0)
+	rod((-36, 0, -11.4), (-36, 0, -22), 1.5, "red", 8, 0, tip=2.8)
+	square(16, 19, 4.4, "bare", 0.4)
+	square(18.6, 27, 3.8, "steel", 0.2, tip=6.4)
+	square(26, 29.4, 7.6, "red", 0.4)
+
+	def half(x):
+		return 6.4 + 5.8 * (x - 28) / 84
+
+	square(28, 112, half(28), "steel", 0.6, tip=half(112))
+	for x in (54.5, 82.5, 109.5):
+		square(x, x + 3.4, half(x) + 1.3, "red", 0.4)
+	spots = []
+	for tier in range(3):  # spikes, nine to a tier on each of the four flats
+		for row in range(3):
+			x = 28 + 28 * tier + (6.4, 13.8, 21.2)[row]
+			for side in range(4):
+				a = math.radians(90 * side)
+				c, k = math.cos(a), math.sin(a)
+				for across in (-0.62, 0, 0.62):
+					h = half(x)
+					spots.append(((x, h * c - across * h * k, h * k + across * h * c), (0, c, k)))
+	studs(spots, [(-0.5, 2.1), (4.6, 0)], 4, "brass")
+	square(112, 115.4, 9.4, "bare", 0.6)
+	square(115, 122, 5, "brass", 0, tip=0.2)
+
+
+def block(x, profile, sides, color, bevel):
+	"""A masher's head, standing on the handle's end at x: profile is [(z, half its width there)]. Four sides, or round."""
+	grow = 1 / math.cos(math.pi / sides)  # from a flat out to a corner
+	verts = [(x + r * grow * math.cos(a), r * grow * math.sin(a), z) for z, r in profile for a in (math.tau * (i + 0.5) / sides for i in range(sides))]
+	n, last = sides, sides * (len(profile) - 1)
+	faces = [tuple(range(n))[::-1], tuple(range(last, last + n))]
+	faces += [(k + i, k + (i + 1) % n, k + n + (i + 1) % n, k + n + i) for k in range(0, last, n) for i in range(n)]
+	me = bpy.data.meshes.new("block")
+	me.from_pydata(verts, [], faces)
+	ob = bpy.data.objects.new("block", me)
+	bpy.context.collection.objects.link(ob)
+	return finish(ob, color, bevel)
+
+
+def teeth(x, z, spots, half, tall):
+	"""Pyramids on both ends of a head that reaches z up and down, one at each (ahead, across) of spots."""
+	verts, faces = [], []
+	for up in (1, -1):
+		for u, w in spots:
+			j = len(verts)
+			verts += [(x + u + half * a, w + half * b, up * (z - 0.1)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] + [(x + u, w, up * (z + tall))]
+			faces += [(j + i, j + (i + 1) % 4, j + 4)[::up] for i in range(4)]
+	me = bpy.data.meshes.new("teeth")
+	me.from_pydata(verts, [], faces)
+	ob = bpy.data.objects.new("teeth", me)
+	bpy.context.collection.objects.link(ob)
+	return finish(ob, "brass", 0)
+
+
+def masher():
+	start("Masher", chunk=REAL)
+	square(-27, 11, 3.3, "bare", 0.9)
+	square(10.4, 16, 2.9, "bare", 0.2, tip=1.9)
+	rod((15, 0, 0), (45, 0, 0), 2.2, "bare", 12)
+	rod((40, 0, 0), (46, 0, 0), 2.3, "bare", 12, 0, tip=4)
+	side = [(15, 8), (11.4, 8), (7.4, 6.5), (3, 5.7)]
+	block(50, [(-z, r) for z, r in side] + side[::-1], 4, "steel", 0.5)
+	teeth(50, 15, [(2.8 * i, 2.8 * j) for i in range(-2, 3) for j in range(-2, 3)], 1.35, 2.4)
+
+
+def super_masher():
+	start("Super Masher", chunk=REAL)
+	rod((-36, 0, 0), (18, 0, 0), 3.8, "bare", 12, 0.6)  # long enough for two hands
+	rod((17.6, 0, 0), (23, 0, 0), 3.7, "bare", 12, 0, tip=2.8)
+	rod((22.6, 0, 0), (62, 0, 0), 2.8, "bare", 12)
+	rod((57, 0, 0), (61, 0, 0), 4, "steel", 12, 0.3)
+	block(74, [(-21, 15), (21, 15)], 16, "steel", 0.7)
+	teeth(74, 21, [(4 * i, 4 * j) for i in range(-3, 4) for j in range(-3, 4) if i * i + j * j <= 9], 1.95, 3.6)
+
+
+def claw(outer, inner, split):
+	"""A hammer's claw between two lines in the side view: whole up to point `split`, then two prongs."""
+	strip(outer[:split + 1], inner[:split + 1], 7, "steel", 0.4)
+	for y in (-2.15, 2.15):
+		strip(outer[split - 1:], inner[split - 1:], 2.6, "steel", 0.35, y)
+
+
+def claw_hammer():
+	start("Claw Hammer", chunk=REAL)
+	plate([(-30, -3.6), (-28, -4.4), (-14, -4), (4, -3.2), (24, -2.9), (46, -3.8), (46, 3.8), (24, 3), (4, 3.4), (-14, 3.6), (-28, 4), (-30, 3.2)], 5.4, "oak", 0.9)
+	for i in range(6):  # the grooves of its grip
+		x = -22 + 4 * i
+		bar([(x + 1.6, -2), (x, 0), (x + 1.6, 2)], 0.7, 5.5, "dark", 0)
+	plate([(43, -4.6), (46, -6), (56, -6), (58, -3), (58, 4), (56, 7), (46, 7), (43, 4.6)], 7.4, "steel", 0.8)
+	box(57.6, 58.5, -2.6, 3, 4, "oak", 0)  # the handle's end, showing through, and its ring
+	rod((58.3, 0, 0.2), (58.8, 0, 0.2), 1.2, "bare", 10, 0)
+	rod((51, 0, -5), (51, 0, -12), 4.5, "steel", 8, 0.2, tip=3.6)
+	rod((51, 0, -11.4), (51, 0, -18), 5.4, "bare", 12, 0.6)
+	claw([(57.6, 4), (57.2, 11), (54.8, 17), (50, 22.5), (43, 27), (35, 29.6)], [(46.4, 4), (47.6, 9), (47.2, 13.4), (44.8, 18.4), (40.4, 23.6), (34.4, 28.4)], 2)
+
+
+def straight_hammer():
+	start("Straight Hammer", chunk=REAL)
+	plate([(12, -2.9), (50, -2.7), (50, 2.9), (16, 3)], 4.2, "steel", 0.6)
+	plate([(26, -1.2), (46, -1.2), (46, 1.3), (28, 1.3)], 4.4, "dark", 0)
+	plate([(-28, 3.4), (-10, 3.8), (8, 3.7), (19, 3.4), (12, -3.5), (2, -3.8), (-13, -3.2), (-21, -4.4), (-27, -7), (-30, -5)], 5.4, "yellow", 0.8)
+	plate([(9, -3.9), (15, -3.7), (22.6, 3.5), (17, 3.9)], 5.8, "dark", 0.5)
+	plate([(-26.6, 3.9), (-30, 3.1), (-33, -2.4), (-31.6, -7), (-26.6, -7.7), (-29.4, -2.4)], 5.8, "dark", 0.5)
+	plate([(47, -3.2), (53, -9), (62, -9), (63.4, -4), (63.4, 7), (61, 11), (54, 11), (47, 3.4)], 7, "steel", 0.8)
+	plate([(54, -5.6), (60, -5.6), (60.4, 5.6), (54, 5.6), (51.4, 2.4), (51.4, -2)], 7.2, "dark", 0)
+	for z in (-2.4, 1, 4.4):  # its ribs
+		box(62.6, 64.6, z - 0.9, z + 0.9, 5, "bare", 0.2)
+	rod((57.6, 0, -8), (57.6, 0, -12), 4.2, "steel", 12)
+	rod((57.6, 0, -11.4), (57.6, 0, -18), 5.4, "bare", 12, 0.6)
+	claw([(63.2, 8), (62.8, 15), (61.4, 22), (59.6, 29), (57.4, 35)], [(54.2, 8), (55.8, 14), (56.8, 21), (57, 28), (56.6, 35)], 2)
+
+
+def sledge_hammer():
+	start("Sledge Hammer", chunk=REAL)
+	rod((-46, 0, 0), (84, 0, 0), 2.9, "yellow", 8, 0)
+	rod((-44, 0, 0), (6, 0, 0), 3.4, "dark", 8, 0)  # its grip
+	for i in range(12):
+		rod((-41 + 3.8 * i, 0, 0), (-39.4 + 3.8 * i, 0, 0), 3.8, "steel", 8, 0)
+	rod((-44, 0, 0), (-50, 0, 0), 3.7, "yellow", 8, 0.5, tip=4.6)
+	rod((56, 0, 0), (84, 0, 0), 3.6, "dark", 8, 0, tip=4.6)  # its collar
+	box(68, 77, -1.3, 1.3, 9, "yellow", 0.2)
+	block(88, [(-15, 7.4), (15, 7.4)], 8, "steel", 0.7)
+	for up in (1, -1):
+		for z in (9.5, 12.5):
+			rod((88, 0, up * (z - 0.8)), (88, 0, up * (z + 0.8)), 8.7, "steel", 8, 0)
+		rod((88, 0, up * 14.6), (88, 0, up * 20), 7.8, "bare", 8, 0.8, tip=7)
+
+
+def storm_axe():
+	"""Our own axe and hammer in one: a crescent blade, roots round the haft, lightning let into it."""
+	start("Storm Axe", chunk=REAL)
+	rod((-38, 0, 0), (58, 0, 0), 2.9, "dark", 8, 0)
+	thread(-37, 55, 0, 2.8, 3.9, 9, "oak")
+	rod((-37, 0, 0), (-43, 0, 0), 4.4, "bare", 8, 0.5, tip=2.6)
+	edge = [(83, -22), (79.4, -28.4), (72, -33), (62, -35), (52, -33), (44.6, -28.4), (41, -22)]
+	plate([(56, -3), (55, -9), (50, -15), *[(x, z) for x, z in edge[::-1]], (74, -15), (69, -9), (68, -3)], 1.4, "brass", 0.4)
+	inner = [(62 + (x - 62) * 0.9, z + 2.8) for x, z in edge]
+	plate([(56, -3), (55.4, -8), (51, -13.6), *inner[::-1], (73, -13.6), (68.6, -8), (68, -3)], 4.4, "steel", 0.8)
+	bar([(62 + (x - 62) * 0.76, z + 5.6) for x, z in edge[1:-1]], 0.9, 4.8, "storm", 0)
+	bar([(63, -8), (59.6, -14), (64.4, -17.4), (61.4, -24)], 1.3, 4.8, "storm", 0)
+	rod((62, 0, 4), (62, 0, 23), 6, "steel", 8, 0, tip=9.4)
+	rod((62, 0, 22.8), (62, 0, 24.2), 9.9, "storm", 8, 0)
+	rod((62, 0, 24), (62, 0, 28), 9.8, "bare", 8, 0.7, tip=8.2)
+	rod((53, 0, 0), (71, 0, 0), 6.6, "dark", 10, 0)  # the roots knotted round its head
+	for way in (1, -1):
+		thread(53, 71, 0, 6.2, 8.2, 3, "oak", way)
+	rod((70.6, 0, 0), (80, 0, 0), 5, "bare", 6, 0, tip=0.4)
+
+
+def razor():
+	start("Razor", chunk=REAL)
+	rod((-34, 0, 0), (41, 0, 0), 2.6, "oak", 8, 0)
+	for i in range(5):  # cord, round the grip and through the blade
+		rod((-12 + 4.4 * i, 0, 0), (-9 + 4.4 * i, 0, 0), 3.1, "dark", 8, 0)
+	for x in (28, 32.4, 36.8):
+		rod((x - 1.6, 0, 0), (x + 1.6, 0, 0), 3.5, "dark", 8, 0)
+
+	def on(u, w):  # from the picture's pixels, out from the blade's middle
+		return 56 + u / 7, w / 7
+
+	slot = [(0, 27), (13, 23), (21, 11), (73, 11), (75, 29), (79, 32), (87, 32), (91, 29), (93, 11), (104, 11), (122, 31), (134, 31), (150, 11), (153, 29), (157, 32), (167, 32), (171, 29)]
+	slot = [(-u, w) for u, w in slot[:0:-1]] + slot
+	end = [(170, -100), (180, -100), (180, -84), (173, -80), (173, -68), (180, -62), (210, -62), (210, 62), (180, 62), (173, 68), (173, 80), (180, 84), (180, 100), (170, 100)]
+	for s in (1, -1):
+		strip([on(u, s * 100) for u, _ in slot], [on(u, s * w) for u, w in slot], 2, "bare", 0)
+		_plate([on(s * u, w) for u, w in end], 2, "bare", 0)
+		_plate([on(-179, s * 96), on(179, s * 96), on(179, s * 114), on(-179, s * 114)], 1, "brass", 0.25)  # its edges
+
+
+def razor_sword():
+	"""Rafa's spider's: broad in the middle, swept over to a long point, sharp down the outside of the curve."""
+	start("Razor Sword", chunk=REAL)
+	handle(-16, 7, 2.3)
+	rod((-19, 0, 0), (-15.6, 0, 0), 3.4, "bare", 8, 0.4)
+	plate([(6, -7.6), (9.6, -8.2), (10, 7), (6, 6.6)], 5, "bare", 0.6)
+
+	def on(s, w):  # s along the blade's middle, w across it to the outside: straight, then round a curve
+		turn = max(s - 22, 0) / 68
+		x, z = (9 + s, 0) if s < 22 else (31 + 68 * math.sin(turn), 68 * (1 - math.cos(turn)))
+		return x + w * math.sin(turn), z - w * math.cos(turn)
+
+	line = [(0, 4.6), (12, 5), (24, 5.9), (36, 7.2), (48, 8.4), (58, 8.9), (68, 8.6), (78, 7.4), (88, 5.4), (97, 3), (104, 0.4)]
+	strip([on(s, w * 0.68) for s, w in line], [on(s, -w) for s, w in line], 2.6, "bare", 0.5)
+	strip([on(s, w + 0.6) for s, w in line], [on(s, w * 0.4) for s, w in line], 1, "brass", 0.25)  # its edge
+	slot = [(8, 1), (10, 2), (12, 1), (18, 1), (22, 3), (26, 1), (33, 1), (35, 2), (37, 1), (43, 1), (47, 3), (51, 1), (57, 1), (59, 2), (61, 1), (66, 0.8)]  # a razor's slot down its middle
+	strip([on(s, w - 1) for s, w in slot], [on(s, -w - 1) for s, w in slot], 2.8, "dark", 0)
+
+
+def razor_dagger():
+	start("Razor Dagger", chunk=REAL)  # goes with the Razor Sword, in the spider's other hand
+	handle(-11, 6, 2.1)
+	rod((-13.6, 0, 0), (-10.6, 0, 0), 3.1, "bare", 8, 0.4)
+	plate([(5, -5.6), (3.6, -7.4), (7, -7.8), (8.6, -4), (8.6, 4), (7, 7.8), (3.6, 7.4), (5, 5.6)], 4.4, "bare", 0.5)
+	plate([(8, -4.2), (30, -5.6), (42, -5), (54, -2.4), (65, 1.4), (50, 4.2), (34, 5), (8, 4.2)], 0.9, "brass", 0.2)  # its edges
+	plate([(8, -3), (30, -4), (41, -3.5), (52, -1.4), (61, 1.1), (49, 3), (34, 3.6), (8, 3)], 2.6, "bare", 0.6)
+	plate([(11, -0.8), (38, -0.7), (50, 0.5), (38, 0.8), (11, 0.8)], 2.8, "dark", 0)
 
 
 def spear():
@@ -364,29 +685,65 @@ def hammer():
 
 
 def heavy_mg():
-	start("Heavy MG")
-	plate([(-22, 0), (-18, -1.6), (14, -1.6), (16, 0), (16, 9), (13, 11), (-14, 11), (-22, 8)], 6.4, "steel", 0.8)
-	grip("dark")
-	trigger(-0.6, 7.5, -1.4)
-	rod((14, 0, 4.4), (30, 0, 4.4), 8.4, "steel", 12, 0.7)  # the motor
-	for x in (17.5, 26):
-		rod((x - 1.4, 0, 4.4), (x + 1.4, 0, 4.4), 8.9, "bare", 12, 0.3)
-	rod((29, 0, 4.4), (84, 0, 4.4), 1.7, "dark", 10)
+	"""A minigun carried by the bow behind it, from Rafa's picture: its trigger at the top of the grip, its drum lying under it, a belt between."""
+	start("Heavy MG", chunk=REAL)
+	mid = -13  # how high its barrels turn
+	rod((0, 0, 1), (0, 0, -15), 2.2, "dark", 8, 0)
+	for i in range(5):
+		rod((0, 0, -4 - 2.4 * i), (0, 0, -5.4 - 2.4 * i), 2.7, "steel", 8, 0)
+	bar([(1.6, -0.6), (4.4, -1.2), (4.8, -3), (4, -4.8)], 1.4, 1.6, "brass", 0)  # trigger
+	bar([(-2, 1), (7, 1), (18, -4.4), (36, -5)], 2.2, 3, "steel", 0.5)  # the bow
+	bar([(0, -14), (1, -19), (6, -23), (14, -23.4), (26, -20)], 2.2, 3, "steel", 0.5)
+	for x0, x1, r, tip, color, bevel in ((9, 14, 4.6, 6.8, "dark", 0), (13.6, 32, 7, 8.4, "steel", 0), (31.6, 38, 8, 7, "steel", 0), (37.6, 57, 8.2, 8.2, "steel", 0), (56, 67, 8.8, 8.8, "steel", 0.5)):
+		rod((x0, 0, mid), (x1, 0, mid), r, color, 12, bevel, tip=tip)
+	box(39, 52, mid + 6, mid + 11, 9, "steel", 0.6)  # where the belt goes in
+	for x in (41.4, 45.4, 49.4):
+		box(x - 1, x + 1, mid + 7, mid + 10, 9.3, "dark", 0)
+	plate([(57.6, mid + 13), (60.6, mid + 13), (60.6, mid - 14), (57.6, mid - 14)], 7, "bare", 0.5)
+	rod((66, 0, mid), (145.3, 0, mid), 1.6, "dark", 6, 0)
 	for i in range(6):  # six barrels
 		a = math.radians(60 * i + 30)
-		y, z = 4.7 * math.cos(a) / WIDE, 4.4 + 4.7 * math.sin(a)
-		rod((29, y, z), (92, y, z), 1.9, "bare", 12)
-		rod((91.4, y, z), (92.08, y, z), 1.2, "dark", 10, 0)
-	for x in (50, 78):
-		rod((x - 2, 0, 4.4), (x + 2, 0, 4.4), 7.3, "steel", 12, 0.4)
-	rod((14, -5.6, -10.5), (14, 5.6, -10.5), 10, "slate", 12, 0.8)  # drum
-	for y in (-5.8, 5.8):
-		rod((14, y - 0.4, -10.5), (14, y + 0.4, -10.5), 5.4, "dark", 12, 0)
-		rod((14, y - 0.7, -10.5), (14, y + 0.7, -10.5), 2.2, "brass", 6, 0)
-	bar([(-8, 10), (-6, 16.4), (10, 16.4), (13, 10)], 2.4, 2.6, "dark", 0.5)  # carry handle
-	for s in (-1, 1):
-		box(-10, 8, 3, 6.4, 0.6, "dark", 0, y=3.1 * s)
-	box(-25, -21.6, -1, 8.6, 5.4, "dark", 0.6)
+		y, z = 4.6 * math.cos(a), mid + 4.6 * math.sin(a)
+		rod((66, y, z), (155.3, y, z), 1.6, "bare", 9, 0)
+		rod((154.7, y, z), (155.38, y, z), 1, "dark", 6, 0)
+	for x, r in ((104.9, 6.8), (139.8, 6.8), (151.4, 7.4)):  # its rings, each back from here
+		rod((x - 9, 0, mid), (x, 0, mid), r, "steel", 12, 0.4)
+	box(40, 51, mid + 5.6, mid + 11.4, 3, "bare", 0.3, y=-4.8)  # its mouth
+	low = -38  # the drum
+	rod((20, 0, low), (62, 0, low), 14, "slate", 12, 0)
+	for x in (22.6, 59.4):
+		rod((x - 1.4, 0, low), (x + 1.4, 0, low), 14.8, "steel", 12, 0.4)
+	for x0, x1 in ((19, 20.4), (61.6, 63)):
+		rod((x0, 0, low), (x1, 0, low), 9, "dark", 12, 0)
+	rod((62.6, 0, low), (64.4, 0, low), 3, "brass", 6, 0)
+	bar([(22, low + 10), (14, low + 9), (14, low - 9), (22, low - 10)], 2, 3, "dark", 0.4)
+	for x in (28, 52):
+		box(x - 3, x + 3, low + 12, mid - 6, 7, "steel", 0)
+	belt = [Vector(p) for p in ((45.5, -3.6, -4.3), (45.5, -6.8, -4.9), (45.1, -9.4, -8.2), (44, -10.6, -14), (42, -12.4, -20.6), (40.2, -14.4, -27), (39.4, -15.6, -33.6), (41, -15.6, -40), (45.6, -15.2, -46), (52, -14.6, -49), (60, -14.6, -50))]
+	for a, b in zip(belt, belt[1:]):
+		n = round((b - a).length / 2.4)
+		out = Vector((a.z - b.z, 0, b.x - a.x)).normalized() * 4.2  # across the belt
+		for i in range(n):
+			p = a.lerp(b, i / n)
+			rod(p - out, p + out, 1.15, "brass", 5, 0, tip=0.25)
+	left, right, sides = [], [], []
+	for i, p in enumerate(belt):  # the strap that holds the bullets together, over the outside of them
+		a, b = belt[max(i - 1, 0)], belt[min(i + 1, len(belt) - 1)]
+		out = Vector((a.z - b.z, 0, b.x - a.x)).normalized()
+		off = (b - a).normalized().cross(out)  # away from the gun
+		left.append(p - out * 2.9)
+		right.append(p + out * 0.9)
+		sides.append(off)
+	strap = strip([(p.x, p.z) for p in left], [(p.x, p.z) for p in right], 1.5, "yellow", 0)
+	bm = bmesh.new()
+	bm.from_mesh(strap.data)
+	n = len(belt)
+	for i, v in enumerate(bm.verts):  # (strip's order: the near side's left and right lines, then the far side's)
+		v.co = (left + right)[i % (2 * n)] + sides[i % n] * (1.85 if i < 2 * n else 0.35)
+	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+	bm.to_mesh(strap.data)
+	bm.free()
+	box(58.6, 64, -55, -45, 6, "steel", 0.5, y=-13.4)  # and where it comes out
 
 
 def screw_sniper():
@@ -407,19 +764,25 @@ def screw_sniper():
 	thread(48, 176, 4.6, 2.2, 4.5, 14, "bare")
 	for x in (-2, 14):  # scope
 		plate([(x - 2, 9.6), (x + 2, 9.6), (x + 2, 14.4), (x - 2, 14.4)], 2.4, "steel", 0.3)
-	rod((-12, 0, 15), (24, 0, 15), 2.1, "dark", 16)
-	rod((-16, 0, 15), (-7, 0, 15), 3, "dark", 16, 0.4)
-	rod((18, 0, 15), (32, 0, 15), 3.8, "dark", 16, 0.5)
-	rod((31.8, 0, 15), (32.2, 0, 15), 3, "amber", 16, 0)
+	rod((-12, 0, 15), (24, 0, 15), 2.1, "dark", 12, 0)
+	rod((-16, 0, 15), (-7, 0, 15), 3, "dark", 12, 0.4)
+	rod((18, 0, 15), (32, 0, 15), 3.8, "dark", 12, 0.5)
+	rod((31.8, 0, 15), (32.2, 0, 15), 3, "amber", 12, 0)
 
 
 os.makedirs(OUT, exist_ok=True)
 stage()
+for name, c in (("oak", (0.075, 0.024, 0.012)), ("red", (0.10, 0.004, 0.005)), ("yellow", (0.62, 0.30, 0.01)), ("storm", (0.03, 0.30, 0.95))):  # wood, wraps, bands and grips, colored as in Rafa's pictures; all else is black
+	m = bpy.data.materials["wood"].copy()
+	m.name = name
+	m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*c, 1)
+glow = bpy.data.materials["storm"].node_tree.nodes["Principled BSDF"].inputs
+glow["Emission Color"].default_value, glow["Emission Strength"].default_value = (0.05, 0.35, 1, 1), 1.2
 PLACES = {  # where each stands: across, up
 	carbine: (0, 52), bullpup: (0, 6), smg: (0, -40), shotgun: (96, 52), lever_gun: (96, 6), hand_cannon: (96, -40),
 	long_rifle: (194, 52), lmg: (194, 6), launcher: (194, -40),
 } if SET == "guns" else {
-	sword: (0, 60), club: (0, 20), hammer: (0, -30), shield: (110, 40), bomb: (110, -20), spear: (220, 60), heavy_mg: (200, 20), screw_sniper: (200, -30),
+	sword: (0, 60), club: (0, 20), hammer: (0, -30), shield: (110, 40), bomb: (110, -20), spear: (220, 60), heavy_mg: (0, -290), screw_sniper: (200, -30), kanabo: (0, -75), great_kanabo: (110, -75), fork: (0, -110), knife: (110, -110), jishin_kanabo: (220, -75), masher: (220, -115), super_masher: (0, -150), claw_hammer: (110, -150), straight_hammer: (220, -160), sledge_hammer: (0, -200), storm_axe: (150, -205), razor: (0, -240), razor_dagger: (240, -205), razor_sword: (130, -250),
 }
 for make, (x, z) in PLACES.items():
 	make()
@@ -445,19 +808,22 @@ for g in guns:
 	low, high = (Vector([pick(p[i] for p in at_) for i in range(3)]) for pick in (min, max))
 	mid, wide = (low + high) / 2, max(high.x - low.x, 55, (high.z - low.z) * 1.5) * 1.12
 	name = g.name.lower().replace(" ", "-") + ".png"
-	camera(mid + Vector((260, -300, 130)), mid, wide, os.path.join(OUT, name), (1200, 800))
+	if not ONLY or g.name in ONLY:
+		camera(mid + Vector((260, -300, 130)), mid, wide, os.path.join(OUT, name), (1200, 800))
 	shots.append(name)
 	if g.name == "Box LMG":  # its belt is on the other side
 		camera(mid + Vector((260, 300, 130)), mid, wide, os.path.join(OUT, "box-lmg-belt.png"), (1200, 800))
 if SET == "weapons":  # the group picture: the close-ups side by side, half size
 	import numpy as np
-	sheet = np.ones((800, 2400, 4), np.float32)
+	rows = math.ceil(len(shots) / 4)
+	sheet = np.ones((400 * rows, 2400, 4), np.float32)
 	for i, name in enumerate(shots):
 		px = np.empty(1200 * 800 * 4, np.float32)
 		bpy.data.images.load(os.path.join(OUT, name)).pixels.foreach_get(px)
-		row, col = 1 - i // 4, i % 4  # (a picture's first row is its bottom one)
+		sheet[:] = px[:4] if i == 0 else sheet  # (any empty places at the end get the background)
+		row, col = rows - 1 - i // 4, i % 4  # (a picture's first row is its bottom one)
 		sheet[row * 400:row * 400 + 400, col * 600:col * 600 + 600] = px.reshape(400, 2, 600, 2, 4).mean((1, 3))
-	im = bpy.data.images.new("all", 2400, 800)
+	im = bpy.data.images.new("all", 2400, 400 * rows)
 	im.pixels.foreach_set(sheet.ravel())
 	im.filepath_raw, im.file_format = os.path.join(OUT, "all.png"), "PNG"
 	im.save()

@@ -3,7 +3,7 @@
 # With "door" after -- it only films the vault door: vault.mp4.
 # It's hollow (AIR) to heroes and solid to bugs (Surfaces.solid): parts named FortRoom are the first's, FortMass the second's.
 # Its watchtower alone, the standard for the maps' corner towers, goes in assets/models/watchtower/: Watchtower.rbxmx and tower.png.
-# With "parts" it only writes Fortress.rbxmx, no pictures.
+# With "parts" it only writes Fortress.rbxmx, no pictures. With "walls" it makes only the perimeter walls' pieces, in assets/models/walls/ ("walls parts": no pictures).
 # Run from the Telhi root: blender -b --factory-startup --python-exit-code 1 -P tools/build-fortress.py [-- film]
 # Blender space, in studs: it stands on z = 0, its front to -Y, X to the right as you face it.
 import base64, contextlib, math, os, subprocess, sys
@@ -492,6 +492,197 @@ def facade():  # all that the front and the back share: the vault, two banners, 
 	banner(25, -32, 37.8, 15.5, 18)
 
 
+# --- the .rbxmx
+def xml(it):
+	name = f'<Properties><string name="Name">{it["name"]}</string>'
+	if "kids" in it:
+		tags = f'<BinaryString name="Tags">{base64.b64encode(it["tags"].encode()).decode()}</BinaryString>' if "tags" in it else ""
+		return f'<Item class="Model">{name}{tags}</Properties>' + "".join(map(xml, it["kids"])) + "</Item>\n"
+	cf, solid, (c, glow) = it["cf"], str(it["solid"]).lower(), colors[it["mat"]]
+	frame = "".join(f"<{t}>{cf[i][3]:.5f}</{t}>" for i, t in enumerate("XYZ")) + "".join(f"<R{i}{j}>{cf[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
+	size = "".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", it["size"]))
+	corner = it["kind"] == "CornerWedge"
+	shape = "" if corner else f'<token name="shape">{("Ball", "Block", "Cylinder").index(it["kind"])}</token>'
+	light = f'<Item class="PointLight"><Properties><string name="Name">Light</string><float name="Range">{it["light"]}</float><float name="Brightness">1.5</float><Color3 name="Color"><R>1</R><G>0.8</G><B>0.55</B></Color3></Properties></Item>' if "light" in it else ""
+	return (f'<Item class="{"CornerWedgePart" if corner else "Part"}">{name}<bool name="Anchored">true</bool>'
+		f'<bool name="CanCollide">{solid}</bool><bool name="CanQuery">{solid}</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame">{frame}</CoordinateFrame>'
+		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{288 if glow else 272}</token>'
+		f'<token name="TopSurface">0</token><token name="BottomSurface">0</token>{shape}<Vector3 name="size">{size}</Vector3><float name="Transparency">{it.get("clear", 0)}</float></Properties>{light}</Item>\n')
+
+
+def write(it, path):
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	with open(path, "w", encoding="utf8") as f:
+		f.write('<roblox version="4">\n' + xml(it) + "</roblox>\n")
+
+
+# --- the pictures
+def studio(bees):  # Bees for scale at (x, y, turn), the ground, the light and the camera
+	global sun, cam
+	with bpy.data.libraries.load(os.path.join(ROOT, "assets", "models", "bee", "Bee.blend")) as (src, dst):
+		dst.objects = src.objects
+	bee = [o for o in dst.objects if o and o.type == "MESH"]
+	for o in bee:
+		scene.collection.objects.link(o)
+	bpy.context.view_layer.update()  # they have no matrix_world till then
+	for x, y, turn in bees:
+		for o in bee:
+			c = o.copy()
+			c.name = "Scale bee"
+			scene.collection.objects.link(c)
+			c.matrix_world = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(turn, 4, "Z") @ o.matrix_world
+	for o in bee:
+		scene.collection.objects.unlink(o)
+	for m in {s.material for o in bee for s in o.material_slots if s.material}:
+		n = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if m.node_tree else None
+		if n and not n.inputs["Base Color"].is_linked:
+			n.inputs["Base Color"].default_value = m.diffuse_color
+	g = 1500
+	add("Ground", [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [(0, 1, 2, 3)], paint("Ground", (150, 140, 112), rough=1))
+	sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
+	sun.data.energy, sun.data.angle, sun.data.color = 3.6, 0.03, (1, 0.93, 0.82)
+	scene.collection.objects.link(sun)
+	scene.world = bpy.data.worlds.new("World")
+	scene.world.use_nodes = True
+	sky = next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND")
+	sky.inputs[0].default_value, sky.inputs[1].default_value = (0.5, 0.6, 0.72, 1), 0.75
+	scene.render.engine = "BLENDER_EEVEE"
+	scene.eevee.use_raytracing = True  # soft shade in the corners
+	scene.view_settings.view_transform = "AgX"
+	scene.render.fps, scene.frame_start, scene.frame_end = 24, 1, LOOP
+	cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
+	cam.data.clip_end, cam.data.lens = 3000, 60
+	scene.collection.objects.link(cam)
+	scene.camera = cam
+	scene.render.resolution_x, scene.render.resolution_y = 1280, 1120
+
+
+def look(at, to=(0, 0, 48), light=(-0.6, -1, 1.1)):
+	cam.location = at
+	cam.rotation_euler = (V(to) - V(at)).to_track_quat("-Z", "Y").to_euler()
+	sun.rotation_euler = (-V(light)).to_track_quat("-Z", "Y").to_euler()
+
+
+# --- the perimeter walls: a corner, a segment, a segment with a blast door, and the tower that can stand in the corner's place
+WH, FLAT, RUN = 20, 54, 30  # studs: how high they stand, the flat top's depth (a block ten lines deep and its parapet), the ramp's run
+LEAN = 4  # studs the outer face leans out at its foot
+SEG, GATE, DOOR, TALL = 108, 64, 28, 14  # a segment's length, a gate segment's; its doorway's width and height
+
+
+def parapet(x0, x1):  # along the outer edge: solid to heroes only, so bugs climb over
+	box("Wall trim", ((x0 + x1) / 2, 0.9, WH - 0.55), (x1 - x0, 3.2, 1.3), DARK, bevel=0)
+	n = round((x1 - x0) / 9)
+	for i in range(n):
+		box("Merlon", (x0 + (x1 - x0) * (i + 0.5) / n, 1.3, WH + 1.7), (5.4, 2.2, 3.4), PALE, solid="FortRoom")
+
+
+def outside(b, rib, slit):  # what dresses a wall's outer face
+	z0, low, _, _ = b
+	box("Wall foot", ((low[0] + low[1]) / 2, low[2] + 0.6, 1), (low[1] - low[0], 2.4, 2), DARK, bevel=0)
+	ribs(b, "front", rib), slits(b, "front", 13, slit, (3, 1))
+
+
+def slope(x0, x1):  # the ramp up to the flat, from inside
+	a, b = V(((x0 + x1) / 2, FLAT + RUN, 0)), V(((x0 + x1) / 2, FLAT, WH))
+	way, side = (b - a).normalized(), V((-1, 0, 0))
+	f = Matrix.Translation((a + b) / 2) @ Matrix((side, way, side.cross(way))).transposed().to_4x4()
+	long, thick = (b - a).length, WH * RUN / math.hypot(WH, RUN)  # as thick as fills it down to the wall's foot: its ends show no gap
+	roblox("Wall ramp", f @ Matrix.Translation((0, 0, -thick / 2)), (x1 - x0, thick, long), WALL, solid=True, turn=UPRIGHT)
+	draw(inside[-1]["kids"][-1])
+	for i in range(int(long // 4)):
+		box("Ramp cleat", (0, i * 4 + 2.4 - long / 2, 0.05), (x1 - x0 - 1, 0.5, 0.1), GUN, f, 0)
+
+
+def segment():
+	b = block("Wall", 0, (-SEG / 2, SEG / 2, -LEAN, FLAT), WH, (-SEG / 2, SEG / 2, 0, FLAT), lip=0)
+	outside(b, (0.02, 0.26, 0.5, 0.74, 0.98), (0.14, 0.38, 0.62, 0.86))
+	parapet(-SEG / 2, SEG / 2), slope(-SEG / 2, SEG / 2)
+
+
+def corner():  # its outer corner at the origin, one wall running to +X, the other to +Y
+	global AT
+	end, keep = FLAT + RUN, AT
+	block("Wall", 0, (-LEAN, FLAT, -LEAN, FLAT), WH, (0, FLAT, 0, FLAT), lip=0)
+	block("Wall", 0, (FLAT, end, -LEAN, FLAT), WH, (FLAT, end, 0, FLAT), lip=0)
+	block("Wall", 0, (-LEAN, FLAT, FLAT, end), WH, (0, FLAT, FLAT, end), lip=0)
+	for turned_ in (False, True):
+		if turned_:  # the other wall is the first seen in a mirror; its pieces are all symmetrical, so a turn does
+			AT = keep @ Matrix.Rotation(-math.pi / 2, 4, "Z")
+		x0, x1 = (-end, 0) if turned_ else (0, end)
+		s = -1 if turned_ else 1
+		b = (0, (x0, x1, -LEAN, FLAT), WH, (x0, x1, 0, FLAT))
+		outside(b, tuple(u if s > 0 else 1 - u for u in (0.04, 0.35, 0.66, 0.97)), tuple(u if s > 0 else 1 - u for u in (0.2, 0.5, 0.81)))
+		parapet(x0, x1), slope(*sorted((s * FLAT, s * end)))
+	AT = keep
+
+
+def gate():  # no ramp: troops come along the wall from the segments beside it
+	half = GATE / 2
+	for x0, x1 in ((-half, -DOOR / 2), (DOOR / 2, half)):
+		b = block("Wall", 0, (x0, x1, -LEAN, FLAT), WH, (x0, x1, 0, FLAT), lip=0)
+		slits(b, "front", 13, (0.5,), (3, 1))
+		m = (x0 + x1) / 2
+		prism("Gate buttress", 0, (m - 6.5, m + 6.5, -8, 2), WH + 5, (m - 4.5, m + 4.5, -2.5, 2), PALE)
+		box("Gate buttress rim", (m, -0.3, WH + 5), (10.2, 5.6, 1), DARK)
+		box("Gate lamp", (m, -6.2, 11), (1.2, 1.2, 3), GLOW, bevel=0)
+	at = LEAN * (1 - TALL / WH)
+	block("Lintel", TALL, (-DOOR / 2, DOOR / 2, -at, FLAT), WH, (-DOOR / 2, DOOR / 2, 0, FLAT), lip=0)  # Nav.luau: bugs walk under it
+	parapet(-half, half)
+	for y in (-LEAN - 0.2, FLAT):  # a steel frame round each end of the passage
+		for s in (-1, 1):
+			box("Door frame", (s * (DOOR / 2 + 0.9), y, TALL / 2 + 0.6), (2.2, 1.8, TALL + 1.2), DARK)
+		box("Door frame", (0, y, TALL + 1), (DOOR + 4, 1.8, 2.2), DARK)
+	box("Hood", (0, -3, TALL + 2.6), (DOOR + 4, 6.4, 1.2), STEEL)
+	box("Door track", (0, 3.6, 0.1), (DOOR, 4.6, 0.3), GUN, bevel=0)
+	for y in (12, 27, 42):
+		lamp((0, y, TALL - 0.2), (6, 1, 0.4), 26)
+	with within("Blast Door", tags="BlastDoor"):  # BlastDoor.client.luau slides its two leaves into the walls beside it
+		for s, name in ((-1, "Left"), (1, "Right")):
+			with within(name):
+				m, w = s * DOOR / 4, DOOR / 2
+				box("Leaf", (m, 3.6, TALL / 2), (w, 2.6, TALL), STEEL, bevel=0)
+				for z in (1.2, TALL / 2, TALL - 1.2):
+					box("Leaf rib", (m, 3.6, z), (w - 0.6, 3.6, 1.5), DARK)
+				for x in (0.9, w - 0.9):
+					box("Leaf rib", (s * x, 3.6, TALL / 2), (1.3, 3.4, TALL - 0.4), DARK)
+				for z in (TALL * 0.3, TALL * 0.7):  # brass chevrons, pointing the way it slides
+					for t in (-1, 1):
+						box("Chevron", (m, 3.6, z + t * 1.0), (5, 2.9, 0.7), BRASS, Matrix.Translation((m, 0, z)) @ Matrix.Rotation(s * t * 0.4, 4, "Y") @ Matrix.Translation((-m, 0, -z)), 0)
+
+
+def corner_tower():  # in a corner's place: the segments beside it end against its foot, and their ramps meet behind it
+	foot = block("Tower foot", 0, (-LEAN, FLAT, -LEAN, FLAT), WH + 10, (0, FLAT, 0, FLAT))
+	ribs(foot, "front", (0.06, 0.35, 0.65, 0.94)), ribs(foot, "left", (0.06, 0.35, 0.65, 0.94))
+	slits(foot, "front", 15, (0.2, 0.5, 0.8), (3, 1)), slits(foot, "left", 15, (0.2, 0.5, 0.8), (3, 1))
+	spire = block("Corner tower", WH + 10, (3, FLAT - 3, 3, FLAT - 3), 78, (12, FLAT - 16, 12, FLAT - 16), PALE)
+	for side in ("front", "right", "back", "left"):
+		slits(spire, side, 62, (0.35, 0.65), (1.6, 3.4)), slits(spire, side, 45, (0.5,), (1.6, 3.4)), ribs(spire, side, (0.06, 0.94))
+	turret(25, 25, 78, 10, Matrix.Rotation(-math.pi / 4, 4, "Z"), 0.6, 2, "Watchtower turret")
+
+
+if "walls" in sys.argv:  # only them: assets/models/walls/, a .rbxmx each (tools/place-walls.mjs puts them round the fortress) and walls.png
+	AIR.clear()
+	out = os.path.join(ROOT, "assets", "models", "walls")
+	for name, build, x, y in (("Segment", segment, 0, 0), ("Segment with blast door", gate, 105, 0), ("Corner", corner, 170, 0), ("Corner tower", corner_tower, 300, 0)):
+		piece = {"name": name, "kids": []}
+		inside[:] = [piece]
+		AT = Matrix()
+		first = set(scene.objects)
+		build()
+		write(piece, os.path.join(out, name + ".rbxmx"))
+		bpy.context.view_layer.update()
+		for o in set(scene.objects) - first:
+			o.matrix_world = Matrix.Translation((x, y, 0)) @ o.matrix_world
+	if "parts" not in sys.argv:
+		studio([(x, y, 0) for x in (92, 105, 118) for y in (-20, -26)] + [(-40 + i * 10, 30, 0) for i in range(8)])
+		cam.data.lens = 40
+		for view, at, to in (("outside", (40, -330, 110), (150, 10, 20)), ("inside", (260, 360, 150), (140, 30, 15)), ("door", (105, -95, 24), (105, 0, 11))):
+			look(at, to, (-0.5, -1, 1) if view != "inside" else (0.6, 1, 1))
+			scene.render.filepath = os.path.join(out, view + ".png")
+			bpy.ops.render.render(write_still=True)
+	sys.exit()
+
+
 facade()
 AT = Matrix.Rotation(math.pi, 4, "Z")
 facade()
@@ -559,78 +750,11 @@ assert low.z > -3.5, "under the ground, but for the feet of the leaning slabs"
 print("fortress:", len(names), "pieces,", tris, "triangles, size", [round(v) for v in top - low])
 
 
-
-# --- the .rbxmx
-def xml(it):
-	name = f'<Properties><string name="Name">{it["name"]}</string>'
-	if "kids" in it:
-		tags = f'<BinaryString name="Tags">{base64.b64encode(it["tags"].encode()).decode()}</BinaryString>' if "tags" in it else ""
-		return f'<Item class="Model">{name}{tags}</Properties>' + "".join(map(xml, it["kids"])) + "</Item>\n"
-	cf, solid, (c, glow) = it["cf"], str(it["solid"]).lower(), colors[it["mat"]]
-	frame = "".join(f"<{t}>{cf[i][3]:.5f}</{t}>" for i, t in enumerate("XYZ")) + "".join(f"<R{i}{j}>{cf[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
-	size = "".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", it["size"]))
-	corner = it["kind"] == "CornerWedge"
-	shape = "" if corner else f'<token name="shape">{("Ball", "Block", "Cylinder").index(it["kind"])}</token>'
-	light = f'<Item class="PointLight"><Properties><string name="Name">Light</string><float name="Range">{it["light"]}</float><float name="Brightness">1.5</float><Color3 name="Color"><R>1</R><G>0.8</G><B>0.55</B></Color3></Properties></Item>' if "light" in it else ""
-	return (f'<Item class="{"CornerWedgePart" if corner else "Part"}">{name}<bool name="Anchored">true</bool>'
-		f'<bool name="CanCollide">{solid}</bool><bool name="CanQuery">{solid}</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame">{frame}</CoordinateFrame>'
-		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{288 if glow else 272}</token>'
-		f'<token name="TopSurface">0</token><token name="BottomSurface">0</token>{shape}<Vector3 name="size">{size}</Vector3><float name="Transparency">{it.get("clear", 0)}</float></Properties>{light}</Item>\n')
-
-
-def write(it, path):
-	os.makedirs(os.path.dirname(path), exist_ok=True)
-	with open(path, "w", encoding="utf8") as f:
-		f.write('<roblox version="4">\n' + xml(it) + "</roblox>\n")
-
-
 write(model, os.path.join(OUT, "Fortress.rbxmx"))
 if "parts" in sys.argv:
 	sys.exit()
 
-# --- a Bee beside the door for scale, the ground, the light and the views
-with bpy.data.libraries.load(os.path.join(ROOT, "assets", "models", "bee", "Bee.blend")) as (src, dst):
-	dst.objects = src.objects
-bee = [o for o in dst.objects if o and o.type == "MESH"]
-for o in bee:
-	scene.collection.objects.link(o)
-bpy.context.view_layer.update()  # they have no matrix_world till then
-for x, y, turn in ((5, -58, 0.4), (-6, -66, -0.3), (12, -72, 0.1)):
-	for o in bee:
-		c = o.copy()
-		c.name = "Scale bee"
-		scene.collection.objects.link(c)
-		c.matrix_world = Matrix.Translation((x, y, 0)) @ Matrix.Rotation(turn, 4, "Z") @ o.matrix_world
-for o in bee:
-	scene.collection.objects.unlink(o)
-for m in {s.material for o in bee for s in o.material_slots if s.material}:
-	n = next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if m.node_tree else None
-	if n and not n.inputs["Base Color"].is_linked:
-		n.inputs["Base Color"].default_value = m.diffuse_color
-g = 1500
-add("Ground", [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [(0, 1, 2, 3)], paint("Ground", (150, 140, 112), rough=1))
-sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
-sun.data.energy, sun.data.angle, sun.data.color = 3.6, 0.03, (1, 0.93, 0.82)
-scene.collection.objects.link(sun)
-scene.world = bpy.data.worlds.new("World")
-scene.world.use_nodes = True
-sky = next(n for n in scene.world.node_tree.nodes if n.type == "BACKGROUND")
-sky.inputs[0].default_value, sky.inputs[1].default_value = (0.5, 0.6, 0.72, 1), 0.75
-scene.render.engine = "BLENDER_EEVEE"
-scene.eevee.use_raytracing = True  # soft shade in the corners
-scene.view_settings.view_transform = "AgX"
-scene.render.fps, scene.frame_start, scene.frame_end = 24, 1, LOOP
-cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-cam.data.clip_end, cam.data.lens = 3000, 60
-scene.collection.objects.link(cam)
-scene.camera = cam
-scene.render.resolution_x, scene.render.resolution_y = 1280, 1120
-
-
-def look(at, to=(0, 0, 48), light=(-0.6, -1, 1.1)):
-	cam.location = at
-	cam.rotation_euler = (V(to) - V(at)).to_track_quat("-Z", "Y").to_euler()
-	sun.rotation_euler = (-V(light)).to_track_quat("-Z", "Y").to_euler()
+studio(((5, -58, 0.4), (-6, -66, -0.3), (12, -72, 0.1)))
 
 
 def film(name, last, percent):

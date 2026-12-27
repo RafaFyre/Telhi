@@ -251,7 +251,7 @@ local function run()
 			Ui.viewport(photo,model,HeroSelect.faceCamera(model))
 			text(b,string.upper(h.name),.03,.51,.94,.09,Ui.YELLOW)
 			text(b,h.title,.03,.62,.94,.064)
-			text(b,string.format("%d HP   /   %d DMG",h.hp,h.damage),.03,.73,.94,.055,Ui.YELLOW)
+			text(b,string.format("%d HP   /   %s",h.hp,string.upper(h.weapon)),.03,.73,.94,.055,Ui.YELLOW)
 			text(b,specialties[i],.06,.82,.88,.13)
 			b.Activated:Connect(function()
 				if choice then return end

@@ -4,6 +4,9 @@ import {pathToFileURL} from 'node:url'
 const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).resolve('luau-web')))
 const state=await LuauState.createAsync()
 const read=f=>fs.readFileSync(new URL('../src/'+f+'.luau',import.meta.url),'utf8')
+const gear=read('shared/Gear').replaceAll('\r','').split('Gear.classes = {')[1].split('-- on: the part it goes over')[0]
+// the modelled guns, as Gear.luau adds them
+const guns=`Gear.weapons={} do local Guns=(function() ${read('shared/Guns')}\nend)() local script,CFrame={Parent={}},{} local function require() return Guns end\n${read('shared/Gear').split('-- The modelled guns')[1].split('\n').slice(1).join('\n').split('-- Whether a unit')[0]} end`
 const heroes=read('shared/Heroes').split('local Heroes = {}')[1].split('local templates =')[0]
 const drill=read('server/Drill').split('local Drill={}')[1].split('return Drill\n')[0].replace(/return Drill\s*$/,'')
 const rooms=read('server/Session').split('remote("TourRoom").OnServerEvent:Connect(')[1].split('end)')[0]
@@ -14,6 +17,10 @@ local Color3={fromRGB=function() return {} end}
 local script={Parent={}}
 local Session={}
 local function require() return {byId={ant=true,bee=true,flea=true,spider=true,rodent=true},byName={["Ant Gunner"]={}},forget=function() end,endMode=function(p) p.ended=true end} end
+local Progression={of=function() return {} end}
+local Gear={} function Gear.ranged(w) for _,n in w or {} do if Gear.tags[n].category=="Ranged" then return true end end return false end
+Gear.classes = {${gear}
+${guns}
 local Heroes={}
 ${heroes}
 local Vector3={new=vector.create,yAxis=vector.create(0,1,0),zero=vector.create(0,0,0)}
@@ -75,7 +82,7 @@ for _,id in Heroes.starters do
  p.Character.Humanoid.WalkSpeed=25
  send(p,"sprint") now+=1 send(p,"switch")
  assert(Heroes.active(p)==Heroes.drillGunner and rig.Gun and char.Humanoid.WalkSpeed==25 and char.Humanoid.Health==13)
- assert(rig.Held==nil)
+ assert(rig.Held=="Gun")
  for i=1,20 do
   root.CFrame=i*3
   now+=.3

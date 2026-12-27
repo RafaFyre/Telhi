@@ -79,8 +79,8 @@ local KINDS: { [string]: { icon: string, type: string, text: (any) -> string } }
 	grab = { type = "offense", icon = "✊", text = function(a)
 		return f("Seize an enemy within %d studs, hit it %d times in the air, then crash down for %d damage within %d studs.", a.reach, a.hits, a.finish, a.radius)
 	end },
-	swap = { type = "support", icon = "🔁", text = function()
-		return "Switch between sword and gun."
+	power = { type = "offense", icon = "💪", text = function(a)
+		return f("Strike or shoot with the weapon you're holding for %d times its damage.", a.mul)
 	end },
 	hole = { type = "summon", icon = "🐜", text = function(a)
 		return f("Dig a hole for %d seconds that sends out %d %s every %d seconds. Up to %d at once.", a.life, a.per, a.unit, a.every, a.max)

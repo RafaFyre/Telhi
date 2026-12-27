@@ -11,6 +11,7 @@ sys.path.insert(0, HERE)
 import bmesh, bpy, bugparts, numpy as np, walkrig
 from mathutils import Matrix, Vector as V
 from mathutils.bvhtree import BVHTree
+from obj_names import named
 
 MESH_IDS = {
 	"Body": "", "Cloak": "", "Head": "", "Ears": "", "Dark": "", "Gums": "", "Teeth": "", "RightEye": "", "LeftEye": "", "RightPupil": "", "LeftPupil": "", "UpperLid": "", "LowerLid": "",
@@ -288,6 +289,7 @@ def export(gear):
 		ob.select_set(True)
 		file = os.path.join(OUT, "meshes", n + ".obj")
 		bpy.ops.wm.obj_export(filepath=file, export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+		named(file)
 		shutil.copy(file, os.path.join(UPLOAD, f"BB_axemouse_{n}.obj"))
 		bpy.data.objects.remove(ob)
 	# for film: every piece under a stand-in ID of its own

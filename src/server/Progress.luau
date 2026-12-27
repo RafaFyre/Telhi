@@ -1,5 +1,5 @@
 -- Saves and changes what players keep between battles (rules in Shared/Progression.luau): Coin in the bank, battle
--- experience, and each hero's level, skills and banner. DataStore "Heroes".
+-- experience, and each hero's level, skills, weapon upgrades, equipped weapons and banner. DataStore "Heroes".
 -- Every save adds what changed to what's stored instead of writing over it, so a city server and the lobby saving the
 -- same player around a teleport can't lose each other's Coin.
 local Players = game:GetService("Players")
@@ -11,6 +11,7 @@ local HttpService = game:GetService("HttpService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Progression = require(ReplicatedStorage.Shared.Progression)
+local WeaponUpgrades = require(ReplicatedStorage.Shared.WeaponUpgrades)
 local HeroBody = require(script.Parent.HeroBody)
 
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Heroes")
@@ -48,6 +49,19 @@ local function clean(saved: any): any
 			for skill in if typeof(r.skills) == "table" then r.skills else {} do
 				if Progression.skillById[skill] then
 					rec.skills[skill] = true
+				end
+			end
+			for up, level in if typeof(r.weapons) == "table" then r.weapons else {} do
+				local u = WeaponUpgrades.byId[up]
+				if u and count(level) > 0 then
+					rec.weapons[up] = math.min(count(level), #WeaponUpgrades.costs(u))
+				end
+			end
+			local hero = Heroes.byId[id]
+			for category in if hero and typeof(r.arsenal) == "table" then hero.arsenal else {} do
+				local name = r.arsenal[category]
+				if typeof(name) == "string" and table.find(Heroes.choices(hero, category), name) then
+					rec.arsenal[category] = name
 				end
 			end
 			d.heroes[id] = rec
@@ -157,7 +171,7 @@ function Progress.win()
 	end
 end
 
--- HeroCmd: ("buy", heroId), ("level", heroId), ("skill", heroId, skillId) or ("banner", heroId, bannerId or nil).
+-- HeroCmd: ("buy", heroId), ("level", heroId), ("skill", heroId, skillId), ("weapon", heroId, upgradeId), ("equip", heroId, weaponName) or ("banner", heroId, bannerId or nil).
 -- Outside battle only.
 require(script.Parent.Remote)("HeroCmd").OnServerEvent:Connect(function(plr, action, id, arg)
 	local p = profiles[plr]
@@ -186,6 +200,21 @@ require(script.Parent.Remote)("HeroCmd").OnServerEvent:Connect(function(plr, act
 				return
 			end
 			rec.skills[arg] = true
+		elseif action == "weapon" then
+			local price = typeof(arg) == "string" and WeaponUpgrades.cost(Heroes.equipped(plr, hero), rec.weapons, arg)
+			if not price or p.coin < price then
+				return
+			end
+			cost = price
+			rec.weapons[arg] = (rec.weapons[arg] or 0) + 1
+		elseif action == "equip" then
+			local category = if typeof(arg) == "string" and table.find(Heroes.choices(hero, "Melee"), arg) then "Melee"
+				elseif typeof(arg) == "string" and table.find(Heroes.choices(hero, "Ranged"), arg) then "Ranged"
+				else nil
+			if not category then
+				return
+			end
+			rec.arsenal[category] = arg
 		elseif action == "banner" then
 			if arg ~= nil and (typeof(arg) ~= "string" or not Progression.bannerById[arg]) then
 				return
@@ -199,8 +228,8 @@ require(script.Parent.Remote)("HeroCmd").OnServerEvent:Connect(function(plr, act
 	p.dirty = p.dirty or {}
 	p.dirty[id] = true
 	add(plr, -cost, 0)
-	if action == "banner" and plr:GetAttribute("InHub") and plr.Character and plr:GetAttribute("Hero") == id then
-		HeroBody.dress(plr.Character, Progression.apply(plr, hero)) -- worn at once
+	if (action == "banner" or action == "equip") and plr:GetAttribute("InHub") and plr.Character and plr:GetAttribute("Hero") == id then
+		HeroBody.dress(plr.Character, Heroes.mine(plr)) -- worn at once
 	end
 	save(plr, p)
 end)

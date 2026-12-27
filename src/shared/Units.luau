@@ -90,7 +90,7 @@ Units.list = {
 		-- Melee. Stats are placeholders (between the Sword Flea and the Flea Shielder) until the design doc's numbers land.
 		name = "Ant Warrior",
 		model = "Ant",
-		weapons = {},
+		weapons = {}, armor = { "Armor 1" },
 		keywords = { "Insect", "Medium", "Ant" },
 		minWave = 3, weight = 4, rise = 0.8, ally = true,
 		hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
@@ -100,7 +100,7 @@ Units.list = {
 		-- range * 1.15 (We Hold Here) stays under aggro.
 		name = "Ant Gunner",
 		model = "Ant",
-		weapons = { right = "Gun" },
+		weapons = { right = "Gun" }, armor = { "Armor 1" },
 		keywords = { "Insect", "Medium", "Gunner", "Ant" },
 		minWave = math.huge, weight = 0,
 		hp = 26, light = 1, heavy = 0, speed = 12, mass = 2, shell = 1.5, shellSpeed = 70, damage = 6, ap = 2, range = 24, aggro = 30, attackCooldown = 1.5,
@@ -109,7 +109,7 @@ Units.list = {
 		-- The Ant Warrior with a big war flag (tools/build-ant.py -- bearer), one for every 200 of the ants' troops (Sides.luau).
 		-- dot: his size as a far dot, an ant's, not his flag's (BugView).
 		name = "Ant Banner Bearer",
-		model = "Ant Banner Bearer",
+		model = "Ant Banner Bearer", armor = { "Armor 1" },
 		keywords = { "Insect", "Medium", "Ant" },
 		minWave = math.huge, weight = 0, dot = 2.6,
 		hp = 45, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
@@ -119,7 +119,7 @@ Units.list = {
 		name = "Ant Captain",
 		model = "Ant Captain",
 		keywords = { "Insect", "Large", "Ant" },
-		minWave = math.huge, weight = 0,
+		minWave = math.huge, weight = 0, dot = 4.6, -- (his own size, not his flag's)
 		hp = 400, light = 4, heavy = 2, speed = 12, mass = 9, heft = 12, damage = 30, ap = 3, range = 6, aggro = 28, attackCooldown = 1.5,
 	},
 	{
@@ -148,7 +148,7 @@ Units.list = {
 		-- shortcut: a big bug standing in for an enemy hero; make it a real HeroBody once heroes can fight for the Swarm.
 		name = "Enemy Hero",
 		model = "Ant",
-		weapons = {},
+		weapons = {}, armor = { "Armor 1" },
 		keywords = { "Insect", "Large" },
 		flag = Color3.fromRGB(120, 0, 0),
 		minWave = math.huge, weight = 0, hero = true, -- hero: a War Turtle can't crush it, and Telhi blocks weigh it as a hero (Field.luau)
@@ -179,7 +179,7 @@ Units.list = {
 	{
 		name = "Queensguard",
 		model = "Ant",
-		weapons = { right = "Spear", left = "Shield" }, armor = { "Helmet", "Breastplate" },
+		weapons = { right = "Spear", left = "Shield" }, armor = { "Armor 1", "Helmet", "Breastplate" },
 		keywords = { "Insect", "Medium", "Armored", "Ant" },
 		minWave = math.huge, weight = 0,
 		hp = 45, light = 3, heavy = 1, speed = 11, mass = 2.5, heft = 3, damage = 8, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
@@ -238,7 +238,7 @@ Units.list = {
 	{
 		name = "Ant Major",
 		model = "Ant Major",
-		weapons = { right = "Heavy MG" },
+		weapons = { right = "Heavy MG" }, armor = { "Armor 3" },
 		keywords = { "Insect", "Large", "Armored", "Ant", "Gunner", "Shocktroop" },
 		minWave = math.huge, weight = 0,
 		hp = 90, light = 3, heavy = 1, speed = 11, mass = 5, shell = 3, shellSpeed = 110, damage = 6, ap = 2, range = 30, aggro = 32, attackCooldown = 0.4,
@@ -344,7 +344,7 @@ Units.list = {
 	{
 		name = "Ant Engineer",
 		model = "Ant",
-		weapons = { right = "Club" }, armor = { "Hard Hat" },
+		weapons = { right = "Club" }, armor = { "Armor 1", "Hard Hat" },
 		keywords = { "Insect", "Medium", "Ant" },
 		flag = Color3.fromRGB(240, 210, 40),
 		minWave = math.huge, weight = 0, priority = true,
@@ -373,7 +373,7 @@ Units.list = {
 	{
 		name = "Ant Spear",
 		model = "Ant",
-		weapons = { right = "Spear" },
+		weapons = { right = "Spear" }, armor = { "Armor 1" },
 		keywords = { "Insect", "Medium", "Ant" },
 		minWave = math.huge, weight = 0,
 		hp = 32, light = 2, heavy = 0, speed = 12, mass = 2, heft = 3, damage = 7, ap = 2, range = 5, aggro = 25, attackCooldown = 1.2,
@@ -401,11 +401,11 @@ end
 function Units.build(u): Model
 	local source = script.Parent.Models.Bugs:FindFirstChild(u.model)
 	local m = assert(source, "no character model " .. tostring(u.model) .. " (Models/Bugs)"):Clone() :: Model
-	m.Name = u.name
 	if u.look then
 		require(script.Parent.StandIns).dress(m, u.look)
 	end
 	Gear.equip(m, u.weapons, u.armor)
+	m.Name = u.name -- (after: a suit goes by the model's own name)
 	return m
 end
 

@@ -33,6 +33,7 @@ Bugs.stash = nil :: { pos: Vector3, radius: number }?
 -- The base's middle and radius, the fortress included: what guards stand round (Structures.luau). The stash without one.
 Bugs.home = nil :: { pos: Vector3, radius: number }?
 -- The fortress, if the map has one: its solid boxes, and the box round them all (world x0..x1, z0..z1).
+Bugs.walls = nil :: any -- the perimeter walls' bounds, { x0, x1, z0, z1 }, on a map with some (Structures.luau)
 Bugs.fort = nil :: any
 Bugs.front = nil :: Vector3? -- where AI heroes hold instead of the stash (set by Director during Carnage)
 Bugs.onStashHit = function(_damage: number) end
@@ -1474,6 +1475,9 @@ local function moveFormations(dt: number, splitMotion: boolean)
 				k.marching = over
 			else
 				local tx, tz = k.tx, k.tz
+				if k.ts and k.foot then -- sent up onto a wall: by its ramp
+					tx, tz = k.foot.X, k.foot.Z
+				end
 				local open = not k.flies and not k.nav and Nav.open(k.cx, k.cz, tx, tz)
 				if not open and not k.flies and Nav.blocked(tx, tz) then
 					tx, tz = Nav.free(tx, tz) -- sent into a wall: to the open ground beside it, so it can arrive

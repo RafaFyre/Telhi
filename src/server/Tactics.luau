@@ -27,6 +27,7 @@ local ROOF_TOP = 30 -- studs over the ground: a shooter higher than this can't r
 local LEDGE = 20 -- studs: a roof this long with something standing on its middle still has ledges worth holding
 local ROOF_MIN = 6 -- studs a side a roof needs to hold a block
 local ROOF_HIGH = 4 -- studs over the ground a roof must stand to be high ground
+local WALL_DEEP, WALL_LONG = 50, 100 -- studs: the flat of a perimeter wall that holds a whole block: its ten ranks, its twenty files
 local OBJ_ROOF = 40 -- studs from an objective a clump's roof counts as next to it
 local PUSH = 2 -- blocks an army sends up onto it
 local ALLEY_SEARCH = 80 -- studs out from the objective an alley is looked for
@@ -45,19 +46,43 @@ Tactics.FLANK = 600 -- studs from a flanking block that it goes for an enemy
 local DOWN = Tactics.LAND + LEAD
 
 local roofs, roofsOf = {}, nil
+local function within(r, c: Vector3): boolean
+	return r ~= nil and c.X >= r.x0 and c.X <= r.x1 and c.Z >= r.z0 and c.Z <= r.z1
+end
+
+-- The foot of the ramp nearest roof s, over the roofs joined to it; nil if there's none.
+local function rampFoot(s): Vector3?
+	local queue, seen = { s }, { [s.id] = true }
+	local i = 1
+	while queue[i] do
+		local t = queue[i]
+		i += 1
+		for _, l in t.links do
+			local to = Surfaces.list[l[5]]
+			if to.kind == Surfaces.GROUND and t.cf.UpVector.Y < 0.99 then
+				return t.cf:PointToWorldSpace(Vector3.new((l[1] + l[3]) / 2, 0, (l[2] + l[4]) / 2))
+			elseif to.kind == Surfaces.ROOF and not seen[to.id] then
+				seen[to.id] = true
+				table.insert(queue, to)
+			end
+		end
+	end
+	return nil
+end
+
 -- Roofs big and high enough to hold a block: { s, c (where the block stands, world), key, high, fort }, made again when
 -- the map is. A big roof built on in the middle (the fortress's tiers) counts once for each side with an open ledge.
 local function roofList()
 	if roofsOf ~= Surfaces.list then
 		roofsOf, roofs = Surfaces.list, {}
-		local fort = Bugs.fort
+		local fort, walls = Bugs.fort, Bugs.walls
 		local function add(s, side: number, u: number, v: number)
 			local c = s.cf:PointToWorldSpace(Vector3.new(u, 0, v))
 			local gy = Surfaces.ground(c.X, c.Z)
 			if c.Y - gy >= ROOF_HIGH then
 				table.insert(roofs, {
 					s = s, c = c, key = s.id * 8 + side, high = c.Y - gy,
-					fort = fort ~= nil and c.X >= fort.x0 and c.X <= fort.x1 and c.Z >= fort.z0 and c.Z <= fort.z1,
+					fort = within(fort, c),
 				})
 			end
 		end
@@ -73,7 +98,17 @@ local function roofList()
 		end
 		for _, s in Surfaces.list do
 			if s.kind == Surfaces.ROOF and s.w >= ROOF_MIN and s.d >= ROOF_MIN and not s.turret then
-				if Surfaces.at(s, s.w / 2, s.d / 2) == 0 then
+				local c = s.cf:PointToWorldSpace(Vector3.new(s.w / 2, 0, s.d / 2))
+				local foot = if within(walls, c) and not within(fort, c) then rampFoot(s) else nil
+				if foot then -- the perimeter walls: a block on each segment's flat, none on their corners, gates and ramps
+					if math.min(s.w, s.d) >= WALL_DEEP and math.max(s.w, s.d) >= WALL_LONG then
+						add(s, 0, s.w / 2, s.d / 2)
+						local out = if s.w < s.d then s.cf.XVector else s.cf.ZVector
+						local mid = Vector3.new((walls.x0 + walls.x1) / 2, c.Y, (walls.z0 + walls.z1) / 2)
+						local roof = roofs[#roofs]
+						roof.fort, roof.foot, roof.out = true, foot, if out:Dot(c - mid) < 0 then -out else out
+					end
+				elseif Surfaces.at(s, s.w / 2, s.d / 2) == 0 then
 					add(s, 0, s.w / 2, s.d / 2)
 				elseif math.max(s.w, s.d) >= LEDGE then
 					local e = ROOF_MIN / 2
@@ -100,8 +135,11 @@ local function nearestRoof(x: number, z: number, r: number, taken, guard: boolea
 	for _, roof in roofList() do
 		local d2 = flat2(roof.c, x, z)
 		local reach = if guard and roof.fort then FORT_NEAR else r
-		if d2 < bestD2 and d2 < reach * reach and roof.high <= ROOF_TOP and not taken[roof.key] then
-			best, bestD2 = roof, d2
+		if d2 < reach * reach and roof.high <= ROOF_TOP and not taken[roof.key] then
+			d2 *= if guard and roof.foot then 0.1 else 1 -- guards man the perimeter walls first
+			if d2 < bestD2 then
+				best, bestD2 = roof, d2
+			end
 		end
 	end
 	return best
@@ -112,6 +150,11 @@ local function onto(k, roof, off: number, fx: number?, fz: number?)
 	local s = roof.s
 	local along = if s.w >= s.d then s.cf.XVector else s.cf.ZVector
 	local p = roof.c + along * off
+	k.foot = nil
+	if roof.foot and k.guard then -- up its ramp, to stand in the middle of the flat looking out
+		p += roof.out * (F.size / F.files - 1) / 2 * F.spacing
+		k.foot, fx, fz = roof.foot, roof.out.X, roof.out.Z
+	end
 	k.ts, k.tx, k.tz, k.roof = s.id, p.X, p.Z, roof.key
 	if fx then
 		k.fx, k.fz = fx, fz

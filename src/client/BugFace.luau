@@ -37,8 +37,8 @@ local SEGS = 4 -- the mouth line is drawn as this many short sticks along its cu
 local LOOK_YAW, LOOK_PITCH = 0.45, 0.3 -- how far the pupils roll around the eye, radians
 
 -- A blink: seconds to shut, stay shut and open; seconds from one to the next; how often a second follows at once.
--- cover: a shut ball lid's size, in eyeballs; roll, swell: how far a fitted lid rolls (radians), and how much it grows; sink: how far the pupil draws in, out of the lid's way.
-local BLINK = { shut = 0.07, hold = 0.04, open = 0.13, every = 2.5, vary = 4, twice = 0.2, cover = 1.15, roll = 1.25, swell = 0.07, sink = 0.14 }
+-- cover: a shut ball lid's size, in eyeballs; roll, swell: how far a fitted lid rolls (radians), and how much it grows; lower: a lower lid's roll to an upper's, up to meet it; sink: how far the pupil draws in, out of the lid's way.
+local BLINK = { shut = 0.07, hold = 0.04, open = 0.13, every = 2.5, vary = 4, twice = 0.2, cover = 1.15, roll = 1.25, lower = -0.3, swell = 0.07, sink = 0.14 }
 local function shutAt(t: number): number -- 0 open .. 1 shut, t seconds into a blink
 	if t <= 0 or t >= BLINK.shut + BLINK.hold + BLINK.open then
 		return 0
@@ -135,7 +135,7 @@ function BugFace.new(m: Instance, body: BasePart, skip: Instance?, blinks: boole
 			free(p)
 			local eye, own = nearestEye(rest.Position), p:FindFirstChild("Roll") :: NumberValue?
 			f.sink = if own then 0 else f.sink
-			local rolls = if own then own.Value elseif p:FindFirstChild("Joint") then BLINK.roll else nil
+			local rolls = if own then own.Value elseif p:FindFirstChild("Joint") then BLINK.roll * (if p.Name:find("Lower") then BLINK.lower else 1) else nil
 			table.insert(f.lids, { part = p, rest = rest, eye = eye.at, size = p.Size, rolls = rolls, hides = own ~= nil,
 				shut = if own then p.Size elseif rolls then p.Size * (1 + BLINK.swell) else eye.size * BLINK.cover })
 		elseif p.Name == "Mouth" and not f.mouth then

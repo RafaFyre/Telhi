@@ -168,7 +168,7 @@ function WarTurtle.personal(player,personal)
 	local occupied={}
 	for _,t in turtles do if t.berth then occupied[t.berth]=true end end
 	while occupied[index] do index+=1 end
-	local at=home.pos+Vector3.new((index%2==0 and 1 or -1)*(115+math.floor(index/2)*160),0,-home.radius-100)
+	local at=home.pos+Vector3.new((index%2==0 and 1 or -1)*(115+math.floor(index/2)*160),0,-(home.reach or home.radius)-100)
 	local t=WarTurtle.add(Bugs.spawn(ALLY,STATS,at),personal)
 	t.berth=index
 	t.owner=player.UserId

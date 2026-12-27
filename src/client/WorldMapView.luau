@@ -405,7 +405,7 @@ function WorldMapView.open(onClose: () -> (), onFallback: () -> ())
 		nameTag.Text = string.upper(hero.name)
 		titleTag.Text = string.upper(hero.title)
 		stage:ClearAllChildren()
-		local model = Heroes.buildModel(Progression.apply(player, hero)) -- with its banner
+		local model = Heroes.buildModel(Progression.apply(player, Heroes.equipped(player, hero))) -- with its banner
 		-- Models face -Z, toward the camera below: turn 45 degrees to screen right and tilt up a little.
 		model:PivotTo(CFrame.Angles(0, math.rad(45), 0) * CFrame.Angles(math.rad(12), 0, 0))
 		local cf, size = model:GetBoundingBox()

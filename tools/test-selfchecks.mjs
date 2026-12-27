@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).resolve('luau-web')))
 const read=f=>fs.readFileSync(new URL('../src/'+f+'.luau',import.meta.url),'utf8').replaceAll('\r','')
 const section=(src,a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);if(i<0||j<0)throw Error('Missing '+a);return src.slice(i,j)}
-const shared=['Config','Units','Gear','Keywords','Traits','Rules','BugNet','Warband','WorldMap','Factions','Sides','Armory','Progression']
+const shared=['Config','Units','Guns','Gear','Keywords','Traits','Rules','BugNet','Warband','WorldMap','Factions','Sides','Armory','Progression','WeaponUpgrades']
 const run=async(name,after)=>{
  const state=await LuauState.createAsync()
  try{
@@ -44,3 +44,28 @@ ${after}
 }
 await run('Field','require("server/Field")')
 for(const m of ['Rules','BugNet','Warband']) await run(m,`require("shared/${m}").selfTest()`)
+// Match weapon tiers: flat damage for a melee weapon, a share of its own for a gun, whose shots carry it.
+await run('Armory',`
+local Catalog=require("shared/Armory")
+local active
+local Heroes={mine=function() return active end}
+local os=os
+local saved={{owned={HeroWeapons1=true,HeroWeapons2=true}}}
+local Armory={swinging={}}
+${section(read('server/Armory'),'function Armory.hero(','-- Whether a Base item')}
+local plr={UserId=1,GetAttribute=function() return "Onslaught" end}
+active={damage=20,ap=1}
+local h=Armory.hero(plr)
+assert(h.damage==35 and h.ap==4 and active.damage==20,"melee tiers are flat")
+active={damage=10,ap=1,gun={damage=10,ap=1}}
+h=Armory.hero(plr)
+assert(math.abs(h.gun.damage-13)<1e-9 and h.gun.ap==4 and h.damage==h.gun.damage and active.gun.damage==10,"gun tiers are a share")
+saved[1].owned={HeroArmor1=true}
+h=Armory.hero(plr)
+assert(h.gun.damage==10 and h.lightArmor==10,"armor leaves the gun alone")
+saved[1]=nil
+active={damage=20,ap=1,toughness=.9,guard=.1}
+assert(Armory.hero(plr).toughness==.9,"Unstoppable only while swinging")
+Armory.swinging[plr]=os.clock()+60
+assert(math.abs(Armory.hero(plr).toughness-.81)<1e-9,"Unstoppable")
+`)

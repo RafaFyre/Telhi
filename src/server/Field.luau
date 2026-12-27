@@ -696,7 +696,7 @@ function Field.heroes(skipProving: boolean?): { any }
 			local p = h.root.Position
 			local hero = h.hero
 			local hp = hero and hero.hp or 100
-			local strength = if hero then heroStrength(hero.damage, if hero.gun then hero.gun.rate else Config.Hero.cooldown) else 0
+			local strength = if hero then heroStrength(hero.damage * (if hero.gun then hero.gun.pellets or 1 else 1), if hero.gun then hero.gun.rate else Config.Hero.cooldown / (hero.haste or 1)) else 0
 			list[#list + 1] = { x = p.X, z = p.Z, root = h.root, worth = math.ceil(hp / 20), strength = strength, i = #list + 1 }
 		end
 	end

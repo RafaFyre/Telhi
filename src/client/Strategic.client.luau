@@ -173,7 +173,7 @@ redrawCards()
 local function showHero()
 	local h = hero()
 	stage:ClearAllChildren()
-	local model = Heroes.buildModel(Progression.apply(player, h)) -- with its banner
+	local model = Heroes.buildModel(Progression.apply(player, Heroes.equipped(player, h))) -- with its banner
 	Ui.viewport(stage, model, HeroSelect.fullCamera(model))
 	heroName.Text = string.upper(h.name)
 	redrawCards()

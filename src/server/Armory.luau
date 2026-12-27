@@ -46,13 +46,17 @@ local function sync(plr: Player)
 	plr:SetAttribute("ArmoryOwned", table.concat(owned, ","))
 end
 
--- The player's hero with its skills and banner (Progression) and their Hero items' stats added. Use it wherever the server reads a player's hero stats.
+Armory.swinging = setmetatable({}, { __mode = "k" }) :: any -- player -> when its melee swing ends (Main)
+
+-- The player's hero with its skills, weapon upgrades and banner (Progression) and their Hero items' stats added. Use it wherever the server reads a player's hero stats.
 function Armory.hero(plr: Player)
-	local hero = Heroes.active(plr)
+	local hero = Heroes.mine(plr)
 	if plr:GetAttribute("Mode") == "ProvingGrounds" then
 		return hero
 	end
-	hero = Progression.apply(plr, hero)
+	if hero.guard and os.clock() < (Armory.swinging[plr] or 0) then -- Unstoppable (only on a player's own copy)
+		hero.toughness *= 1 - hero.guard
+	end
 	local d = saved[plr.UserId]
 	if not d or not next(d.owned) then
 		return hero
@@ -65,6 +69,11 @@ function Armory.hero(plr: Player)
 				h[k] = (h[k] or 0) + v
 			end
 		end
+	end
+	if h.gun then
+		h.damage = hero.damage * (1 + (h.gunDamage or 0))
+		h.gun = table.clone(h.gun)
+		h.gun.damage, h.gun.ap = h.damage, h.ap -- its shots carry their own (Heroes.luau)
 	end
 	return h
 end

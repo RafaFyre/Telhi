@@ -9,6 +9,8 @@ import json, math, os, random, sys
 import bmesh, bpy, numpy as np
 from mathutils import Matrix, Vector as V
 from mathutils.bvhtree import BVHTree
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from obj_names import named
 
 WHAT = sys.argv[sys.argv.index("--") + 1:]
 PARTS, CLOSED = "parts" in WHAT, "closed" in WHAT
@@ -868,7 +870,8 @@ def split(made):  # cuts the light meshes into the game's parts (Roblox space: +
 			ob.matrix_world = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))) @ Matrix.Rotation(math.pi, 4, "Y")
 			bpy.ops.object.select_all(action="DESELECT")
 			ob.select_set(True)
-			bpy.ops.wm.obj_export(filepath=os.path.join(OUT, f"{NAME}_{piece}.obj".replace(" ", "_")), export_selected_objects=True, export_materials=False)
+			bpy.ops.wm.obj_export(filepath=(file := os.path.join(OUT, f"{NAME}_{piece}.obj".replace(" ", "_"))), export_selected_objects=True, export_materials=False)
+			named(file)
 			ob.matrix_world = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1))) @ Matrix.Translation(row["at"]) @ turn.to_4x4()
 		bpy.data.objects.remove(whole)
 	assert len(out) == 17, [x["piece"] for x in out]

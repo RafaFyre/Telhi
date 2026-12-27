@@ -2,7 +2,6 @@
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local UserInputService = game:GetService("UserInputService")
 
@@ -130,37 +129,13 @@ updateUpgrades()
 
 local ACTIONS = { "Sprint", "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Ability5", "Rally", "Follow" }
 
--- The old ghost-sword arc: a neon sweep in front of the hero.
-local function ghostArc(root: BasePart)
-	local arc = Instance.new("Part")
-	arc.Anchored = true
-	arc.CanCollide = false
-	arc.CanQuery = false
-	arc.CanTouch = false
-	arc.CastShadow = false
-	arc.Material = Enum.Material.Neon
-	arc.Color = Color3.fromRGB(255, 245, 200)
-	arc.Transparency = 0.3
-	arc.Size = Vector3.new(7, 0.15, 0.6)
-	local offset = CFrame.new(0, -1, -4.5)
-	arc.CFrame = root.CFrame * CFrame.Angles(0, 1, 0) * offset
-	arc.Parent = workspace
-	TweenService:Create(arc, TweenInfo.new(0.14), { CFrame = root.CFrame * CFrame.Angles(0, -1, 0) * offset, Transparency = 1 }):Play()
-	Debris:AddItem(arc, 0.2)
-end
-
--- Strike feedback, shown at once on this client: a sweeping arc in front of the hero and a swish. A keyframed
--- hero (Kett) or a mace (Mereum) gets no arc: its weapon is the real thing, swung by BugAnim.
+-- Strike feedback, heard at once on this client: a swish. The swing and its trail are BugAnim's.
 local function swingFx()
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not root then
 		return
 	end
-	if not Heroes.active(player).poses and not Heroes.active(player).mace then
-		ghostArc(root)
-	end
-
 	local sound = Instance.new("Sound")
 	sound.SoundId = Heroes.SWING_SOUNDS[math.random(#Heroes.SWING_SOUNDS)]
 	sound.Volume = 0.5
@@ -228,12 +203,29 @@ end
 local readyAt: { [number]: number } = {} -- by slot
 local waitOf: { [number]: number } = {} -- by slot: how long the cooldown running is
 local STRIKE_COOLDOWN = require(ReplicatedStorage.Shared.Config).Hero.cooldown
+-- Seconds between strikes or shots, with the hero's upgrades, as the server has it (Main.server).
+local function strikeEvery(): number
+	local hero = Heroes.mine(player)
+	return if hero.gun then hero.gun.rate else STRIKE_COOLDOWN / (hero.haste or 1)
+end
+-- Where a gun points.
+-- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
+-- Mouse locked: through the raised reticle instead (Heroes.GUN_AIM_Y), out to the sky if nothing's there.
+local function gunAim(): Vector3
+	if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
+		return mouse.Hit.Position
+	end
+	local cam = workspace.CurrentCamera
+	local ray = cam:ViewportPointToRay(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * Heroes.GUN_AIM_Y)
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
+	return if hit then hit.Position else ray.Origin + ray.Direction * 1000
+end
 local lastSwing = 0
 local strikeQueued = false
 local function useAbility(i: number, level: number?)
 	if player:GetAttribute("DrillCamera") or player:GetAttribute("Mode")=="Tutorial" and (player:GetAttribute("DrillStage")~="duel" or player:GetAttribute("DrillHits")~=3) then return end
 	local a = Heroes.active(player).abilities[i]
-	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) then
+	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) or (Heroes.GUN_ONLY[a.kind] and not Heroes.active(player).gun) then
 		return
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -242,7 +234,8 @@ local function useAbility(i: number, level: number?)
 	end
 	waitOf[i] = if level then a.levels[level].cooldown else a.cooldown
 	readyAt[i] = os.clock() + waitOf[i]
-	abilityRemote:FireServer(i, mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
+	local shot = a.kind == "power" and Heroes.active(player).gun ~= nil -- Overpower with a gun out
+	abilityRemote:FireServer(i, if shot then gunAim() else mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
 end
 -- A charged ability (a.levels: Kingswrath) builds up while its key or slot is held and goes when it's let go.
 local charging: { i: number, a: any, at: number }? = nil
@@ -274,7 +267,7 @@ task.spawn(function()
 			local hero = Heroes.active(player)
 			local name = string.upper(hero.name .. "  \\  " .. hero.title)
 			if hero.gun then -- ranged heroes: what's in the clip (the server keeps the count)
-				name ..= "   " .. (player:GetAttribute("Ammo") or `{hero.gun.clip}/{hero.gun.clip}`)
+				name ..= "   " .. (player:GetAttribute("Ammo") or string.format("%d/%d", Heroes.mine(player).gun.clip, Heroes.mine(player).gun.clip))
 			end
 			tab.Text = name -- set once: each change lays the text out again
 			for i, s in slots do
@@ -352,8 +345,8 @@ local function strikeNow()
 		return -- clicks select units in Strategic View; you can't act yet while you arrive
 	end
 	local hero = Heroes.active(player)
-	local gun = hero.gun
-	local cooldownLeft = (if gun then gun.rate else STRIKE_COOLDOWN) - (os.clock() - lastSwing)
+	local gun = Heroes.mine(player).gun
+	local cooldownLeft = strikeEvery() - (os.clock() - lastSwing)
 	if cooldownLeft > 0 then
 		-- Matches the server's cooldown, so the swing you see is a swing that lands. A keyframed hero (Kett) keeps
 		-- one strike clicked mid-swing and throws it when the cooldown ends, the next swing starting from where
@@ -373,17 +366,8 @@ local function strikeNow()
 	end
 	lastSwing = os.clock()
 	if gun then
-		-- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
-		-- Mouse locked: through the raised reticle instead (Heroes.GUN_AIM_Y), out to the sky if nothing's there.
-		local aim = mouse.Hit.Position
-		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-			local cam = workspace.CurrentCamera
-			local ray = cam:ViewportPointToRay(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * Heroes.GUN_AIM_Y)
-			local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
-			aim = if hit then hit.Position else ray.Origin + ray.Direction * 1000
-		end
 		shotFx(gun)
-		strike:FireServer(aim)
+		strike:FireServer(gunAim())
 	else
 		strike:FireServer()
 		swingFx()
@@ -395,9 +379,7 @@ task.spawn(function()
 	while true do
 		task.wait()
 		if held.Strike and not strikeQueued then
-			local hero = Heroes.active(player)
-			local rate = if hero.gun then hero.gun.rate else STRIKE_COOLDOWN
-			if os.clock() - lastSwing >= rate + 0.05 then -- as the queued strike: clear of the server check
+			if os.clock() - lastSwing >= strikeEvery() + 0.05 then -- as the queued strike: clear of the server check
 				strikeNow()
 			end
 		end
@@ -407,7 +389,7 @@ end)
 local function starterAction(action)
 	if player:GetAttribute("Mode")=="Tutorial" and player:GetAttribute("DrillStage")~="duel" then
 		ReplicatedStorage.Drill:FireServer(action)
-	elseif table.find(Heroes.starters,Heroes.active(player).id) then
+	elseif Heroes.canSwitch(Heroes.active(player)) then
 		controls:FireServer(action)
 	else return false end
 	return true
@@ -454,9 +436,11 @@ local function bindAll()
 		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or starterAction("switch") then return end
 		order:FireServer("follow")
 	end, Enum.KeyCode.Q, Enum.KeyCode.ButtonY)
-	if player:GetAttribute("Mode")=="Tutorial" or table.find(Heroes.starters,Heroes.active(player).id) then
+	if player:GetAttribute("Mode")=="Tutorial" or Heroes.canSwitch(Heroes.active(player)) then
 		ContextActionService:SetTitle("Rally","Reload")
 		ContextActionService:SetTitle("Follow","Switch")
+	end
+	if player:GetAttribute("Mode")=="Tutorial" or table.find(Heroes.starters,Heroes.active(player).id) then
 		ContextActionService:BindAction("Sprint",function(_,state)
 			controls:FireServer("sprint",state==Enum.UserInputState.Begin)
 			return Enum.ContextActionResult.Pass
