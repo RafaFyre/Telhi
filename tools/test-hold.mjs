@@ -19,7 +19,7 @@ local Keywords={check=function() end}
 local Color3={fromRGB=function() return {} end}
 local script={Parent={}}
 local function require() return {byId={ant=true,bee=true,flea=true,spider=true,rodent=true}} end
-local Gear Gear={ranged=function(w) for _,n in w or {} do if Gear.tags[n].category=="Ranged" then return true end end return false end}
+local Gear Gear={ranged=function(w) for _,n in w or {} do if Gear.tags[n] and Gear.tags[n].category=="Ranged" then return true end end return false end}
 Gear.classes = {${gear}
 ${guns}
 local Heroes={}
@@ -101,6 +101,17 @@ for _,id in Heroes.starters do
   assert(built==1,"measured once, then kept")
   local n=0 for _ in anims do n+=1 end assert(n==1)
  end
+end
+-- A part beside the Weapon goes with it (the Pillbug's barrel), but not a bug's own head and abdomen (the Captain's Ant group).
+do
+ local function group(...) local has={} for _,n in {...} do has[n]=true end return {Name="Group",IsA=function(_,c) return c=="Model" end,FindFirstChild=function(_,n) return has[n] end} end
+ local m={}
+ local function carried(name,up) local part={Parent=up}
+${cut(anim,'		local up = part.Parent\n','		local kind = UPPER')}
+  return inWeapon end
+ local ant=group("Head","Abdomen","Weapon")
+ assert(not carried("Head",ant) and not carried("Abdomen",ant),"the Captain's head goes away with his hammer")
+ assert(carried("Top Barrel",group("Weapon","Top Barrel")),"the Pillbug's barrel stays with its gun")
 end
 return "Passed: five starters change weapons with the same body and arms"
 `,'hold',true)())

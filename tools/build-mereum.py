@@ -3,12 +3,14 @@
 #   ->  assets/models/mereum/meshes/<piece>.obj, src/shared/Models/Heroes/mereum.rbxmx (once MESH_IDS is filled), front.png, left.png, right.png, back.png, sheet.png (all four in a row)
 # Roblox space: he stands on y = 0 facing -Z; his right is +X. "left" is the view of his left side, as in the sketch.
 # Limbs carry the names BugAnim looks for; the second pair of arms is grouped in Models, as the Beetle's legs are.
+# In the game his arms are the Beetle's and the Major's, in one piece: run node tools/finish-bugs.mjs after this script.
 # To fill MESH_IDS: import each .obj with Studio's 3D Importer (it merges the pieces of a shared file), copy each MeshPart's MeshId here, run this again.
 import collections, math, os
 import bmesh, bpy, numpy
 from mathutils import Matrix, Vector as V
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import matte
 from obj_names import named
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -230,7 +232,7 @@ def xml(it):
 		e.append(f'<Item class="{"MeshPart" if it["kind"] == "mesh" else "Part"}"><Properties><string name="Name">{it["name"]}</string>'
 			'<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool>'
 			f'<CoordinateFrame name="CFrame">{cf}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8>'
-			f'<float name="Transparency">{WING_CLEAR if c == WING else 0}</float><token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
+			f'<float name="Transparency">{WING_CLEAR if c == WING else 0}</float><token name="Material">{matte.of(it["name"], c)}</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
 			+ (f'<Content name="MeshId"><url>{MESH_IDS[it["file"]]}</url></Content><Vector3 name="InitialSize">{size}</Vector3>' if it["kind"] == "mesh" else f'<token name="shape">{2 if it["kind"] == "cylinder" else 1}</token>')
 			+ f'<Vector3 name="size">{size}</Vector3></Properties>')
 		if it["kind"] == "ball":  # a sphere mesh, so it can be an ellipsoid

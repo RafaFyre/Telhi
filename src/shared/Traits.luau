@@ -55,6 +55,7 @@ Traits.keywords = {
 -- By the unit's own name, over its keywords'.
 Traits.names = {
 	["Ant Major"] = { loyal = true }, -- the king's own guard
+	["Red Ant Major"] = { loyal = true },
 	["War Snail"] = { line = "heavy" },
 } :: { [string]: Traits }
 

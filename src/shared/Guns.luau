@@ -1,16 +1,16 @@
 -- The 66 modelled guns (Models/Bugs/Guns.rbxmx, by tools/export-guns.py). Gear.luau makes each a weapon like any other. Numbers: docs/gun-stats.md.
 local Guns = {}
 
--- What guns of a kind share. Every field but ap goes in the gun's `gun` (Gear.stats says what they mean); kick: how it jumps in the hand (Swings.kick).
+-- What guns of a kind share. Every field but ap goes in the gun's `gun` (Gear.stats says what they mean); kick: how it jumps in the hand (Swings.kick); sound: Soundscape.luau's.
 Guns.kinds = {
-	Pistol = { ap = 1, range = 35, clip = 10, reload = 1.5, shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, kick = { back = 0.1, flip = 0.45 } },
-	SMG = { ap = 1, range = 35, clip = 25, reload = 2, shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, kick = { back = 0.12, flip = 0.05 } },
-	Rifle = { ap = 2, range = 45, clip = 20, reload = 2, shell = 2, projectileRadius = 0.2, shellSpeed = 100, kick = { back = 0.2, flip = 0.1 } },
-	Shotgun = { ap = 2, range = 25, clip = 6, reload = 2.5, shell = 1, projectileRadius = 0.15, shellSpeed = 90, kick = { back = 0.45, flip = 0.25 } },
-	Marksman = { ap = 4, range = 55, clip = 10, reload = 2.5, shell = 2, projectileRadius = 0.2, shellSpeed = 130, kick = { back = 0.3, flip = 0.12 } },
-	LMG = { ap = 2, range = 50, clip = 60, reload = 5, shell = 2, projectileRadius = 0.25, shellSpeed = 110, kick = { back = 0.25, flip = 0.03 } },
-	Sniper = { ap = 6, range = 75, clip = 5, reload = 3, shell = 3, projectileRadius = 0.2, shellSpeed = 200, kick = { back = 0.5, flip = 0.15 } },
-	Launcher = { ap = 3, range = 45, clip = 6, reload = 3.5, shell = 3, projectileRadius = 0.4, shellSpeed = 70, splash = 4, blast = true, kick = { back = 0.45, flip = 0.2 } },
+	Pistol = { sound = "pistol", ap = 1, range = 35, clip = 10, reload = 1.5, shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, kick = { back = 0.1, flip = 0.45 } },
+	SMG = { sound = "smg", ap = 1, range = 35, clip = 25, reload = 2, shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, kick = { back = 0.12, flip = 0.05 } },
+	Rifle = { sound = "rifle", ap = 2, range = 45, clip = 20, reload = 2, shell = 2, projectileRadius = 0.2, shellSpeed = 100, kick = { back = 0.2, flip = 0.1 } },
+	Shotgun = { sound = "shotgun", ap = 2, range = 25, clip = 6, reload = 2.5, shell = 1, projectileRadius = 0.15, shellSpeed = 90, kick = { back = 0.45, flip = 0.25 } },
+	Marksman = { sound = "marksman", ap = 4, range = 55, clip = 10, reload = 2.5, shell = 2, projectileRadius = 0.2, shellSpeed = 130, kick = { back = 0.3, flip = 0.12 } },
+	LMG = { sound = "lmg", ap = 2, range = 50, clip = 60, reload = 5, shell = 2, projectileRadius = 0.25, shellSpeed = 110, kick = { back = 0.25, flip = 0.03 } },
+	Sniper = { sound = "sniper", ap = 6, range = 75, clip = 5, reload = 3, shell = 3, projectileRadius = 0.2, shellSpeed = 200, kick = { back = 0.5, flip = 0.15 } },
+	Launcher = { sound = "launcher", ap = 3, range = 45, clip = 6, reload = 3.5, shell = 3, projectileRadius = 0.4, shellSpeed = 70, splash = 4, blast = true, kick = { back = 0.45, flip = 0.2 } },
 } :: { [string]: any }
 
 -- class: how heavy it is (Gear.classes). damage: a shot's, or each pellet's. rate: seconds between shots. Any field here beats its kind's.

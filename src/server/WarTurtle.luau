@@ -638,6 +638,7 @@ local function tell()
 	remote:FireAllClients(workspace:GetServerTimeNow(), list)
 end
 
+local actions={}
 -- Every simulation tick, after Bugs.step.
 function WarTurtle.tick(dt: number, now: number)
 	for i = #turtles, 1, -1 do
@@ -691,7 +692,10 @@ function WarTurtle.tick(dt: number, now: number)
 			local scan=now>=t.aimAt
 			if scan then
 				t.aimAt = now + AIM
-				if t.battery and not Battery.ready(t,now) then continue end
+				if t.battery and not Battery.ready(t,now) then
+					Battery.step(t,now,false,actions) -- trained shots need no fresh scan
+					continue
+				end
 				if t.reserveRange then
 					-- Share one nearby formation across the artillery rooms for this salvo.
 					local closest,block=t.reserveRange^2,nil
@@ -705,11 +709,20 @@ function WarTurtle.tick(dt: number, now: number)
 						end
 					end
 					t.sides=if block then {{{block=block}}} else {}
-					Battery.step(t,now,true)
+					Battery.step(t,now,true,actions)
 					continue
 				end
 				local range = if t.battery then 230+8*t.geometry.unit else t.cfg.range
 				local range2 = range*range
+				-- Recycle the previous scan's records, retaining no old enemies.
+				local pool=t.contactPool or {}
+				t.contactPool=pool
+				for _,list in t.sides or {} do
+					for _,entry in list do
+						entry.bug,entry.block=nil,nil
+						table.insert(pool,entry)
+					end
+				end
 				t.sides = {}
 				local function consider(x,z,bug,block)
 					local ex,ez=x-b.x,z-b.z
@@ -718,7 +731,9 @@ function WarTurtle.tick(dt: number, now: number)
 					local side=sideOf(relative(t.fx,t.fz,ex,ez))
 					local list=t.sides[side]
 					if not list then list={}; t.sides[side]=list end
-					list[#list+1]={d2=d2,bug=bug,block=block}
+					local entry=table.remove(pool) or {}
+					entry.d2,entry.bug,entry.block=d2,bug,block
+					list[#list+1]=entry
 				end
 				-- Reject distant candidates before allocating target records.
 				if Bugs.spatial then
@@ -752,9 +767,10 @@ function WarTurtle.tick(dt: number, now: number)
 					end)
 				end
 			end
-			if t.battery then Battery.step(t,now,scan) else fire(t,now) end
+			if t.battery then Battery.step(t,now,scan,actions) else fire(t,now) end
 		end
 	end
+	Battery.flush(actions)
 	tell()
 end
 

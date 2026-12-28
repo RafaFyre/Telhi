@@ -37,6 +37,7 @@ do
  local rows={}
  for i=-10,10 do rows[i]={low=-10,high=10} end
  for i=1,1000 do
+  PITCH=if i%4<2 then 101 else 51
   local x,z=math.random(-160,160),math.random(-160,160)
   local k={cx=x,cz=z,fx=0,fz=i%2*2-1,faction="B",ranged=i%3==0,
    members={{stats={range=62,ranged=i%3==0}}}}
@@ -69,7 +70,7 @@ do
    local packed=buffer.create(#entries*24)
    buffer.copy(packed,0,data,0,buffer.len(packed))
    local id=buffer.readu32(lanes(packed,2,F.contact,PITCH/2),0)
-   assert(id==0 or entries[id]==reference,"parallel lane mismatch "..i)
+   assert(entries[id]==reference,"parallel lane mismatch "..i)
   end
  end
 end

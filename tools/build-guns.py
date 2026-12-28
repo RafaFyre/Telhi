@@ -1,5 +1,6 @@
 # The nine guns, chunky, with double-thick barrels, and the twenty-one other weapons to match. Looks only, not in the game yet.
-# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-guns.py -- guns|weapons ["Heavy MG" ...]
+# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-guns.py -- guns|weapons|weapons500|weapons250 ["Heavy MG" ...]
+# weapons500 and weapons250: the ones for the game again, with at most that many triangles each.
 # Names after the set: only their close-ups are drawn again, which is quicker.
 # Writes assets/models/guns/ (or weapons/): a .blend and pictures. Sizes are centimetres of a real gun (x ahead, z up, the top of the
 # grip at 0), made chunky as each piece is built (gunparts.py).
@@ -16,8 +17,19 @@ import gunparts
 from gunparts import WIDE, _plate, at, bar, barrel, box, camera, finish, grip, plate, rail, rod, strip, stage, start, top_handle, trigger
 
 SET, *ONLY = sys.argv[sys.argv.index("--") + 1:]
-assert SET in ("guns", "weapons"), "end the command with -- guns or -- weapons"
+assert SET in ("guns", "weapons", "weapons500", "weapons250"), "end the command with -- guns or -- weapons"
+gunparts.DETAIL = int(SET[7:] or 1000) if SET != "guns" else 1000
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "models", SET)
+def pick(full, half, quarter):
+	"""One of these, by how many triangles the set is made to."""
+	return {1000: full, 500: half, 250: quarter}[gunparts.DETAIL]
+
+
+def thin(line, step):
+	"""Every step-th point of a line, and its last."""
+	return line[:-1:step] + line[-1:]
+
+
 def carbine():
 	start("Carbine", (8.3, 7.5), (-7.7, 4))
 	plate([(-9, 3), (-9, 0.6), (-6, -0.6), (8.6, -0.6), (9, -4), (18.5, -4), (18.5, 3)], 3.6, "steel")
@@ -248,6 +260,13 @@ def slab(points, x0, x1, color, bevel=0.35):
 
 def thread(x0, x1, z, r, out, turns, color, way=1):
 	"""A screw's ridge round a barrel of radius r. way: -1 winds it the other way."""
+	if gunparts.DETAIL == 250:
+		return tube(x0, x1, out * 0.95, color, out * 0.95)
+	if gunparts.DETAIL == 500:  # bands: so few steps would sink into the barrel
+		long = (x1 - x0) / (2 * turns)
+		for i in range(2 * turns):
+			tube(x0 + long * (i + 0.2), x0 + long * (i + 0.8), r * 1.18, color, r * 1.18)
+		return
 	verts, faces, n = [], [], turns * 8
 	a, b = at(x0), at(x1)
 	half = (b - a) / turns * 0.24
@@ -269,12 +288,22 @@ def thread(x0, x1, z, r, out, turns, color, way=1):
 REAL = (1, 1)  # these are drawn chunky already
 
 
+def tube(x0, x1, r, color, tip):
+	"""Eight sides with no ends, for a piece whose ends are inside others."""
+	ob = rod((x0, 0, 0), (x1, 0, 0), r, color, 8, 0, tip=tip)
+	bm = bmesh.new()
+	bm.from_mesh(ob.data)
+	bmesh.ops.delete(bm, geom=[f for f in bm.faces if len(f.verts) != 4], context="FACES_ONLY")
+	bm.to_mesh(ob.data)
+	bm.free()
+
+
 def handle(x0, x1, r=2.1):
 	rod((x0, 0, 0), (x1, 0, 0), r, "dark", 12)
-	n = round((x1 - x0) / 3.4)
+	n = pick(round((x1 - x0) / 3.4), round((x1 - x0) / 3.4), 3)
 	for i in range(n):  # its wrap
 		x = x0 + (x1 - x0) * (i + 0.5) / n
-		rod((x - 0.8, 0, 0), (x + 0.8, 0, 0), r * 1.16, "steel", 12, 0.15)
+		rod((x - 0.8, 0, 0), (x + 0.8, 0, 0), r * 1.16, "steel", 12, 0)
 
 
 def sword():
@@ -304,6 +333,8 @@ def club():
 
 def studs(spots, rings, sides, color):
 	"""Studs or spikes as one mesh, open where they stand: spots is [(foot, which way it points)], rings [(height, radius)] going up, 0 for a point."""
+	if gunparts.DETAIL < 1000:  # three-sided points
+		rings, sides = [(rings[0][0], rings[0][1] * 1.15), (max(h for h, _ in rings) + 0.3, 0)], 3
 	verts, faces = [], []
 	for foot, up in spots:
 		up = Vector(up).normalized()
@@ -329,56 +360,61 @@ def studs(spots, rings, sides, color):
 def kanabo():
 	start("Kanabo", chunk=REAL)
 	rod((-13, 0, 0), (13, 0, 0), 2.5, "dark", 8, 0)
-	for way in (1, -1):  # its wrap, crossed into diamonds
-		thread(-12.4, 12.4, 0, 2.4, 3.2, 5, "steel", way)
-	rod((-15, 0, 0), (-12.4, 0, 0), 3.5, "bare", 8, 0.3)
+	thread(-12.4, 12.4, 0, 2.4, 3.2, 4, "steel")  # its wrap
+	rod((-15, 0, 0), (-12.4, 0, 0), 3.5, "bare", 8, 0)
 	rod((-14.8, 0, 0), (-18, 0, 0), 2.9, "steel", 8, 0, tip=1.5)
-	rod((12.4, 0, 0), (15, 0, 0), 3.5, "bare", 8, 0.3)
+	rod((12.4, 0, 0), (15, 0, 0), 3.5, "bare", 8, 0)
 	rod((14.6, 0, 0), (24, 0, 0), 2.9, "oak", 8, 0, tip=3.3)  # the bare wood
 	rod((23.4, 0, 0), (34.4, 0, 0), 3.7, "steel", 8, 0, tip=5.4)
 	rod((34.3, 0, 0), (120.8, 0, 0), 5.4, "steel", 8, 0, tip=6.6)
 	rod((120.7, 0, 0), (123.8, 0, 0), 6.55, "steel", 8, 0, tip=4.6)
 	spots = []
-	for i in range(8):  # studs down the middle of its flats, every other row half a step on
-		a = math.radians(45 * i + 22.5)
+	flats, along = pick(8, 8, 6), pick(8, 8, 5)
+	for i in range(flats):  # studs down the middle of its flats, every other row half a step on
+		a = math.radians(360 * (i + pick(0.5, 0.5, 0)) / flats)
 		c, k = math.cos(a), math.sin(a)
-		for j in range(8):
-			x = 39.5 + 10.3 * j + 5.15 * (i % 2)
-			r = (5.4 + 1.2 * (x - 34.3) / 86.5) * math.cos(math.pi / 8)  # out to the flat
+		for j in range(along):
+			x = 39.5 + 82.4 / along * (j + 0.5 * (i % 2))
+			r = (5.4 + 1.2 * (x - 34.3) / 86.5) * math.cos(math.pi / flats)  # out to the flat
 			spots.append(((x, r * c, r * k), (0, c, k)))
-	studs(spots, [(-0.4, 1.9), (0.7, 1.75), (1.5, 0.9)], 6, "brass")
+	studs(spots, [(-0.4, 2.1), (1.5, 1.1)], 4, "brass")
 
 
 def great_kanabo():
 	start("Great Kanabo", chunk=REAL)
 	rod((-26, 0, 0), (17, 0, 0), 2.8, "dark", 8, 0)  # long enough for two hands
-	thread(-25, 16, 0, 2.7, 3.5, 10, "oak")
-	rod((-28.6, 0, 0), (-25, 0, 0), 4.4, "bare", 8, 0.4)
-	rod((-28.4, 0, 0), (-32, 0, 0), 3.4, "steel", 8, 0, tip=1.8)
-	rod((15.4, 0, 0), (18.4, 0, 0), 4.4, "bare", 8, 0.4)
+	thread(-25, 16, 0, 2.7, 3.5, pick(4, 2, 0), "oak")
+	rod((-28.6, 0, 0), (-25, 0, 0), 4.4, "bare", 8, 0)
+	if gunparts.DETAIL == 1000:
+		rod((-28.4, 0, 0), (-32, 0, 0), 3.4, "steel", 8, 0, tip=1.8)
+	rod((15.4, 0, 0), (18.4, 0, 0), 4.4, "bare", 8, 0)
 	rod((18, 0, 0), (25, 0, 0), 4, "steel", 8, 0, tip=6.4)
 	rod((24.6, 0, 0), (27.4, 0, 0), 7.6, "oak", 8, 0)
 	spots = []
-	for i in range(8):  # its tiers, each wider than the last, a band ahead of each, a stud on each flat
-		x, r = 27 + 10.4 * i, 7.2 + 1.25 * i
-		rod((x, 0, 0), (x + 8.4, 0, 0), r, "steel", 8, 0, tip=r + 0.6)
-		rod((x + 8, 0, 0), (x + 10.6, 0, 0), r + 1.2, "oak", 8, 0)
-		flat = (r + 0.3) * math.cos(math.pi / 8)
-		for j in range(8):
-			a = math.radians(45 * j + 22.5)
+	flats, tiers = pick(8, 8, 6), pick(8, 4, 2)
+	long = 83.2 / tiers
+	for i in range(tiers):  # its tiers, each wider than the last, a band ahead of each, a stud on each flat
+		x, r = 27 + long * i, 7.2 + 10 / tiers * i
+		tip = r + 0.6 + 10 / tiers - 1.25
+		tube(x, x + long - 2, r, "steel", tip)
+		rod((x + long - 2.4, 0, 0), (x + long + 0.2, 0, 0), tip + 0.6, "oak", 8, 0)
+		flat = (r + tip) / 2 * math.cos(math.pi / flats)
+		for j in range(flats):
+			a = math.radians(360 * (j + pick(0.5, 0.5, 0)) / flats)
 			c, k = math.cos(a), math.sin(a)
-			spots.append(((x + 4.2, flat * c, flat * k), (0, c, k)))
-	studs(spots, [(-0.4, 1.9), (1.7, 0.9)], 6, "brass")
-	rod((110, 0, 0), (113.4, 0, 0), 15, "steel", 8, 0.5)  # its stepped end
-	rod((113, 0, 0), (116, 0, 0), 10.5, "bare", 8, 0.5)
+			spots.append(((x + long / 2 - 1, flat * c, flat * k), (0, c, k)))
+	studs(spots, [(-0.4, 2.3), (1.9, 0)], 4, "brass")
+	rod((110, 0, 0), (113.4, 0, 0), 15, "steel", 8, 0)  # its stepped end
+	rod((113, 0, 0), (116, 0, 0), 10.5, "bare", 8, 0)
 
 
 def cutlery_handle():
 	"""Black scales riveted to a steel tang: the kitchen set's."""
 	shape = [(-22, -4.2), (-19, -4.6), (-10, -2.9), (0, -3.2), (7, -2.4), (7, 2.6), (-8, 3), (-20, 2.4), (-23, 0.6)]
-	plate(shape, 1.6, "bare", 0.2)
+	if gunparts.DETAIL > 250:
+		plate(shape, 1.6, "bare", 0.2)
 	plate([(x * 0.98, z * 0.88) for x, z in shape], 4.8, "dark", 0.8)
-	for x in (-15, -7, 1):
+	for x in pick((-15, -7, 1), (-15, -7, 1), ()):
 		rod((x, -2.6, -0.4), (x, 2.6, -0.4), 1, "brass", 10, 0)
 	plate([(6, -3.2), (10, -2.4), (10, 2.8), (6, 3.2)], 4.8, "bare", 0.6)
 
@@ -394,18 +430,23 @@ def fork():
 	start("Fork", chunk=REAL)
 	cutlery_handle()
 	line = [(9, 2.1), (14, 1.7), (19, 1.7), (24, 2), (28, 3.2), (31, 5.4), (34, 7), (38, 7.6), (43, 7.6)]
+	line = thin(line, pick(1, 1, 2))
 	bend(strip([(x, z) for x, z in line], [(x, -z) for x, z in line], 2.2, "bare", 0.3))
 	for i in range(4):
 		z = -6.45 + 4.3 * i
 		line = [(39, 1.15), (47, 1.15), (52, 1.1), (57, 1.05), (62, 0.95), (66, 0.75), (69, 0.25)]
+		line = thin(line, pick(1, 1, 2))
 		bend(strip([(x, z + w) for x, w in line], [(x, z - w) for x, w in line], 2, "bare", 0.25))
 
 
 def knife():
+	detail = gunparts.DETAIL
+	gunparts.DETAIL = 250 if detail == 250 else 1000  # (the full one has under 500)
 	start("Knife", chunk=REAL)
 	cutlery_handle()
 	plate([(10, -8.6), (44, -8.4), (56, -6.6), (65, -3.4), (71, 0.4), (60, 2.6), (46, 3.2), (10, 3.2)], 1, "brass", 0.3)  # its edge
 	plate([(9.4, -6.6), (43, -6.4), (54, -4.8), (63, -1.9), (69, 0.9), (60, 2.9), (46, 3.5), (9.4, 3.5)], 2.4, "bare", 0.5)
+	gunparts.DETAIL = detail
 
 
 def square(x0, x1, half, color, bevel=0.3, tip=None):
@@ -418,29 +459,32 @@ def square(x0, x1, half, color, bevel=0.3, tip=None):
 def jishin_kanabo():
 	start("Jishin Kanabo", chunk=REAL)
 	rod((-28, 0, 0), (18, 0, 0), 2.8, "dark", 8, 0)  # long enough for two hands
-	thread(-27, 17, 0, 2.7, 3.5, 11, "red")
-	square(-31, -27, 3.8, "bare", 0.5)
-	bar([(-30, 0), (-34, -1), (-36, -5), (-36, -10)], 1, 1, "red", 0)  # its tassel, on a cord
-	rod((-36, 0, -9), (-36, 0, -11.6), 1.8, "bare", 8, 0)
-	rod((-36, 0, -11.4), (-36, 0, -22), 1.5, "red", 8, 0, tip=2.8)
-	square(16, 19, 4.4, "bare", 0.4)
-	square(18.6, 27, 3.8, "steel", 0.2, tip=6.4)
-	square(26, 29.4, 7.6, "red", 0.4)
+	thread(-27, 17, 0, 2.7, 3.5, pick(8, 4, 0), "red")
+	square(-31, -27, 3.8, "bare", 0)
+	if gunparts.DETAIL > 250:
+		bar([(-30, 0), (-34, -1), (-36, -5), (-36, -10)], 1, 1, "red", 0)  # its tassel, on a cord
+		rod((-36, 0, -9), (-36, 0, -11.6), 1.8, "bare", 8, 0)
+		rod((-36, 0, -11.4), (-36, 0, -22), 1.5, "red", 8, 0, tip=2.8)
+	else:
+		rod((-30, 0, 0), (-36, 0, -22), 0.6, "red", 8, 0, tip=2.8)
+	square(16, 19, 4.4, "bare", 0)
+	square(18.6, 27, 3.8, "steel", 0, tip=6.4)
+	square(26, 29.4, 7.6, "red", 0)
 
 	def half(x):
 		return 6.4 + 5.8 * (x - 28) / 84
 
 	square(28, 112, half(28), "steel", 0.6, tip=half(112))
 	for x in (54.5, 82.5, 109.5):
-		square(x, x + 3.4, half(x) + 1.3, "red", 0.4)
+		square(x, x + 3.4, half(x) + 1.3, "red", 0)
 	spots = []
 	for tier in range(3):  # spikes, nine to a tier on each of the four flats
-		for row in range(3):
-			x = 28 + 28 * tier + (6.4, 13.8, 21.2)[row]
+		for row in pick((6.4, 13.8, 21.2), (8, 20), (14,)):
+			x = 28 + 28 * tier + row
 			for side in range(4):
 				a = math.radians(90 * side)
 				c, k = math.cos(a), math.sin(a)
-				for across in (-0.62, 0, 0.62):
+				for across in pick((-0.62, 0, 0.62), (-0.5, 0.5), (-0.5, 0.5)):
 					h = half(x)
 					spots.append(((x, h * c - across * h * k, h * k + across * h * c), (0, c, k)))
 	studs(spots, [(-0.5, 2.1), (4.6, 0)], 4, "brass")
@@ -485,7 +529,8 @@ def masher():
 	rod((40, 0, 0), (46, 0, 0), 2.3, "bare", 12, 0, tip=4)
 	side = [(15, 8), (11.4, 8), (7.4, 6.5), (3, 5.7)]
 	block(50, [(-z, r) for z, r in side] + side[::-1], 4, "steel", 0.5)
-	teeth(50, 15, [(2.8 * i, 2.8 * j) for i in range(-2, 3) for j in range(-2, 3)], 1.35, 2.4)
+	n = pick(2, 2, 1)
+	teeth(50, 15, [(5.6 / n * i, 5.6 / n * j) for i in range(-n, n + 1) for j in range(-n, n + 1)], pick(1.35, 1.35, 2.3), 2.4)
 
 
 def super_masher():
@@ -494,8 +539,9 @@ def super_masher():
 	rod((17.6, 0, 0), (23, 0, 0), 3.7, "bare", 12, 0, tip=2.8)
 	rod((22.6, 0, 0), (62, 0, 0), 2.8, "bare", 12)
 	rod((57, 0, 0), (61, 0, 0), 4, "steel", 12, 0.3)
-	block(74, [(-21, 15), (21, 15)], 16, "steel", 0.7)
-	teeth(74, 21, [(4 * i, 4 * j) for i in range(-3, 4) for j in range(-3, 4) if i * i + j * j <= 9], 1.95, 3.6)
+	block(74, [(-21, 15), (21, 15)], pick(16, 16, 10), "steel", 0.7)
+	step = pick(4, 4, 7)
+	teeth(74, 21, [(step * i, step * j) for i in range(-3, 4) for j in range(-3, 4) if i * i + j * j <= pick(9, 9, 2)], step / 2 - 0.05, 3.6)
 
 
 def claw(outer, inner, split):
@@ -506,14 +552,15 @@ def claw(outer, inner, split):
 
 
 def claw_hammer():
-	start("Claw Hammer", chunk=REAL)
+	start("Miter", chunk=REAL)
 	plate([(-30, -3.6), (-28, -4.4), (-14, -4), (4, -3.2), (24, -2.9), (46, -3.8), (46, 3.8), (24, 3), (4, 3.4), (-14, 3.6), (-28, 4), (-30, 3.2)], 5.4, "oak", 0.9)
-	for i in range(6):  # the grooves of its grip
+	for i in range(pick(6, 6, 0)):  # the grooves of its grip
 		x = -22 + 4 * i
 		bar([(x + 1.6, -2), (x, 0), (x + 1.6, 2)], 0.7, 5.5, "dark", 0)
 	plate([(43, -4.6), (46, -6), (56, -6), (58, -3), (58, 4), (56, 7), (46, 7), (43, 4.6)], 7.4, "steel", 0.8)
 	box(57.6, 58.5, -2.6, 3, 4, "oak", 0)  # the handle's end, showing through, and its ring
-	rod((58.3, 0, 0.2), (58.8, 0, 0.2), 1.2, "bare", 10, 0)
+	if gunparts.DETAIL > 250:
+		rod((58.3, 0, 0.2), (58.8, 0, 0.2), 1.2, "bare", 10, 0)
 	rod((51, 0, -5), (51, 0, -12), 4.5, "steel", 8, 0.2, tip=3.6)
 	rod((51, 0, -11.4), (51, 0, -18), 5.4, "bare", 12, 0.6)
 	claw([(57.6, 4), (57.2, 11), (54.8, 17), (50, 22.5), (43, 27), (35, 29.6)], [(46.4, 4), (47.6, 9), (47.2, 13.4), (44.8, 18.4), (40.4, 23.6), (34.4, 28.4)], 2)
@@ -522,13 +569,14 @@ def claw_hammer():
 def straight_hammer():
 	start("Straight Hammer", chunk=REAL)
 	plate([(12, -2.9), (50, -2.7), (50, 2.9), (16, 3)], 4.2, "steel", 0.6)
-	plate([(26, -1.2), (46, -1.2), (46, 1.3), (28, 1.3)], 4.4, "dark", 0)
+	if gunparts.DETAIL > 250:
+		plate([(26, -1.2), (46, -1.2), (46, 1.3), (28, 1.3)], 4.4, "dark", 0)
+		plate([(54, -5.6), (60, -5.6), (60.4, 5.6), (54, 5.6), (51.4, 2.4), (51.4, -2)], 7.2, "dark", 0)
 	plate([(-28, 3.4), (-10, 3.8), (8, 3.7), (19, 3.4), (12, -3.5), (2, -3.8), (-13, -3.2), (-21, -4.4), (-27, -7), (-30, -5)], 5.4, "yellow", 0.8)
 	plate([(9, -3.9), (15, -3.7), (22.6, 3.5), (17, 3.9)], 5.8, "dark", 0.5)
 	plate([(-26.6, 3.9), (-30, 3.1), (-33, -2.4), (-31.6, -7), (-26.6, -7.7), (-29.4, -2.4)], 5.8, "dark", 0.5)
 	plate([(47, -3.2), (53, -9), (62, -9), (63.4, -4), (63.4, 7), (61, 11), (54, 11), (47, 3.4)], 7, "steel", 0.8)
-	plate([(54, -5.6), (60, -5.6), (60.4, 5.6), (54, 5.6), (51.4, 2.4), (51.4, -2)], 7.2, "dark", 0)
-	for z in (-2.4, 1, 4.4):  # its ribs
+	for z in pick((-2.4, 1, 4.4), (-2.4, 1, 4.4), (1,)):  # its ribs
 		box(62.6, 64.6, z - 0.9, z + 0.9, 5, "bare", 0.2)
 	rod((57.6, 0, -8), (57.6, 0, -12), 4.2, "steel", 12)
 	rod((57.6, 0, -11.4), (57.6, 0, -18), 5.4, "bare", 12, 0.6)
@@ -539,14 +587,17 @@ def sledge_hammer():
 	start("Sledge Hammer", chunk=REAL)
 	rod((-46, 0, 0), (84, 0, 0), 2.9, "yellow", 8, 0)
 	rod((-44, 0, 0), (6, 0, 0), 3.4, "dark", 8, 0)  # its grip
-	for i in range(12):
-		rod((-41 + 3.8 * i, 0, 0), (-39.4 + 3.8 * i, 0, 0), 3.8, "steel", 8, 0)
+	n = pick(12, 8, 3)
+	for i in range(n):
+		x = -41 + 45.6 / n * i
+		rod((x, 0, 0), (x + 1.6, 0, 0), 3.8, "steel", 8, 0)
 	rod((-44, 0, 0), (-50, 0, 0), 3.7, "yellow", 8, 0.5, tip=4.6)
 	rod((56, 0, 0), (84, 0, 0), 3.6, "dark", 8, 0, tip=4.6)  # its collar
-	box(68, 77, -1.3, 1.3, 9, "yellow", 0.2)
-	block(88, [(-15, 7.4), (15, 7.4)], 8, "steel", 0.7)
+	if gunparts.DETAIL > 250:
+		box(68, 77, -1.3, 1.3, 9, "yellow", 0.2)
+	block(88, [(-15, 7.4), (15, 7.4)], pick(8, 8, 6), "steel", 0.7)
 	for up in (1, -1):
-		for z in (9.5, 12.5):
+		for z in pick((9.5, 12.5), (9.5, 12.5), (11.5,)):
 			rod((88, 0, up * (z - 0.8)), (88, 0, up * (z + 0.8)), 8.7, "steel", 8, 0)
 		rod((88, 0, up * 14.6), (88, 0, up * 20), 7.8, "bare", 8, 0.8, tip=7)
 
@@ -555,19 +606,21 @@ def storm_axe():
 	"""Our own axe and hammer in one: a crescent blade, roots round the haft, lightning let into it."""
 	start("Storm Axe", chunk=REAL)
 	rod((-38, 0, 0), (58, 0, 0), 2.9, "dark", 8, 0)
-	thread(-37, 55, 0, 2.8, 3.9, 9, "oak")
-	rod((-37, 0, 0), (-43, 0, 0), 4.4, "bare", 8, 0.5, tip=2.6)
+	thread(-37, 55, 0, 2.8, 3.9, pick(7, 3, 0), "oak")
+	rod((-37, 0, 0), (-43, 0, 0), 4.4, "bare", 8, 0, tip=2.6)
 	edge = [(83, -22), (79.4, -28.4), (72, -33), (62, -35), (52, -33), (44.6, -28.4), (41, -22)]
-	plate([(56, -3), (55, -9), (50, -15), *[(x, z) for x, z in edge[::-1]], (74, -15), (69, -9), (68, -3)], 1.4, "brass", 0.4)
+	edge = thin(edge, pick(1, 1, 2))
+	if gunparts.DETAIL > 250:
+		plate([(56, -3), (55, -9), (50, -15), *[(x, z) for x, z in edge[::-1]], (74, -15), (69, -9), (68, -3)], 1.4, "brass", 0.4)
 	inner = [(62 + (x - 62) * 0.9, z + 2.8) for x, z in edge]
 	plate([(56, -3), (55.4, -8), (51, -13.6), *inner[::-1], (73, -13.6), (68.6, -8), (68, -3)], 4.4, "steel", 0.8)
 	bar([(62 + (x - 62) * 0.76, z + 5.6) for x, z in edge[1:-1]], 0.9, 4.8, "storm", 0)
-	bar([(63, -8), (59.6, -14), (64.4, -17.4), (61.4, -24)], 1.3, 4.8, "storm", 0)
+	bar([(63, -8), (59.6, -14), (64.4, -17.4), (61.4, -24)][::pick(1, 1, 3)], 1.3, 4.8, "storm", 0)
 	rod((62, 0, 4), (62, 0, 23), 6, "steel", 8, 0, tip=9.4)
 	rod((62, 0, 22.8), (62, 0, 24.2), 9.9, "storm", 8, 0)
 	rod((62, 0, 24), (62, 0, 28), 9.8, "bare", 8, 0.7, tip=8.2)
 	rod((53, 0, 0), (71, 0, 0), 6.6, "dark", 10, 0)  # the roots knotted round its head
-	for way in (1, -1):
+	for way in pick((1, -1), (1,), (1,)):
 		thread(53, 71, 0, 6.2, 8.2, 3, "oak", way)
 	rod((70.6, 0, 0), (80, 0, 0), 5, "bare", 6, 0, tip=0.4)
 
@@ -575,9 +628,11 @@ def storm_axe():
 def razor():
 	start("Razor", chunk=REAL)
 	rod((-34, 0, 0), (41, 0, 0), 2.6, "oak", 8, 0)
-	for i in range(5):  # cord, round the grip and through the blade
-		rod((-12 + 4.4 * i, 0, 0), (-9 + 4.4 * i, 0, 0), 3.1, "dark", 8, 0)
-	for x in (28, 32.4, 36.8):
+	n = pick(5, 2, 1)
+	for i in range(n):  # cord, round the grip and through the blade
+		x = -12 + 22 / n * i
+		rod((x, 0, 0), (x + 22 / n - 1.4, 0, 0), 3.1, "dark", 8, 0)
+	for x in pick((28, 32.4, 36.8), (29, 36), (29, 36)):
 		rod((x - 1.6, 0, 0), (x + 1.6, 0, 0), 3.5, "dark", 8, 0)
 
 	def on(u, w):  # from the picture's pixels, out from the blade's middle
@@ -585,7 +640,10 @@ def razor():
 
 	slot = [(0, 27), (13, 23), (21, 11), (73, 11), (75, 29), (79, 32), (87, 32), (91, 29), (93, 11), (104, 11), (122, 31), (134, 31), (150, 11), (153, 29), (157, 32), (167, 32), (171, 29)]
 	slot = [(-u, w) for u, w in slot[:0:-1]] + slot
+	slot = thin(slot, pick(1, 2, 8))
 	end = [(170, -100), (180, -100), (180, -84), (173, -80), (173, -68), (180, -62), (210, -62), (210, 62), (180, 62), (173, 68), (173, 80), (180, 84), (180, 100), (170, 100)]
+	if gunparts.DETAIL == 250:
+		end = [(170, -90), (180, -62), (210, -62), (210, 62), (180, 62), (170, 90)]
 	for s in (1, -1):
 		strip([on(u, s * 100) for u, _ in slot], [on(u, s * w) for u, w in slot], 2, "bare", 0)
 		_plate([on(s * u, w) for u, w in end], 2, "bare", 0)
@@ -596,7 +654,7 @@ def razor_sword():
 	"""Rafa's spider's: broad in the middle, swept over to a long point, sharp down the outside of the curve."""
 	start("Razor Sword", chunk=REAL)
 	handle(-16, 7, 2.3)
-	rod((-19, 0, 0), (-15.6, 0, 0), 3.4, "bare", 8, 0.4)
+	rod((-19, 0, 0), (-15.6, 0, 0), 3.4, "bare", 8, 0)
 	plate([(6, -7.6), (9.6, -8.2), (10, 7), (6, 6.6)], 5, "bare", 0.6)
 
 	def on(s, w):  # s along the blade's middle, w across it to the outside: straight, then round a curve
@@ -605,13 +663,15 @@ def razor_sword():
 		return x + w * math.sin(turn), z - w * math.cos(turn)
 
 	line = [(0, 4.6), (12, 5), (24, 5.9), (36, 7.2), (48, 8.4), (58, 8.9), (68, 8.6), (78, 7.4), (88, 5.4), (97, 3), (104, 0.4)]
+	line = thin(line, pick(1, 1, 2))
 	strip([on(s, w * 0.68) for s, w in line], [on(s, -w) for s, w in line], 2.6, "bare", 0.5)
 	strip([on(s, w + 0.6) for s, w in line], [on(s, w * 0.4) for s, w in line], 1, "brass", 0.25)  # its edge
-	slot = [(8, 1), (10, 2), (12, 1), (18, 1), (22, 3), (26, 1), (33, 1), (35, 2), (37, 1), (43, 1), (47, 3), (51, 1), (57, 1), (59, 2), (61, 1), (66, 0.8)]  # a razor's slot down its middle
+	slot = [(8, 1), (10, 2), (12, 1), (18, 1), (22, 3), (26, 1), (33, 1), (35, 2), (37, 1), (43, 1), (47, 3), (51, 1), (57, 1), (59, 2), (61, 1), (66, 0.8)][::pick(1, 1, 3)]  # a razor's slot down its middle
 	strip([on(s, w - 1) for s, w in slot], [on(s, -w - 1) for s, w in slot], 2.8, "dark", 0)
 
 
 def razor_dagger():
+	gunparts.BEVELLED = gunparts.DETAIL == 500
 	start("Razor Dagger", chunk=REAL)  # goes with the Razor Sword, in the spider's other hand
 	handle(-11, 6, 2.1)
 	rod((-13.6, 0, 0), (-10.6, 0, 0), 3.1, "bare", 8, 0.4)
@@ -619,6 +679,7 @@ def razor_dagger():
 	plate([(8, -4.2), (30, -5.6), (42, -5), (54, -2.4), (65, 1.4), (50, 4.2), (34, 5), (8, 4.2)], 0.9, "brass", 0.2)  # its edges
 	plate([(8, -3), (30, -4), (41, -3.5), (52, -1.4), (61, 1.1), (49, 3), (34, 3.6), (8, 3)], 2.6, "bare", 0.6)
 	plate([(11, -0.8), (38, -0.7), (50, 0.5), (38, 0.8), (11, 0.8)], 2.8, "dark", 0)
+	gunparts.BEVELLED = False
 
 
 def spear():
@@ -688,44 +749,51 @@ def heavy_mg():
 	"""A minigun carried by the bow behind it, from Rafa's picture: its trigger at the top of the grip, its drum lying under it, a belt between."""
 	start("Heavy MG", chunk=REAL)
 	mid = -13  # how high its barrels turn
-	rod((0, 0, 1), (0, 0, -15), 2.2, "dark", 8, 0)
-	for i in range(5):
-		rod((0, 0, -4 - 2.4 * i), (0, 0, -5.4 - 2.4 * i), 2.7, "steel", 8, 0)
-	bar([(1.6, -0.6), (4.4, -1.2), (4.8, -3), (4, -4.8)], 1.4, 1.6, "brass", 0)  # trigger
-	bar([(-2, 1), (7, 1), (18, -4.4), (36, -5)], 2.2, 3, "steel", 0.5)  # the bow
-	bar([(0, -14), (1, -19), (6, -23), (14, -23.4), (26, -20)], 2.2, 3, "steel", 0.5)
-	for x0, x1, r, tip, color, bevel in ((9, 14, 4.6, 6.8, "dark", 0), (13.6, 32, 7, 8.4, "steel", 0), (31.6, 38, 8, 7, "steel", 0), (37.6, 57, 8.2, 8.2, "steel", 0), (56, 67, 8.8, 8.8, "steel", 0.5)):
-		rod((x0, 0, mid), (x1, 0, mid), r, color, 12, bevel, tip=tip)
-	box(39, 52, mid + 6, mid + 11, 9, "steel", 0.6)  # where the belt goes in
-	for x in (41.4, 45.4, 49.4):
-		box(x - 1, x + 1, mid + 7, mid + 10, 9.3, "dark", 0)
-	plate([(57.6, mid + 13), (60.6, mid + 13), (60.6, mid - 14), (57.6, mid - 14)], 7, "bare", 0.5)
-	rod((66, 0, mid), (145.3, 0, mid), 1.6, "dark", 6, 0)
-	for i in range(6):  # six barrels
+	rod((0, 0, 1), (0, 0, -15), 2.2, "dark", 6, 0)
+	for i in range(pick(3, 0, 0)):
+		rod((0, 0, -4 - 4 * i), (0, 0, -6.4 - 4 * i), 2.7, "steel", 6, 0)
+	if gunparts.DETAIL == 1000:
+		bar([(3.4, 0), (4.4, -4.8)], 1.4, 1.6, "brass", 0)  # trigger
+	bar(pick([(-2, 1), (7, 1), (18, -4.4), (36, -5)], [(-2, 1), (7, 1), (25, -7)], [(-2, 1), (7, 1), (25, -7)]), 2.2, 3, "steel", 0)  # the bow
+	bar([(0, -14), (1, -19), (6, -23), (14, -23.4), (26, -20)][::pick(1, 2, 4)], 2.2, 3, "steel", 0)
+	for x0, x1, r, tip, color, bevel in pick(((9, 14, 4.6, 6.8, "dark", 0), (13.6, 32, 7, 8.4, "steel", 0), (31.6, 38, 8, 7, "steel", 0), (37.6, 57, 8.2, 8.2, "steel", 0), (56, 67, 8.8, 8.8, "steel", 0)), ((9, 32, 5, 8.4, "steel", 0), (31.6, 67, 8.4, 8.8, "steel", 0)), ((9, 32, 5, 8.4, "steel", 0), (31.6, 67, 8.4, 8.8, "steel", 0))):
+		rod((x0, 0, mid), (x1, 0, mid), r, color, 8, bevel, tip=tip)
+	box(39, 52, mid + 6, mid + 11, 9, "steel", 0)  # where the belt goes in
+	if gunparts.DETAIL == 1000:
+		plate([(57.6, mid + 13), (60.6, mid + 13), (60.6, mid - 14), (57.6, mid - 14)], 7, "bare", 0)
+	if gunparts.DETAIL == 1000:
+		rod((66, 0, mid), (145.3, 0, mid), 1.6, "dark", 6, 0)
+	if gunparts.DETAIL == 250:
+		rod((66, 0, mid), (155.3, 0, mid), 5.6, "bare", 6, 0)
+	for i in range(pick(6, 6, 0)):  # six barrels
 		a = math.radians(60 * i + 30)
 		y, z = 4.6 * math.cos(a), mid + 4.6 * math.sin(a)
-		rod((66, y, z), (155.3, y, z), 1.6, "bare", 9, 0)
-		rod((154.7, y, z), (155.38, y, z), 1, "dark", 6, 0)
-	for x, r in ((104.9, 6.8), (139.8, 6.8), (151.4, 7.4)):  # its rings, each back from here
-		rod((x - 9, 0, mid), (x, 0, mid), r, "steel", 12, 0.4)
-	box(40, 51, mid + 5.6, mid + 11.4, 3, "bare", 0.3, y=-4.8)  # its mouth
+		rod((66, y, z), (155.3, y, z), 1.7, "bare", pick(5, 4, 4), 0)
+		if gunparts.DETAIL == 1000:
+			rod((154.7, y, z), (155.38, y, z), 1, "dark", 3, 0)
+	for x, r in pick(((104.9, 6.8), (139.8, 6.8), (151.4, 7.4)), ((104.9, 6.8), (148, 7.4)), ((104.9, 6.8), (148, 7.4))):  # its rings, each back from here
+		rod((x - 9, 0, mid), (x, 0, mid), r, "steel", 8, 0)
+	if gunparts.DETAIL == 1000:
+		box(40, 51, mid + 5.6, mid + 11.4, 3, "bare", 0, y=-4.8)  # its mouth
 	low = -38  # the drum
-	rod((20, 0, low), (62, 0, low), 14, "slate", 12, 0)
-	for x in (22.6, 59.4):
-		rod((x - 1.4, 0, low), (x + 1.4, 0, low), 14.8, "steel", 12, 0.4)
-	for x0, x1 in ((19, 20.4), (61.6, 63)):
-		rod((x0, 0, low), (x1, 0, low), 9, "dark", 12, 0)
-	rod((62.6, 0, low), (64.4, 0, low), 3, "brass", 6, 0)
-	bar([(22, low + 10), (14, low + 9), (14, low - 9), (22, low - 10)], 2, 3, "dark", 0.4)
-	for x in (28, 52):
+	rod((20, 0, low), (62, 0, low), 14, "slate", 10, 0)
+	for x in pick((22.6, 59.4), (22.6, 59.4), (59.4,)):
+		rod((x - 1.4, 0, low), (x + 1.4, 0, low), 14.8, "steel", 10, 0)
+	if gunparts.DETAIL > 250:
+		rod((61.6, 0, low), (63, 0, low), 9, "dark", 10, 0)
+	if gunparts.DETAIL == 1000:
+		rod((62.6, 0, low), (64.4, 0, low), 3, "brass", 6, 0)
+		bar([(22, low + 10), (14, low + 9), (14, low - 9), (22, low - 10)], 2, 3, "dark", 0)
+	for x in pick((28, 52), (40,), (40,)):
 		box(x - 3, x + 3, low + 12, mid - 6, 7, "steel", 0)
 	belt = [Vector(p) for p in ((45.5, -3.6, -4.3), (45.5, -6.8, -4.9), (45.1, -9.4, -8.2), (44, -10.6, -14), (42, -12.4, -20.6), (40.2, -14.4, -27), (39.4, -15.6, -33.6), (41, -15.6, -40), (45.6, -15.2, -46), (52, -14.6, -49), (60, -14.6, -50))]
+	belt = thin(belt, pick(1, 2, 5))
 	for a, b in zip(belt, belt[1:]):
-		n = round((b - a).length / 2.4)
+		n = round((b - a).length / pick(4.8, 9, 1000))
 		out = Vector((a.z - b.z, 0, b.x - a.x)).normalized() * 4.2  # across the belt
 		for i in range(n):
 			p = a.lerp(b, i / n)
-			rod(p - out, p + out, 1.15, "brass", 5, 0, tip=0.25)
+			rod(p - out, p + out, 1.6, "brass", 3, 0, tip=0.25)
 	left, right, sides = [], [], []
 	for i, p in enumerate(belt):  # the strap that holds the bullets together, over the outside of them
 		a, b = belt[max(i - 1, 0)], belt[min(i + 1, len(belt) - 1)]
@@ -743,7 +811,7 @@ def heavy_mg():
 	bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 	bm.to_mesh(strap.data)
 	bm.free()
-	box(58.6, 64, -55, -45, 6, "steel", 0.5, y=-13.4)  # and where it comes out
+	box(58.6, 64, -55, -45, 6, "steel", 0, y=-13.4)  # and where it comes out
 
 
 def screw_sniper():
@@ -784,6 +852,8 @@ PLACES = {  # where each stands: across, up
 } if SET == "guns" else {
 	sword: (0, 60), club: (0, 20), hammer: (0, -30), shield: (110, 40), bomb: (110, -20), spear: (220, 60), heavy_mg: (0, -290), screw_sniper: (200, -30), kanabo: (0, -75), great_kanabo: (110, -75), fork: (0, -110), knife: (110, -110), jishin_kanabo: (220, -75), masher: (220, -115), super_masher: (0, -150), claw_hammer: (110, -150), straight_hammer: (220, -160), sledge_hammer: (0, -200), storm_axe: (150, -205), razor: (0, -240), razor_dagger: (240, -205), razor_sword: (130, -250),
 }
+if gunparts.DETAIL < 1000:
+	PLACES = {make: at_ for make, at_ in PLACES.items() if make not in (sword, club, hammer, shield, bomb, spear, screw_sniper)}
 for make, (x, z) in PLACES.items():
 	make()
 	gunparts.gun.location = x, 0, z
@@ -793,7 +863,8 @@ bpy.context.view_layer.update()
 deps = bpy.context.evaluated_depsgraph_get()
 for g in guns:
 	tris = sum(len(p.vertices) - 2 for o in g.children for p in o.evaluated_get(deps).data.polygons)
-	print(f"GUN {g.name}: {len(g.children)} pieces, {len({o.data.materials[0].name for o in g.children})} colors, {tris} triangles")
+	over = " OVER" if SET != "guns" and gunparts.DETAIL < 1000 and tris > gunparts.DETAIL else ""
+	print(f"GUN {g.name}:{over} {len(g.children)} pieces, {len({o.data.materials[0].name for o in g.children})} colors, {tris} triangles")
 
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, SET.capitalize() + ".blend"))
 if SET == "guns":
@@ -813,7 +884,7 @@ for g in guns:
 	shots.append(name)
 	if g.name == "Box LMG":  # its belt is on the other side
 		camera(mid + Vector((260, 300, 130)), mid, wide, os.path.join(OUT, "box-lmg-belt.png"), (1200, 800))
-if SET == "weapons":  # the group picture: the close-ups side by side, half size
+if SET != "guns":  # the group picture: the close-ups side by side, half size
 	import numpy as np
 	rows = math.ceil(len(shots) / 4)
 	sheet = np.ones((400 * rows, 2400, 4), np.float32)

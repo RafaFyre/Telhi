@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bugparts import Matrix, V, ball, cut, egg, fore_arm, group, hang, keep, limb, load, mold, molded, molds, np, parts, save, slab, stick, torso, true, upper_arm
 
-SKIN, LID = (40, 31, 34), (62, 48, 50)
+SKIN, LID = (24, 22, 26), (46, 43, 50)
 WHITE, BLACK = (245, 242, 235), (8, 6, 10)
 CLOTH, ARMOR, LEATHER, METAL, BRASS = (92, 98, 70), (128, 134, 128), (112, 78, 48), (92, 95, 102), (205, 160, 60)
 MESH_IDS = {"Body": "rbxassetid://117369084382881", "UpperArm": "rbxassetid://134227727099506", "RightForearm": "rbxassetid://85383914909151", "LeftForearm": "rbxassetid://127940540225396", "Jaw": "rbxassetid://93034634440407", "Antennae": "rbxassetid://84673859899918"}  # the body only: Rafa wants him without his gear in the game
@@ -37,6 +37,7 @@ mold("Body", *BOX, 0.05, body, 500, 8)
 molded("Body", "Body", SKIN)
 
 # --- head: sunk into the chest, no neck
+# In the game his eyes are the bee's: run node tools/finish-bugs.mjs after copying the model there
 HEAD = V((0, 4.82, -1.22))
 head = ball("Head", HEAD, (1.62, 1.2, 1.1), SKIN)
 for s, side in ((1, "Right"), (-1, "Left")):

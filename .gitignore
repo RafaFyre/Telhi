@@ -11,3 +11,10 @@ graphify-out/
 # Made by programs, no use to anyone else
 __pycache__/
 *.rbxl.lock
+
+# npm install puts the tests' packages here
+/node_modules/
+
+# The photo scene tools/photo.mjs builds
+/TelhiPhoto.rbxl
+/TelhiPhoto.rbxl.lock

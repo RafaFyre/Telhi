@@ -1,0 +1,40 @@
+{
+  "name": "TelhiPhoto",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$properties": { "StreamingEnabled": false },
+      "Bugs": { "$className": "Folder" },
+      "Statues": { "$className": "Folder" }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false } },
+    "Lighting": {
+      "$properties": {
+        "Ambient": [0.5, 0.5, 0.5], "OutdoorAmbient": [0.5, 0.5, 0.5], "Brightness": 1.98125, "ClockTime": 16.5, "GeographicLatitude": 41.7333,
+        "EnvironmentDiffuseScale": 0, "EnvironmentSpecularScale": 0, "ExposureCompensation": 0, "GlobalShadows": false, "ShadowSoftness": 0.5,
+        "LightingStyle": "Soft", "Technology": "Voxel"
+      },
+      "ColorGrading": { "$className": "ColorGradingEffect", "$properties": { "TonemapperPreset": "Retro" } }
+    },
+    "ReplicatedStorage": {
+      "Shared": { "$path": "../../src/shared", "ClumpGenerator": { "$path": "../../plugins/ClumpTool/Generator.luau" } }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$className": "Folder",
+          "BugAnim": { "$path": "../../src/client/BugAnim.client.luau" },
+          "RealFace": { "$path": "../../src/client/BugFace.luau" },
+          "Flag": { "$path": "../../src/client/Flag.luau" },
+          "BugFace": { "$path": "BugFace.luau" },
+          "BugView": { "$path": "BugView.luau" },
+          "MuzzleFlash": { "$path": "MuzzleFlash.luau" },
+          "Soundscape": { "$path": "Soundscape.luau" },
+          "Layout": { "$path": "Layout.luau" },
+          "List": { "$path": "List.json" },
+          "Booth": { "$path": "Booth.client.luau" }
+        }
+      }
+    }
+  }
+}

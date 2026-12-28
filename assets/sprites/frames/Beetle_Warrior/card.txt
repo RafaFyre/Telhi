@@ -1,0 +1,1 @@
+["Beetle Warrior"] = { size = 18.73, lift = 0.98 },

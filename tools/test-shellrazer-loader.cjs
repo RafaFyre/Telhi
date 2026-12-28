@@ -248,9 +248,13 @@ do
   print("Purchase, refitting, ownership isolation and reset passed")
  end
  local clear,shots,events=true,0,0
+ local reads,packets,actions=0,0,0
  all.Surfaces={ground=function()return 0 end,clear=function()return clear end}
- all.Remote=function() return {FireAllClients=function()events+=1 end} end
- all.Bugs={aimOf=function(b)return b.pos end,shoot=function(s,f,from,aim,target)
+ all.Remote=function() return {FireAllClients=function(_,data)
+  if type(data)=="table" then packets+=1 actions+=#data/4 end
+  events+=1
+ end} end
+ all.Bugs={aimOf=function(b)reads+=1 return b.pos end,shoot=function(s,f,from,aim,target)
   assert(target.hp>0 and f=="Telhi" and s.damage>0 and vector.magnitude(aim-from)>0)
   shots+=1
  end}
@@ -302,6 +306,30 @@ do
   local n=shots
   Battery.step(t,2.51,true)
   assert(shots==n)
+  if i==3 then
+   local artillery={}
+   for _,floor in slots do artillery[floor]="Artillery Battery" end
+   Battery.fit(t,name,artillery)
+   t.reserveRange=2000
+   local batch={}
+   foe.pos=V(0,0,500)
+   reads=0
+   assert(Battery.ready(t,50))
+   Battery.step(t,50,true,batch)
+   assert(reads==1 and #batch==64,"one shared aim for sixteen guns")
+   Battery.flush(batch)
+   assert(not Battery.ready(t,50.4),"trained guns need no search")
+   Battery.step(t,50.1,false,batch)
+   assert(reads==1)
+   t.reserveRange=2100
+   Battery.step(t,50.4,false,batch)
+   assert(reads==17 and #batch==64,"each shot rechecks aim")
+   Battery.flush(batch)
+   assert(packets==2 and actions==32 and #batch==0)
+   t.reserveRange=nil
+   assert(not Battery.ready(t,50.5) and Battery.ready(t,60))
+   print("Elder salvo: 1 acquisition read, 16 firing checks, 32 actions batched")
+  end
   shots,events=0,0
  end
 
@@ -329,9 +357,12 @@ do
    local m=Instance.new("Model")
    function m:GetDescendants()
     local items={}
-    for i,n in {"Body","Arm","Forearm","Shin","Leg"} do
+    local arm,leg=Instance.new("Model"),Instance.new("Model")
+    arm.Name,leg.Name,arm.Parent,leg.Parent="RightArm","RightLeg",self,self
+    for i,n in {"Body","Arm","Forearm","Shin","Leg","Hip"} do
      local p=Instance.new("Part")
-     p.Name=n p.Parent=self p.CFrame=C(.5,1,0) p.Size=V(1,1,1) p.Position=p.CFrame.pos
+     p.Name=n p.Parent=if i==1 then self elseif i<4 then arm else leg p.CFrame=C(.5,1,0) p.Size=V(1,1,1) p.Position=p.CFrame.pos
+     p.Joint={Position=V(0,.5,0)}
      table.insert(items,p)
     end
     return items
@@ -344,7 +375,7 @@ do
   end
   all.Heroes={buildModel=function(stats)assert(stats.model=="Flea")return flea() end}
   all.ShellrazerCrew=(function()
-`+read('../client/ShellrazerCrew').replace('(finish-start).Magnitude','vector.magnitude(finish-start)').replace('start:Lerp(finish,','vector.lerp(start,finish,')+`
+`+read('../client/ShellrazerCrew').replace('delta.Magnitude','vector.magnitude(delta)').replace('start:Lerp(finish,','vector.lerp(start,finish,')+`
   end)()
   all.Ui={} -- only the refit screen uses it, which this never opens
   local View=(function()
@@ -364,6 +395,9 @@ do
    view.action("Front_Floor1",V(20,2,-100),2)
    view.pose()
   end
+  local queued,frames={},{}
+  view.pose(function(p,cf) table.insert(queued,p) table.insert(frames,cf) end)
+  workspace:BulkMoveTo(queued,frames)
   view.update({})
   view.pose()
   print("Crew, runner, refit and weapon pose smoke tests passed")

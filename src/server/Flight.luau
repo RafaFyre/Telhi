@@ -5,6 +5,15 @@ local Flight = {}
 local active, pool, grid, buckets = {}, {}, {}, {}
 local previous, current = {}, {}
 local last = 0
+-- Absolute wake time for ballistic shots. Direct shots still sweep at 30 Hz.
+local nextLanding, directCount = math.huge, 0
+local function schedule(p)
+	if p.direct then
+		directCount += 1
+	else
+		nextLanding = math.min(nextLanding, p.start + p.duration)
+	end
+end
 local CELL = 16
 
 local function acquire()
@@ -19,6 +28,7 @@ function Flight.clear()
 	table.clear(current)
 	table.clear(grid)
 	last = 0
+	nextLanding, directCount = math.huge, 0
 end
 
 function Flight.launch(s, faction, origin, goal, target, isBug, duration, tracer, stop)
@@ -28,6 +38,7 @@ function Flight.launch(s, faction, origin, goal, target, isBug, duration, tracer
 	p.target,p.isBug,p.duration = target,isBug,duration
 	p.start,p.pos = os.clock(),origin
 	p.direct = not s.lob and not s.bolt
+	schedule(p)
 end
 
 function Flight.volley(k,t,s,damage,deal,files,spacing)
@@ -36,6 +47,7 @@ function Flight.volley(k,t,s,damage,deal,files,spacing)
 	p.x,p.z = t.cx,t.cz
 	p.duration = math.sqrt((k.cx-t.cx)^2+(k.cz-t.cz)^2)/(s.shellSpeed or 90)
 	p.files,p.spacing = files,spacing
+	schedule(p)
 end
 
 local function landVolley(p)
@@ -51,10 +63,29 @@ local function landVolley(p)
 end
 
 local function cell(x) return math.floor(x/CELL) end
+-- Bound the grid by the swept segments of small batches. Keep every
+-- position sample, including bodies outside the grid that might cross back.
+local left,right,bottom,top
+local function shotBounds(now)
+	left = nil
+	if directCount > 64 or #active > 128 then return end
+	local x0,x1,z0,z1 = math.huge,-math.huge,math.huge,-math.huge
+	for _,p in active do
+		if not p.direct then continue end
+		local t = if p.duration>0 then math.clamp((now-p.start)/p.duration,0,1) else 1
+		local a,b = p.pos,p.origin:Lerp(p.goal,t)
+		local pad = p.s.projectileRadius or 0.1
+		x0,x1 = math.min(x0,math.min(a.X,b.X)-pad),math.max(x1,math.max(a.X,b.X)+pad)
+		z0,z1 = math.min(z0,math.min(a.Z,b.Z)-pad),math.max(z1,math.max(a.Z,b.Z)+pad)
+	end
+	left,right,bottom,top = cell(x0)*CELL,(cell(x1)+1)*CELL,cell(z0)*CELL,(cell(z1)+1)*CELL
+end
 local function index(body,key,pos,r)
 	local old = previous[key] or pos
-	if (old-pos).Magnitude>64 then old=pos end -- teleports
 	current[key]=pos
+	if left and ((pos.X+r<left and old.X+r<left) or (pos.X-r>right and old.X-r>right)
+		or (pos.Z+r<bottom and old.Z+r<bottom) or (pos.Z-r>top and old.Z-r>top)) then return end
+	if (old-pos).Magnitude>64 then old=pos end -- teleports
 	body.flightOld,body.flightPos,body.flightRadius = old,pos,r
 	for x=cell(math.min(old.X,pos.X)-r),cell(math.max(old.X,pos.X)+r) do
 		for z=cell(math.min(old.Z,pos.Z)-r),cell(math.max(old.Z,pos.Z)+r) do
@@ -151,11 +182,14 @@ function Flight.step(now,Bugs,impact,cover,ally)
 	end
 	if Bugs.combatPaused then Flight.clear() return end
 	if now-last<1/30 then return end
-	local direct=false
-	for _,p in active do
-		if p.direct then direct=true break end
+	-- Keep the same sampling cadence while the entire queue is airborne.
+	if directCount == 0 and now < nextLanding then
+		table.clear(previous)
+		last = now
+		return
 	end
-	if direct then
+	if directCount > 0 then
+		shotBounds(now)
 		for _,o in Bugs.list do
 			if o.live and o.hp>0 then index(o,o,Bugs.aimOf(o),o.radius) end
 		end
@@ -165,11 +199,18 @@ function Flight.step(now,Bugs,impact,cover,ally)
 			index(h,h.hum,h.root.Position,h.hit)
 		end
 	end
+	nextLanding = math.huge
 	for i=#active,1,-1 do
 		local p=active[i]
+		if not p.direct and now-p.start < p.duration then
+			nextLanding = math.min(nextLanding, p.start+p.duration)
+			continue
+		end
 		local ok,done=pcall(advance,p,now,Bugs,impact,cover)
 		if not ok then warn(done) end
+		if not done and ok and not p.direct then schedule(p) end
 		if done or not ok then
+			if p.direct then directCount -= 1 end
 			active[i]=active[#active]
 			active[#active]=nil
 			table.clear(p)

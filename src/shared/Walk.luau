@@ -216,7 +216,6 @@ local function small(walk: { [string]: number }, run: { [string]: number }, hop:
 	return g
 end
 Walk.gaits.scout = small({ stride = 1.36, roll = 0.04, look = 1 }, { stride = 2.71, lean = -0.14 }, 1.15) -- longer legs, more upright
-Walk.gaits.bunny = small({ stride = 1.13, twist = 0.06 }, { stride = 2.24, lean = -0.1, roll = 0.02 }, 2.5) -- it bounds
 Walk.gaits.courier = small({ stride = 1.02, twist = 0.1, look = 1 }, { stride = 2.02, lean = -0.25 }, 1) -- bent low
 Walk.gaits.bruiser = small({ stride = 0.97, twist = 0.1, roll = 0.09, look = 0.5 }, { stride = 1.87, top = 11, lean = -0.12, twist = 0.13, roll = 0.07 }, 0.8) -- it waddles
 
@@ -249,6 +248,84 @@ Walk.gaits.axeMouse = {
 }
 Walk.gaits.axeMouse.wings = { 0.04, 0.18 }
 
+-- The three rabbits (tools/build-rabbits.py printed the rows, off their rigs): as the Axe Mouse. The Mauler's wings are his cloak.
+Walk.gaits.rabbitBerserker = {
+	stride = 1.3, top = 5, reach = 1, lean = -0.05, twist = 0.1, roll = 0.04, look = 0.7,
+	leg = {
+		{ 0.0000, 44, 87, 13 }, { 0.0500, 40, 81, 8 }, { 0.1000, 36, 72, 3 }, { 0.1500, 31, 65, 0 }, { 0.2000, 27, 64, 0 }, { 0.2500, 24, 64, 0 }, { 0.3000, 21, 66, 0 }, { 0.3500, 18, 68, 0 },
+		{ 0.4000, 20, 79, -4 }, { 0.4500, 25, 95, -11 }, { 0.5000, 31, 109, -19 }, { 0.5500, 36, 117, -27 }, { 0.6000, 35, 117, -31 }, { 0.6500, 28, 113, -30 }, { 0.7000, 22, 108, -23 }, { 0.7500, 21, 102, -12 },
+		{ 0.8000, 27, 97, -4 }, { 0.8500, 37, 96, 1 }, { 0.9000, 47, 97, 6 }, { 0.9500, 48, 93, 10 },
+	},
+	arm = {
+		{ 0.000, 27, 23 }, { 0.083, 24, 22 }, { 0.167, 15, 19 }, { 0.250, 3, 14 }, { 0.333, -9, 13 }, { 0.417, -18, 13 }, { 0.500, -21, 13 }, { 0.583, -18, 13 },
+		{ 0.667, -9, 13 }, { 0.750, 3, 14 }, { 0.833, 15, 19 }, { 0.917, 24, 22 },
+	},
+	run = {
+		from = 4, to = 7, stride = 2.2, top = 9, lean = -0.14, twist = 0.17, roll = 0.04,
+		leg = {
+			{ 0.0000, 37, 62, 9 }, { 0.0417, 37, 70, 5 }, { 0.0833, 36, 82, 0 }, { 0.1250, 33, 93, -1 }, { 0.1667, 28, 95, 1 }, { 0.2083, 23, 94, -1 }, { 0.2500, 27, 109, -12 }, { 0.2917, 42, 129, -25 },
+			{ 0.3333, 54, 135, -39 }, { 0.3750, 54, 135, -42 }, { 0.4167, 46, 133, -40 }, { 0.4583, 40, 131, -39 }, { 0.5000, 37, 131, -30 }, { 0.5417, 36, 131, -25 }, { 0.5833, 37, 132, -16 }, { 0.6250, 40, 134, -10 },
+			{ 0.6667, 45, 129, -4 }, { 0.7083, 49, 125, -1 }, { 0.7500, 53, 116, 1 }, { 0.7917, 54, 103, 2 }, { 0.8333, 52, 87, 4 }, { 0.8750, 47, 69, 6 }, { 0.9167, 43, 56, 8 }, { 0.9583, 39, 57, 7 },
+		},
+		arm = {
+			{ 0.000, 37, 81 }, { 0.083, 31, 78 }, { 0.167, 16, 72 }, { 0.250, -6, 66 }, { 0.333, -27, 66 }, { 0.417, -43, 66 }, { 0.500, -49, 66 }, { 0.583, -43, 66 },
+			{ 0.667, -27, 66 }, { 0.750, -6, 66 }, { 0.833, 16, 72 }, { 0.917, 31, 78 },
+		},
+		hop = { { 0.0000, 0 }, { 0.0625, 0 }, { 0.1250, 0 }, { 0.1875, 0 }, { 0.2500, 0 }, { 0.3125, 0 }, { 0.3750, 0 }, { 0.4375, 0 }, { 0.5000, 0 }, { 0.5625, 0 }, { 0.6250, 0 }, { 0.6875, 0 }, { 0.7500, 1 }, { 0.8125, 4 }, { 0.8750, 4 }, { 0.9375, 2 } },
+	},
+}
+Walk.gaits.rabbitSwordsman = {
+	stride = 1.1, top = 5, reach = 1, lean = -0.05, twist = 0.1, roll = 0.04, look = 0.7,
+	leg = {
+		{ 0.0000, 42, 65, 13 }, { 0.0500, 39, 62, 8 }, { 0.1000, 36, 57, 3 }, { 0.1500, 33, 58, 0 }, { 0.2000, 31, 59, 0 }, { 0.2500, 28, 61, 0 }, { 0.3000, 26, 66, 0 }, { 0.3500, 24, 70, 0 },
+		{ 0.4000, 24, 80, -4 }, { 0.4500, 28, 96, -10 }, { 0.5000, 33, 113, -19 }, { 0.5500, 36, 121, -27 }, { 0.6000, 35, 123, -31 }, { 0.6500, 28, 120, -30 }, { 0.7000, 24, 116, -23 }, { 0.7500, 25, 108, -12 },
+		{ 0.8000, 31, 98, -3 }, { 0.8500, 40, 93, 1 }, { 0.9000, 45, 83, 6 }, { 0.9500, 46, 72, 10 },
+	},
+	arm = {
+		{ 0.000, 27, 23 }, { 0.083, 24, 22 }, { 0.167, 15, 19 }, { 0.250, 3, 14 }, { 0.333, -9, 13 }, { 0.417, -18, 13 }, { 0.500, -21, 13 }, { 0.583, -18, 13 },
+		{ 0.667, -9, 13 }, { 0.750, 3, 14 }, { 0.833, 15, 19 }, { 0.917, 24, 22 },
+	},
+	run = {
+		from = 4, to = 7, stride = 1.8, top = 9, lean = -0.1, twist = 0.17, roll = 0.04,
+		leg = {
+			{ 0.0000, 31, 34, 9 }, { 0.0417, 35, 55, 5 }, { 0.0833, 37, 80, 0 }, { 0.1250, 36, 94, 0 }, { 0.1667, 33, 98, 0 }, { 0.2083, 29, 99, -1 }, { 0.2500, 32, 113, -12 }, { 0.2917, 44, 134, -25 },
+			{ 0.3333, 55, 137, -38 }, { 0.3750, 56, 138, -43 }, { 0.4167, 49, 139, -41 }, { 0.4583, 43, 141, -35 }, { 0.5000, 40, 142, -30 }, { 0.5417, 39, 143, -24 }, { 0.5833, 40, 141, -16 }, { 0.6250, 43, 137, -8 },
+			{ 0.6667, 47, 134, -7 }, { 0.7083, 50, 125, -1 }, { 0.7500, 52, 112, 1 }, { 0.7917, 51, 95, 2 }, { 0.8333, 48, 72, 4 }, { 0.8750, 39, 39, 6 }, { 0.9167, 30, 10, 7 }, { 0.9583, 30, 16, 8 },
+		},
+		arm = {
+			{ 0.000, 37, 81 }, { 0.083, 31, 78 }, { 0.167, 16, 72 }, { 0.250, -6, 66 }, { 0.333, -27, 66 }, { 0.417, -43, 66 }, { 0.500, -49, 66 }, { 0.583, -43, 66 },
+			{ 0.667, -27, 66 }, { 0.750, -6, 66 }, { 0.833, 16, 72 }, { 0.917, 31, 78 },
+		},
+		hop = { { 0.0000, 0 }, { 0.0625, 1 }, { 0.1250, 1 }, { 0.1875, 0 }, { 0.2500, 0 }, { 0.3125, 0 }, { 0.3750, 0 }, { 0.4375, 0 }, { 0.5000, 0 }, { 0.5625, 0 }, { 0.6250, 3 }, { 0.6875, 0 }, { 0.7500, 1 }, { 0.8125, 2 }, { 0.8750, 4 }, { 0.9375, 2 } },
+	},
+}
+Walk.gaits.rabbitMauler = {
+	stride = 1, top = 4.5, reach = 1, lean = -0.05, twist = 0.1, roll = 0.04, look = 0.7,
+	leg = {
+		{ 0.0000, 72, 71, 13 }, { 0.0500, 65, 65, 8 }, { 0.1000, 60, 60, 3 }, { 0.1500, 63, 66, 0 }, { 0.2000, 61, 66, 0 }, { 0.2500, 59, 68, 0 }, { 0.3000, 59, 71, 0 }, { 0.3500, 59, 76, 0 },
+		{ 0.4000, 70, 91, -4 }, { 0.4500, 87, 109, -11 }, { 0.5000, 104, 123, -19 }, { 0.5500, 116, 129, -27 }, { 0.6000, 117, 132, -31 }, { 0.6500, 113, 137, -30 }, { 0.7000, 103, 135, -23 }, { 0.7500, 91, 125, -12 },
+		{ 0.8000, 84, 110, -4 }, { 0.8500, 81, 93, 1 }, { 0.9000, 80, 82, 6 }, { 0.9500, 79, 76, 10 },
+	},
+	arm = {
+		{ 0.000, 27, 23 }, { 0.083, 24, 22 }, { 0.167, 15, 19 }, { 0.250, 3, 14 }, { 0.333, -9, 13 }, { 0.417, -18, 13 }, { 0.500, -21, 13 }, { 0.583, -18, 13 },
+		{ 0.667, -9, 13 }, { 0.750, 3, 14 }, { 0.833, 15, 19 }, { 0.917, 24, 22 },
+	},
+	run = {
+		from = 4, to = 7, stride = 1.5, top = 7.5, lean = -0.08, twist = 0.17, roll = 0.04,
+		leg = {
+			{ 0.0000, 45, 46, 9 }, { 0.0417, 57, 62, 4 }, { 0.0833, 73, 85, 0 }, { 0.1250, 81, 97, 0 }, { 0.1667, 82, 102, 0 }, { 0.2083, 82, 105, -1 }, { 0.2500, 93, 112, -14 }, { 0.2917, 132, 124, -27 },
+			{ 0.3333, 130, 103, -41 }, { 0.3750, 130, 99, -43 }, { 0.4167, 131, 106, -41 }, { 0.4583, 134, 115, -35 }, { 0.5000, 136, 122, -30 }, { 0.5417, 136, 129, -25 }, { 0.5833, 136, 132, -15 }, { 0.6250, 130, 131, -9 },
+			{ 0.6667, 121, 127, -5 }, { 0.7083, 112, 117, -1 }, { 0.7500, 102, 102, 3 }, { 0.7917, 89, 92, 1 }, { 0.8333, 69, 42, -3 }, { 0.8750, 62, 56, 7 }, { 0.9167, 47, 39, 8 }, { 0.9583, 45, 40, 8 },
+		},
+		arm = {
+			{ 0.000, 37, 81 }, { 0.083, 31, 78 }, { 0.167, 16, 72 }, { 0.250, -6, 66 }, { 0.333, -27, 66 }, { 0.417, -43, 66 }, { 0.500, -49, 66 }, { 0.583, -43, 66 },
+			{ 0.667, -27, 66 }, { 0.750, -6, 66 }, { 0.833, 16, 72 }, { 0.917, 31, 78 },
+		},
+		hop = { { 0.0000, 0 }, { 0.0625, 1 }, { 0.1250, 1 }, { 0.1875, 0 }, { 0.2500, 0 }, { 0.3125, 0 }, { 0.3750, 1 }, { 0.4375, 0 }, { 0.5000, 0 }, { 0.5625, 1 }, { 0.6250, 0 }, { 0.6875, 0 }, { 0.7500, 1 }, { 0.8125, 2 }, { 0.8750, 3 }, { 0.9375, 1 } },
+	},
+}
+Walk.gaits.rabbitMauler.wings = { 0.04, 0.18 }
+
 -- Row j's phase and column k, carrying on past either end of the cycle (n rows).
 local function row(rows: { { number } }, k: number, n: number, j: number): (number, number)
 	local w = (j - 1) // n
@@ -256,22 +333,39 @@ local function row(rows: { { number } }, k: number, n: number, j: number): (numb
 	return r[1] + w, r[k]
 end
 
--- Column `k` of `rows` (2 is the first angle) at `phase`, any number, in radians: a smooth curve through the rows.
-function Walk.at(rows: { { number } }, k: number, phase: number): number
+-- Gait and mace rows are immutable during playback. Share each cubic across
+-- rigs and frames, keeping the original arithmetic order and wraparound.
+local curves = setmetatable({}, { __mode = "k" })
+local function compile(rows, k)
+	local columns = curves[rows] or {}
+	curves[rows] = columns
 	local n = #rows
-	local p = phase % 1
-	local i = n
-	while rows[i][1] > p do
-		i -= 1
+	local data = table.create(n * 6)
+	for i = 1, n do
+		local p0, a0 = row(rows, k, n, i - 1)
+		local p1, a1 = row(rows, k, n, i)
+		local p2, a2 = row(rows, k, n, i + 1)
+		local p3, a3 = row(rows, k, n, i + 2)
+		local d = p2 - p1
+		local m1, m2 = (a2 - a0) / (p2 - p0) * d, (a3 - a1) / (p3 - p1) * d
+		local j = i * 6
+		data[j-5], data[j-4], data[j-3], data[j-2] = p1, d, a1, m1
+		data[j-1], data[j] = 3 * (a2 - a1) - 2 * m1 - m2, m1 + m2 - 2 * (a2 - a1)
 	end
-	local p0, a0 = row(rows, k, n, i - 1)
-	local p1, a1 = row(rows, k, n, i)
-	local p2, a2 = row(rows, k, n, i + 1)
-	local p3, a3 = row(rows, k, n, i + 2)
-	local d = p2 - p1
-	local m1, m2 = (a2 - a0) / (p2 - p0) * d, (a3 - a1) / (p3 - p1) * d
-	local u = (p - p1) / d
-	return math.rad(a1 + u * (m1 + u * (3 * (a2 - a1) - 2 * m1 - m2 + u * (m1 + m2 - 2 * (a2 - a1)))))
+	columns[k] = data
+	return data
+end
+
+function Walk.at(rows: { { number } }, k: number, phase: number): number
+	local columns = curves[rows]
+	local data = (columns and columns[k]) or compile(rows, k)
+	local p = phase % 1
+	local i = #data - 5
+	while data[i] > p do
+		i -= 6
+	end
+	local u = (p - data[i]) / data[i+1]
+	return math.rad(data[i+2] + u * (data[i+3] + u * (data[i+4] + u * data[i+5])))
 end
 
 -- The same, part way (`run`, 0 to 1) from one walk's rows to another's.
@@ -285,9 +379,10 @@ end
 
 do -- self-check: it passes through its rows, repeats, and has no jump where the cycle starts over
 	local g, s, r, p, m, x = Walk.gaits.generic, Walk.gaits.stickbug, Walk.gaits.roach, Walk.gaits.pillbug, Walk.gaits.mouse, Walk.gaits.axeMouse
+	local b, w, k = Walk.gaits.rabbitBerserker, Walk.gaits.rabbitSwordsman, Walk.gaits.rabbitMauler
 	assert(Walk.mix(g.arm, g.run.arm, 2, 0, 0.5) == (Walk.at(g.arm, 2, 0) + Walk.at(g.run.arm, 2, 0)) / 2, "Walk.mix halfway")
-	assert(Walk.gaits.bunny.run.leg == m.run.leg and Walk.gaits.bunny.run.stride ~= m.run.stride and m.run.hop ~= Walk.gaits.bunny.run.hop, "small keeps the Mouse's own numbers")
-	for _, rows in { Walk.leg, Walk.arm, g.leg, g.arm, g.run.leg, g.run.arm, Walk.gaits.antMajor.leg, s.leg, s.arm, s.run.leg, s.run.arm, r.leg, r.arm, r.run.leg, r.run.arm, p.leg, p.arm, p.run.leg, p.run.arm, m.leg, m.arm, m.run.leg, m.run.arm, x.leg, x.arm, x.run.leg, x.run.arm } do
+	assert(Walk.gaits.scout.run.leg == m.run.leg and Walk.gaits.scout.run.stride ~= m.run.stride and m.run.hop ~= Walk.gaits.scout.run.hop, "small keeps the Mouse's own numbers")
+	for _, rows in { Walk.leg, Walk.arm, g.leg, g.arm, g.run.leg, g.run.arm, Walk.gaits.antMajor.leg, s.leg, s.arm, s.run.leg, s.run.arm, r.leg, r.arm, r.run.leg, r.run.arm, p.leg, p.arm, p.run.leg, p.run.arm, m.leg, m.arm, m.run.leg, m.run.arm, x.leg, x.arm, x.run.leg, x.run.arm, b.leg, b.arm, b.run.leg, b.run.arm, w.leg, w.arm, w.run.leg, w.run.arm, k.leg, k.arm, k.run.leg, k.run.arm } do
 		assert(rows[1][1] == 0, "a walk's first row is phase 0")
 		for _, r in rows do
 			assert(math.abs(Walk.at(rows, 2, r[1]) - math.rad(r[2])) < 1e-6 and math.abs(Walk.at(rows, 3, r[1] - 3) - math.rad(r[3])) < 1e-4, "Walk.at rows")

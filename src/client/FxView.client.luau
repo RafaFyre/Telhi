@@ -2,9 +2,13 @@
 -- the server, every bolt and shell replicated its every move to every player). Cleaned up by Debris.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local muzzleFlash = require(script.Parent.MuzzleFlash)
+local Soundscape = require(script.Parent.Soundscape)
+local BugView = require(script.Parent.BugView)
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local GuiService = game:GetService("GuiService")
 
 local Fx = {}
 
@@ -68,6 +72,18 @@ trail.Transparency = NumberSequence.new(0, 1)
 trail.Parent = bullet
 local freeBullets: { Part } = {}
 
+-- Where a shot is drawn from: the tip of the gun as `by` (a hero's character, or a bug's id) holds it here, or `from` if that's not drawn as a model.
+local function gunTip(from: Vector3, by: (Model | number)?): Vector3
+	local model
+	if type(by) == "number" then
+		local v = BugView.bugs[by]
+		model = v and v.model
+	elseif by then
+		model = by:FindFirstChild("HeroBody")
+	end
+	return model and BugView.muzzle and BugView.muzzle(model) or from
+end
+
 local flights={}
 function Fx.stopTracer(point,id)
 	local f=flights[id]
@@ -77,9 +93,15 @@ function Fx.stopTracer(point,id)
 	end
 end
 
-function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number,id)
-	local len = (to - from).Magnitude
-	if len < 0.1 then
+-- flash: how wide its muzzle flash is, 0 for none (a gun in the hand has BugAnim's, and its sound from there or BugView).
+function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number, id, flash: number, by: (Model | number)?)
+	if flash > 0 then
+		muzzleFlash(from, to - from, flash)
+		Soundscape.play(if flash >= 3 then "cannon" else "turret", from)
+	end
+	local time = (to - from).Magnitude / speed -- the server's, wherever it's drawn from
+	from = gunTip(from, by)
+	if (to - from).Magnitude < 0.1 then
 		return
 	end
 	local p = table.remove(freeBullets) or bullet:Clone()
@@ -88,7 +110,7 @@ function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number,id)
 	p.Color, t.Color = color, ColorSequence.new(color)
 	p.CFrame = CFrame.lookAt(from, to)
 	p.Parent = folder -- pooled bolts sit outside workspace, so the trail starts here, not at the last shot's end
-	local tw = TweenService:Create(p, TweenInfo.new(len / speed, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(to, to + (to - from)) })
+	local tw = TweenService:Create(p, TweenInfo.new(time, Enum.EasingStyle.Linear), { CFrame = CFrame.lookAt(to, to + (to - from)) })
 	if id then flights[id]={part=p,tween=tw} end
 	tw.Completed:Once(function()
 		if id then flights[id]=nil end
@@ -101,21 +123,102 @@ function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number,id)
 	tw:Play()
 end
 
--- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes.
+-- A lobbed shell or a light explosive (flak, HE) going off: a flash (a glowing ball and a light), a burst of fire, smoke that hangs and rises, and a bang.
+-- Sized by its splash, `radius`. The parts are reused once the smoke is gone.
+local BLAST_TIME, FLASH_TIME = 3, 0.2
+local DETAIL = 200 -- studs from the camera within which a blast has its light and all its bits
+local FULL, MOST = 20, 60 -- blasts still smoking: past FULL new ones get fewer bits, past MOST only the flash (smoke is what costs)
+local liveBlasts = 0
+local FLASH = Color3.fromRGB(255, 225, 150)
+local freeBlasts: { Part } = {}
+local function newBlast(): Part
+	local p = fxPart(Vector3.one, CFrame.new(), FLASH)
+	p.Shape = Enum.PartType.Ball
+	local at = Instance.new("Attachment") -- the bits start at the middle, however big the flash is
+	at.Name = "At"
+	at.Parent = p
+	local light = Instance.new("PointLight")
+	light.Color, light.Brightness, light.Enabled = FLASH, 0, false
+	light.Parent = p
+	for _, name in { "Smoke", "Fire" } do
+		local fire = name == "Fire"
+		local e = Instance.new("ParticleEmitter")
+		e.Name = name
+		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		e.Color = if fire then ColorSequence.new(Color3.fromRGB(255, 210, 110), Color3.fromRGB(255, 80, 20)) else ColorSequence.new(Color3.fromRGB(60, 55, 50), Color3.fromRGB(125, 120, 115))
+		e.LightEmission, e.LightInfluence = if fire then 1 else 0, if fire then 0 else 1
+		e.Transparency = NumberSequence.new(if fire then 0 else 0.3, 1)
+		e.Lifetime = if fire then NumberRange.new(0.2, 0.45) else NumberRange.new(1.2, 2.2)
+		e.Acceleration = Vector3.new(0, if fire then 0 else 5, 0)
+		e.Drag = 3
+		e.Rotation = NumberRange.new(0, 360)
+		e.SpreadAngle = Vector2.new(180, 180)
+		e.ZOffset = if fire then 1 else 0
+		e.Rate = 0
+		e.Parent = at
+	end
+	return p
+end
+-- ring (optional): the colour of a ring it throws out along the ground.
+function Fx.explode(pos: Vector3, radius: number, ring: Color3?)
+	if ring then
+		Fx.ring(pos, radius, ring)
+	end
+	local d = (workspace.CurrentCamera.CFrame.Position - pos).Magnitude
+	liveBlasts += 1
+	local p: any = table.remove(freeBlasts) or newBlast()
+	p.Position = pos
+	p.Size, p.Transparency = Vector3.one, 1
+	if not GuiService.ReducedMotionEnabled then -- no flashing for a player with Reduced Motion on
+		p.Transparency = 0
+		TweenService:Create(p, TweenInfo.new(FLASH_TIME), { Size = Vector3.one * radius * 1.2, Transparency = 1 }):Play()
+		if d < DETAIL then
+			p.PointLight.Range, p.PointLight.Brightness, p.PointLight.Enabled = math.min(60, radius * 4), 8, true
+			TweenService:Create(p.PointLight, TweenInfo.new(FLASH_TIME), { Brightness = 0 }):Play()
+		end
+	end
+	if liveBlasts <= MOST then
+		local full = d < DETAIL and liveBlasts <= FULL
+		local fire, smoke = p.At.Fire, p.At.Smoke
+		fire.Size, fire.Speed = NumberSequence.new(radius * 0.3, radius * 0.6), NumberRange.new(radius, radius * 3)
+		smoke.Size, smoke.Speed = NumberSequence.new(radius * 0.4, radius), NumberRange.new(radius * 0.5, radius * 1.5)
+		fire:Emit(if full then 12 else 5)
+		smoke:Emit(if full then 10 else 4)
+	end
+	Soundscape.play("boom", pos)
+	task.delay(BLAST_TIME, function()
+		liveBlasts -= 1
+		p.PointLight.Enabled = false
+		table.insert(freeBlasts, p)
+	end)
+end
+
+-- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes, then exploding
+-- `splash` studs wide each way. It trails a glowing streak as bolts do, wider and longer.
+local shell = bullet:Clone()
+shell.Shape = Enum.PartType.Ball
+shell.Size = Vector3.one * 1.2
+shell.Material = Enum.Material.SmoothPlastic
+local shellTrail = shell:FindFirstChildOfClass("Trail") :: Trail
+shellTrail.Attachment0.Position, shellTrail.Attachment1.Position = Vector3.new(0, 0.5, 0), Vector3.new(0, -0.5, 0)
+shellTrail.Lifetime = 0.25
+shellTrail.WidthScale = NumberSequence.new(1, 0)
+shellTrail.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120)) -- the default bolt's: most shells are dirt brown, too dark to glow
 local lobs = {}
 local lobParts,lobFrames={},{}
 local freeLobs: { Part } = {} -- landed shells, reused as tracers are
-function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3)
-	local p = table.remove(freeLobs)
-	if p then
-		p.Position, p.Color = from, color
-		p.Parent = folder
-	else
-		p = fxPart(Vector3.one * 1.2, CFrame.new(from), color)
-		p.Shape = Enum.PartType.Ball
-		p.Material = Enum.Material.SmoothPlastic
+function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?)
+	from = gunTip(from, by)
+	local apex = math.max(6, (to - from).Magnitude * 0.4)
+	if flash > 0 then
+		muzzleFlash(from, to - from + Vector3.new(0, 4 * apex, 0), flash) -- the way the shell sets off
+		Soundscape.play("cannon", from)
 	end
-	table.insert(lobs, { p = p, from = from, to = to, t0 = os.clock(), time = time, apex = math.max(6, (to - from).Magnitude * 0.4) })
+	Fx.mark(to, splash, time) -- where it'll land, so it can be dodged
+	local p = table.remove(freeLobs) or shell:Clone()
+	p.Position, p.Color, p.Transparency = from, color, 0
+	p.Parent = folder
+	table.insert(lobs, { p = p, from = from, to = to, splash = splash, t0 = os.clock(), time = time, apex = apex })
 end
 RunService.Heartbeat:Connect(function()
 	if #lobs==0 then return end
@@ -126,8 +229,12 @@ RunService.Heartbeat:Connect(function()
 		local l = lobs[i]
 		local a = (now - l.t0) / l.time
 		if a >= 1 then
-			l.p.Parent = nil
-			table.insert(freeLobs, l.p)
+			l.p.Position, l.p.Transparency = l.to, 1
+			Fx.explode(l.to, l.splash)
+			task.delay(shellTrail.Lifetime, function() -- let the trail fade out
+				l.p.Parent = nil
+				table.insert(freeLobs, l.p)
+			end)
 			lobs[i] = lobs[#lobs]
 			lobs[#lobs] = nil
 		else
@@ -168,6 +275,15 @@ function Fx.crater(pos: Vector3, radius: number)
 			p:Destroy()
 		end
 	end)
+end
+
+-- An ability used, or one landing (Soundscape).
+function Fx.sound(pos: Vector3, kind: string)
+	if kind == "slam" or kind == "quake" then
+		Soundscape.play(kind, pos)
+	else
+		Soundscape.cast(kind, pos)
+	end
 end
 
 -- Expanding, fading flat ring: whirls and flares.
@@ -255,6 +371,7 @@ function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 	if len < 0.1 then
 		return
 	end
+	Soundscape.play("zap", from)
 	local jag = math.clamp(len * 0.12, 0.4, 3)
 	local flash = fxPart(Vector3.one, CFrame.new((from + to) / 2), color)
 	flash.Transparency = 1

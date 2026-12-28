@@ -42,8 +42,8 @@ local objectives = {}
 local fortressParts = {}
 local clash = false
 local fort, home, walls
-local MG = {damage=26,ap=2,range=155,cooldown=.15,shell=1,shellSpeed=340}
-local ART = {damage=100,ap=4,range=math.huge,cooldown=5,shell=6,shellSpeed=650,splash=15,lob=true}
+local MG = {damage=26,ap=2,range=155,cooldown=.15,shell=1,shellSpeed=340,flash=1.5}
+local ART = {damage=100,ap=4,range=math.huge,cooldown=5,shell=6,shellSpeed=650,splash=15,lob=true,flash=5}
 local function objective(kind, model, at, hp, built)
 	local t={kind=kind,model=model,at=at,hp=hp,max=hp,built=built}
 	model:SetAttribute("Objective",kind); model:SetAttribute("MaxHealth",hp); model:SetAttribute("Health",hp)
@@ -81,7 +81,19 @@ local function turret(x: number, z: number, isBuilt: boolean, artillery: boolean
 	m.Parent = folder
 	local t=objective("turret",m,at,if artillery then 700 else 450,isBuilt)
 	t.head,t.stats,t.ready=head,if artillery then ART else MG,0
+	t.muzzles,t.shots=if artillery then {Vector3.new(0,0,-7)} else {Vector3.new(-0.6,0,-5.5),Vector3.new(0.6,0,-5.5)},0
 	table.insert(turrets,t)
+end
+
+-- Where a Head's barrels end, from its Aim.
+local function muzzlesOf(head: Model, pivot: BasePart): { Vector3 }
+	local muzzles = {}
+	for _, p in head:GetChildren() do
+		if p.Name:match(" muzzle$") then
+			table.insert(muzzles, pivot.CFrame:PointToObjectSpace(p.Position))
+		end
+	end
+	return muzzles
 end
 
 -- A watchtower's own dome (tools/build-fortress.py) for both the guns the old towers carry, with the HP of the two.
@@ -93,7 +105,7 @@ local function mounted(dome: Model)
 	if roof then roof.turret = true end
 	dome:SetAttribute("Type", "Watchtower")
 	local t = objective("turret", dome, at, 450 + 700, false)
-	t.head, t.stats, t.ready = head, MG, 0
+	t.head, t.stats, t.ready, t.muzzles, t.shots = head, MG, 0, muzzlesOf(head, head.PrimaryPart :: BasePart), 0
 	table.insert(turrets, t)
 	table.insert(turrets, setmetatable({ stats = ART, ready = 0, mate = true }, { __index = t }) :: any) -- the machine gun turns the dome
 end
@@ -108,12 +120,7 @@ local function arm(fortress: Model, walls: { [Instance]: any })
 		if not pivot then continue end
 		head.PrimaryPart = pivot
 		local mount = head.Parent
-		local muzzles = {}
-		for _, p in head:GetChildren() do
-			if p.Name:match(" muzzle$") then
-				table.insert(muzzles, pivot.CFrame:PointToObjectSpace(p.Position))
-			end
-		end
+		local muzzles = muzzlesOf(head, pivot)
 		for i, stats in CARRIES[mount.Name] or { T } do
 			table.insert(turrets, setmetatable({
 				fort = true, at = pivot.Position, front = pivot.CFrame.LookVector, arc = ARC[mount.Name], muzzles = muzzles, shots = 0,

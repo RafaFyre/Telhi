@@ -1,5 +1,6 @@
 # The weapons Rafa approved 2026-12-26 (assets/models/weapons, tools/build-guns.py), each joined into one mesh, all sharing one little picture of their colors.
-# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/export-weapons.py
+# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/export-weapons.py [-- 500|250]
+# With 500 or 250: the set with at most that many triangles each (build-guns.py weapons500, weapons250), to weapons500/ or weapons250/, as BB_weapon_<name>_500.obj.
 # Writes what to upload, BB_weapon_<name>.obj and BB_weapon_Colors.png, to assets/models/big-bugs-upload/weapons/, and places.json: where each mesh's
 # middle is from the palm and how big it is, in studs, which its MeshPart needs. Axes as tools/export-guns.py: held at the origin, pointing down -Z, its top +Y.
 import json, math, os
@@ -12,8 +13,10 @@ from obj_names import named
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODELS = os.path.join(ROOT, "assets", "models")
-UPLOAD = os.path.join(MODELS, "big-bugs-upload", "weapons")
-NAMES = ["Kanabo", "Great Kanabo", "Jishin Kanabo", "Fork", "Knife", "Masher", "Super Masher", "Claw Hammer", "Straight Hammer", "Sledge Hammer", "Storm Axe", "Razor", "Razor Sword", "Razor Dagger", "Heavy MG"]
+LEVEL = sys.argv[-1] if sys.argv[-1] in ("500", "250") else ""
+LIMIT = int(LEVEL or 1000)
+UPLOAD = os.path.join(MODELS, "big-bugs-upload", "weapons" + LEVEL)
+NAMES = ["Kanabo", "Great Kanabo", "Jishin Kanabo", "Fork", "Knife", "Masher", "Super Masher", "Miter", "Straight Hammer", "Sledge Hammer", "Storm Axe", "Razor", "Razor Sword", "Razor Dagger", "Heavy MG"]
 SCALE = 0.0225  # studs to a centimetre: the black Sword would be as long as Gear.luau's
 SPECIAL = {"Heavy MG": (0.03, V((0, 0, -7)))}  # its scale (the guns') and the middle of its grip
 GLOW = "storm"  # a mesh of its own, <name>_Glow, to be made of Neon
@@ -80,7 +83,7 @@ def join(gun, pieces, deps, colors):
 	bm.to_mesh(me)
 	bm.free()
 	tris = sum(len(p.vertices) - 2 for p in me.polygons)
-	assert tris < 20000, gun.name + " is over Roblox's limit"
+	assert tris <= LIMIT, f"{gun.name} is over {LIMIT} triangles: {tris}"
 	return me, (low + high) / 2, high - low, tris
 
 
@@ -100,7 +103,7 @@ def save_colors(path, colors):
 
 
 os.makedirs(UPLOAD, exist_ok=True)
-bpy.ops.wm.open_mainfile(filepath=os.path.join(MODELS, "weapons", "Weapons.blend"))
+bpy.ops.wm.open_mainfile(filepath=os.path.join(MODELS, "weapons" + LEVEL, f"Weapons{LEVEL}.blend"))
 bpy.context.view_layer.update()
 deps = bpy.context.evaluated_depsgraph_get()
 guns = [bpy.data.objects[n] for n in NAMES]
@@ -120,7 +123,7 @@ for name, me, middle, size, tris in meshes:
 	ob.matrix_world = TO_BLENDER
 	bpy.ops.object.select_all(action="DESELECT")
 	ob.select_set(True)
-	bpy.ops.wm.obj_export(filepath=(file := os.path.join(UPLOAD, "BB_weapon_" + name.replace(" ", "_") + ".obj")), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
+	bpy.ops.wm.obj_export(filepath=(file := os.path.join(UPLOAD, "BB_weapon_" + name.replace(" ", "_") + (LEVEL and "_" + LEVEL) + ".obj")), export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
 	named(file)
 	print(f"WEAPON {name}: {tris} triangles, {size.z:.2f} studs long, {size.y:.2f} tall, {size.x:.2f} wide")
 with open(os.path.join(UPLOAD, "places.json"), "w", encoding="utf8", newline="\n") as f:

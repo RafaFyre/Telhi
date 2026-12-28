@@ -1,6 +1,6 @@
 -- Onslaught's factions. Each player save (server/Standing.luau) keeps a standing with every faction, -100 to +100;
--- at JOIN or more you can join one. Members may enter its home (a members-only POI, WorldMap.luau) and pick its
--- heroes (Heroes.luau `faction`), who bring its units (Config.Enemies). Winning a battle at a faction's POI aids it:
+-- at JOIN or more you can join one. Members may enter its home (a members-only Location, WorldMap.luau) and pick its
+-- heroes (Heroes.luau `faction`), who bring its units (Config.Enemies). Winning a battle at a faction's Location aids it:
 -- +AID with it, -AID/2 with each of its rivals. Lore text lives in Lore.luau.
 local Factions = {}
 
@@ -9,17 +9,25 @@ Factions.AID = 10
 Factions.SAVES = 3 -- save slots per player
 
 -- house: who rises against it in a civil struggle (Sides.luau); every faction that fields armies needs one.
+-- land: its nation on the Onslaught map (AtlasSites.luau): every Location there is its own to defend (OnslaughtAtlas.luau).
 -- symbol: an emoji stand-in for the faction's emblem (shortcut: swap in ImageLabel art when it exists).
 Factions.list = {
 	{
-		id = "ant", name = "Black Ant Empire", house = "House Cindermaw", symbol = "🐜", color = Color3.fromRGB(60, 50, 60),
+		id = "ant", name = "Black Ant Empire", house = "House Cindermaw", land = "Black Ant Empire", symbol = "🐜", color = Color3.fromRGB(60, 50, 60),
 		rule = "Empire: a High Queen over lesser queens",
 		members = "Every insect is welcome",
 		blurb = "The oldest power in the ruins. The Empire takes in any insect who will serve, and its lesser queens hold the provinces in the High Queen's name.",
-		rivals = { "spider", "rodent" },
+		rivals = { "spider", "rodent", "redant" },
 	},
 	{
-		id = "bee", name = "Bee Hive", house = "House Goldthorn", symbol = "🐝", color = Color3.fromRGB(230, 180, 30),
+		id = "redant", name = "Red Ant Empire", house = "House Emberjaw", land = "Red Ant Empire", symbol = "🔥", color = Color3.fromRGB(230, 88, 26),
+		rule = "Empire: a rival queen and her marshals",
+		members = "Red ants, and the roaches who march with them",
+		blurb = "The black ants' oldest enemy, and their nearest kin. The red ants broke from the High Queen long ago, and roaches fight in their line where the black ants field beetles.",
+		rivals = { "ant" },
+	},
+	{
+		id = "bee", name = "Bee Kingdom", house = "House Goldthorn", land = "Bee Kingdom", symbol = "🐝", color = Color3.fromRGB(230, 180, 30),
 		rule = "Monarchy: one queen and a royal family; the greater houses rule the hives",
 		members = "Bees only, for the most part",
 		blurb = "Every bee can fly, and the Hive never lets anyone forget it. It will fight beside allies without a second thought, but its alliances are fragile these days.",
@@ -33,14 +41,14 @@ Factions.list = {
 		rivals = { "rodent" },
 	},
 	{
-		id = "spider", name = "Spider Conclave", symbol = "🕷️", color = Color3.fromRGB(110, 40, 120),
+		id = "spider", name = "Spider Conclave", land = "Spider Conclave", symbol = "🕷️", color = Color3.fromRGB(110, 40, 120),
 		rule = "A web of dictatorships",
 		members = "Spiders, and whoever they can use",
 		blurb = "Many dictators, many hands, one web. The Conclave rules by manipulation and mind control, and its threads reach the wheels of every other society.",
 		rivals = { "ant", "bee" },
 	},
 	{
-		id = "rodent", name = "Rodentia Republic", symbol = "🐀", color = Color3.fromRGB(120, 120, 130),
+		id = "rodent", name = "Rodent Republic", house = "House Greywhisker", land = "Rodent Republic", symbol = "🐀", color = Color3.fromRGB(120, 120, 130),
 		rule = "A republic in name only",
 		members = "Rodents; few kinds, and no flea equivalents",
 		blurb = "Smaller in number and kind than the insect powers, the Republic makes up for it with tech. Its expansion has ruffled a lot of feathers.",

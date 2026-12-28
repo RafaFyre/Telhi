@@ -34,7 +34,10 @@ local game = {
 	end,
 	BindToClose = function(self, fn) self.close = fn end,
 }
-local script = {Parent = {Remote = function() return {OnServerEvent = signal} end}}
+local script = {Parent = {
+	Remote = function() return {OnServerEvent = signal} end,
+	LoadSave = function(store, prefix, id) return pcall(store.GetAsync, store, prefix .. id) end,
+}}
 local function require(x) return x end
 local Instance = {new = function() return {Triggered = signal} end}
 local warn = noop

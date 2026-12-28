@@ -199,7 +199,7 @@ local function modelPart(name, hex, palette, section, sectionShade)
 	end
 	p.Name, p.Anchored, p.Color = name, true, Color3.new(1,1,1)
 	p.CanCollide, p.CanTouch, p.CanQuery = false,false,false
-	p.Material = Enum.Material.SmoothPlastic
+	p.Material = if name:match("^eye") or name:match("^look") then Enum.Material.SmoothPlastic else Enum.Material.Concrete -- matte, but for wet eyes
 	return p
 end
 

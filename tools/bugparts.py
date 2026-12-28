@@ -4,6 +4,7 @@
 import collections, math, os
 import bmesh, bpy, numpy as np, openvdb
 from mathutils import Matrix, Vector as V
+import matte
 from obj_names import named
 
 W, H = 640, 720
@@ -47,9 +48,10 @@ def true(f, step):  # makes f a distance near its surface, so it can be grown or
 	return f / np.maximum(np.sqrt(sum(g * g for g in np.gradient(f, step))), 0.3)
 
 
-def hand(p, y, size, thumb, curl):
+def hand(p, y, size, thumb, curl, across=(-1, 0, 1), thick=0.165):
 	# Hangs from y, its palm to +Z: a palm, three fingers and a thumb to the thumb side (1 or -1), two segments each.
 	# size: the palm's width; curl: each joint's bend (0.25 slack, 1.6 a fist).
+	# across: where each finger is, -1 to 1 over the palm; thick: a finger's radius, in palms.
 	d = slab(p, (0, y - size * 0.45, 0), (size * 0.5, size * 0.5, size * 0.27), size * 0.22)
 
 	def digit(a, way, r, length, bend):
@@ -62,7 +64,7 @@ def hand(p, y, size, thumb, curl):
 			a = b
 		return f
 
-	fingers = [digit((i * size * 0.34, y - size * 0.8, 0), (i * 0.1, -1), size * 0.165, size * (0.36 if i == 0 else 0.32), curl) for i in (-1, 0, 1)]
+	fingers = [digit((i * size * 0.34, y - size * 0.8, 0), (i * 0.1, -1), size * thick, size * (0.36 if i == 0 else 0.32), curl) for i in across]
 	d = blend(d, np.minimum.reduce(fingers), size * 0.12)  # the fingers run into the palm, not into each other
 	return blend(d, digit((thumb * size * 0.4, y - size * 0.3, 0), (thumb * 0.68, -0.73), size * 0.16, size * 0.32, curl * 0.7), size * 0.16)
 
@@ -229,13 +231,13 @@ def xml(it, ids):
 		e = (f'<Item class="MeshPart"><Properties><string name="Name">{it["name"]}</string>'
 			'<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
 			f'<CoordinateFrame name="CFrame">{cf}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8>'
-			'<token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
+			f'<token name="Material">{matte.of(it["name"], c)}</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
 			f'<Content name="MeshId"><url>{ids[it["piece"]]}</url></Content><Vector3 name="InitialSize">{uploaded}</Vector3>'
 			f'<Vector3 name="size">{size}</Vector3></Properties>')
 		if it["piece"] in painted:
-			e = e.replace("</Properties>", f'<Content name="TextureID"><url>{painted[it["piece"]][2]}</url></Content></Properties>')
+			e = e.replace("</Properties>", f'<Content name="TextureID"><url>{painted[it["piece"]][2]}</url></Content></Properties>{matte.paint(painted[it["piece"]][2])}')
 		if "clear" in it:
-			e = e.replace("</Properties>", f'<float name="Transparency">{it["clear"]}</float></Properties>')
+			e = e.replace("</Properties>", f'<float name="Transparency">{it["clear"]}</float></Properties>', 1)
 		if "joint" in it:  # in the part's own space, which is turned back too
 			x, y, z = it["joint"]
 			e += f'<Item class="Attachment"><Properties><string name="Name">Joint</string><CoordinateFrame name="CFrame">{frame((-x, y, -z), Matrix.Identity(3))}</CoordinateFrame></Properties></Item>'

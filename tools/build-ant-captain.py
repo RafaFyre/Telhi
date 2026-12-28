@@ -1,11 +1,12 @@
 # The Army Ant Captain: the Ant of build-ant.py in armor set 3 (build-ant-armor.py), riding the War Snail of build-war-snail.py, with the old captain's hammer and the Ant Banner Bearer's war flag on the snail.
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-ant-captain.py
 #   reads assets/models/ant-captain/Old Ant Captain.rbxmx (made by export-ant-captain.js), src/shared/Models/Bugs/Ant Banner Bearer.rbxmx (build-ant.py -- bearer: run this again after it) and assets/models/ant-armor/Ant Armor.blend
-#   ->  src/shared/Models/Bugs/Ant Captain.rbxmx, Creep Flag.rbxmx (one of the old captain's flags, for We Hold Here and the heroes' back banners), src/shared/Poses/AntCaptain.luau (every part's place in each swing pose, in the Body's space: PoseSwing),
+#   ->  src/shared/Models/Bugs/Ant Captain.rbxmx, Creep Flag.rbxmx (one of the old captain's flags, for the heroes' back banners), src/shared/Poses/AntCaptain.luau (every part's place in each swing pose, in the Body's space: PoseSwing),
 #       assets/models/big-bugs-upload/ant-armor-3/ (what to upload, and places.json: where each mesh's middle is on the standing ant, and its size),
 #       assets/models/ant-captain/sheet.png and poses.png, with all the armor on
 # His snail is the game's War Snail.rbxmx: while that is still the old one (the new one's meshes aren't all uploaded), he keeps his old snail there; the
 # pictures show the new one, from assets/models/war-snail/War Snail.blend. Run this again once build-war-snail.py has written the game's.
+# In the game his eyes are the bee's and his arms the Beetle's and the Major's: run node tools/finish-bugs.mjs after this script
 # shortcut: a piece with no MeshId below is left off him in the game (an egg would cover his eyes); upload it, fill in its ID and run this again.
 import json, math, os
 import xml.etree.ElementTree as ET
@@ -13,6 +14,7 @@ import bmesh, bpy, numpy
 from mathutils import Matrix, Vector as V
 import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import matte
 from obj_names import named
 
 COLORS = "rbxassetid://89878454489085"  # BB_antarmor3_Colors.png's image ID
@@ -120,13 +122,22 @@ SEAT = V((0, 2.42, -0.95))  # the standing ant's origin, once he sits on the new
 OLD_SEAT = V((13.039, 2.42, 10.762))  # and on the old captain's snail
 THIGH, SHIN = (0.75, -0.52, -0.45), (0.22, -0.95, 0.05)  # right-hand directions, as Gear.holds
 ARMS = {"WeaponArm": ((0.5, -0.8, 0.1), (0.5, -0.7, -0.2)), "LeftUpperArm": ((0.5, -0.8, -0.2), (-0.05, -0.75, -0.6)), "Lower": ((0.4, -0.85, -0.15), (0.1, -0.6, -0.75))}
-HAMMER_PALM = 2.475  # studs behind the hammer's head his palm is (Heroes.luau: the captain's drawn.out)
-# The war flag stands in a bracket on the snail's right side, in place of the little flag there: where (and on the old snail's saddle), the way
+HAMMER_PALM = 3.3  # studs behind the hammer's head his palm is, near the end of its grip (Heroes.luau: the captain's drawn.out)
+# The war flag stands in a bracket on the snail's left side, out of the player's aim, in place of the little flag: where (and on the old snail's saddle), the way
 # its pole goes from there (straighter than the little one's, or its cloth would hang askew), and how far up the pole its cloth starts, clear of his hammer
-FLAG_SPOT, OLD_SPOT, FLAG_WAY, CLEAR = V((1.12, 2.9, 0.72)), V((0.96, 2.9, -0.5)), (0.12, 1, 0.16), 3.6
+FLAG_SPOT, OLD_SPOT, FLAG_WAY, CLEAR = V((-1.12, 2.9, 0.72)), V((-0.96, 2.9, -0.5)), (-0.12, 1, 0.16), 3.6
 IRON = (52, 54, 60)
 STEEL, LEATHER = (150, 150, 154), (150, 96, 40)
+PLATE, PLATE_EDGE = (104, 108, 116), (72, 75, 82)
+TARGE, FACING = 0.8, (-1, 0.1, -0.45)  # his shield: studs from its middle to each of its eight sides, and the way it faces as he sits
 HANG = V((0.75, 3.39, -0.5))  # where his right stirrup's strap leaves the saddle's side
+
+
+def dull(tree):  # the old captain's parts shine
+	for p in tree.iter("Item"):
+		m = p.find("Properties/token[@name='Material']")
+		if m is not None:
+			m.text = str(matte.of(name_of(p), ()))
 
 
 def snail(old, preview):
@@ -188,6 +199,24 @@ def build(ids, image, preview=False):  # the whole model, with the armor that ha
 			shift(p, by)
 		return top, lower["cf"].translation + low * lower["size"].x / 2
 
+	def targe(on):  # a thick octagonal steel shield, strapped to the outside of the forearm `on`: its parts are the forearm's (BugAnim's guard faces it by the first one's Z)
+		x = on["cf"].to_3x3().col[0]
+		back = -(V(FACING) - x * V(FACING).dot(x)).normalized()
+		flat = Matrix((x, back.cross(x), back)).transposed()
+		side = 2 * TARGE * math.tan(math.pi / 8)
+		def put(size, out, color, turn=0, across=0):  # turn: about its middle; across: from there toward the side it's turned to
+			rot = flat @ Matrix.Rotation(turn, 3, "Z")
+			ant["part"]("Targe", "block", on["cf"].translation - back * out + rot.col[0] * across, size, color, rot, on)
+		for i in range(4):  # an octagon is four bars crossed, each a hair thinner so their faces don't flicker
+			put((2 * TARGE, side, 0.16 - 0.008 * i), 0.24, PLATE, i * math.pi / 4)
+		for i in range(8):
+			put((0.17, side + 0.07, 0.27), 0.25, IRON, i * math.pi / 4, TARGE - 0.05)
+		for i in range(4):  # the boss: the same again, smaller
+			put((0.72, 0.72 * math.tan(math.pi / 8), 0.18 - 0.008 * i), 0.39, PLATE_EDGE, i * math.pi / 4)
+		put((0.3, 0.3, 0.1), 0.5, IRON, math.pi / 4)
+		for i in (-1, 1):  # the straps round his arm
+			put((0.12, 0.36, 0.3), 0.06, LEATHER, 0, i * 0.17)
+
 	rest = {id(p): p["cf"].copy() for p in ant["parts"]}
 	for p in ant["root"]["kids"]:
 		shift(p, seat)
@@ -227,6 +256,7 @@ def build(ids, image, preview=False):  # the whole model, with the armor that ha
 		else:
 			upper = named("LeftUpperArm")[0]
 			bend(*upper["kids"], ARMS["LeftUpperArm"], s)
+			targe(upper["kids"][1])
 		lower = named(side + "LowerArm")[0]
 		bend(*lower["kids"], ARMS["Lower"], s)
 		for piece, (a, b) in ((side + "Arm", upper["kids"]), (side + "LowerArm", lower["kids"])):
@@ -239,8 +269,8 @@ def build(ids, image, preview=False):  # the whole model, with the armor that ha
 		cf = "".join(f"<{t}>{v:.6f}</{t}>" for t, v in zip("XYZ", p["cf"].translation)) + "".join(f"<R{i}{j}>{p['cf'][i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
 		size = "".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", p["size"]))
 		return (f'<Item class="MeshPart"><Properties><string name="Name">{p["name"]}</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
-			f'<CoordinateFrame name="CFrame">{cf}</CoordinateFrame><Color3uint8 name="Color3uint8">4294967295</Color3uint8><token name="Material">272</token><Content name="MeshId"><url>{p["id"]}</url></Content>'
-			f'<Content name="TextureID"><url>{image}</url></Content><Vector3 name="InitialSize">{size}</Vector3><Vector3 name="size">{size}</Vector3></Properties></Item>\n')
+			f'<CoordinateFrame name="CFrame">{cf}</CoordinateFrame><Color3uint8 name="Color3uint8">4294967295</Color3uint8><token name="Material">{matte.of(p["name"], ())}</token><Content name="MeshId"><url>{p["id"]}</url></Content>'
+			f'<Content name="TextureID"><url>{image}</url></Content><Vector3 name="InitialSize">{size}</Vector3><Vector3 name="size">{size}</Vector3></Properties>{matte.paint(image)}</Item>\n')
 
 	bare = ant["xml"]
 	ant["xml"] = lambda p: worn(p) if p["kind"] == "worn" else bare(p)
@@ -250,6 +280,7 @@ def build(ids, image, preview=False):  # the whole model, with the armor that ha
 	tree.append(mount)
 	rider, was = item(him), kid(old, "Ant")[0]
 	weapon = kid(was, "Weapon")[0]
+	dull(weapon)
 	grip = frame(kid(weapon, "HammerHead")[0]) @ V((0, 0, HAMMER_PALM))
 	for p in solid(weapon):
 		place(p, Matrix.Translation(palm - grip) @ frame(p))
@@ -258,7 +289,7 @@ def build(ids, image, preview=False):  # the whole model, with the armor that ha
 	little = kid(shell, "Pole") + kid(shell, "Banner")
 	for p in little:
 		shell.remove(p)
-	spot, out, ahead = FLAG_SPOT if little else OLD_SPOT, V((1, 0, 0)), V(FLAG_WAY).normalized()
+	spot, out, ahead = FLAG_SPOT if little else OLD_SPOT, V((-1, 0, 0)), V(FLAG_WAY).normalized()
 	foot, x = spot + out * 0.2, V((0, 1, 0)).cross(out).normalized()
 	flag = [p for p in ET.parse(os.path.join(BUGS, "Ant Banner Bearer.rbxmx")).getroot().find("Item") if p.tag == "Item" and name_of(p) in ("Pole", "Banner", "Mark")]
 	pole, first = flag[0], next(p for p in flag if name_of(p) == "Banner")
@@ -269,7 +300,8 @@ def build(ids, image, preview=False):  # the whole model, with the armor that ha
 	hold = frame(pole).translation + way * (cloth - CLEAR)  # where the bracket has it: the bearer's hands are further down
 	long.text = f"{(end - hold).length:.5f}"
 	place(pole, Matrix.Translation((end + hold) / 2 - frame(pole).translation) @ frame(pole))
-	by = Matrix.Translation(foot - hold) @ swing(hold, way, ahead)
+	about = Matrix.Rotation(math.pi, 4, "Y")  # the bearer's cloth hangs to the right: turned round, it hangs to the left, clear of him
+	by = Matrix.Translation(foot) @ swing(V(), about.to_3x3() @ way, ahead) @ about @ Matrix.Translation(-hold)
 	for p in flag:
 		place(p, by @ frame(p))
 	flat = Matrix((x, out.cross(x), out)).transposed()
@@ -332,7 +364,7 @@ def posed(tree, shoulder):  # [(part, its place at rest, {pose: its place})] of 
 tree, shoulder, hammer = build(MESH_IDS if COLORS else dict.fromkeys(MESH_IDS, ""), COLORS)  # (without its picture the armor would be white)
 mount = solid(kid(tree, "Snail")[0])
 names = [name_of(p) for p in solid(tree) if p not in mount]
-for n, count in {"Body": 1, "Head": 1, "Weapon": 1, "HammerHead": 1, "Banner": 9, "WeaponArm": 1, "WeaponForearm": 1, "Arm": 3, "Forearm": 3, "Leg": 2, "Shin": 2, "Stirrup": 14}.items():
+for n, count in {"Body": 1, "Head": 1, "Weapon": 1, "HammerHead": 1, "Banner": 9, "WeaponArm": 1, "WeaponForearm": 1, "Arm": 3, "Forearm": 3, "Leg": 2, "Shin": 2, "Stirrup": 14, "Targe": 19}.items():
 	assert names.count(n) == count, (n, names.count(n))
 assert abs(min(frame(p).translation.y - 0.5 for p in mount)) < 0.5, "the snail stands on the ground"
 ref = 0
@@ -344,6 +376,7 @@ with open(os.path.join(BUGS, "Ant Captain.rbxmx"), "w", encoding="utf8") as f:
 was = ET.parse(os.path.join(OUT, "Old Ant Captain.rbxmx")).getroot().find("Item")
 spare = ET.fromstring('<Item class="Model" referent="RBX0"><Properties><string name="Name">Creep Flag</string></Properties></Item>')
 spare.append(kid(kid(was, "Ant")[0], "CreepFlag")[0])
+dull(spare)
 with open(os.path.join(BUGS, "Creep Flag.rbxmx"), "w", encoding="utf8") as f:
 	f.write('<roblox version="4">\n' + ET.tostring(spare, encoding="unicode") + "\n</roblox>\n")
 home = frame(kid(tree, "Body")[0]).inverted()

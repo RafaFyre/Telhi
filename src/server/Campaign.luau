@@ -38,7 +38,7 @@ end
 ------------------------------------------------------------------ campaign server side
 
 local rng = Random.new()
-local active = nil -- { saveId, state, players: { Player }, battle: string?, result: string? }
+local active = nil -- { saveId, state, players: { Player }, battle: string?, result: string?, unsaved: true if its save couldn't be read }
 
 local function commander(): Player?
 	if not active then
@@ -70,11 +70,15 @@ local function publish()
 	})
 end
 
-local function load(saveId: number, fresh: boolean)
+-- Yields. Its state, and whether the save was there to read: if not, it must never be written over.
+local function load(saveId: number, fresh: boolean): (any, boolean)
+	local ok, saved = true, nil
 	if store and not fresh then
-		local ok, saved = pcall(store.GetAsync, store, require(script.Parent.SaveKey)("c_", saveId))
-		if ok and typeof(saved) == "table" and saved.phase == "map" and typeof(saved.owner) == "table" then
-			-- Drop POIs the map no longer has, and add new ones as Swarm-held.
+		ok, saved = require(script.Parent.LoadSave)(store, "c_", saveId)
+		if not ok then
+			warn("Telhi: couldn't load campaign " .. saveId .. ": " .. tostring(saved))
+		elseif typeof(saved) == "table" and saved.phase == "map" and typeof(saved.owner) == "table" then
+			-- Drop Locations the map no longer has, and add new ones as Swarm-held.
 			local owner = {}
 			for _, p in WorldMap.list do
 				owner[p.id] = if saved.owner[p.id] == "player" then "player" else "swarm"
@@ -83,15 +87,18 @@ local function load(saveId: number, fresh: boolean)
 			if saved.threatened and owner[saved.threatened] ~= "player" then
 				saved.threatened = nil
 			end
-			return saved
+			return saved, true
 		end
 	end
-	return CampaignRules.new(WorldMap.list, CampaignRules.START)
+	return CampaignRules.new(WorldMap.list, CampaignRules.START), ok
 end
 
 local function save()
-	if store and active then
-		pcall(store.SetAsync, store, require(script.Parent.SaveKey)("c_", active.saveId), active.state)
+	if store and active and not active.unsaved then
+		local ok, err = pcall(store.SetAsync, store, require(script.Parent.SaveKey)("c_", active.saveId), active.state)
+		if not ok then
+			warn("Telhi: couldn't save the campaign, trying again after the next battle: " .. tostring(err))
+		end
 	end
 end
 
@@ -107,17 +114,21 @@ local function addPlayer(p: Player)
 end
 
 local function begin(saveId: number, fresh: boolean)
-	active = { saveId = saveId, state = load(saveId, fresh), players = {}, battle = nil, result = nil }
+	local state, ok = load(saveId, fresh)
+	active = {
+		saveId = saveId, state = state, players = {}, battle = nil, unsaved = not ok,
+		result = if ok then nil else "Your campaign couldn't be loaded. It's safe, but this one won't be saved.",
+	}
 end
 
 local function endBattle(id: string, won: boolean)
 	if not active then
 		return
 	end
-	local poi = WorldMap.byId[id]
+	local location = WorldMap.byId[id]
 	CampaignRules.resolve(WorldMap.list, active.state, id, won, rng:NextNumber())
 	active.battle = nil
-	active.result = if won then "You took " .. poi.name .. "." else "The enemy held " .. poi.name .. "."
+	active.result = if won then "You took " .. location.name .. "." else "The enemy held " .. location.name .. "."
 	for _, p in active.players do
 		Session.endMode(p)
 	end
@@ -128,19 +139,19 @@ local function endBattle(id: string, won: boolean)
 end
 
 local function startBattle(id: string)
-	local poi = WorldMap.byId[id]
+	local location = WorldMap.byId[id]
 	active.battle = id
 	active.state.phase = "battle"
 	active.result = nil
 	publish()
 	for _, p in active.players do
-		Session.travel(p, "Campaign", poi.name)
+		Session.travel(p, "Campaign", location.name)
 	end
 	Director.start({
-		label = poi.name,
+		label = location.name,
 		cityId = id,
-		battleType = if poi.battles then poi.battles[1] else "Onslaught",
-		targetWaves = if poi.battles and poi.battles[1]=="Clash" then nil else CampaignRules.targetWaves(poi, active.state.turn),
+		battleType = if location.battles then location.battles[1] else "Onslaught",
+		targetWaves = if location.battles and location.battles[1]=="Clash" then nil else CampaignRules.targetWaves(location, active.state.turn),
 		onEnd = function(won)
 			endBattle(id, won)
 		end,
@@ -197,7 +208,8 @@ campaignCmd.OnServerEvent:Connect(function(plr, action, arg)
 	end
 end)
 
--- Arrivals in a campaign server.
+-- Arrivals in a campaign server. The first loads the campaign; whoever comes meanwhile waits for it.
+local loading = false
 local function onArrive(plr: Player)
 	if not Cities.isReserved then
 		return
@@ -206,12 +218,20 @@ local function onArrive(plr: Player)
 	if Cities.kind() ~= "campaign" then
 		return
 	end
-	if not active then
-		local data = Cities.joinData(plr) or {}
-		local saveId = if typeof(data.leader) == "number" then data.leader else plr.UserId
-		begin(saveId, data.fresh == true)
+	while not active do
+		if loading then
+			task.wait()
+		else
+			loading = true
+			local data = Cities.joinData(plr) or {}
+			local saveId = if typeof(data.leader) == "number" then data.leader else plr.UserId
+			begin(saveId, data.fresh == true)
+			loading = false
+		end
 	end
-	addPlayer(plr)
+	if plr.Parent then -- still here after the wait
+		addPlayer(plr)
+	end
 end
 Players.PlayerAdded:Connect(onArrive)
 

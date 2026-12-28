@@ -73,8 +73,8 @@ local function step(n)
  end
 end
 local taken={}
-local function hang(locked) for i,t in {"Onslaught","Quick Match","Campaign","Proving Grounds","Tutorial"} do
- Rig.board(t,not locked or i==5,locked and i==5,function() table.insert(taken,t) end) end end
+local function hang(locked) for i,t in {"Onslaught","Quick Match","Campaign","Fungal Incursion","Proving Grounds","Tutorial"} do
+ Rig.board(t,not locked or i==6,locked and i==6,function() table.insert(taken,t) end) end end
 Rig.build(gui) hang(false)
 Rig.small("SETTINGS",354,function() table.insert(taken,"settings") end) Rig.small("CREDITS",134,function() end)
 local function near(a,b,why) assert(math.abs(a-b)<.6,why..": "..a.." is not "..b) end
@@ -104,7 +104,7 @@ local x0=wire.Position[2] step(13) assert(claw.Position[2]<rest-130,"grips it") 
 near(board.Position[2],474,"pulls it off the pole") near(wire.Position[2],x0,"before the wire moves")
 step(20) near(board.Position[2],960,"carries it to the middle") near(board.Position[4],540,"and up")
 assert(board.ZIndex==20) near(wire.Position[2]-x0,960-474,"the wire goes with it") assert(#taken==0)
-step(18) assert(#taken==1 and taken[1]=="Proving Grounds")
+step(18) assert(#taken==1 and taken[1]=="Fungal Incursion")
 local zoom for _,k in board.kids do if k.ClassName=="UIScale" then zoom=k end end
 assert(408*zoom.Scale>1920 and 100*zoom.Scale>1080,"fills the screen") near(gui.kids[3].BackgroundTransparency,0,"black")
 mouse=1000 step(6) near(board.Position[4],540,"stays put in the dark")
@@ -116,7 +116,7 @@ local top=find("menu-board-1") top.MouseEnter:Fire() step(12) top.Activated:Fire
 top.Activated:Fire() step(20) gui.Enabled=false step(50) assert(#taken==1,"doesn't start a mode under a campaign") gui.Enabled=true
 Rig.clear() assert(not find("menu-board-1")) hang(true)
 find("menu-board-1").Activated:Fire() step(20) assert(find("menu-board-1").Position[2]==374,"locked boards stay up")
-services.GuiService.ReducedMotionEnabled=true find("menu-board-5").Activated:Fire() step(18) assert(taken[2]=="Tutorial" and find("menu-board-5").Position[2]==374)
+services.GuiService.ReducedMotionEnabled=true find("menu-board-1",2).Activated:Fire() step(18) assert(taken[2]=="Tutorial" and find("menu-board-1",2).Position[2]==374) -- the sixth board shares the first's picture
 -- Screens of all sizes: clear of Roblox's buttons, nothing off the bottom, and carried to the true middle.
 services.GuiService.ReducedMotionEnabled=false Rig.clear() hang(false)
 local shown=#frames
@@ -126,7 +126,7 @@ for _,s in {{1920,1080},{1582,662},{1024,768},{800,360},{3840,1080}} do
  local function onScreen(y) return stage.Position[4]+y*u end
  local size=s[1].."x"..s[2]
  assert(onScreen(find("menu-title").Position[4]-118)>=66,size..": title under Roblox's buttons")
- assert(onScreen(find("menu-board-5").Position[4]+50)<=s[2],size..": last board on screen")
+ assert(onScreen(find("menu-board-1",2).Position[4]+50)<=s[2],size..": last board on screen")
  assert(onScreen(wire.Position[4]-wire.Size[4]/2)<=0 and onScreen(wire.Position[4]+wire.Size[4]/2)>=s[2],size..": wire runs edge to edge")
  near(stage.Size[4]*u+stage.Position[4],s[2],size..": stage ends at the bottom")
  mouse=s[2]*.7 step(30) near(onScreen(claw.Position[4]),mouse,size..": claw level with the pointer")

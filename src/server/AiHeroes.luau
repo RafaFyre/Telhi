@@ -389,7 +389,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		face()
 		if now - ai.lastStrike >= (if gun then gun.rate else Config.Hero.cooldown) then
 			ai.lastStrike = now
-			strike(ai, root, ai.hero, target)
+			strike(ai, root, ai.hero, Bugs.aimOf(best))
 		end
 	end
 end

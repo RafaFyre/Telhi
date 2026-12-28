@@ -2,6 +2,7 @@
 -- button; in the middle the picked hero's level, name and stats, with Abilities, Skill Tree, Equipment, Weapons and Banners underneath; on
 -- the right its model over the button that equips or buys it; battle experience and Coin at the top right.
 -- Abilities, Equipment (the weapons it carries: Equipment.luau), Weapons (their permanent upgrades) and Banners slide all that left to make room for a window.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -45,10 +46,27 @@ local function commas(n: number): string
 end
 assert(commas(0) == "0" and commas(500) == "500" and commas(123456) == "123,456" and commas(1234567) == "1,234,567")
 
--- Camera on the hero's face, for portraits.
+-- Camera on the hero's face, for portraits: square on its eyes, as far off as they are wide apart, whatever its size.
+-- (A rider's Head is in a group of its own, and its mount has eyes too; the round heroes have no Head, just eyes.)
 function HeroSelect.faceCamera(model: Model): CFrame
-	local head = ((model:FindFirstChild("Head") or model:FindFirstChild("Body")) :: BasePart).Position
-	return CFrame.lookAt(head + Vector3.new(0.8, 0.6, -4.5), head)
+	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, p in (model:FindFirstChild("Head", true) or model):GetDescendants() do
+		if p:IsA("BasePart") and p.Name == "Eye" then
+			low, high = low:Min(p.Position - p.Size / 2), high:Max(p.Position + p.Size / 2)
+		end
+	end
+	assert(low.X < high.X, model.Name .. " has no eyes to point the camera at")
+	local wide = high.X - low.X
+	local face = (low + high) / 2 - Vector3.yAxis * wide * 0.08 -- the mouth is under them
+	return CFrame.lookAt(face + Vector3.new(0.18, 0, -1).Unit * wide * 2.3, face)
+end
+
+-- A headshot of `model` filling `parent`, live: it breathes, blinks and looks around (BugAnim), so it never jumps as a loop would.
+function HeroSelect.headshot(parent: Instance, model: Model): ViewportFrame
+	model:SetAttribute("Still", true) -- facing the camera, not turning
+	local vp = Ui.viewport(parent, model, HeroSelect.faceCamera(model))
+	CollectionService:AddTag(model, "BugShow")
+	return vp
 end
 
 -- Camera showing the whole hero from the front-left.
@@ -508,8 +526,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 	for i, hero in Heroes.list do
 		local cell = Ui.plate(scroll, UDim2.new(), UDim2.new(), true) :: TextButton
 		cell.LayoutOrder = i
-		local model = Heroes.buildModel(hero)
-		local face = Ui.viewport(cell, model, HeroSelect.faceCamera(model))
+		local face = HeroSelect.headshot(cell, Heroes.buildModel(hero))
 		local lock = Ui.text(cell, "🔒", UDim2.fromScale(0.36, 0.36), UDim2.fromScale(0.6, 0.6), Ui.WHITE, Enum.Font.BuilderSansBold)
 		cells[hero.id] = { button = cell, face = face, lock = lock }
 		cell.Activated:Connect(function()

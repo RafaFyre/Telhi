@@ -7,11 +7,11 @@ local WorldMapView = require(script.Parent.WorldMapView)
 local Background = {}
 
 -- The two near bands come from the world map, laid out around where you are on it, turned so your heading is +x:
--- the map's terrain (hills, rubble, water) is the mid ground, its POIs the landmarks behind.
+-- the map's terrain (hills, rubble, water) is the mid ground, its Locations the landmarks behind.
 -- A thing d map studs away sits NEAR + its own radius + d * SPREAD studs out, so nothing lands on the road.
 local NEAR = 220
 local SPREAD = 3 -- studs per map stud of distance
-local MID, FAR = 4, 24 -- how much bigger than on the map the terrain and the POIs are drawn
+local MID, FAR = 4, 24 -- how much bigger than on the map the terrain and the Locations are drawn
 -- The parallax band: a battle's own landmark. It moves with the camera, so you never get any nearer to it. It looks as
 -- it would from the middle of the map if it stood against the map's edge, this many times bigger than the others: size
 -- 1, 2 or 3.
@@ -21,7 +21,7 @@ local HOME_SIZE = HOME_SIZES[2]
 -- side of the map would drag it onto the battlefield.
 local PARALLAX_OUT = 2.4
 local PARALLAX_STEP = 4 -- studs the camera moves before it follows: a pixel or two at that distance, and it's thousands of parts
-local LANDMARK_OUT = 10 -- the landmarks (POIs) sit this many times further out than that, well behind the mid ground
+local LANDMARK_OUT = 10 -- the landmarks (Locations) sit this many times further out than that, well behind the mid ground
 local LANDMARK_SPREAD = 0.5 -- and closer together: their share of the distance that grows with map distance is cut to this
 -- The forest and mountain rings are built at their old size and distance, then scaled up this much about the
 -- turtle, so they stay behind the landmarks. Parts are capped at 2048 studs, so big blobs grow by their mesh.
@@ -161,14 +161,14 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			g.near, g.spread, g.out = view.near, view.midSpread, view.midOut
 		end
 	end
-	for _, poi in template.Pois:GetChildren() do
+	for _, location in template.Locations:GetChildren() do
 		local ps = {}
-		for _, d in poi:GetDescendants() do
+		for _, d in location:GetDescendants() do
 			if d:IsA("BasePart") then
 				table.insert(ps, d)
 			end
 		end
-		local own = home ~= nil and poi.Name == home.id
+		local own = home ~= nil and location.Name == home.id
 		local scale, haze = if own then FAR * HOME_SIZE * PARALLAX_OUT else FAR, if own then MID_HAZE else FAR_HAZE
 		local g = add(ps, scale, haze)
 		if home and own then
@@ -176,7 +176,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			homeGroup = g
 		end
 		g.near, g.spread, g.out = NEAR, SPREAD * LANDMARK_SPREAD, LANDMARK_OUT
-		local hive = poi:FindFirstChild("Hive") :: Model?
+		local hive = location:FindFirstChild("Hive") :: Model?
 		if hive then -- its ships, flown by WorldMapView.ship like the map's
 			local off = g.foot:ToObjectSpace(hive:GetPivot())
 			g.fleet = { off = off, scale = scale, radius = hive:GetAttribute("Radius"), height = hive:GetAttribute("Height"), parts = {} }

@@ -72,6 +72,7 @@ local turrets={}
 local T=${read('shared/Config.luau').match(/Turret = (\{.*?\})/)[1]}
 ${cut('local MG =','local ART =')}
 ${cut('local ART =','local function objective')}
+${cut('local function muzzlesOf','-- A watchtower\'s own dome')}
 ${cut('-- The fortress\'s own guns','-- Where a structure of')}
 local walls={}
 for _,g in fortress.kids do if g.Name:match("^Breakable") then walls[g]={hp=1200} end end

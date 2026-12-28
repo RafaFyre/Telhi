@@ -7,11 +7,13 @@ local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Mace = require(ReplicatedStorage.Shared.Mace)
 local Moves = require(ReplicatedStorage.Shared.Moves)
 local Rules = require(ReplicatedStorage.Shared.Rules)
+local Sides = require(ReplicatedStorage.Shared.Sides)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local RunService = game:GetService("RunService")
 local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Bugs = require(script.Parent.Bugs)
+local Defense = require(script.Parent.Defense)
 local Fx = require(script.Parent.Fx)
 local HeroBody = require(script.Parent.HeroBody)
 local ProvingGrounds = require(script.Parent.ProvingGrounds)
@@ -107,10 +109,11 @@ end
 -- For a hero with a royal army (hero.army, the Ant King): up to `count` of `unit` join his army at `at`, the
 -- General's to run until he orders them (General.luau), never past hero.army in all.
 -- For a hero with a royal army (hero.army, the Ant King): up to `count` of `unit` join his wing at `at`, mustering
--- in a block `ahead` (a flat unit vector) of it (Wing.luau), scattered `spread` studs (3 by default). Returns them.
+-- in a block `ahead` (a flat unit vector) of `front` (`at` by default; Wing.luau), scattered `spread` studs (3 by
+-- default). Returns them.
 local Wing = require(script.Parent.Wing)
-local function spawnArmy(owner, hero, unit: string, count: number, at: Vector3, ahead: Vector3, spread: number?): { any }
-	local muster, group = at + ahead * 10, {}
+local function spawnArmy(owner, hero, unit: string, count: number, at: Vector3, ahead: Vector3, spread: number?, front: Vector3?): { any }
+	local muster, group = (front or at) + ahead * 10, {}
 	for _ = 1, count do
 		local r, ang = math.random() * (spread or 3), math.random() * 2 * math.pi
 		local b = Wing.raise(owner, hero, units[unit], at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r), muster, ahead.X, ahead.Z)
@@ -205,25 +208,32 @@ local function travel(root: BasePart, to: Vector3, time: number, arc: number, ho
 	end
 end
 
--- The flag of We Hold Here: a copy of the old Ant Captain's (Models/Bugs/Creep Flag), three times its size, standing upright.
-local FLAG = (ReplicatedStorage.Shared.Models.Bugs :: Instance):FindFirstChild("CreepFlag", true) :: BasePart
-assert(FLAG, "Models/Bugs needs a CreepFlag (We Hold Here plants a copy)")
+-- The flag of We Hold Here and of a rally point: the defending faction's banner bearer's (the ants', without their emblem, for one with none), at his size, standing upright.
+local FLAG_PARTS = { Pole = true, Banner = true, Mark = true }
 local function plantFlag(at: Vector3, yaw: number): Model
 	local m = Instance.new("Model")
 	m.Name = "HoldFlag"
-	local pole = FLAG:Clone()
-	pole.Parent = m
-	m.PrimaryPart = pole
-	for _, p in m:GetDescendants() do
-		if p:IsA("BasePart") then
+	m:AddTag("WarFlag") -- Wind.client flaps it
+	local models = ReplicatedStorage.Shared.Models.Bugs :: any
+	local own = models[Config.Generals[Sides.ours.id].model]
+	local bearer = if own:FindFirstChild("Banner", true) then own else models["Ant Banner Bearer"]
+	local pole: BasePart
+	for _, was in bearer:GetDescendants() do
+		if was:IsA("BasePart") and FLAG_PARTS[was.Name] and (bearer == own or was.Name ~= "Mark") then
+			local p = was:Clone()
+			p.Parent = m
+			if p.Name == "Pole" then
+				pole = pole or p -- the shaft; its tip is a Pole too
+			end
 			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 			if p.Name == "Banner" then
 				p.Color = Config.Flags.ally
 			end
 		end
 	end
-	m:ScaleTo(3)
-	m:PivotTo(CFrame.new(at.X, Surfaces.ground(at.X, at.Z) + pole.Size.Y / 2, at.Z) * CFrame.Angles(0, yaw, 0))
+	m.PrimaryPart = pole
+	-- a cylinder's length is its X: stood on end
+	m:PivotTo(CFrame.new(at.X, Surfaces.ground(at.X, at.Z) + pole.Size.X / 2, at.Z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0, 0, math.pi / 2))
 	m.Parent = workspace:FindFirstChild("Fx") or workspace
 	return m
 end
@@ -416,7 +426,7 @@ end)
 -- Ranged heroes' guns (Heroes.luau, hero.gun): owner -> { ammo, reloadAt, barrage }. A clip of gun.clip shots, then
 -- gun.reload seconds to refill; a barrage's shots skip the clip.
 local guns = {}
-local SNAP = 4 -- studs: a direct shot goes for the enemy nearest where you pointed, if one is this close
+local SNAP = 1 -- studs: a direct shot goes for the enemy you pointed at, if it's no further than this from its body (it moves on while your click travels)
 
 local function gunOf(owner, g)
 	local st = guns[owner]
@@ -476,39 +486,25 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 			end
 		end
 	end
-	Bugs.awaken(aim.X, aim.Z, 12) -- block members kept as numbers where it's aimed become bugs it can hit
-	local d = flat(aim - from)
+	local d = if g.lob then flat(aim - from) else aim - from
 	if d.Magnitude < 0.5 then
 		d = flat(root.CFrame.LookVector) -- pointing at your own feet: shoot ahead
 	end
-	d = d.Unit * math.min(d.Magnitude, g.range)
-	local spot = onGround(from + d)
-	if g.blast then
-		-- Explodes on impact: at the first enemy in its path, else where it meets the ground (the aimed spot).
-		-- shortcut: walks every bug a shot; use a grid if it shows in the profiler.
-		local dir, len, first = d.Unit, d.Magnitude, math.huge
-		for _, b in Bugs.list do
-			if b.hp > 0 and b.faction ~= Config.AllyFaction then
-				local off = Vector3.new(b.x - from.X, 0, b.z - from.Z)
-				local along = off:Dot(dir)
-				if along > 0 and along < math.min(len, first) and (off - dir * along).Magnitude <= b.radius + math.max(0.5, g.projectileRadius or 0) then
-					first = along
-				end
-			end
-		end
-		if first < math.huge then
-			spot = onGround(from + dir * first)
-		end
+	-- Straight at the aimed point, up or down too. What's in the way stops it (Flight), blasts included.
+	local at = from + d.Unit * math.min(d.Magnitude, g.range)
+	if g.lob then
+		at = onGround(at)
 	end
+	Bugs.awaken(at.X, at.Z, 12) -- block members kept as numbers where it's aimed become bugs it can hit
 	local target = nil
 	if not g.splash then
 		-- shortcut: walks every bug a shot; use a grid if gunners get common.
-		local best = SNAP * SNAP
+		local best = SNAP
 		for _, b in Bugs.list do
 			if b.hp > 0 and b.faction ~= Config.AllyFaction then
-				local dx, dz = b.x - spot.X, b.z - spot.Z
-				if dx * dx + dz * dz < best then
-					target, best = b, dx * dx + dz * dz
+				local gap = (Bugs.aimOf(b) - at).Magnitude - b.radius
+				if gap < best then
+					target, best = b, gap
 				end
 			end
 		end
@@ -524,8 +520,10 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 			end)
 		end
 	end
-	HeroBody.swing(root.Parent :: Model)
-	local at = if target then Bugs.aimOf(target) elseif g.lob then spot else spot + Vector3.new(0, 1.5, 0)
+	HeroBody.swing(root.Parent :: Model, math.asin(math.clamp(d.Unit.Y, -1, 1)))
+	if target then
+		at = Bugs.aimOf(target)
+	end
 	local shot=g
 	if typeof(owner)=="Instance" and owner:IsA("Player") then
 		shot=table.clone(g)
@@ -535,7 +533,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 	local pellets = g.pellets or 1
 	for i = 1, pellets do
 		local off = if pellets == 1 then 0 else (i - 0.5 + (math.random() - 0.5) * 0.6) / pellets - 0.5
-		Bugs.shoot(shot, Config.AllyFaction, from, from + CFrame.Angles(0, math.rad((g.spread or 0) * off), 0) * (at - from), target, target ~= nil)
+		Bugs.shoot(shot, Config.AllyFaction, from, from + CFrame.Angles(0, math.rad((g.spread or 0) * off), 0) * (at - from), target, target ~= nil, root.Parent)
 	end
 	showAmmo(owner, g, st)
 	return true
@@ -622,7 +620,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	end
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds"
 	local function strike(b, damage: number, from: Vector3?, heft: number?)
-		local dealt = Bugs.hit(b, damage, a.ap, from, heft)
+		local dealt = Defense.mark(plr, b, Bugs.hit(b, damage, a.ap, from, heft))
 		if showHits then
 			ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 		end
@@ -689,11 +687,11 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		end, center)
 	elseif a.kind == "summon" and a.burrow then
 		-- Comrades (the Ant King): up out of the ground to his left and right by turns, ten at a time so a hundred don't
-		-- spawn in one frame, forming up in front of where they surface.
+		-- spawn in one frame, forming up as one block in front of him.
 		local at, side = root.Position, root.CFrame.RightVector * 14
 		task.spawn(function()
 			for i = 1, math.ceil(a.count / 10) do
-				Abilities.digUp(spawnArmy(owner, hero, a.unit, 10, at + side * (if i % 2 == 0 then 1 else -1), look, 10))
+				Abilities.digUp(spawnArmy(owner, hero, a.unit, 10, at + side * (if i % 2 == 0 then 1 else -1), look, 10, at))
 				task.wait(0.3)
 			end
 		end)
@@ -767,6 +765,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				-- The Ant King's: a wave that takes whoever it meets on its way, once each, so what walks into it is hit too.
 				-- A wedge, as it's drawn: a point at him, a.width across at its far end, where it stands a.torrent
 				-- seconds while its tail closes up.
+				Fx.sound(from, "quake")
 				Fx.torrent(from, from + dir * a.distance, a.width, a.torrent, a.speed)
 				local t0, hit, steps, run, landed = os.clock(), {}, 0, a.distance / a.speed, false
 				repeat
@@ -796,6 +795,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				until os.clock() - t0 >= run + a.torrent
 				return
 			end
+			Fx.sound(from, "slam")
 			if a.bursts then
 				-- Kaido's Slam: a chain of electric blasts rolling out with the wave, one every `bursts` studs, each a
 				-- crackle of short bolts and a flash.
@@ -821,7 +821,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 					if along >= 0 and along <= a.distance and (d - dir * along).Magnitude <= a.width / 2 + b.radius then
 						task.delay(along / a.speed, function()
 							if b.hp > 0 then
-								local dealt = Bugs.hit(b, a.damage, a.ap, from, a.heft)
+								local dealt = Defense.mark(plr, b, Bugs.hit(b, a.damage, a.ap, from, a.heft))
 								if showHits then
 									ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 								end
@@ -878,6 +878,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		if a.blast then -- Jab: an explosion where the punch lands
 			Fx.crater(center - Vector3.new(0, HeroBody.ROOT_Y, 0), a.radius * 0.5)
 			Fx.puff(center, FIRE)
+			Fx.sound(center, "slam")
 		end
 		around(center, a.radius)
 	elseif a.kind == "descent" then
@@ -887,6 +888,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			local floor = if down then down.Position else Vector3.new(root.Position.X, 0, root.Position.Z)
 			travel(root, floor + Vector3.new(0, HeroBody.ROOT_Y, 0), 0.25, 0)
 			Fx.ring(floor, a.radius, FIRE)
+			Fx.sound(floor, "slam")
 			Fx.crater(floor, a.radius * 0.5)
 			around(floor, a.radius)
 			hum:TakeDamage(a.self) -- through armor: his own fire
@@ -963,6 +965,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			travel(root, at + Vector3.new(0, HeroBody.ROOT_Y, 0), 0.2, 0)
 			Fx.ring(at, a.radius, color)
 			Fx.crater(at, a.radius * 0.5)
+			Fx.sound(at, "slam")
 			for _, b in Bugs.list do
 				if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= a.radius then
 					strike(b, a.finish, at, a.heft)
@@ -1054,6 +1057,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			Bugs.awaken(at.X, at.Z, a.radius)
 			Fx.ring(at, a.radius, color)
 			Fx.crater(at, a.radius * 0.4)
+			Fx.sound(at, "slam")
 			around(at, a.radius)
 			task.wait(a.land)
 			hum:SetAttribute("Flying", nil)
@@ -1071,6 +1075,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			local at = root.Position - Vector3.new(0, HeroBody.ROOT_Y, 0)
 			Bugs.awaken(at.X, at.Z, r)
 			Fx.crater(at, r * 0.3)
+			Fx.sound(at, "quake")
 			Fx.ring(at, r, WRATH)
 			Fx.ring(at, r * 0.6, Color3.new())
 			impact:FireAllClients(at, r / 5)
@@ -1130,6 +1135,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		end
 		Fx.ring(p, a.radius, color)
 	end
+	Fx.sound(root.Position, a.kind)
 	return true
 end
 
@@ -1148,12 +1154,12 @@ function Abilities.dive(hum: Humanoid, root: BasePart, c)
 		say(root, c.line)
 	end
 end
-function Abilities.crash(hum: Humanoid, root: BasePart, c)
+function Abilities.crash(hum: Humanoid, root: BasePart, c, spot: Vector3?)
 	if not hum:GetAttribute("Diving") then
 		return
 	end
 	hum:SetAttribute("Diving", nil)
-	local at = root.Position - Vector3.new(0, HeroBody.ROOT_Y, 0)
+	local at = spot or root.Position - Vector3.new(0, HeroBody.ROOT_Y, 0) -- spot: where he lands, if the server knows better than a root still falling here
 	Bugs.awaken(at.X, at.Z, c.radius)
 	Fx.ring(at, c.radius, DIVE_LIGHTNING)
 	for i = 1, 6 do -- a crown of bolts thrown out from where he hits
@@ -1163,10 +1169,11 @@ function Abilities.crash(hum: Humanoid, root: BasePart, c)
 	Fx.ring(at, c.radius * 0.5, FIRE)
 	Fx.puff(at + Vector3.new(0, 2, 0), FIRE)
 	Fx.crater(at, c.radius * 0.6)
+	Fx.sound(at, "quake")
 	impact:FireAllClients(at, 10) -- shakes screens like a heavy shell
 	for _, b in Bugs.list do
 		if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= c.radius then
-			Bugs.hit(b, c.damage, c.ap, at, c.heft)
+			Defense.mark(Players:GetPlayerFromCharacter(root.Parent), b, Bugs.hit(b, c.damage, c.ap, at, c.heft))
 		end
 	end
 end
@@ -1226,7 +1233,7 @@ controls.OnServerEvent:Connect(function(p,action,on)
 end)
 
 ability.OnServerEvent:Connect(function(plr, index, aim, level)
-	if require(script.Parent.Defense).stunned(plr) then return end
+	if Defense.stunned(plr) then return end
 	local phase=plr:GetAttribute("DrillStage")
 	if phase and (phase~="duel" or plr:GetAttribute("DrillHits")~=3) then return end
 	if plr:GetAttribute("Mode") then

@@ -1,0 +1,1 @@
+["War Snail"] = { size = 8.10, lift = 0.78 },

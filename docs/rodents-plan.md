@@ -1,11 +1,10 @@
-# The rodents: Bunny and Mouse
+# The rodents
 
 From Rafa's sketches, 2026-12-25: the start of the rodents faction. "Similar to the bees, make their surface fluffy." The first two mouse sketches are two styles, the third came later the same day.
-All six approved (Rafa, 2026-12-25: "use all these"), side by side in [lineup.png](img/rodents/lineup.png). They walk, run, swing and shoot in [moves.mp4](img/rodents/moves.mp4), awaiting approval; nothing uploaded, not in the game.
+All five approved (Rafa, 2026-12-25: "use all these"; a sixth, the Bunny, was cut 2026-12-27: "he doesn't make the cut"), side by side in [lineup.png](img/rodents/lineup.png). They walk, run, swing and shoot in [moves.mp4](img/rodents/moves.mp4), awaiting approval; nothing uploaded, not in the game.
 
 | Model | Sketch | Folder | Height to the top of the head | Triangles in the game |
 |---|---|---|---|---|
-| Bunny | [bunny](img/rodents/bunny.png) | `assets/models/bunny/` | 3.6 studs, 4.7 with ears | 16,399 |
 | Mouse Guard | [guard](img/rodents/mouse-guard.png) | `assets/models/mouse-guard/` | 3.3 studs | 15,323 |
 | Mouse Ranger | [ranger](img/rodents/mouse-ranger.png) | `assets/models/mouse-ranger/` | 3.2 studs, 3.8 with ears | 18,566 |
 | Mouse Scout | [three heads](img/rodents/mouse-scout.png) | `assets/models/mouse-scout/` | 3.1 studs, 3.5 with ears | 19,628 |
@@ -13,17 +12,17 @@ All six approved (Rafa, 2026-12-25: "use all these"), side by side in [lineup.pn
 | Rat Bruiser | the same | `assets/models/rat-bruiser/` | 4.4 studs | 19,568 |
 
 - Each folder: `sheet.png` (four views), `bare.png` (without what they hold), the `.blend`, `meshes/` (weapons in `meshes/gear/`), and `walk.mp4`, `run.mp4`, `swing.mp4`, `shoot.mp4`.
-- Built by `tools/build-rodents.py -- bunny|guard|ranger|scout|courier|bruiser`. It uses `beeparts.py` and `bugparts.py`: after changing those, rebuild these too.
+- Built by `tools/build-rodents.py -- guard|ranger|scout|courier|bruiser`. It uses `beeparts.py` and `bugparts.py`: after changing those, rebuild these too.
 - **The fur is their own**, but for the Guard's (`coat()` in the script; Rafa, 2026-12-25: the bees' tufts, tried first, were too pronounced for these). Short, wide locks lie along the skin and overlap,
   their points 0.035 studs off it (`LOW`). They are lit nearly as the smooth skin under them is (`soft` in `bugparts.py`), so they melt together. Longer tufts only where the sketches have them:
-  the Bunny's cheeks and crown, the Ranger's cheeks. Arms and legs share one furry mesh, `Limb`.
+  the Ranger's cheeks. Arms and legs share one furry mesh, `Limb`.
 - **The eyes are the Bee's**, but for the Guard's (`eyes()` in `beeparts.py`; Rafa, 2026-12-25), instead of the sketched ones: eyeball, pupil and half-closed lid, the lid a shade darker than the fur.
 - The game's model wears its clothes, but has empty, closed paws and its arms at its sides (`finish()` in the script), so `Gear.luau` can put any weapon in its right paw. The sheets keep the sketched poses and weapons.
-- **How they move** (Rafa asked for a walk, a run, a swing and a shot; not yet approved nor seen in Studio): `Walk.gaits.mouse` (Guard and Ranger), and `scout`, `bunny`, `courier`, `bruiser`: the same steps at each one's own stride,
-  measured so planted feet stay put. The Bunny bounds, the Courier runs bent low, the Bruiser waddles. The swing and the shot are the ones every unit has (`Gear.holds` swing and shoot), filmed with the Sword and the Rifle by `tools/walkrig.py`.
+- **How they move** (Rafa asked for a walk, a run, a swing and a shot; not yet approved nor seen in Studio): `Walk.gaits.mouse` (Guard and Ranger), and `scout`, `courier`, `bruiser`: the same steps at each one's own stride,
+  measured so planted feet stay put. The Courier runs bent low, the Bruiser waddles. The swing and the shot are the ones every unit has (`Gear.holds` swing and shoot), filmed with the Sword and the Rifle by `tools/walkrig.py`.
 - "Guard", "Ranger" and "Scout" are working names.
 - **The Guard is the exception** (Rafa, 2026-12-25: "this design wins"): the first version, in the bees' tufts (`tufts()`, and their uploaded leg fur), with dot eyes, a dot nose and the sketch's smile.
-  The soft fur, the bees' eyes and the Bunny's muzzle were all tried on him and lost. Dots have no lids, so he won't blink.
+  The soft fur, the bees' eyes and a pink nose over a Y mouth were all tried on him and lost. Dots have no lids, so he won't blink.
 - The rats' muzzles (Rafa, 2026-12-25, after gray sculpts Rafa sent): one color with the head, small, and stacked on one middle line: wedge nose, split, two lip pads, a W mouth carved in, teeth
   behind the lip, little chin. No black mouth line and no pale muzzle patch: those were what was wrong with the first try. The Ranger and Scout still have black lines. Close-ups: `docs/img/rodents/rat-heads.png`.
 - The rats (Rafa, 2026-12-25, "mouse 5 and 6") are our own characters, on purpose: the stills were of a film's rats, and a lookalike could get the game taken down. Taken from them: a slim
@@ -41,21 +40,21 @@ All six approved (Rafa, 2026-12-25: "use all these"), side by side in [lineup.pn
   My choices: the hood is down, though two of the three wear it up; both paws are on the spyglass, where the picture has one on a tree; everything below the chest, which grass hides.
 
 My guesses, as the sketches are black and white and each shows one side: all colors, all sizes, the backs, the Ranger's legs and feet (his sketch stops at the hem),
-the pink noses, the Bunny's fluffy tail. On the Bunny's right shoulder the sketch has a round shape with a dark mark that I couldn't read: left out.
+the pink noses.
 
 ## Before they go in the game
 
 1. Rafa's word on the four moves.
-2. Upload the 77 meshes and 3 pictures in `assets/models/big-bugs-upload/rodents/` (each mesh once; `BB_bunny_Box` is the Ranger's `Box` too), fill `MESH_IDS`, `Limb` in `SHARED`, and the picture's ID in `painted` in tools/build-rodents.py.
+2. Upload the 66 meshes and 3 pictures in `assets/models/big-bugs-upload/rodents/` (each mesh once), fill `MESH_IDS`, `Limb` in `SHARED`, and the picture's ID in `painted` in tools/build-rodents.py.
    The soft light is in the files' normals: check in Studio that the import keeps them, or the fur will look sharper than in the sheets.
 3. Copy each `<Name>.rbxmx` to `src/shared/Models/Bugs/`, and roll their eyelids further in `BLINK.roll` (above).
-4. Entries in `Units.luau`. Today's rodent units, the Rat Trooper and Rat Brawler, borrow the Ant's model; battles are ants and bees only (`FIELDED` in `Sides.luau`).
-5. Rafa's word on the sketched weapons (the Guard's ladybug axe, the Bunny's bow, the Ranger's big sword): not in `Gear.luau` yet.
+4. Entries in `Units.luau`. Since 2026-12-27 the Republic fights in battles (`Sides.luau`) with the Axe Mouse, the three rabbits, and the Rat Trooper, who is the Axe Mouse with a rifle for now.
+5. Rafa's word on the sketched weapons (the Guard's ladybug axe, the Ranger's big sword): not in `Gear.luau` yet.
 6. For far-view frames, `mesh_files()` in tools/walkrig.py must be told the rodents' folders: it takes a build script's name for its folder.
 
 ## The Mouse Axeman, by a new method
 
-From [a picture Rafa sent](img/rodents/mouse-axeman.png), 2026-12-26: "make a new character model based on this", then "Develop a new method to build this character." So he isn't built like the six above. In the game he is the **Axe Rat** (Rafa, 2026-12-26), a unit of his own beside the Axe Mouse below; the files still say Axeman.
+From [a picture Rafa sent](img/rodents/mouse-axeman.png), 2026-12-26: "make a new character model based on this", then "Develop a new method to build this character." So he isn't built like the five above. In the game he is the **Axe Rat** (Rafa, 2026-12-26), a unit of his own beside the Axe Mouse below; the files still say Axeman.
 
 - `tools/sculpt-mouse-axeman.py -- look|game` (usage at its top) shares no code with `build-rodents.py`. First a smooth, detailed sculpt with real materials: soft forms run together by voxel remesh, armor plates bent off the body's own surface.
   Then a light copy of it, with the sculpt's detail baked into color, normal, roughness and metalness maps.
@@ -99,9 +98,30 @@ From Rafa's `mouse warrior 3d model.stl`, 2026-12-26: first brought down from 11
 Rafa's name for him, 2026-12-26 ("let's get him in game", "call him 'Axe Mouse'"). `tools/build-axe-mouse.py -- build` makes the game's model from `rigged-2/`'s Armed version; `-- film <folder> stand|walk|run|swing` shows it as the game poses it.
 
 - Files: `Axe Mouse.rbxmx` and `Axe Mouse Gear.rbxmx` (axe and shield) in `src/shared/Models/Bugs/`; pictures and films in `assets/models/axe-mouse/`. 37 parts and 15,918 triangles with the gear, under the Bumblebee's 15,968; 3.3 studs to the top of his head.
-- **Until his 34 meshes are uploaded he is made of plain eggs.** Upload `assets/models/big-bugs-upload/axe-mouse/`, put the IDs in `MESH_IDS` in the script, build again.
+- **His 34 meshes are uploaded and in** (2026-12-27). To change one, upload it from `assets/models/big-bugs-upload/axe-mouse/`, put the IDs in `big-bugs-upload/ids.txt` (a line each: `BB_axemouse_Body = rbxassetid://123`), build again. He and the three rabbits below go first (Rafa, 2026-12-27).
 - Unit "Axe Mouse" in `Units.luau`, with `Axe` and `Round Shield` from `Gear.luau`. Stats are placeholders. No army fields him; he stands in the Proving Grounds, which line up every unit.
 - His walk and run are `Walk.gaits.axeMouse`, read off the rig's. New in BugAnim: a tail in links (`Tail`, `Tail2`...) that swings in a wave; a shin's `Tip`; and a hold's `ready`, for a weapon carried one way and swung another: he brings the axe from his shoulders over his head, then chops.
 - His cloak is in a group called `LeftWing`, so it swings back by the same code as the Bee's wings.
 - He blinks with lids of his own, his skin's yellow (Rafa: "hidden until the blink animation starts, like actual eyelids"): an upper and a lower one per eye, unseen inside his head, that roll over the eye and meet (`Roll` in the model; BugFace). `-- film <folder> blink` shows it: `blink.png`. His pupils stood out of his eyes, in the lids' way, so they lie closer to them now.
 - Not done: far-view frames (he's a dot from afar), the talking mouth (Rafa set it aside), Studio.
+
+## The three rabbit warriors, cut from one-piece models
+
+From Rafa's three `.stl` files, 2026-12-27 ("do the same thing we did to the Axe Mouse to these 3"). Cut, rigged, uploaded and in the game the same day. Awaiting approval; not seen in Studio.
+
+| Unit | From | Weapons |
+|---|---|---|
+| Rabbit Berserker | `rabbit warrior 3d model.stl` | an axe in each hand |
+| Rabbit Swordsman | `warrior rabbit 3d model (1).stl` | sword and round shield |
+| Rabbit Mauler | `warrior rabbit 3d model.stl` | spiked mace held across the body |
+
+- **My guesses, for Rafa to change:** the names, all the colors (the `.stl` files have none; `RABBITS` in `tools/cut-rabbits.py`) and the stats (placeholders). No army fields them: they're in the Proving Grounds.
+- `tools/cut-rabbits.py -- "<the .stl>" berserker|swordsman|mauler` cuts one into 46 to 49 jointed parts. It shares `tools/cutparts.py` with the mouse's script. In `assets/models/rabbit-<name>/`: `.blend`, `.glb`, `meshes/`, `sheet.png`.
+- `tools/rig-mouse-warrior.py` rigs them too (their name as a last argument), into `rigged/`: Armed, Unarmed and Relaxed, each with idle, walk and run, and a film of each.
+- `tools/build-rabbits.py -- <name> build` makes the game's model with the Axe Mouse's code; `-- <name> <folder> stand|walk|run|swing|blink` shows it as the game poses it, in `game/`. 15,822 triangles each with the gear, under the Bumblebee's 15,968; 3.3 studs to the top of the head, ears not counted.
+- **Uploaded**, all 112 meshes: `assets/models/big-bugs-upload/rabbit-berserker/` (37 meshes), `rabbit-swordsman/` (38), `rabbit-mauler/` (37). Their IDs are in the same `ids.txt`.
+- Added where the sculpts had nothing, behind an arm or in a fist: the chests of the Swordsman and Mauler, some elbows and a wrist, and the middle of the mace's handle.
+- The Mauler lets go with his left hand to swing: his right arm chops, the left stays at his belly. It has a hold with no weapon, `Rabbit Grip`.
+- The Berserker's mouth stays open, as sculpted.
+- Ears are pink in front and furry behind, and they blink with hidden lids, as the Axe Mouse does.
+- Not done: far-view frames (a dot from afar), Studio.

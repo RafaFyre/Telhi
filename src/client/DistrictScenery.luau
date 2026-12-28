@@ -16,7 +16,7 @@ return function(root,id,w,d)
 		for i=1,4 do
 			local u=i/4
 			local nextPoint=a:Lerp(b,u)-V(0,4*u*(1-u)*sag,0)
-			beam(last,nextPoint,t,c,M.SmoothPlastic)
+			beam(last,nextPoint,t,c,M.Fabric)
 			last=nextPoint
 		end
 	end

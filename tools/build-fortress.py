@@ -3,6 +3,7 @@
 # With "door" after -- it only films the vault door: vault.mp4.
 # It's hollow (AIR) to heroes and solid to bugs (Surfaces.solid): parts named FortRoom are the first's, FortMass the second's.
 # Its watchtower alone, the standard for the maps' corner towers, goes in assets/models/watchtower/: Watchtower.rbxmx and tower.png.
+# tools/test-fortress-zfight.mjs checks that no faces flicker in its rooms.
 # With "parts" it only writes Fortress.rbxmx, no pictures. With "walls" it makes only the perimeter walls' pieces, in assets/models/walls/ ("walls parts": no pictures).
 # Run from the Telhi root: blender -b --factory-startup --python-exit-code 1 -P tools/build-fortress.py [-- film]
 # Blender space, in studs: it stands on z = 0, its front to -Y, X to the right as you face it.
@@ -32,15 +33,18 @@ AIR = [  # the rooms, their stairwells and the doorways, as (x0, x1, y0, y1, z0,
 	(-15, 15, -9, 9, 19, 20.2), (27.5, 34.5, -15, 14, 19, 20.2), (-33, -26, -13, 16, 37.6, 39),
 	(-33, 34.5, -18, 18, 39, 59.6), (-18, 16, 5.8, 12, 59.6, 61),  # the war room
 	(-25, 22, -12, 12, 61, 85.1), (-8, 3, -6, -0.3, 85.1, 86.5),  # the upper hall
-	(-13, 3, -6, 6, 86.5, 106.5),  # the keep
+	(-13, 3, -6, 6, 86.5, 106.5), (-13, -1.5, -6, -0.3, 106.5, 108.1),  # the keep and the hatch to its roof
 	(-7.2, 7.2, -31, -20, 0.3, 14.9), (-7.2, 7.2, 20, 31, 0.3, 14.9),  # the doorways
 ]
-DOORWAY = {("Base", "front"): (7.2, 14.9), ("Base", "back"): (7.2, 14.9)}  # a hole in a leaning wall: half its width, its height
+DOORWAY = {("Base", "front"): (7.3, 14.9), ("Base", "back"): (7.3, 14.9)}  # a hole in a leaning wall: half its width, its height
 
 
-def cut(b):  # a box less the AIR in it, as boxes: (x0, x1, y0, y1, z0, z1), where AT is
+CUT = []  # the blocks cut so far: a later one leaves out what it shares with them, or their walls flicker in one plane
+
+
+def cut(b, clear=0.0, less=()):  # a box less the AIR in it, and clear studs round that, as boxes: (x0, x1, y0, y1, z0, z1), where AT is
 	left = [b]
-	for a in AIR:
+	for a in [*(tuple(v + (clear if i % 2 else -clear) for i, v in enumerate(a)) for a in AIR), *less]:
 		if AT[0][0] < 0:
 			a = (-a[1], -a[0], -a[3], -a[2], a[4], a[5])
 		out = []
@@ -105,6 +109,8 @@ def leaning(name, z0, low, z1, high, mat, frame, solid):
 				draw(p)
 			return
 		roblox(name, *at(b), mat, solid="FortMass")["clear"] = 1
+		rooms = cut(b, less=CUT)
+		CUT.append(b)
 		for c in rooms:
 			draw(roblox(name, *at(c), mat, solid="FortRoom"))
 
@@ -228,7 +234,7 @@ def barrel(name, a, length, r, frame):  # a gun pointing to -Y from a
 def block(name, z0, low, z1, high, mat=WALL, lip=1.2):  # one rectangle or trapezoid of the stack, with a rim round its roof
 	prism(name, z0, low, z1, high, mat, solid=True)
 	if lip:
-		rims = cut((high[0] - 0.7, high[1] + 0.7, high[2] - 0.7, high[3] + 0.7, z1 + 0.05 - lip, z1 + 0.05))
+		rims = cut((high[0] - 0.7, high[1] + 0.7, high[2] - 0.7, high[3] + 0.7, z1 + 0.05 - lip, z1 + 0.05), 0.4)  # sunk in the rooms' walls and floors
 		for c in rims:
 			prism(name + " rim", c[4], c[:4], c[5], c[:4], DARK, bevel=0.1 if len(rims) == 1 else 0)
 	return z0, low, z1, high
@@ -369,9 +375,10 @@ def ramp(name, a, b, wide, mat, thick=0.8):  # a floor from a up to b; no mat: u
 
 
 def rail(x0, y0, x1, y1, z):  # along the edge of a stairwell
-	at, size = V(((x0 + x1) / 2, (y0 + y1) / 2, z)), V((abs(x1 - x0) + 0.3, abs(y1 - y0) + 0.3, 0))
+	along = 1 if y0 == y1 else -1  # at a corner the one along X goes through, the other stops at it
+	at, size = V(((x0 + x1) / 2, (y0 + y1) / 2, z)), V((abs(x1 - x0) + 0.3, abs(y1 - y0) + 0.3 * along, 0))
 	box("Rail", at + V((0, 0, 1.2)), size + V((0, 0, 2.4)), DARK, bevel=0, solid="FortRoom")
-	box("Rail top", at + V((0, 0, 2.5)), size + V((0.2, 0.2, 0.2)), BRASS, bevel=0)
+	box("Rail top", at + V((0, 0, 2.5)), size + V((0.2, 0.2 * along, 0.2)), BRASS, bevel=0)
 
 
 def interior():
@@ -399,6 +406,10 @@ def interior():
 	box("Landing post", (11.2, -6.1, 67), (1.6, 1.6, 12), DARK, solid="FortRoom")
 	ramp("Ramp", (8, -3.2, 73.75), (-8, -3.2, 86.5), 5.4, STEEL)
 	rail(-8, -0.3, 3, -0.3, 86.5)
+	ramp("Ramp", (-9, 3.15, 86.5), (-1.5, 3.15, 95), 5.4, STEEL)  # the keep: two flights, to its roof
+	box("Landing", (0.75, 0, 94.6), (4.5, 12, 0.8), STEEL, bevel=0, solid="FortRoom")
+	ramp("Ramp", (-1.5, -3.2, 95), (-13, -3.2, 108), 5.4, STEEL)
+	rail(-13, -0.3, -1.5, -0.3, 108), rail(-13, -6, -1.5, -6, 108), rail(-1.5, -6, -1.5, -0.3, 108)
 	for x in (-22, 22):
 		for y in (-15.5, 15.5):
 			lamp((x, y, 18.8), (4, 1, 0.4), 34)
@@ -420,11 +431,11 @@ def vault(y):  # a round cogged door on a hinge, in a square steel frame, over a
 		for z in (0.5, -26):  # a plate at each end of the tunnel, and its corners round it
 			box("Door plate", (s * 7.75, 0, z), (1.1, 14.6, 1.6), STEEL, flat, 0)
 			for t in (-1, 1):
-				for x0, x1, y0, y1 in ((4.1, 8.3, 4.1, 7.3), (1.9, 4.2, 6.2, 7.3), (6.2, 7.3, 1.9, 4.2)):
+				for x0, x1, y0, y1 in ((4.1, 7.2, 4.1, 7.3), (1.9, 4.1, 6.2, 7.3), (6.2, 7.2, 1.9, 4.1)):
 					box("Door plate", (s * (x0 + x1) / 2, t * (y0 + y1) / 2, z), (x1 - x0, y1 - y0, 1.6), STEEL, flat, 0)
 	for i in range(12):
-		box("Tunnel", (0, 6.45, -12.75), (3.92, 1.7, 28.1), STEEL, flat @ Matrix.Rotation(i * math.tau / 12, 4, "Z"), 0, "FortRoom")
-	box("Walkway", (0, y + 13, FLOOR - 0.15), (5, 26.4, 0.3), DARK, bevel=0, solid="FortRoom")
+		box("Tunnel", (0, 6.425, -12.75), (3.92, 1.65, 27.9 - i % 2 * 0.2), STEEL, flat @ Matrix.Rotation(i * math.tau / 12, 4, "Z"), 0, "FortRoom")
+	box("Walkway", (0, y + 12.9, FLOOR - 0.15), (5, 26.2, 0.3), DARK, bevel=0, solid="FortRoom")
 	for i in range(3):
 		lamp((0, y + 4 + i * 8, 13), (3, 0.7, 0.3), 14)
 	ramp("Step", (0, y - 9, 0), (0, y - 0.5, FLOOR), 8, None)  # unseen: feet glide up from the sill, under the door's swing
@@ -493,12 +504,15 @@ def facade():  # all that the front and the back share: the vault, two banners, 
 
 
 # --- the .rbxmx
+MATTE = {CLOTH: 1312, GLOW: 288}  # Roblox materials: Fabric, Neon; the rest is Concrete. SmoothPlastic and Metal shine, CorrodedMetal is too rusty
+
+
 def xml(it):
 	name = f'<Properties><string name="Name">{it["name"]}</string>'
 	if "kids" in it:
 		tags = f'<BinaryString name="Tags">{base64.b64encode(it["tags"].encode()).decode()}</BinaryString>' if "tags" in it else ""
 		return f'<Item class="Model">{name}{tags}</Properties>' + "".join(map(xml, it["kids"])) + "</Item>\n"
-	cf, solid, (c, glow) = it["cf"], str(it["solid"]).lower(), colors[it["mat"]]
+	cf, solid, (c, _) = it["cf"], str(it["solid"]).lower(), colors[it["mat"]]
 	frame = "".join(f"<{t}>{cf[i][3]:.5f}</{t}>" for i, t in enumerate("XYZ")) + "".join(f"<R{i}{j}>{cf[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
 	size = "".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", it["size"]))
 	corner = it["kind"] == "CornerWedge"
@@ -506,7 +520,7 @@ def xml(it):
 	light = f'<Item class="PointLight"><Properties><string name="Name">Light</string><float name="Range">{it["light"]}</float><float name="Brightness">1.5</float><Color3 name="Color"><R>1</R><G>0.8</G><B>0.55</B></Color3></Properties></Item>' if "light" in it else ""
 	return (f'<Item class="{"CornerWedgePart" if corner else "Part"}">{name}<bool name="Anchored">true</bool>'
 		f'<bool name="CanCollide">{solid}</bool><bool name="CanQuery">{solid}</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame">{frame}</CoordinateFrame>'
-		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{288 if glow else 272}</token>'
+		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{MATTE.get(it["mat"], 816)}</token>'
 		f'<token name="TopSurface">0</token><token name="BottomSurface">0</token>{shape}<Vector3 name="size">{size}</Vector3><float name="Transparency">{it.get("clear", 0)}</float></Properties>{light}</Item>\n')
 
 
@@ -693,9 +707,9 @@ mid = block("Middle", 39, (-37, 39, -24, 24), 61, (-36, 38, -22, 22))
 west = block("West tower", 31, (-41, -15, -28, 12), 61, (-38, -15, -26, 12), PALE)
 east = block("East shoulder", 39, (17, 40.5, -21, 21), 65, (17, 39, -20, 20))
 over = block("Overhang", 39, (-6, 28, -33, -20), 61, (-6, 28, -33, -20), PALE)
-prism("Overhang foot", 35.5, (-4, 26, -28, -20), 39, (-6, 28, -33, -20), DARK)
+prism("Overhang foot", 35.5, (-4, 26, -28, -20.3), 39, (-6, 28, -33, -20.3), DARK)
 rear = block("Rear overhang", 41, (-26, 12, 20, 31), 61, (-26, 12, 20, 31), PALE)
-prism("Rear overhang foot", 37.5, (-24, 10, 20, 27), 41, (-26, 12, 20, 31), DARK)
+prism("Rear overhang foot", 37.5, (-24, 10, 20.3, 27), 41, (-26, 12, 20.3, 31), DARK)
 high = block("Upper", 61, (-32, 27, -17, 17), 86.5, (-29, 26, -15, 15))
 step = block("Upper step", 61, (-22, -3, -21, -14), 70, (-22, -3, -21, -14), PALE)
 keep = block("Keep", 86.5, (-20, 6.4, -11, 11), 108, (-17, 5, -9, 9), PALE, 1.8)

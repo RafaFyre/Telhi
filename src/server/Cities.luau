@@ -7,13 +7,14 @@ local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local MemoryStoreService = game:GetService("MemoryStoreService")
 
-local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
+local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Incursion = require(ReplicatedStorage.Shared.Incursion)
 local Standing = require(script.Parent.Standing)
 
 local Cities = {}
 
--- Server kind, in ReplicatedStorage's "ServerKind" attribute: "lobby" (public), "city" or "campaign" (both reserved).
+-- Server kind, in ReplicatedStorage's "ServerKind" attribute: "lobby" (public), "city", "campaign" or "incursion" (all reserved).
 -- A reserved server learns which it is from the teleport data of its first arrival.
 Cities.isReserved = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
 if not Cities.isReserved then
@@ -53,6 +54,13 @@ function Cities.decide(plr: Player)
 	end
 	if data and typeof(data.city) == "string" and WorldMap.byId[data.city] then
 		ReplicatedStorage:SetAttribute("CityId", data.city) -- before ServerKind: World.build waits on that, then reads this
+	end
+	local zone = data and data.incursion
+	if typeof(zone) == "table" and Incursion.valid(zone.tier, zone.kind) then
+		ReplicatedStorage:SetAttribute("IncursionTier", zone.tier)
+		ReplicatedStorage:SetAttribute("IncursionKind", zone.kind)
+		ReplicatedStorage:SetAttribute("ServerKind", "incursion")
+		return
 	end
 	ReplicatedStorage:SetAttribute("ServerKind", if data and data.campaign then "campaign" else "city")
 end
@@ -94,11 +102,11 @@ local function canTeleport(plr: Player, fallback: boolean): boolean
 	return true
 end
 
-local function teleportToCity(plr: Player, cityId: string)
-	local city = WorldMap.byId[cityId]
+-- To the reserved server saved as `key`, which learns what it is from `data` (Cities.decide).
+local function send(plr: Player, name: string, key: string, data: { [string]: any })
 	joining[plr] = true
-	plr:SetAttribute("TravelTo", city.name)
-	joinResult:FireClient(plr, true, "Travelling to " .. city.name .. "...")
+	plr:SetAttribute("TravelTo", name)
+	joinResult:FireClient(plr, true, "Travelling to " .. name .. "...")
 	if not Standing.flush(plr) then
 		plr:SetAttribute("TravelTo", nil)
 		joining[plr] = nil
@@ -107,20 +115,36 @@ local function teleportToCity(plr: Player, cityId: string)
 	end
 	local ok, err = pcall(function()
 		local options = Instance.new("TeleportOptions")
-		options.ReservedServerAccessCode = accessCode(cityId)
-		options:SetTeleportData({ city = cityId, hero = plr:GetAttribute("Hero") })
+		options.ReservedServerAccessCode = accessCode(key)
+		data.hero = plr:GetAttribute("Hero")
+		options:SetTeleportData(data)
 		TeleportService:TeleportAsync(game.PlaceId, { plr }, options)
 	end)
 	joining[plr] = nil
 	if not ok then
 		plr:SetAttribute("TravelTo", nil)
-		warn("Teleport to city failed:", err)
-		joinResult:FireClient(plr, false, "Couldn't reach " .. city.name .. ". Try again.")
+		warn("Teleport to " .. key .. " failed:", err)
+		joinResult:FireClient(plr, false, "Couldn't reach " .. name .. ". Try again.")
+	end
+end
+
+local function teleportToCity(plr: Player, cityId: string)
+	send(plr, WorldMap.byId[cityId].name, cityId, { city = cityId })
+end
+
+-- shortcut: one server for each tier and kind, so a full one turns people away; open a second when that happens.
+function Cities.joinIncursion(plr: Player, tier: number, kind: string)
+	if canTeleport(plr, false) then
+		send(plr, "the fungal zone", `incursion_{kind}_{tier}`, { incursion = { tier = tier, kind = kind } })
 	end
 end
 
 join.OnServerEvent:Connect(function(plr, cityId)
-	local poi = typeof(cityId) == "string" and WorldMap.byId[cityId]
+	local location = typeof(cityId) == "string" and WorldMap.byId[cityId]
+	if location and not Standing.canEnter(plr, location) then
+		joinResult:FireClient(plr, false, "The mountains cut " .. location.name .. " off.")
+		return
+	end
 	if plr:GetAttribute("Tour") then
 		if cityId~="glasshollow" or plr:GetAttribute("TourRooms")~=31 then
 			joinResult:FireClient(plr,false,"Finish the Shellrazer tour first.")
@@ -128,32 +152,32 @@ join.OnServerEvent:Connect(function(plr, cityId)
 		end
 		require(script.Parent.Session).graduate(plr)
 	end
-	if poi and RunService:IsStudio() and Cities.kind()=="lobby" and plr:GetAttribute("TutorialDone") then
+	if location and RunService:IsStudio() and Cities.kind()=="lobby" and plr:GetAttribute("TutorialDone") then
 		ReplicatedStorage:SetAttribute("CityId",cityId)
-		ReplicatedStorage:SetAttribute("CityName",poi.name)
-		joinResult:FireClient(plr,false,"Studio: playing "..poi.name.." locally.",true)
-	elseif poi and canTeleport(plr, false) then
+		ReplicatedStorage:SetAttribute("CityName",location.name)
+		joinResult:FireClient(plr,false,"Studio: playing "..location.name.." locally.",true)
+	elseif location and canTeleport(plr, false) then
 		teleportToCity(plr, cityId)
 	end
 end)
 
 -- Quick Match: the busiest city with a free slot, so battles fill up and start fast; if no city is running, a random one.
--- loads: { [cityId] = players }. roll in [0, 1). canEnter (optional): skip POIs it says no to (faction homes).
+-- loads: { [cityId] = players }. roll in [0, 1). canEnter (optional): skip Locations it says no to (faction homes).
 function Cities.pickQuickMatch(loads: { [string]: number }, maxPlayers: number, roll: number, canEnter: ((any) -> boolean)?): string?
 	local best, bestN = nil, 0
-	for _, poi in WorldMap.list do
-		local n = loads[poi.id] or 0
-		if n > bestN and n < maxPlayers and (not canEnter or canEnter(poi)) then
-			best, bestN = poi.id, n
+	for _, location in WorldMap.list do
+		local n = loads[location.id] or 0
+		if n > bestN and n < maxPlayers and (not canEnter or canEnter(location)) then
+			best, bestN = location.id, n
 		end
 	end
 	if best then
 		return best
 	end
 	local open = {}
-	for _, poi in WorldMap.list do
-		if (loads[poi.id] or 0) < maxPlayers and (not canEnter or canEnter(poi)) then
-			table.insert(open, poi.id)
+	for _, location in WorldMap.list do
+		if (loads[location.id] or 0) < maxPlayers and (not canEnter or canEnter(location)) then
+			table.insert(open, location.id)
 		end
 	end
 	return open[math.floor(roll * #open) + 1]
@@ -164,11 +188,11 @@ do
 	assert(Cities.pickQuickMatch({ [a] = 3, [b] = 25 }, 25, 0) == a, "full cities are skipped")
 	assert(Cities.pickQuickMatch({}, 25, 0) == a, "nobody playing: pick from all")
 	local full = {}
-	for _, poi in WorldMap.list do
-		full[poi.id] = 25
+	for _, location in WorldMap.list do
+		full[location.id] = 25
 	end
 	assert(Cities.pickQuickMatch(full, 25, 0) == nil, "everything full: nothing")
-	assert(Cities.pickQuickMatch({ [a] = 3, [b] = 10 }, 25, 0, function(poi) return poi.id ~= b end) == a, "skips POIs you can't enter")
+	assert(Cities.pickQuickMatch({ [a] = 3, [b] = 10 }, 25, 0, function(location) return location.id ~= b end) == a, "skips Locations you can't enter")
 end
 
 -- City servers report their player count every few seconds; entries expire, so dead servers drop out.
@@ -181,18 +205,24 @@ quickMatch.OnServerEvent:Connect(function(plr)
 		return
 	end
 	local loads = {}
-	if okLoad then
-		local ok, items = pcall(loadMap.GetRangeAsync, loadMap, Enum.SortDirection.Ascending, 100)
-		if ok then
-			for _, item in items do
-				if typeof(item.value) == "number" then
-					loads[item.key] = item.value
-				end
+	local after = nil -- the last city read: they come 200 at most at a time
+	while okLoad do
+		local ok, items = pcall(loadMap.GetRangeAsync, loadMap, Enum.SortDirection.Ascending, 200, after)
+		if not ok then
+			break
+		end
+		for _, item in items do
+			if typeof(item.value) == "number" then
+				loads[item.key] = item.value
 			end
 		end
+		if #items < 200 then
+			break
+		end
+		after = { key = items[#items].key, sortKey = items[#items].sortKey }
 	end
-	local cityId = Cities.pickQuickMatch(loads, Players.MaxPlayers, math.random(), function(poi)
-		return Standing.canEnter(plr, poi)
+	local cityId = Cities.pickQuickMatch(loads, Players.MaxPlayers, math.random(), function(location)
+		return Standing.canEnter(plr, location)
 	end)
 	if cityId then
 		teleportToCity(plr, cityId)

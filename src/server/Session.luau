@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 Players.CharacterAutoLoads = false
 
 local RESPAWN_DELAY = 5
-local MODES = { QuickMatch = true, Tutorial = true, ProvingGrounds = true } -- Onslaught goes through the world map to a city server (Cities.luau)
+local MODES = { QuickMatch = true, Tutorial = true, ProvingGrounds = true, Incursion = true } -- Onslaught goes through the world map to a city server (Cities.luau)
 
 -- Studio only reaches DataStores with "Enable Studio Access to API Services" on; without it progress lasts one session.
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Progress")
@@ -27,6 +27,9 @@ local ProvingGrounds = require(script.Parent.ProvingGrounds)
 local HeroBody = require(script.Parent.HeroBody)
 local Standing = require(script.Parent.Standing)
 local Progress = require(script.Parent.Progress)
+local Incursion = require(script.Parent.Incursion)
+local Zone = require(ReplicatedStorage.Shared.Incursion)
+local joinResult = remote("JoinResult")
 
 -- A random spot on the battle map's HeroSpawn pad, spread out like Roblox spawns.
 local function padCFrame(): CFrame
@@ -54,16 +57,50 @@ end
 
 -- Every hero spawns through here, never LoadCharacter (that would load the Roblox avatar). Respawns after death.
 local function spawn(plr: Player)
-	local at = if plr:GetAttribute("Mode") == "ProvingGrounds" then ProvingGrounds.spawnCFrame(plr) else padCFrame()
+	local mode = plr:GetAttribute("Mode")
+	local at = if mode == "ProvingGrounds" then ProvingGrounds.spawnCFrame(plr) elseif mode == "Incursion" then Incursion.spawnCFrame() else padCFrame()
 	local char, hum = HeroBody.spawn(plr, require(script.Parent.Armory).hero(plr), at)
 	hum.Died:Connect(function()
 		task.delay(RESPAWN_DELAY, function()
 			-- Skip if they left the mode meanwhile (Leave clears Character) or already respawned.
 			if plr.Parent and plr:GetAttribute("Mode") and plr.Character == char then
+				if plr:GetAttribute("Mode") == "Incursion" and not Incursion.respawn(plr) then
+					return -- the shared lives are spent: out until the next match
+				end
 				spawn(plr)
 			end
 		end)
 	end)
+end
+Incursion.spawn = spawn
+
+-- A Fungal Incursion of a tier and kind ("push" or "drop"): a server everyone who picks it shares, or in Studio, which
+-- can't teleport, this one.
+local function joinIncursion(plr: Player, tier: any, kind: any)
+	if not Zone.valid(tier, kind) then
+		return
+	end
+	if Zone.needsLegend(tier, kind) and not Heroes.byId[plr:GetAttribute("Hero")].legendary then
+		joinResult:FireClient(plr, false, "Only a legendary hero can leap off the bird. Equip one, or push in on foot.")
+	elseif not game:GetService("RunService"):IsStudio() then
+		Cities.joinIncursion(plr, tier, kind)
+	elseif ReplicatedStorage:GetAttribute("BattleType") then
+		joinResult:FireClient(plr, false, "Another battle is under way on this server.")
+	else
+		ReplicatedStorage:SetAttribute("IncursionTier", tier)
+		ReplicatedStorage:SetAttribute("IncursionKind", kind)
+		travel(plr, "Incursion", "the fungal zone")
+	end
+end
+
+-- A save that wouldn't load: nothing earned would be kept and no city would take them, so they have to join again.
+-- Studio plays on without saves. True if they were sent away.
+local function turnAway(plr: Player): boolean
+	if game:GetService("RunService"):IsStudio() then
+		return false
+	end
+	plr:Kick("Your save couldn't be loaded, so nothing was changed. Please join again in a minute.")
+	return true
 end
 
 local function onPlayer(plr: Player)
@@ -75,18 +112,20 @@ local function onPlayer(plr: Player)
 	local starter=nil
 	local done = game:GetService("RunService"):IsStudio() -- Studio tests never need the tutorial; players in the published game still do it once
 	if store then
-		local ok, saved = pcall(store.GetAsync, store, require(script.Parent.SaveKey)("tutorial_", plr.UserId))
+		local ok, saved = require(script.Parent.LoadSave)(store, "tutorial_", plr.UserId)
 		done = done or ok and (saved == true or (typeof(saved)=="string" and table.find(Heroes.starters,saved)~=nil))
 		if ok and typeof(saved)=="string" and table.find(Heroes.starters,saved) then starter=saved end
 		if not ok then
 			warn("Telhi: couldn't load " .. plr.Name .. "'s progress: " .. tostring(saved))
+			if turnAway(plr) then return end
 		else
 			print("Telhi: loaded " .. plr.Name .. " (" .. plr.UserId .. "), Tutorial done = " .. tostring(done))
 		end
 	end
 	plr:SetAttribute("Hero", Heroes.default) -- before TutorialDone: the menu reads both once TutorialDone arrives
-	Progress.load(plr) -- before Standing.load, which puts a hero that isn't unlocked back to the default
-	Standing.load(plr) -- before Cities.arrive: a faction hero carried over needs the Faction attribute
+	-- Progress before Standing, which puts a hero that isn't unlocked back to the default; both before Cities.arrive: a
+	-- faction hero carried over needs the Faction attribute
+	if not (Progress.load(plr) and Standing.load(plr)) and turnAway(plr) then return end
 	if starter then plr:SetAttribute("Hero",starter) end
 	if Cities.isReserved then
 		Cities.arrive(plr)
@@ -97,6 +136,8 @@ local function onPlayer(plr: Player)
 	-- City servers skip the menu: you picked this battle on the world map.
 	if Cities.kind() == "city" then
 		travel(plr, "Onslaught")
+	elseif Cities.kind() == "incursion" then
+		travel(plr, "Incursion", "the fungal zone")
 	end
 end
 Players.PlayerAdded:Connect(onPlayer)
@@ -109,7 +150,7 @@ for _, plr in Players:GetPlayers() do
 	task.spawn(onPlayer, plr)
 end
 
-play.OnServerEvent:Connect(function(plr, mode)
+play.OnServerEvent:Connect(function(plr, mode, tier, kind)
 	if typeof(mode) ~= "string" or not MODES[mode] or plr:GetAttribute("PendingMode") or plr:GetAttribute("Mode") or plr:GetAttribute("Campaign") then
 		return
 	end
@@ -122,6 +163,9 @@ play.OnServerEvent:Connect(function(plr, mode)
 	if mode=="Tutorial" then Drill.start(plr) return end
 	if mode == "QuickMatch" then
 		travel(plr, mode)
+		return
+	elseif mode == "Incursion" then
+		joinIncursion(plr, tier, kind)
 		return
 	end
 	plr:SetAttribute("Mode", mode)

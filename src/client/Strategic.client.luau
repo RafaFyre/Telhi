@@ -2,7 +2,8 @@
 -- Left-drag or click to select (Shift or Ctrl adds), on the ground or across the cards. Right-click the ground to move
 -- the selection there; hold right-click and drag to lay out its front line (Total War style: the line's length sets
 -- how wide the formation is, its direction which way it faces); right-click an enemy to attack it. After a move a
--- menu offers Hold, Patrol and Attack. R plants a rally flag that new platoons go to. WASD / arrows pan, Q / E turn,
+-- menu offers Hold, Patrol and Attack. The plate over the cards sets where in the creeps following you you fight (their
+-- front line, middle or back line) and how wide their line is. G plants a rally flag that new platoons go to. WASD / arrows pan, Q / E turn,
 -- Space / Shift raise and lower, wheel zooms, middle-drag tilts and turns. Press ` again to go back.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -95,6 +96,31 @@ stage.Size = UDim2.fromScale(1, 0.8)
 stage.Parent = portrait
 local heroName = Ui.text(portrait, "", UDim2.new(1, -8, 0.2, 0), UDim2.new(0, 4, 0.8, 0), Ui.YELLOW)
 heroName.TextXAlignment = Enum.TextXAlignment.Center
+
+-- How the creeps following you form up (the server keeps it, as attributes: Follow.luau).
+local PLACES = { "front", "middle", "back" }
+local LINES = { 0, 5, 10, 20, 40 } -- how many across, 0 as many as suits their number
+local formation = Ui.plate(gui, UDim2.fromOffset(292, 112), UDim2.new(1, -302, 1, -270), false, 0.2)
+Ui.text(formation, "YOUR PLACE IN THE FORMATION", UDim2.new(1, -24, 0, 18), UDim2.fromOffset(12, 10), Ui.WHITE)
+local function showFormation()
+	local place, line = player:GetAttribute("FollowPlace") or "front", player:GetAttribute("FollowFiles") or 0
+	for _, b in formation:GetChildren() do
+		if b:IsA("GuiButton") then
+			b:Destroy()
+		end
+	end
+	for i, p in PLACES do
+		Ui.button(formation, string.upper(p), UDim2.fromOffset(86, 32), UDim2.fromOffset(12 + (i - 1) * 91, 32), if p == place then Ui.YELLOW else Ui.WHITE, function()
+			order:FireServer("formation", p, line)
+		end)
+	end
+	Ui.button(formation, if line == 0 then "LINE: AUTO" else "LINE: " .. line .. " WIDE", UDim2.fromOffset(268, 32), UDim2.fromOffset(12, 70), Ui.WHITE, function()
+		order:FireServer("formation", place, LINES[(table.find(LINES, line) or 0) % #LINES + 1])
+	end)
+end
+showFormation()
+player:GetAttributeChangedSignal("FollowPlace"):Connect(showFormation)
+player:GetAttributeChangedSignal("FollowFiles"):Connect(showFormation)
 
 local function cardText(parent: Instance, text: string, y: number, h: number, size: number)
 	local t = Instance.new("TextLabel")
@@ -377,7 +403,7 @@ local function over(g: GuiObject, p: Vector2): boolean
 end
 
 local function overUi(p: Vector2): boolean
-	return over(track, p) or over(portrait, p) or over(menu, p)
+	return over(track, p) or over(portrait, p) or over(menu, p) or over(formation, p)
 end
 
 -- Your creeps (by BugView id) and your hero (by character), with where each is now.
@@ -867,7 +893,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 	elseif not on or player:GetAttribute("MapOpen") then
 		return -- the battle map (M) is over the field
-	elseif input.KeyCode == Enum.KeyCode.R then
+	elseif input.KeyCode == Enum.KeyCode.G then
 		local pos = not processed and ground(UserInputService:GetMouseLocation())
 		if pos then
 			order:FireServer("flag", pos)
@@ -877,7 +903,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		spinning = UserInputService:GetMouseLocation()
 	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
 		local at = UserInputService:GetMouseLocation()
-		if over(menu, at) or over(portrait, at) then
+		if over(menu, at) or over(portrait, at) or over(formation, at) then
 			return -- their buttons take it
 		end
 		menu.Visible = false
@@ -1071,7 +1097,7 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 	if n ~= helpN then
 		helpN = n
 		help.Text = string.format(
-			"STRATEGIC VIEW  |  %d selected  |  drag: select (Shift/Ctrl adds)  |  right-click: move, attack  |  right-drag: formation  |  R: rally flag  |  WASD, Q/E, Space/Shift, wheel, middle-drag: camera  |  `: back",
+			"STRATEGIC VIEW  |  %d selected  |  drag: select (Shift/Ctrl adds)  |  right-click: move, attack  |  right-drag: formation  |  G: rally flag  |  WASD, Q/E, Space/Shift, wheel, middle-drag: camera  |  `: back",
 			n
 		)
 	end

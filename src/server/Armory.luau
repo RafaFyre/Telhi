@@ -18,7 +18,7 @@ local Armory = {}
 Armory.onBuild = function(_item) end
 Armory.onReset = function() end
 
-local BATTLE = { Onslaught = true, QuickMatch = true } -- the modes that earn and spend Coin
+local BATTLE = { Onslaught = true, QuickMatch = true, Incursion = true } -- the modes that earn and spend Coin
 local saved: { [number]: { coin: number, owned: { [string]: boolean }, personal: any? } } = {} -- by UserId, so it outlasts a leave
 local base: { [string]: boolean } = {} -- Base items, bought for everyone
 

@@ -9,6 +9,14 @@ const heroes=read('Heroes').split('-- The back banner')[0]+'\nreturn Heroes'
 const guns=[...fs.readFileSync(new URL('../src/shared/Models/Bugs/Guns.rbxmx',import.meta.url),'utf8').matchAll(/<string name="Name">([^<]+)<\/string><\/Properties><Item class="MeshPart">.*?<url>(rbxassetid:\/\/\d+)<\/url>/g)]
 if(new Set(guns.map(g=>g[2])).size!==66)throw Error('every gun needs a mesh of its own')
 const models=guns.map(g=>`["${g[1]}"]=true`).join(',')
+const places=JSON.parse(fs.readFileSync(new URL('../assets/models/big-bugs-upload/weapons/places.json',import.meta.url),'utf8'))
+// the melee ones: each piece as big, and as far ahead of the hand, as it was exported, with a mesh of its own
+const nums=(p,tag)=>[...p.match(new RegExp(`name="${tag}">(.*?)</(?:Vector3|CoordinateFrame)>`))[1].matchAll(/<[XYZ]>([^<]+)/g)].map(m=>+m[1])
+const melee=[...fs.readFileSync(new URL('../src/shared/Models/Bugs/Weapons.rbxmx',import.meta.url),'utf8').matchAll(/<Item class="Model"><Properties><string name="Name">([^<]+)<\/string><\/Properties>(<Item class="MeshPart">.*)<\/Item>/g)]
+const pieces=melee.flatMap(([,n,x])=>x.split('<Item class="MeshPart">').slice(1).map((p,i)=>[n+(i?' Glow':''),p]))
+for(const[n,p]of pieces)if(''+nums(p,'CFrame')!==''+places[n].middle||''+nums(p,'size')!==''+places[n].size)throw Error(n+' is not where or as big as it was exported')
+if(new Set(pieces.map(([,p])=>p.match(/rbxassetid:\/\/\d+/)[0])).size!==15||melee.length!==14)throw Error('every melee weapon needs a mesh of its own')
+const drawn=melee.map(([,n])=>`"${n}"`).join(',')
 const state=await LuauState.createAsync()
 try{
  console.log(await state.loadstring(`
@@ -34,6 +42,11 @@ for name,g in Guns.list do -- the modelled guns: each has a mesh of its own, and
  assert(Gear.weapons[name].from[2]==name and Gear.tags[name].weight==g.class and s.damage==g.damage and s.gun.rate==g.rate and s.gun.range and s.gun.clip and s.gun.reload and s.gun.shellSpeed and s.gun.shell and s.gun.kick,name)
 end
 assert(n==66,n)
+for _,name in {${drawn}} do
+ local from=Gear.weapons[name].from
+ assert(from[1]=="Weapons" and from[2]==name,name)
+ assert(Gear.stats[name] and Gear.tags[name].category=="Melee",name)
+end
 local out={}
 for _,h in Heroes.list do
  local t=h.weaponTags
@@ -57,11 +70,11 @@ for _,id in {"captain","armet"} do -- Heavy melee, Light ranged and any shotgun
 end
 do -- the equipment screen: what each may be given, and the hero with it
  local cap,kett=Heroes.byId.captain,Heroes.byId.kett
- assert(table.concat(Heroes.choices(cap,"Melee"),",")=="Hammer,Masher","Fists and a unit's Great Axe can't be handed to him")
+ assert(table.concat(Heroes.choices(cap,"Melee"),",")=="Hammer,Kanabo,Masher,Sledge Hammer,Storm Axe","Fists and a unit's Great Axe can't be handed to him")
  local r=Heroes.choices(cap,"Ranged")
  assert(#r>20 and table.find(r,"Shotgun") and table.find(r,"Pistol") and not table.find(r,"Fireball") and Gear.tags[r[1]].weight=="Light" and Gear.tags[r[#r]].weight=="Medium","his guns, lightest first")
- assert(table.concat(Heroes.choices(kett,"Melee"),",")=="Hammer,Masher,Branch" and #Heroes.choices(kett,"Ranged")==20,"his own Branch, and any Heavy")
- assert(table.concat(Heroes.choices(Heroes.byId.zell,"Ranged"),","):find("Piercing Gun") and table.concat(Heroes.choices(Heroes.byId.mereum,"Melee"),",")=="Scepter" and table.concat(Heroes.choices(Heroes.byId.kaido,"Melee"),",")=="Light Fists","its own always counts")
+ assert(table.concat(Heroes.choices(kett,"Melee"),",")=="Hammer,Kanabo,Masher,Sledge Hammer,Storm Axe,Branch,Great Kanabo,Jishin Kanabo,Super Masher" and #Heroes.choices(kett,"Ranged")==20,"his own Branch, and any Heavy")
+ assert(table.concat(Heroes.choices(Heroes.byId.zell,"Ranged"),","):find("Piercing Gun") and table.concat(Heroes.choices(Heroes.byId.mereum,"Melee"),",")=="Scepter" and table.concat(Heroes.choices(Heroes.byId.kaido,"Melee"),",")=="Fork,Knife,Light Fists,Razor Dagger","its own always counts")
  local e=Heroes.equip(cap,{Melee="Hammer",Ranged="Hand Cannon"})
  assert(e.weapon=="Hammer" and e.poses==cap.poses and not e.weapons and e.secondary.weapon=="Hand Cannon" and e.secondary.weapons.right=="Hand Cannon" and not e.secondary.poses and e.weaponTags.Ranged=="Light" and e.secondary.weaponTags==e.weaponTags)
  assert(Heroes.equip(cap,{Melee="Hammer",Ranged="Hand Cannon"})==e and cap.weapon=="Masher" and cap.weaponTags.Ranged=="Medium","one table a choice, his own untouched")

@@ -3,7 +3,7 @@
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python-exit-code 1 -P tools/build-axe-mouse.py -- build     (or -- film <folder for stills> stand|walk|run|swing|blink, once Walk.luau and Gear.luau have what build prints)
 #   build -> assets/models/axe-mouse/meshes/, the upload package, and src/shared/Models/Bugs/Axe Mouse.rbxmx and Axe Mouse Gear.rbxmx
 #   film  -> assets/models/axe-mouse/stand.png, walk.mp4, run.mp4, swing.mp4, blink.png: posed by tools/walkrig.py, which does what BugAnim does
-# shortcut: a piece with no MeshId below is a plain egg in the game; upload it, fill in its ID and build again.
+# shortcut: a piece with no MeshId is a plain egg in the game. Upload it, put its ID in IDS (a line each: BB_axemouse_Body = rbxassetid://123) and build again.
 import math, os, shutil, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -19,14 +19,15 @@ MESH_IDS = {
 	"RightThigh": "", "LeftThigh": "", "RightShin": "", "LeftShin": "", "RightFoot": "", "LeftFoot": "",
 	"Tail1": "", "Tail2": "", "Tail3": "", "Tail4": "", "Tail5": "", "Tail6": "", "Tail7": "", "Axe": "", "RoundShield": "",
 }
+NAME, GAIT, HOLDING = "Axe Mouse", "axeMouse", {"right": "Axe", "left": "Round Shield"}  # (tools/build-rabbits.py puts its own in these, and in MESH_IDS to GAME)
 SOURCE = os.path.join(walkrig.MODELS, "mouse-warrior", "rigged-2", "Mouse Warrior Armed.blend")
 OUT = os.path.join(walkrig.MODELS, "axe-mouse")
 UPLOAD = os.path.join(walkrig.MODELS, "big-bugs-upload", "axe-mouse")
+IDS = os.path.join(walkrig.MODELS, "big-bugs-upload", "ids.txt")  # the rabbits' too
 BUGS = os.path.join(walkrig.ROOT, "src", "shared", "Models", "Bugs")
 K = 0.035  # studs to the sculpt's unit: 3.3 to the top of his head, as the Mouse Guard
 GAME = Matrix(((-K, 0, 0, -14.7 * K), (0, 0, K, 0), (0, K, 0, 3.9 * K), (0, 0, 0, 1)))  # the sculpt faces -Y, its right -X
 SIDES = (("Right", 1), ("Left", -1))
-os.makedirs(os.path.join(OUT, "meshes"), exist_ok=True)
 
 
 def link():
@@ -267,12 +268,19 @@ def write(path, root, ids, walk=None):
 
 
 def export(gear):
-	bugparts.root["name"] = "Axe Mouse"
+	bugparts.root["name"] = NAME
 	made = [n for n in bugparts.molds if n not in ("Ball", "Rod")]
 	assert set(made) == set(MESH_IDS), set(made) ^ set(MESH_IDS)
+	if os.path.exists(IDS):
+		with open(IDS, encoding="utf8") as f:
+			ids = dict(l.strip().split(" = ") for l in f if " = " in l)
+		ours = {n.removeprefix(f"BB_{GAIT.lower()}_"): i for n, i in ids.items() if n.startswith(f"BB_{GAIT.lower()}_")}
+		assert set(ours) <= set(MESH_IDS), f"ids.txt names no such mesh: {set(ours) - set(MESH_IDS)}"
+		MESH_IDS.update(ours)
 	assert all(abs(p["cf"].to_3x3().determinant() - 1) < 1e-4 for p in bugparts.parts), "a rotation, never mirrored"
 	shutil.rmtree(UPLOAD, ignore_errors=True)
 	os.makedirs(UPLOAD)
+	os.makedirs(os.path.join(OUT, "meshes"), exist_ok=True)
 	to_blender = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 	count = 0
 	for n in made:
@@ -290,21 +298,21 @@ def export(gear):
 		file = os.path.join(OUT, "meshes", n + ".obj")
 		bpy.ops.wm.obj_export(filepath=file, export_selected_objects=True, export_materials=False, export_triangulated_mesh=True)
 		named(file)
-		shutil.copy(file, os.path.join(UPLOAD, f"BB_axemouse_{n}.obj"))
+		named(shutil.copy(file, os.path.join(UPLOAD, f"BB_{GAIT.lower()}_{n}.obj")))
 		bpy.data.objects.remove(ob)
 	# for film: every piece under a stand-in ID of its own
 	names = {n: f"rbxassetid://{i + 1}" for i, n in enumerate(MESH_IDS)}
-	write(os.path.join(OUT, "Axe Mouse.rbxmx"), bugparts.root, names, "axeMouse")
-	write(os.path.join(OUT, "Axe Mouse Gear.rbxmx"), gear, names)
+	write(os.path.join(OUT, NAME + ".rbxmx"), bugparts.root, names, GAIT)
+	write(os.path.join(OUT, NAME + " Gear.rbxmx"), gear, names)
 	waiting = [n for n, i in MESH_IDS.items() if not i]
 	for n in waiting:  # eggs
 		bugparts.molds[n] = (*bugparts.molds[n][:3], V((1, 1, 1)))
 	ids = {n: i or bugparts.SHARED_IDS["Ball"] for n, i in MESH_IDS.items()}
-	write(os.path.join(BUGS, "Axe Mouse.rbxmx"), bugparts.root, ids, "axeMouse")
-	write(os.path.join(BUGS, "Axe Mouse Gear.rbxmx"), gear, ids)
+	write(os.path.join(BUGS, NAME + ".rbxmx"), bugparts.root, ids, GAIT)
+	write(os.path.join(BUGS, NAME + " Gear.rbxmx"), gear, ids)
 	count += sum(len(f) - 2 for n in ("UpperLid", "LowerLid") for f in bugparts.molds[n][1])  # there are two of each
 	assert count <= 15968, "no more than the Bumblebee (Rafa)"
-	print("built Axe Mouse:", len(bugparts.parts), "parts,", count, "triangles;", len(waiting), "of", len(made), "meshes still eggs")
+	print("built", NAME + ":", len(bugparts.parts), "parts,", count, "triangles;", len(waiting), "of", len(made), "meshes still eggs")
 
 
 def film(what, stills_to):
@@ -323,8 +331,8 @@ def film(what, stills_to):
 	scene.camera = cam
 	world = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 	rigs = {}
-	for key, holding in (("armed", {"right": "Axe", "left": "Round Shield"}), ("bare", None)):
-		r = rigs[key] = walkrig.Rig(os.path.join(OUT, "Axe Mouse.rbxmx"), holding, OUT)
+	for key, holding in (("armed", HOLDING), ("bare", None)):
+		r = rigs[key] = walkrig.Rig(os.path.join(OUT, NAME + ".rbxmx"), holding, OUT)
 		for p in r.parts:
 			verts, faces = walkrig.load_obj(p["mesh"])
 			me = bpy.data.meshes.new(p["name"])
@@ -400,4 +408,5 @@ def film(what, stills_to):
 		bpy.context.window.scene = scene
 
 
-build() if "build" in sys.argv else film(sys.argv[-1], sys.argv[-2])
+if __name__ == "__main__":
+	build() if "build" in sys.argv else film(sys.argv[-1], sys.argv[-2])

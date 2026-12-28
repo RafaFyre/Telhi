@@ -40,6 +40,7 @@ end
 assert(Heroes.idleDelay(0) == 5 and math.abs(Heroes.idleDelay(4 / 9) - 9) < 1e-9 and Heroes.idleDelay(0.999999) < 14)
 
 -- tier: "free" (from first launch) or "grind": bought for `price` Coin (Progression.luau) once the player has `bxp` battle experience.
+	-- legendary: may leap off the bird into a tier 9 Fungal Incursion (Incursion.luau).
 -- A hero has no damage: it brings skills, health, armor and walking speed (by its size, Heroes.SPEED, or its own `speed`), and its weapons hit for their own (Gear.stats).
 -- arsenal: what it fights with, by category (names in Gear.classes), where its `weapons` don't say: a weapon that's part of
 -- the model, bare hands, a gun that isn't an ordinary one. A category with nothing in it is the issued Sword or Pistol.
@@ -52,7 +53,7 @@ Heroes.list = {
 		arsenal = { Melee = "Branch", Ranged = "Hand Cannon" },
 		wields = { Melee = { "Heavy", "Super Heavy" }, Ranged = { "Light" } },
 		hp = 160, lightArmor = 3, heavyArmor = 1, mass = 12,
-		voice = BEETLE_VOICE, -- his model and swing are built by tools/build-beetle.py
+		voice = BEETLE_VOICE, -- his model and swing are built by tools/build-kett.py
 		-- Keyframed attack (PoseSwing): seconds into the swing at which it reaches each pose of Poses/Kett.luau. The
 		-- branch is the hitbox, from mid to finish; it holds the end until hold and is back in idle by back.
 		poses = { name = "Kett", windup = 0.22, mid = 0.32, finish = 0.42, hold = 0.55, back = 1.0 },
@@ -152,7 +153,7 @@ Heroes.list = {
 	},
 	-- Rides a war snail (the model's Snail group; BugAnim slithers it and sways the shell, the Ant group rides on top).
 	-- drawn: the weapon he was drawn with, which any other melee one takes the look of (Gear.redraw).
-	-- poses: his hammer swing, right to left in front of him (as Kett's, PoseSwing); slam: the Smash, the same way
+	-- His hammer swings as any Heavy weapon does (Swings.luau). slam: the Smash, keyframed as Kett's swing is (PoseSwing)
 	-- (keys slamwindup, slammid, slamfinish of Poses/AntCaptain.luau). lookAround: standing, he turns his head to
 	-- look over his troops (BugAnim). passives (Abilities): with `regen`, creeps within `radius` regen that many HP a
 	-- second; with `platoons`, summons that stay (Comrades) go up to that many platoons (Config.Platoon.size each)
@@ -162,11 +163,10 @@ Heroes.list = {
 		keywords = { "Insect", "Large", "Armored" },
 		arsenal = { Melee = "Masher", Ranged = "Shotgun" },
 		wields = { Melee = { "Heavy" }, Ranged = { "Light", "Shotgun" } },
-		drawn = { weapon = "Hammer", head = "HammerHead", out = 2.475, scale = 2.2 },
+		drawn = { weapon = "Hammer", head = "HammerHead", out = 3.3, scale = 2.2 },
 		hp = 220, lightArmor = 3, heavyArmor = 1, mass = 10,
 		model = "Ant Captain",
 		voice = ANT_VOICE,
-		poses = { name = "AntCaptain", windup = 0.25, mid = 0.35, finish = 0.47, hold = 0.6, back = 1.0 },
 		slam = { name = "AntCaptain", prefix = "slam", windup = 0.4, mid = 0.52, finish = 0.58, hold = 0.85, back = 1.4 },
 		lookAround = true,
 		passives = {
@@ -226,7 +226,7 @@ Heroes.list = {
 	},
 	-- Lightning: his abilities are electric blue (color), his dashes and strikes forking bolts (bolts, Abilities).
 	{
-		id = "kaido", name = "Kaido", title = "Bee Prince", tier = "free",
+		id = "kaido", name = "Kaido", title = "Bee Prince", tier = "free", legendary = true,
 		keywords = { "Insect", "Large", "Armored", "Bee", "Royalty" },
 		arsenal = { Melee = "Light Fists", Ranged = "Hand Cannon" },
 		wields = { Melee = { "Light" }, Ranged = { "Light" } },
@@ -244,7 +244,7 @@ Heroes.list = {
 		},
 	},
 	{
-		id = "mereum", name = "Mereum", title = "Ant King", tier = "free",
+		id = "mereum", name = "Mereum", title = "Ant King", tier = "free", legendary = true,
 		keywords = { "Insect", "Large", "Heavily Armored", "Ant", "Royalty" },
 		arsenal = { Melee = "Scepter", Ranged = "Hand Cannon" },
 		wields = { Melee = {}, Ranged = { "Pistol" } },
@@ -311,6 +311,46 @@ Heroes.list = {
 		model = "Ant", weapons = { right = "Shotgun" }, color = Color3.fromRGB(120, 120, 130),
 		sway = { twist = 0.024, roll = 0.008 },
 	},
+	-- The rodents, open to everyone: Rafa's sculpts, as their units (Units.luau). Names, numbers and skills are placeholders.
+	-- shortcut: the Axe Rat isn't one yet, his meshes aren't uploaded; add him (Great Axe, Quartered Shield) once tools/axe-rat.py has their IDs.
+	{
+		id = "axemouse", name = "Axe Mouse", title = "Mouse Warrior", tier = "free",
+		keywords = { "Mammal", "Medium", "Armored" },
+		arsenal = { Melee = "Axe", Ranged = "Hand Cannon" },
+		wields = { Melee = { "Heavy" }, Ranged = { "Light" } },
+		hp = 160, lightArmor = 3, heavyArmor = 1, mass = 5,
+		holds = { swing = "haul" }, -- any other melee weapon goes over his shoulder, as his axe does (Gear.equip)
+		shield = "Octagon Shield", -- stays on his left arm whatever he has out
+		model = "Axe Mouse", weapons = { right = "Axe", left = "Octagon Shield" }, color = Color3.fromRGB(200, 160, 70),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
+	{
+		id = "berserker", name = "Rabbit Berserker", title = "Twin Axes", tier = "free",
+		keywords = { "Mammal", "Medium", "Armored" },
+		arsenal = { Melee = "Rabbit Axe", Ranged = "Stubby SMG" },
+		wields = { Melee = { "Medium" }, Ranged = { "Light" } },
+		hp = 135, lightArmor = 2, heavyArmor = 0, mass = 4,
+		model = "Rabbit Berserker", weapons = { right = "Rabbit Axe", left = "Rabbit Left Axe" }, color = Color3.fromRGB(170, 60, 50),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
+	{
+		id = "swordsman", name = "Rabbit Swordsman", title = "Sword and Shield", tier = "free",
+		keywords = { "Mammal", "Medium", "Armored" },
+		arsenal = { Melee = "Rabbit Sword", Ranged = "Hand Cannon" },
+		wields = { Melee = { "Medium" }, Ranged = { "Light" } },
+		hp = 160, lightArmor = 3, heavyArmor = 1, mass = 5,
+		model = "Rabbit Swordsman", weapons = { right = "Rabbit Sword", left = "Rabbit Shield" }, color = Color3.fromRGB(90, 120, 160),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
+	{
+		id = "mauler", name = "Rabbit Mauler", title = "Mace Bearer", tier = "free",
+		keywords = { "Mammal", "Medium", "Armored" },
+		arsenal = { Melee = "Rabbit Mace", Ranged = "Shorty 12g" },
+		wields = { Melee = { "Heavy" }, Ranged = { "Light" } },
+		hp = 190, lightArmor = 3, heavyArmor = 2, mass = 7,
+		model = "Rabbit Mauler", weapons = { right = "Rabbit Mace", left = "Rabbit Grip" }, color = Color3.fromRGB(110, 90, 80),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
 }
 
 -- move (optional): the keyed move (Moves.luau) he makes as he uses it, in place of a swing; for heroes with a keyed walk.
@@ -357,6 +397,10 @@ local ABILITIES = {
 	nim = { kind = "summon", name = "Shake the Fur", cooldown = 25, unit = "Gnat Swarmer", count = 30, life = 30 },
 	silk = { kind = "summon", name = "Pull the Strings", cooldown = 25, unit = "Thrall", count = 20, life = 30 },
 	brask = { kind = "summon", name = "Muster the Troopers", cooldown = 25, unit = "Rat Trooper", count = 15, life = 30 },
+	axemouse = { kind = "charge", name = "Shield Rush", cooldown = 7, distance = 18, damage = 28, ap = 2, heft = 14 },
+	berserker = { kind = "whirl", name = "Twin Axe Whirl", cooldown = 7, radius = 9, damage = 32, ap = 2, heft = 9 },
+	swordsman = { kind = "counter", name = "Riposte", cooldown = 10, window = 3, mul = 1.5 },
+	mauler = { kind = "smash", name = "Mace Quake", cooldown = 12, distance = 40, width = 8, speed = 100, damage = 60, ap = 3, heft = 18 },
 	-- Abilities that take a spot (bomb, wall, hole, and the leap passive) go where the player points, out to `range` (ahead for AI).
 	-- descent: up `height` and slam down, `radius` around, hurting yourself `self`. bomb: lob `shot` (a gun shell, as
 	-- Maus fires). wall: a wall of fire `length` long across your aim for `life` seconds; enemies in it take `damage` a
@@ -478,11 +522,11 @@ local function wield(h, name: string)
 	end
 end
 
--- A copy of a hero with one of Gear.weapons in its right hand in place of what it has out.
+-- A copy of a hero with one of Gear.weapons in its right hand in place of what it has out (and its `shield`, if it has one, on its left arm).
 local function holding(h, name: string)
 	local other = table.clone(h)
 	wield(other, name)
-	other.weapons = { right = name }
+	other.weapons = { right = name, left = h.shield }
 	other.heavyGun, other.poses, other.mace, other.secondary = nil, nil, nil, nil -- (they go with its own weapon)
 	return other
 end
@@ -494,11 +538,11 @@ Heroes.SPEED = { Small = 18, Medium = 16, Large = 14 }
 local function wields(h, name: string): boolean
 	local tag, stats = Gear.tags[name], Gear.stats[name] :: any
 	local may = h.wields and tag and h.wields[tag.category]
-	return may ~= nil and stats ~= nil and (table.find(may, tag.weight) ~= nil or stats.gun ~= nil and table.find(may, stats.gun.kind) ~= nil)
+	return may ~= nil and stats ~= nil and not stats.own and (table.find(may, tag.weight) ~= nil or stats.gun ~= nil and table.find(may, stats.gun.kind) ~= nil)
 end
 
 -- Whether a hero can be given a weapon: its own two, and those its `wields` lets it carry. Never one with no Gear.stats (a
--- unit's only) or one that's part of another hero's body (no Gear.weapons).
+-- unit's only) or one that's part of another hero's body (no Gear.weapons) or made for its hands (Gear.stats' own).
 function Heroes.canWield(h, name: string): boolean
 	local own = Heroes.byId[h.id].arsenal
 	return name == own.Melee or name == own.Ranged or Gear.weapons[name] ~= nil and wields(h, name)
@@ -556,7 +600,6 @@ for _, h in Heroes.list do
 		assert(not ab.burrow or h.army, "a burrowing summon joins a royal army: " .. h.id)
 		assert(not ab.levels or ab ~= h.ability, "slot 1's key can't be held to charge (Hero.client): " .. h.id)
 	end
-	assert(not h.slam or h.poses, "a slam plays through PoseSwing, so the hero needs poses: " .. h.id)
 	assert(h.sway and h.sway.twist and h.sway.roll, "hero needs sway = { twist, roll }: " .. h.id)
 	Keywords.check(h.id, h.keywords)
 	assert(not h.faction or require(script.Parent.Factions).byId[h.faction], "unknown faction on hero " .. h.id)
@@ -654,10 +697,16 @@ function Heroes.loadout(plr: Player): { string }
 	local list = string.split(plr:GetAttribute("HeroLoadout") or first, ",")
 	return if list[1] == first then list else { first } -- Hero was set elsewhere since (a city server, a left faction)
 end
+Heroes.legends = {} -- their names, for whoever needs one
+for _, h in Heroes.list do
+	if h.legendary then
+		table.insert(Heroes.legends, h.name)
+	end
+end
 assert(Heroes.byId[Heroes.default] and Heroes.unlocked(Heroes.byId[Heroes.default]), "default hero must exist and be free")
 
 -- Ranged heroes aim through a reticle this high up the screen (0 top, 1 bottom), not the centre: the camera looks
--- down past the hero while shots go out level. ShiftLock draws it there, Hero.client aims through it.
+-- down past the hero, at the ground close ahead. ShiftLock draws it there, Hero.client aims through it.
 Heroes.GUN_AIM_Y = 0.3
 
 Heroes.drillGunner = table.clone(Heroes.byId.ace)
@@ -811,6 +860,8 @@ function Heroes.buildModel(hero): Model
 			p.Anchored = true -- a borrowed bug model has loose parts (bugs weld them in BugView)
 			if p.Name == "Banner" then
 				p.Color = if banner and own then banner.color else Config.Flags.ally -- heroes fly the player's team flag
+			elseif p.Name == "TeamBand" then
+				p.Color = Config.Flags.ally
 			end
 		end
 	end

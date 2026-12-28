@@ -25,7 +25,7 @@ Warband.missionNames = {
 }
 
 -- unit: its name and stats (Config.Enemies). count: how many creeps it brings.
--- hire, any mix of: at (a WorldMap POI the turtle must be at), mission and times (missions of that kind won in battle),
+-- hire, any mix of: at (a WorldMap Location the turtle must be at), mission and times (missions of that kind won in battle),
 -- faction (a Factions id to be a member of).
 -- shortcut: counts and requirements are first guesses; tune them once people play it.
 Warband.list = {
@@ -136,7 +136,7 @@ function Warband.clean(saved: any)
 	return w
 end
 
--- What it takes to hire a creep: a { text, ok } per requirement. at: the POI you're at; faction: yours.
+-- What it takes to hire a creep: a { text, ok } per requirement. at: the Location you're at; faction: yours.
 function Warband.needs(w, id: string, at: string?, faction: string?): { { text: string, ok: boolean } }
 	local h = Warband.byId[id].hire
 	local out = {}

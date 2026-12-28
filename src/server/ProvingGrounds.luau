@@ -55,8 +55,8 @@ end
 -- One dummy per enemy type, in a row facing the player spawn. Static: they never move or attack.
 local slots = {}
 for i, enemy in Config.Enemies do
-	if enemy.girth then
-		continue -- a War Turtle would cover the arena
+	if enemy.girth or enemy.fungal then
+		continue -- a War Turtle would cover the arena; the fungal dead are other units in rags
 	end
 	local stats = table.clone(enemy)
 	stats.static = true

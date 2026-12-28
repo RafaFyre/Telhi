@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).resolve('luau-web')))
 const read=f=>fs.readFileSync(new URL('../src/'+f+'.luau',import.meta.url),'utf8').replaceAll('\r','')
 const section=(src,a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);if(i<0||j<0)throw Error('Missing '+a);return src.slice(i,j)}
-const shared=['Config','Units','Guns','Gear','Keywords','Traits','Rules','BugNet','Warband','WorldMap','Factions','Sides','Armory','Progression','WeaponUpgrades']
+const shared=['Config','Units','Guns','Gear','Keywords','Traits','Rules','BugNet','Warband','WorldMap','Factions','Sides','AtlasSites','AtlasFronts','OnslaughtAtlas','WorldWar','Armory','Progression','WeaponUpgrades']
 const run=async(name,after)=>{
  const state=await LuauState.createAsync()
  try{
@@ -68,4 +68,54 @@ active={damage=20,ap=1,toughness=.9,guard=.1}
 assert(Armory.hero(plr).toughness==.9,"Unstoppable only while swinging")
 Armory.swinging[plr]=os.clock()+60
 assert(math.abs(Armory.hero(plr).toughness-.81)<1e-9,"Unstoppable")
+`)
+// A blow that strikes many sounds once, as a kill if any died (server/Defense.luau).
+await run('Hitmarker',`
+local queue,sent={},{}
+local task={defer=function(f) table.insert(queue,f) end}
+local Defense,remote={},{FireClient=function(_,p,kind) table.insert(sent,kind) end}
+${section(read('server/Defense'),'local marks = {}','return Defense')}
+local p={Parent=1}
+local function blow(...) for _,b in {...} do Defense.mark(p,{hp=b[1]},b[2]) end for _,f in queue do f() end table.clear(queue) end
+blow({5,3},{0,3},{4,3}) blow({5,3}) blow({5,0}) Defense.mark(nil,{hp=0},3)
+assert(table.concat(sent,",")=="Kill,Hit" and #queue==0,table.concat(sent,","))
+`)
+// Every Location on the world map, as Director.start draws its battle: the four nations with armies field their own, defending and attacking.
+await run('Armies',`
+local V2={}
+Vector2={new=function(x,y) return setmetatable({X=x,Y=y},V2) end}
+V2.__add=function(a,b) return Vector2.new(a.X+b.X,a.Y+b.Y) end
+V2.__sub=function(a,b) return Vector2.new(a.X-b.X,a.Y-b.Y) end
+V2.__mul=function(a,b) return Vector2.new(a.X*b,a.Y*b) end
+V2.__unm=function(a) return a*-1 end
+V2.__index=function(a,k) local m=math.sqrt(a.X^2+a.Y^2) return if k=="Magnitude" then m elseif k=="Unit" then a*(1/m) else nil end
+local Atlas,WorldWar,Sides=require("shared/OnslaughtAtlas"),require("shared/WorldWar"),require("shared/Sides")
+local ARMY={ant={"Black Ant Empire","Ant Warrior"},redant={"Red Ant Empire","Red Ant Warrior"},bee={"Bee Kingdom","Bee Swordsman"},rodent={"Rodent Republic","Axe Mouse"}}
+local idOf={}
+for id,a in ARMY do idOf[a[1]]=id end
+local defended,attacked={},{}
+local function own(side,region)
+ local id=idOf[region]
+ if not id then return end
+ assert(side.id==id,region.." fields "..side.name)
+ assert(side.line[1] and side.general and side.engineer and side.hero)
+ local has=false
+ for _,u in side.line do has=has or u.name==ARMY[id][2] end
+ assert(has,region.." without its line infantry")
+ return id
+end
+for turn=0,40 do
+ local t=1.8e9+turn*700
+ for _,city in Atlas.list do
+  if city.ruin then continue end
+  local from=WorldWar.attacker(city,t)
+  for _,r in {0,.3,.6,.999} do
+   Sides.draw(city,from,r,r)
+   local d,a=own(Sides.ours,city.region),own(Sides.theirs,from.region)
+   if d then defended[d]=true end
+   if a then attacked[a]=true end
+  end
+ end
+end
+for id in ARMY do assert(defended[id] and attacked[id],id.." both defends and attacks") end
 `)

@@ -27,6 +27,10 @@ In the game since 2026-12-26: `wields` and `arsenal` in `src/shared/Heroes.luau`
 | Kleet | RumbleBee | Heavy, Super Heavy | Fists | Light | **Shorty 12g** | Brawler, always close |
 | Kaido | Bee Prince | Light | **Light Fists** | Light | **Hand Cannon** | You: he's a light weapons user |
 | Mereum | Ant King | none | Scepter | Pistol | **Hand Cannon** | The Scepter is his whole swing |
+| Axe Mouse | Mouse Warrior | Heavy | Axe | Light | Hand Cannon | You: he's a heavy weapons user. All of them ride over his shoulder, and an octagon shield like the Captain's stays on his left arm |
+| Rabbit Berserker | Twin Axes | Medium | Rabbit Axe | Light | Stubby SMG | An axe in each hand; added 2026-12-27, my guess |
+| Rabbit Swordsman | Sword and Shield | Medium | Rabbit Sword | Light | Hand Cannon | His own sword and shield; added 2026-12-27, my guess |
+| Rabbit Mauler | Mace Bearer | Heavy | Rabbit Mace | Light | Shorty 12g | Big and slow; added 2026-12-27, my guess |
 
 ## Shooters (gun out first)
 
@@ -67,13 +71,26 @@ Damage a second while firing, before armor and without reloads. A shotgun's numb
 - **Kaido:** has Light Fists of his own (same numbers as Fists: 24 damage), so he gets Light upgrades.
 - **Sara:** one weapon in hand, switched with Q. Weapon Swap became Overpower: one blow or shot at 3 times the damage and 2 more AP, every 8 seconds. A blow also reaches 30% farther and knocks back twice as hard; a shot spends no round.
 
-## Melee choices are thin until the meshes are uploaded
+## Melee choices
 
-Only the Sword (Medium), Hammer and Masher (both Heavy) can be handed to a hero today, so most heroes would have one melee choice. These are modelled and approved, and join the lists by class once their meshes are uploaded and you set their stats. The classes are my earlier suggestions:
+The 13 below joined on 2026-12-27. They and the Masher use the approved models' meshes since the same day (`tools/build-weapons.py`). Their numbers are the ones I suggested on 2026-12-26. Every hero who may carry the class can equip them.
 
-- **Light:** Fork, Knife, Razor Dagger
-- **Medium:** Claw Hammer, Straight Hammer, Razor, Razor Sword
-- **Heavy:** Kanabo, Sledge Hammer, Storm Axe
-- **Super Heavy:** Great Kanabo, Jishin Kanabo, Super Masher
+| Weapon | Class | Damage | AP | Knockback | Swing |
+|---|---|---|---|---|---|
+| Fork | Light | 18 | 5 | 2 | thrust |
+| Knife | Light | 24 | 3 | 2 | slash |
+| Razor Dagger | Light | 20 | 5 | 2 | thrust |
+| Miter | Medium | 22 | 3 | 5 | slash |
+| Straight Hammer | Medium | 22 | 4 | 5 | slash |
+| Razor | Medium | 30 | 2 | 4 | slash |
+| Razor Sword | Medium | 26 | 6 | 5 | slash |
+| Kanabo | Heavy | 26 | 2 | 8 | heavy swing |
+| Sledge Hammer | Heavy | 28 | 2 | 11 | heavy swing |
+| Storm Axe | Heavy | 30 | 4 | 9 | heavy swing |
+| Great Kanabo | Super Heavy | 30 | 3 | 12 | heavy swing |
+| Jishin Kanabo | Super Heavy | 32 | 3 | 14 | heavy swing |
+| Super Masher | Super Heavy | 34 | 3 | 13 | heavy swing |
 
-Better defaults to move to then: Knife for Kaido, Silk and Nim; Razor Dagger for Clovis; Straight Hammer for Brask.
+Before them there were the Sword (Medium), Hammer and Masher (both Heavy).
+
+Better defaults to move to, not done: Knife for Kaido, Silk and Nim; Razor Dagger for Clovis; Straight Hammer for Brask.

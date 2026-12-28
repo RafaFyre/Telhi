@@ -45,7 +45,7 @@ function Turtles.reassign(plr, destination)
 end
 
 -- The z of the map's edge on one side: 1 the defenders', -1 the attackers'.
-local function edge(side: number): number
+function Turtles.edge(side: number): number
 	local map = workspace:FindFirstChild("Map") :: Model
 	local ground = map:FindFirstChild("Ground") :: BasePart?
 	local cf, size
@@ -59,14 +59,14 @@ end
 
 -- Where a turtle stops: in line with the stash, T.inset inside the defenders' edge.
 function Turtles.stop(): Vector3
-	return Vector3.new(Bugs.stash.pos.X, 0, edge(1) - T.inset)
+	return Vector3.new(Bugs.stash.pos.X, 0, Turtles.edge(1) - T.inset)
 end
 
 -- Stands a dragon turtle (a name in TurtleModel.dragons) just off the attackers' edge, `x` studs along it from the stash,
 -- its ramps ending on the map. Returns it ({ at, ramps, s, next }, for pour), where its troops gather, and its model, to parent.
 function Turtles.stand(name: string, x: number): (any, Vector3, Model)
 	local d, R = TurtleModel.dragons[name], TurtleModel.RAMP
-	local foot = Vector3.new(Bugs.stash.pos.X + x, 0, edge(-1) + Config.War.inset)
+	local foot = Vector3.new(Bugs.stash.pos.X + x, 0, Turtles.edge(-1) + Config.War.inset)
 	local at = foot - Vector3.new(0, 0, (R.z + R.reach) * d.scale)
 	local model = TurtleModel.dragon(name)
 	model:TranslateBy(at) -- it's made side on already, its ramps toward +z

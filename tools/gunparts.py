@@ -14,6 +14,8 @@ COLORS = {
 	"sand": (0.33, 0.23, 0.11), "wood": (0.24, 0.095, 0.03), "slate": (0.10, 0.15, 0.20), "tape": (0.42, 0.40, 0.34), "rust": (0.27, 0.10, 0.045),
 }
 gun = None
+DETAIL = 1000  # the most triangles a weapon may have (build-guns.py): at 500 and 250 edges stay sharp and round things have fewer sides
+BEVELLED = False  # at 500, this one has room for its plates' bevels
 cuts = ()
 
 
@@ -26,7 +28,7 @@ def finish(ob, color, bevel):
 	ob.data.materials.append(bpy.data.materials[color])
 	ob.name = f"{gun.name} {color}"
 	ob.parent = gun
-	if bevel:
+	if bevel and (DETAIL == 1000 or BEVELLED and not ob.data.name.startswith("Cone")):
 		m = ob.modifiers.new("Bevel", "BEVEL")
 		m.width, m.segments, m.limit_method, m.angle_limit = bevel * 1.5, 1, "ANGLE", math.radians(35)
 	return ob
@@ -56,6 +58,9 @@ def box(x0, x1, z0, z1, wide, color, bevel=0.25, y=0.0):
 
 
 def rod(a, b, r, color, sides=20, bevel=0.2, tip=None):  # tip: how thick its far end is, if not the same
+	if DETAIL < 1000:
+		big = max(r, tip or 0) >= 5
+		sides = min(sides, (8 if big else 6) if DETAIL == 500 else 6 if big else 5)
 	a, b = (Vector((at(p[0]), p[1] * WIDE, p[2])) for p in (a, b))
 	bpy.ops.mesh.primitive_cone_add(vertices=sides, radius1=r, radius2=r if tip is None else tip, depth=(b - a).length, location=(a + b) / 2)
 	ob = bpy.context.object

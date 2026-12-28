@@ -1,0 +1,1 @@
+["Ant Captain"] = { size = 13.86, lift = 1.71 },

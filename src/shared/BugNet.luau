@@ -24,7 +24,7 @@ local BugNet = {}
 BugNet.LIVE, BugNet.BLOCK, BugNet.SHORT, BugNet.VOLLEY, BugNet.REGIMENT, BugNet.ONTO = 14, 16, 10, 6, 18, 4
 
 -- Bug kinds by index, the same list on server and client.
-BugNet.kinds = { Config.General, Config.Generals.ant, Config.Generals.bee, table.unpack(Config.Enemies) }
+BugNet.kinds = { Config.General, Config.Generals.ant, Config.Generals.bee, Config.Generals.rodent, Config.Generals.redant, table.unpack(Config.Enemies) }
 BugNet.kindOf = {} :: { [string]: number }
 BugNet.bears = {} :: { [number]: boolean } -- kinds that carry their team's flag (a general's is his own)
 for i, s in BugNet.kinds do

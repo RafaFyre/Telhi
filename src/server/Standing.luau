@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 
 local Factions = require(ReplicatedStorage.Shared.Factions)
-local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
+local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Warband = require(ReplicatedStorage.Shared.Warband)
 local Progress = require(script.Parent.Progress)
@@ -111,11 +111,11 @@ local function clean(saved): any
 	return slot
 end
 
--- Yields. Call before anything checks Heroes.unlocked for this player (Session does, before Cities.arrive).
-function Standing.load(plr: Player)
+-- Yields. False if the save couldn't be read. Call before anything checks Heroes.unlocked for this player (Session does, before Cities.arrive).
+function Standing.load(plr: Player): boolean
 	local saved, ok = nil, true
 	if store then
-		ok, saved = pcall(store.GetAsync, store, require(script.Parent.SaveKey)("f_", plr.UserId))
+		ok, saved = require(script.Parent.LoadSave)(store, "f_", plr.UserId)
 		if not ok then
 			warn("Telhi: couldn't load " .. plr.Name .. "'s factions: " .. tostring(saved))
 		end
@@ -131,6 +131,7 @@ function Standing.load(plr: Player)
 		profiles[plr] = p
 		sync(plr)
 	end
+	return ok
 end
 
 -- The save slot plr is playing, nil until it's loaded. After changing it, commit.
@@ -184,22 +185,22 @@ function Standing.mission(kind: string)
 	end
 end
 
--- All factions may fight at every POI.
-function Standing.canEnter(plr: Player, poi): boolean
-	return true
+-- All factions may fight at every Location but the Ruin's, cut off past the mountains.
+function Standing.canEnter(_plr: Player, location): boolean
+	return not location.ruin
 end
 
--- A battle won on this server: it counts as battle experience (Progress), and everyone fighting it aids the faction whose home this city is, if any.
+-- A battle won on this server: it counts as battle experience (Progress), and everyone fighting it aids the faction whose land this city is on, if any.
 function Standing.win()
 	Progress.win()
-	local poi = WorldMap.byId[ReplicatedStorage:GetAttribute("CityId") or ""]
-	if not poi or not poi.faction then
+	local location = WorldMap.byId[ReplicatedStorage:GetAttribute("CityId") or ""]
+	if not location or not location.faction then
 		return
 	end
 	for _, plr in Players:GetPlayers() do
 		local slot = current(plr)
 		if slot and plr:GetAttribute("Mode") then
-			Factions.aid(slot, poi.faction, Factions.AID)
+			Factions.aid(slot, location.faction, Factions.AID)
 			sync(plr)
 			task.spawn(save, plr)
 		end

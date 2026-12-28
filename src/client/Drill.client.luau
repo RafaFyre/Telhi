@@ -205,7 +205,7 @@ local function run()
 			waitFor(.1)
 		end
 		drill("And when you're out of options, remember to retreat!")
-		guide("Sometimes the best thing you can do is run away. Hold Shift while pressing WASD to sprint.")
+		guide("Sometimes the best thing you can do is run away. Double-tap W, or tap Ctrl while moving, to sprint.")
 		distance=0
 		while phase()=="sprint" do
 			waitFor(.1)
@@ -221,7 +221,7 @@ local function run()
 			else guide("Shoot your target, then sprint to pick it up.    •    "..(if ammo==0 then 12 else ammo).." / 12   |   Hits: "..hits) end
 			waitFor(.1)
 		end
-		guide("Hold Shift and move to sprint to your target. Press E to pick it up.")
+		guide("Double-tap W, or tap Ctrl while moving, to sprint to your target. Press E to pick it up.")
 		local ran=false
 		while not ran do
 			waitFor(.05)
@@ -247,8 +247,7 @@ local function run()
 			local b=Ui.plate(cards,U(.186,.92),U(.012+.198*(i-1),.04),true,.3)
 			local photo=panel(b,.03,.02,.94,.46)
 			photo.BackgroundColor3=h.color
-			local model=Heroes.buildModel(h)
-			Ui.viewport(photo,model,HeroSelect.faceCamera(model))
+			HeroSelect.headshot(photo,Heroes.buildModel(h))
 			text(b,string.upper(h.name),.03,.51,.94,.09,Ui.YELLOW)
 			text(b,h.title,.03,.62,.94,.064)
 			text(b,string.format("%d HP   /   %s",h.hp,string.upper(h.weapon)),.03,.73,.94,.055,Ui.YELLOW)

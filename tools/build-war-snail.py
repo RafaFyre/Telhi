@@ -11,8 +11,8 @@ from mathutils import Matrix, Vector as V
 import bugparts, beeparts
 from obj_names import named
 
-COLORS = ""  # BB_warsnail_Colors.png's image ID
-MESH_IDS = {"Body": "", "Head": "rbxassetid://85519226612157", "Foot": "", "Tail": "rbxassetid://101664209581224", "Eye": "", "Pupil": "", "Strap": "rbxassetid://125473922423243", "Saddle": "rbxassetid://77434325221299", "Pole": "", "Banner": "rbxassetid://76154669607690"}
+COLORS = "rbxassetid://118876094185872"  # BB_warsnail_Colors.png's image ID
+MESH_IDS = {"Body": "rbxassetid://84868580979306", "Head": "rbxassetid://85519226612157", "Foot": "rbxassetid://124623610037849", "Tail": "rbxassetid://101664209581224", "Eye": "rbxassetid://137923852278084", "Pupil": "rbxassetid://91119834880870", "Strap": "rbxassetid://125473922423243", "Saddle": "rbxassetid://77434325221299", "Pole": "rbxassetid://103836219841827", "Banner": "rbxassetid://76154669607690"}
 EYELID = "rbxassetid://84660014598646"  # the bees', uploaded long ago (build-bee.py)
 OUT = os.path.join(bugparts.MODELS, "war-snail")
 UPLOAD = os.path.join(bugparts.MODELS, "big-bugs-upload", "war-snail")

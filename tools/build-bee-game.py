@@ -1,13 +1,14 @@
 # The bees' game models: runs build-bee.py as it stands and writes src/shared/Models/Bugs/Bee.rbxmx, and Bee Banner Bearer.rbxmx: the
 # same bee, its left hands on the pole of the ants' big war flag (from Ant Banner Bearer.rbxmx) with a gold bee on it.
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python-exit-code 1 -P tools/build-bee-game.py
+# In the game their arms are the Beetle's and the Major's, in one piece: run node tools/finish-bugs.mjs after this script
 # shortcut: until build-bee.py's MESH_IDS are filled, its body and wings are plain eggs with two brown stripes, its veins left out;
 # upload the six meshes, fill them in and run this again for the real shape.
 import math, os, re, runpy, sys
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import bugparts
+import bugparts, matte
 from mathutils import Matrix, Vector as V
 
 BUGS = os.path.join(os.path.dirname(HERE), "src", "shared", "Models", "Bugs")
@@ -66,7 +67,7 @@ def flat(name, kind, cf, size, color):  # a plain Roblox part, as build-ant.py w
 	frame = "".join(f"<{t}>{v:.6f}</{t}>" for t, v in zip("XYZ", at)) + "".join(f"<R{i}{j}>{R[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
 	return (f'<Item class="Part"><Properties><string name="Name">{name}</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool>'
 		f'<bool name="CanTouch">false</bool><bool name="CastShadow">false</bool><CoordinateFrame name="CFrame">{frame}</CoordinateFrame>'
-		f'<Color3uint8 name="Color3uint8">{0xFF000000 | color[0] << 16 | color[1] << 8 | color[2]}</Color3uint8><token name="Material">272</token>'
+		f'<Color3uint8 name="Color3uint8">{0xFF000000 | color[0] << 16 | color[1] << 8 | color[2]}</Color3uint8><token name="Material">{matte.of(name, color)}</token>'
 		'<token name="TopSurface">0</token><token name="BottomSurface">0</token><token name="shape">1</token>'
 		f'<Vector3 name="size">{"".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", size))}</Vector3></Properties>'
 		+ ('' if kind else '<Item class="SpecialMesh"><Properties><string name="Name">Mesh</string><token name="MeshType">3</token></Properties></Item>') + "</Item>\n")

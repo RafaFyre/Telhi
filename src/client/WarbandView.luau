@@ -14,7 +14,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 local Warband = require(ReplicatedStorage.Shared.Warband)
-local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
+local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local ArmoryUi = require(script.Parent.ArmoryUi)
 local Ui = require(script.Parent.Ui)
 

@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Follow = require(script.Parent.Follow)
 local Session = require(script.Parent.Session) -- first, so CharacterAutoLoads is off before anyone joins
 local General = require(script.Parent.General)
 local Wing = require(script.Parent.Wing)
@@ -35,6 +36,8 @@ local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 Rules.selfTest()
 CampaignRules.selfTest()
+require(ReplicatedStorage.Shared.Incursion).selfTest()
+require(ReplicatedStorage.Shared.WorldWar).selfTest()
 local TurtleRun = require(ReplicatedStorage.Shared.TurtleRun)
 TurtleRun.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
@@ -72,7 +75,7 @@ local Defense=require(script.Parent.Defense)
 
 -- Splash (Kleet's Brawler, the Wide Swing upgrade): every enemy struck (enemy -> where it stood) also hits those near it.
 -- Returns how many more.
-local function spill(hero, struck: { [any]: Vector3 }): number
+local function spill(hero, struck: { [any]: Vector3 }, plr: Player?): number
 	local splash = hero.splash or 0
 	for _, p in hero.passives or {} do
 		splash += p.splash or 0
@@ -87,7 +90,7 @@ local function spill(hero, struck: { [any]: Vector3 }): number
 			for _, at in struck do
 				if (p - at).Magnitude <= splash then
 					hits += 1
-					Bugs.hit(b, hero.damage, hero.ap, at, hero.heft)
+					Defense.mark(plr, b, Bugs.hit(b, hero.damage, hero.ap, at, hero.heft))
 					break
 				end
 			end
@@ -150,7 +153,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 					end
 				end
 				if k == SAMPLES - 1 then
-					hits += spill(hero, struck) -- once the swing is through
+					hits += spill(hero, struck, plr) -- once the swing is through
 				end
 				Abilities.landed(owner, root, hits)
 			end)
@@ -194,7 +197,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			end
 		end
 	end
-	hits += spill(hero, struck)
+	hits += spill(hero, struck, plr)
 	Abilities.landed(owner, root, hits)
 end
 
@@ -232,12 +235,20 @@ local function inReach(plr: Player, pos: Vector3): boolean
 end
 
 -- Creep orders: "rally" sends your creeps to a spot to hold it, "follow" brings them back to you, and "flag"
--- (Strategic View's R) plants the rally flag that new platoons head to, leaving the creeps already out where they are.
--- A rally point shows as a flag, like the Ant Captain's.
+-- (Strategic View's G) plants the rally flag that new platoons head to, leaving the creeps already out where they are.
+-- A rally point shows as a flag, the banner bearers'.
+-- "formation" (Strategic View's plate) sets how they follow you: pos is your place in them (Follow.places), files how many
+-- stand across (0: as many as suits their number).
 local rallyOf: { [Player]: Vector3? } = {}
 local flagOf: { [Player]: Model } = {}
-order.OnServerEvent:Connect(function(plr, kind, pos)
-	if kind == "follow" then
+order.OnServerEvent:Connect(function(plr, kind, pos, files)
+	if kind == "formation" then
+		if typeof(pos) == "string" and Follow.places[pos] and typeof(files) == "number" and files >= 0 and files <= 100 then -- (NaN fails too)
+			plr:SetAttribute("FollowPlace", pos)
+			plr:SetAttribute("FollowFiles", math.floor(files))
+		end
+		return
+	elseif kind == "follow" then
 		rallyOf[plr] = nil
 	elseif (kind == "rally" or kind == "flag") and typeof(pos) == "Vector3" then
 		local root = rootAndHum(plr)
@@ -806,14 +817,15 @@ task.spawn(function()
 	if kind ~= "campaign" then
 		if kind=="lobby" then
 			local function refresh()
-				local playing=false
+				local playing,incursion=false,false
 				for _,p in Players:GetPlayers() do
 					local mode=p:GetAttribute("Mode") or p:GetAttribute("PendingMode")
 					if mode=="Campaign" then return end -- managed by Campaign
-					if mode=="QuickMatch" or mode=="Onslaught" then playing=true end
+					if mode=="QuickMatch" or mode=="Onslaught" or mode=="Incursion" then playing=true end
+					if mode=="Incursion" then incursion=true end -- (only Studio's lobby hosts one: Session.luau)
 				end
 				if playing and not Director.running() then
-					Director.start({})
+					Director.start(if incursion then {battleType="Incursion"} else {})
 				elseif not playing and Director.running() then
 					Director.stop()
 					Turtles.cancel()
@@ -830,7 +842,7 @@ task.spawn(function()
 			Players.PlayerRemoving:Connect(function() task.defer(refresh) end)
 			for _,p in Players:GetPlayers() do watch(p) end
 		else
-			Director.start({})
+			Director.start(if kind=="incursion" then {battleType="Incursion"} else {})
 		end
 		Armory.run(Director.wave, Director.running)
 		AiHeroes.run(function(...)

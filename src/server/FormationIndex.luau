@@ -84,11 +84,17 @@ function Index.new(blocks)
 			stamps[k.region] = epoch
 		end
 	end
+	-- All ranks in one region share a geometry stamp. A movement, transfer
+	-- or removal updates epoch, including changes between scheduler slices.
+	local windows, seen = {}, {}
 	function index.window(region)
+		if seen[region]==epoch then return windows[region] end
 		local lo, hi = region-100003, region+100003
-		return math.max(stamps[lo-1] or 0, stamps[lo] or 0, stamps[lo+1] or 0,
+		local stamp = math.max(stamps[lo-1] or 0, stamps[lo] or 0, stamps[lo+1] or 0,
 			stamps[region-1] or 0, stamps[region] or 0, stamps[region+1] or 0,
 			stamps[hi-1] or 0, stamps[hi] or 0, stamps[hi+1] or 0)
+		seen[region], windows[region] = epoch, stamp
+		return stamp
 	end
 
 	-- Distant straight marches sleep until their existing phase deadline.

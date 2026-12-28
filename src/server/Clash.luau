@@ -143,10 +143,7 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 		k.heroD,k.nearHero,k.marching,k.fighting = math.huge,1,false,false
 		Traits.mark(k,stats.traits.line)
 		local carries = interval > 0 and (i-1) % interval == interval // 2
-		for j = 1,size do
-			local unit = if carries and j == F.files // 2 then banner else stats
-			Bugs.spawnNumber(faction,unit,k)
-		end
+		Bugs.muster(k,stats,if carries then banner else nil,size)
 		if i > active then
 			k.reserve = true
 			entry.reserve[per-i+1] = k

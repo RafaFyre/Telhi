@@ -407,6 +407,10 @@ for name, (_, own) in stages.items():
 
 
 # --- the .rbxmx
+# Roblox materials: Wood, Fabric, Ground, Neon; the rest is Concrete. SmoothPlastic and Metal shine, CorrodedMetal is too rusty
+MATTE = {WOOD: 512, PLANK: 512, SACK: 1312, ROPE: 1312, ALLY: 1312, EARTH: 1360, LIGHT: 288}
+
+
 def xml(it, solid=False):  # solid: only the finished one is; engineers walk about in the others
 	if "kids" in it:
 		return f'<Item class="Model"><Properties><string name="Name">{it["name"]}</string></Properties>' + "".join(xml(k, solid) for k in it["kids"]) + "</Item>\n"
@@ -418,7 +422,7 @@ def xml(it, solid=False):  # solid: only the finished one is; engineers walk abo
 	glow = '<Item class="SpotLight"><Properties><string name="Name">Beam</string><token name="Face">0</token><float name="Angle">32</float><float name="Range">50</float><float name="Brightness">6</float></Properties></Item>' if it is lens else ""
 	return (f'<Item class="{"WedgePart" if wedge else "Part"}"><Properties><string name="Name">{it["name"]}</string><bool name="Anchored">true</bool>'
 		f'<bool name="CanCollide">{solid}</bool><bool name="CanQuery">{solid}</bool><bool name="CanTouch">false</bool><bool name="CastShadow">{str(it["solid"]).lower()}</bool><CoordinateFrame name="CFrame">{frame}</CoordinateFrame>'
-		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{288 if c == LIGHT else 272}</token>'
+		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{MATTE.get(c, 816)}</token>'
 		f'<token name="TopSurface">0</token><token name="BottomSurface">0</token>{shape}<Vector3 name="size">{size}</Vector3></Properties>{glow}</Item>\n')
 
 

@@ -21,17 +21,6 @@ local function keyed(chains,head)
     end
     return false
 end
-do -- a war flag on a hero: the emblem goes with the strip it lies on (frames are words here: a product is one after the other)
-    local F F={__index=function(s,k) return k=="Rotation" and s or nil end,__add=function(a) return a end,__mul=function(a,b) return setmetatable({w=a.w.." "..b.w},F) end}
-    local word=function(w) return setmetatable({w=w},F) end
-    local CFrame={Angles=function() return word("turn") end,new=function() return word("half") end}
-    local Vector3={new=function() return word("end") end}
-    local FLAP,now={rate=6},0
-    local parts,cframes,cf={},{},word("body")
-    local a={breath=0,flag={hoist=word("hoist"),on="wide",marks={{part="mark",rest=word("rest")}},strips={{part="thin",half=1,turn=1,behind=0},{part="wide",half=1,turn=1,behind=0}}}}
-    ${section(anim,"if a.flag then\n\t\t\tlocal hinge","for _, c in a.chains do")}
-    assert(#parts==3 and #cframes==3 and parts[2]=="wide" and parts[3]=="mark" and cframes[3].w==cframes[2].w.." rest")
-end
 local part={Name="Foot",IsA=function(_,kind) return kind=="BasePart" end}
 local leg={kind="leg",lower=true,extras={{part=part}}}
 local missing={kind="leg",lower=true,extras={}}

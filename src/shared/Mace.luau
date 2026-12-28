@@ -58,7 +58,8 @@ function Mace.sweep(count: number): (typeof(Mace.forehand), number)
 	return Mace.backhand, -1
 end
 
-export type Pose = { yaw: number, lean: number, hand: Vector3, dir: Vector3, slide: number }
+-- step: how far his front thigh goes forward in a lunge (radians; + the left one). pole: where the elbow pointed, once posed (BugAnim).
+export type Pose = { yaw: number, lean: number, hand: Vector3, dir: Vector3, slide: number, step: number, pole: Vector3? }
 
 local function toward(yaw: number, rise: number): Vector3 -- + yaw is his left; he faces -Z
 	return Vector3.new(-math.sin(yaw) * math.cos(rise), math.sin(rise), -math.cos(yaw) * math.cos(rise))
@@ -73,6 +74,7 @@ function Mace.at(move: typeof(Mace.forehand), t: number): Pose
 	return {
 		yaw = k(2), lean = k(3), hand = toward(k(4), k(5)) * math.deg(k(6)),
 		dir = toward(k(7), k(8)), slide = math.max(0, math.deg(k(9))),
+		step = if move.rows[1][10] then k(10) else 0, -- (only Swings.luau's moves lunge)
 	}
 end
 
@@ -81,6 +83,7 @@ function Mace.mix(a: Pose, b: Pose, k: number): Pose
 	return {
 		yaw = a.yaw + (b.yaw - a.yaw) * k, lean = a.lean + (b.lean - a.lean) * k, hand = a.hand:Lerp(b.hand, k),
 		dir = if dir.Magnitude > 0.05 then dir.Unit else b.dir, slide = a.slide + (b.slide - a.slide) * k,
+		step = a.step + (b.step - a.step) * k,
 	}
 end
 
@@ -95,6 +98,13 @@ function Mace.elbow(hand: Vector3, l1: number, l2: number, pole: Vector3): (Vect
 	return u * along + side * math.sqrt(math.max(0, l1 * l1 - along * along)), u * d
 end
 
+-- A lunge with the front thigh `a` forward over an upright shin (thigh `l1`, shin `l2`): how far the straight back leg goes
+-- behind for both feet to stay on the ground, and how far the hips drop.
+function Mace.lunge(a: number, l1: number, l2: number): (number, number)
+	local drop = l1 * (1 - math.cos(a))
+	return math.acos(1 - drop / (l1 + l2)), drop
+end
+
 do -- self-check: the sweeps pass dead ahead at HIT, low, going opposite ways; the elbow keeps the arm's lengths
 	for count = 1, 2 do
 		local move, side = Mace.sweep(count)
@@ -104,6 +114,8 @@ do -- self-check: the sweeps pass dead ahead at HIT, low, going opposite ways; t
 	end
 	local e, h = Mace.elbow(Vector3.new(1, -2, -3), 2.5, 2.3, Vector3.new(1, -1, 1))
 	assert(math.abs(e.Magnitude - 2.5) < 1e-3 and math.abs((h - e).Magnitude - 2.3) < 1e-3, "Mace.elbow")
+	local back, drop = Mace.lunge(0.6, 1, 1.2)
+	assert(math.abs(2.2 * math.cos(back) - (2.2 - drop)) < 1e-9 and math.abs(math.cos(0.6) + 1.2 - (2.2 - drop)) < 1e-9, "both feet of a lunge are on the ground")
 end
 
 return Mace

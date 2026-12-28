@@ -209,15 +209,21 @@ function bugs.posOf(b) return b.pos end
 function bugs.newBlock(f,p,fx,fz) local k={faction=f,cx=p.X,cz=p.Z,speed=12,members={}};table.insert(bugs.blocks,k);return k end
 do
  local Bugs,F=bugs,cfg.Field
- local function newBug(f,s) return {stats=s,hp=1,faction=f,live=false} end
+ local BugNet,Climb={bears={[2]=true}},{climbs=function()return false end}
+ local function newBug(f,s) return {stats=s,hp=1,faction=f,live=false,kind=if s==banner then 2 else 1} end
+ melee.speed,ranged.speed,banner.speed,banner.traits=10,11,9,{}
  melee.hp,ranged.hp,banner.hp=1,1,1
  __SPAWN__
- local spawnNumber=Bugs.spawnNumber
- function Bugs.spawnNumber(f,s,k)
-  local m=spawnNumber(f,s,k)
-  assert(m.army==k.army and m.block==k and m.rank==#k.members and m.muster)
-  spawned+=1
-  return m
+ local muster=Bugs.muster
+ function Bugs.muster(k,s,flag,n)
+  muster(k,s,flag,n)
+  assert(#k.members==n and k.uniform==(not flag) and not k.dirty)
+  assert(k.speed==math.min(s.speed,if flag then flag.speed else s.speed)*.9)
+  for i,m in k.members do
+   assert(m.army==k.army and m.block==k and m.rank==i and m.muster)
+   assert(m.stats==(if flag and i==F.files//2 then flag else s))
+   spawned+=1
+  end
  end
 end
 local field={PITCH=51,armies={}}

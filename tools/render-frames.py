@@ -7,7 +7,7 @@
 # A bug with a walk of its own (a Walk value in its model) is posed by tools/walkrig.py instead, meshes and all. Its walk
 # frames are its run, as units move at 11 studs a second or more (a flyer's are one wingbeat, and its attack's are in the air too), and its card's size and lift are printed, for CARDS in BugView.luau.
 # A flag made of strips (the Ant Banner Bearer's) is shot apart from its bearer, so that it can flap at its own pace: <team>_<view>_flag_<n>.png,
-# and CARDS gets where it goes on him. A model with no Banner looks the same on both teams, so it gets the ally set only.
+# and CARDS gets where it goes on him. A model with no Banner nor TeamBand looks the same on both teams, so it gets the ally set only.
 # shortcut: for the other bugs, blocks, cylinders and sphere SpecialMeshes only; MeshScale and mesh files are ignored, like render-bug.js.
 import math, os, sys
 import xml.etree.ElementTree as ET
@@ -29,6 +29,7 @@ VIEWS = {"front": 0, "left": math.pi / 2, "back": math.pi, "right": -math.pi / 2
 FLAG_TURN = math.radians(-45)
 FLAGS = {"ally": (40, 90, 220), "enemy": (190, 30, 30)}  # keep in step with Config.Flags
 FLYERS = {"Bee", "Bee Banner Bearer", "Bumblebee"}  # every unit of these models has the Flyer keyword (Units.luau)
+RED = {(24, 22, 26): (230, 88, 26), (46, 43, 50): (170, 58, 18)}  # Units.RED: "Red <model>" is that model in these
 RANGED = {"Rifle Flea", "Flea Gunner"}  # ranged = true in Config.Enemies
 # BugAnim at full walk: legs swing sin(step + phase) * 0.6; four frames = a quarter cycle apart.
 WALK = [i * math.pi / 2 for i in range(4)]
@@ -145,7 +146,7 @@ def build(parts, team):
 		else:
 			bpy.ops.mesh.primitive_cube_add(size=1)
 		obj = bpy.context.active_object
-		col = FLAGS[team] if p["name"] == "Banner" else p["color"]
+		col = FLAGS[team] if p["name"] in ("Banner", "TeamBand") else p["color"]
 		obj.color = (*[srgb(c) for c in col], 1)  # (see-through wings too: Workbench would darken them)
 		if p["kind"] != "block":
 			obj.data.shade_smooth()
@@ -276,7 +277,8 @@ def unbuild(parts):
 
 def render(name):
 	scene, cam = setup_scene()
-	path = os.path.join(BUGS, name + ".rbxmx")
+	red = name.startswith("Red ")
+	path = os.path.join(BUGS, name.removeprefix("Red ") + ".rbxmx")
 	with open(path, encoding="utf8") as f:
 		keyed = walkrig.Rig(path) if '<string name="Name">Walk</string>' in f.read() else None
 	if keyed:
@@ -284,9 +286,11 @@ def render(name):
 	else:
 		parts = load(name)
 		shots = frames(name, parts, rig(parts))
+	for p in parts if red else []:
+		p["color"] = RED.get(p["color"], p["color"])
 	cloth = [p for p in parts if p["name"] == "Banner" or "strip" in p] if keyed and keyed.strips else []
 	parts = [p for p in parts if not any(p is c for c in cloth)]
-	teams = [t for t in FLAGS if t == "ally" or any(p["name"] == "Banner" for p in parts)]
+	teams = [t for t in FLAGS if t == "ally" or any(p["name"] in ("Banner", "TeamBand") for p in parts)]
 	folder = os.path.join(OUT, name.replace(" ", "_"))
 	os.makedirs(folder, exist_ok=True)
 	for f in os.listdir(folder):  # drop frames from older runs (other names or views)
@@ -316,7 +320,7 @@ def render(name):
 				scene.render.filepath = os.path.join(folder, f"{team}_{view}_{anim}_{i}.png")
 				bpy.ops.render.render(write_still=True)
 		unbuild(parts)
-	if cloth:
+	if cloth and not red:  # (they fly the black ones' cloth)
 		render_flag(scene, cam, keyed, cloth, middles, folder, name in FLYERS)
 	print("rendered", name, sum(f.endswith(".png") for f in os.listdir(folder)), "frames ->", folder)
 

@@ -18,9 +18,9 @@ local HttpService={JSONEncode=function(_,t) json=copy(t) return "json"..math.ran
 local Color3={fromRGB=function() return {} end}
 local game={GetService=function() return HttpService end}
 local typeof=type
-local script={Parent={Gear="Gear",WeaponUpgrades="WeaponUpgrades",SaveKey="key",Remote="remote"}}
+local script={Parent={Gear="Gear",WeaponUpgrades="WeaponUpgrades",SaveKey="key",LoadSave="load",Remote="remote"}}
 local cmd
-local mods={key=function(a,b) return a..b end,remote=function() return {OnServerEvent={Connect=function(_,f) cmd=f end}} end}
+local mods={key=function(a,b) return a..b end,load=function(store,a,b) return pcall(store.GetAsync,store,a..b) end,remote=function() return {OnServerEvent={Connect=function(_,f) cmd=f end}} end}
 local function require(x) return mods[x] end
 local Gear={}
 Gear.classes = {${gear}

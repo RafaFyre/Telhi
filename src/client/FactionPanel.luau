@@ -32,7 +32,7 @@ function FactionPanel.open(playerGui: PlayerGui)
 
 	local rows = {}
 	for i, f in Factions.list do
-		local row = Ui.plate(bg, UDim2.fromScale(0.6, 0.13), UDim2.fromScale(0.2, 0.05 + i * 0.15), false)
+		local row = Ui.plate(bg, UDim2.fromScale(0.6, 0.11), UDim2.fromScale(0.2, 0.07 + i * 0.125), false)
 		local symbol = Ui.text(row, f.symbol, UDim2.fromScale(0.1, 0.8), UDim2.fromScale(0.02, 0.1), Ui.WHITE)
 		symbol.TextXAlignment = Enum.TextXAlignment.Center
 		Ui.text(row, string.upper(f.name), UDim2.fromScale(0.55, 0.35), UDim2.fromScale(0.14, 0.1), f.color:Lerp(Ui.WHITE, 0.55))

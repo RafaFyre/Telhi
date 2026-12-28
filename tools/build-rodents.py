@@ -1,6 +1,6 @@
-# Builds the first rodents after Rafa's sketches (docs/img/rodents/), in soft fur of their own (the Guard in the bees'): the Bunny, and the Mouse in three styles. Then two rats of our own, the Courier and the Bruiser: their builds and poses from two film stills, nothing else of them.
-# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python-exit-code 1 -P tools/build-rodents.py -- bunny|guard|ranger|scout|courier|bruiser
-#   ->  assets/models/bunny/, mouse-guard/, mouse-ranger/, mouse-scout/, rat-courier/ or rat-bruiser/: meshes/<piece>.obj, <Name>.blend, sheet.png (front, left, three-quarter, back), bare.png (without
+# Builds the first rodents after Rafa's sketches (docs/img/rodents/), in soft fur of their own (the Guard in the bees'): the Mouse in three styles. Then two rats of our own, the Courier and the Bruiser: their builds and poses from two film stills, nothing else of them.
+# Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --python-exit-code 1 -P tools/build-rodents.py -- guard|ranger|scout|courier|bruiser
+#   ->  assets/models/mouse-guard/, mouse-ranger/, mouse-scout/, rat-courier/ or rat-bruiser/: meshes/<piece>.obj, <Name>.blend, sheet.png (front, left, three-quarter, back), bare.png (without
 #       what they hold), <Name>.rbxmx (the game's: empty paws, arms at their sides. Once its MESH_IDS are filled: import each .obj with Studio's 3D Importer, copy each MeshPart's MeshId here, run this again)
 import math, os, random, sys
 import numpy as np
@@ -17,7 +17,6 @@ TUFTED = WHO == "guard"  # he alone wears the bees' fur and has dots for eyes (R
 if TUFTED:
 	SHARED = {"Round": SHARED["Round"], "LegFur": "rbxassetid://107500725635924", "LegStripe": "rbxassetid://93380448587076"}
 MESH_IDS = {
-	"bunny": {"Body": "", "Head": "", "Ear": "", "EarInner": "", "Tail": "", "Boot": "", "Mouth": "", "Scarf": "", "Kerchief": "", "Strap": "", "Belt": "", "Box": ""},
 	"guard": {"Body": "", "Head": "", "RightEar": "", "LeftEar": "", "RightEarInner": "", "LeftEarInner": "", "Tail": "", "Mouth": "", "Cape": "", "Collar": ""},
 	"ranger": {"Body": "", "Head": "", "Ear": "", "Tail": "", "Mouth": "", "Robe": "", "Poncho": "", "Hood": "", "Cowl0": "", "Cowl1": "", "Basket": "", "BasketRim": "", "Box": ""},
 	"scout": {"Body": "", "Head": "", "HeadPale": "", "Ear": "", "EarInner": "", "Tail": "", "Nose": "", "Whiskers": "", "Tunic": "", "Cloak": "", "Cowl0": "", "Cowl1": "", "HoodDown": ""},
@@ -333,118 +332,9 @@ def whiskers(muzzle, head, roots):  # pale, as in the Scout's picture, drooping 
 	molded("Whiskers", "Whiskers", (238, 236, 222), head)
 
 
-def bunny_muzzle(face, head, y):  # a small pink nose at y, and under it the Bunny's sketch's upside-down Y
-	at, out = on(face, (0, y, -3), (0, 0, 1))
-	ball("Nose", at + out * 0.02, (0.13, 0.09, 0.1), PINK, head, piece="Round")
-	drawn(face, ([(0, y - 0.03), (0, y - 0.11)], [(-0.075, y - 0.18), (0, y - 0.1), (0.075, y - 0.18)]), 0.017)
-	molded("Mouth", "Mouth", BLACK, head)
-
-
 counts = {"Body": 1, "Head": 1, "Mouth": 1, "Arm": 1, "Forearm": 1, "WeaponArm": 1, "WeaponForearm": 1, "Hand": 2, "Finger": 8, "Leg": 2, "Shin": 2, "Foot": 2, "Tail": 1, "Ear": 2, "Eye": 2, "Pupil": 2, "Right Eyelid": 1, "Left Eyelid": 1}
 
-if WHO == "bunny":  # 178 px of the enlarged (4x) sketch = 1 stud
-	FUR, SCARF = (234, 224, 206), (92, 116, 70)
-	mold("Body", (-1.1, 0.2, -1), (1.1, 2.7, 1.1), 0.05, lambda p, step: blend(egg(p, (0, 1.28, 0.06), (0.8, 0.8, 0.68)), egg(p, (0, 1.85, 0.05), (0.62, 0.6, 0.52)), 0.3), 900, 5)
-	mold("Head", (-1, 2, -1), (1, 3.8, 0.9), 0.05, lambda p, step: blend(egg(p, (0, 2.79, -0.1), (0.76, 0.56, 0.66)), egg(p, (0, 3.06, -0.06), (0.63, 0.5, 0.57)), 0.25), 900, 5)
-	body, face = skin("Body"), skin("Head")
-	coat("Body", 0.13, lambda p: None if p.y > 2.3 else (V((p.x * 0.5, -1.2, p.z * 0.5)), 0.29, LOW))
-	NOSE = V((0, 2.8, -0.75))
-	EYES = V((0, 3.0, -0.52)), 0.36, 1.0  # their middle, how far each is from it, their size: 1 is the bees'
-
-	def cheek(p):
-		if p.y < 2.3 or by_eye(p, *EYES) or (abs(p.x) < 0.13 and 2.55 < p.y < 2.9 and p.z < 0):
-			return None
-		tuft = abs(p.x) > 0.62 and 2.6 < p.y < 2.85 or p.y > 3.5 and abs(p.x) < 0.12  # on his cheeks and between his ears
-		return p - NOSE + V((0, 0, 0.3)), 0.15 if p.z < -0.45 else 0.2, 0.1 if tuft else LOW * 0.6 if p.z < -0.45 else LOW
-	coat("Head", 0.12, cheek)
-	molded("Body", "Body", FUR)
-	head = molded("Head", "Head", FUR)
-	eyes(EYES[0], EYES[1], lid(FUR), head, EYES[2], ARCH)
-	for s in (1, -1):
-		at, out = on(face, (s * 0.24, 3.37, -3), (0, 0, 1))
-		ball("Brow", at + out * 0.05, (0.2, 0.1, 0.1), BLACK, head, facing(at, out).to_3x3().to_4x4() @ Matrix.Rotation(s * 0.35, 4, "Z"), "Round")
-	bunny_muzzle(face, head, 2.79)
-
-	ear = lambda wide, low, high: lambda p, step: true(np.sqrt(((np.clip(p[1], low, high) - p[1]) / wide) ** 2 + (p[0] / (wide * line([(0, 0.72), (0.5, 0.86), (0.9, 1), (1.3, 0.98)], p[1]))) ** 2 + (p[2] / (wide * 0.42)) ** 2) * wide - wide, step)
-	mold("Ear", (-0.4, -0.4, -0.3), (0.4, 1.6, 0.3), 0.03, ear(0.23, 0, 1.08), 200, 3)
-	mold("EarInner", (-0.3, -0.2, -0.2), (0.3, 1.5, 0.2), 0.03, ear(0.13, 0.18, 1.02), 90, 3)
-	coat("Ear", 0.1, lambda p: None if p.y < -0.05 or (p.z < -0.04 and abs(p.x) < 0.15) else (V((p.x * 0.4, 1, 0.1)), 0.17, 0.02))
-	for s in (1, -1):
-		f = Matrix.Translation(V((s * 0.36, 3.36, 0.0))) @ Matrix.Rotation(s * -0.1, 4, "Z") @ Matrix.Rotation(0.1, 4, "X")
-		molded("EarInner", "EarInner", PINK, molded("Ear", "Ear", FUR, head, f), f @ Matrix.Translation(V((0, 0, -0.062))))
-	mold("Tail", (-0.4, -0.4, -0.4), (0.4, 0.4, 0.4), 0.05, lambda p, step: egg(p, (0, 0, 0), (0.24, 0.24, 0.24)), 80)
-	coat("Tail", 0.09, lambda p: (V((0, 0.4, 1)), 0.13, 0.06))
-	molded("Tail", "Tail", (250, 244, 232), frame=Matrix.Translation(V((0, 0.95, 0.8))))
-
-	def boot(p, step):  # a pointed toe and an ankle
-		d = blend(limb(p, (0, 0.14, 0.08), (0, 0.07, -0.5), 0.2, 0.05), limb(p, (0, 0.15, 0.06), (0, 0.36, 0.06), 0.19, 0.2), 0.1)
-		return np.maximum(np.maximum(d, -p[1]), p[1] - 0.42)
-	mold("Boot", (-0.4, -0.1, -0.7), (0.4, 0.6, 0.5), 0.03, boot, 160, 2)
-	for s, g, ankle in legs((0.42, 0.95, 0.05), (0.5, 0.62, -0.07), (0.53, 0.32, 0.02), 0.32, FUR):
-		boot = molded("Foot", "Boot", LEATHER, g, Matrix.Translation(V((ankle.x, 0, ankle.z))) @ Matrix.Rotation(s * -0.5, 4, "Y"))
-		boot["cf"].translation.y = boot["size"].y / 2  # flat on the ground
-		for y in (0.4, 0.49):
-			stick("Wrap", (ankle.x, y - 0.035, ankle.z), (ankle.x, y + 0.035, ankle.z), 0.42, DARK)
-
-	# the bow low across, an arrow on its string: the left paw has the bow, the right the arrow
-	SHOT, BOW_AT, DRAWN = V((-0.6, -0.42, -0.68)).normalized(), V((-0.2, 0.92, -1.27)), 0.68
-	LIMBS = V((-0.96, 0.0, 0.0))
-	LIMBS = (LIMBS - SHOT * LIMBS.dot(SHOT)).normalized()
-	string = BOW_AT - SHOT * DRAWN + V((0, 0.06, 0))
-	for side, at, axis, wrist, r in (("Right", string, SHOT, (0.62, 1.26, -0.74), 0.03), ("Left", BOW_AT, LIMBS, (-0.42, 1.04, -1.0), 0.07)):
-		s = 1 if side == "Right" else -1
-		arm(side, (s * 0.6, 1.95, -0.02), at, axis, wrist, r, 0.38, FUR, 0.8, 0.32, FUR)
-	bend = smooth([BOW_AT + LIMBS * t * 1.62 - SHOT * b for t, b in ((-1, 0.36), (-0.88, 0.42), (-0.5, 0.2), (0, 0), (0.5, 0.2), (0.88, 0.42), (1, 0.36))], 19)
-	cut("Bow", *tube(bend, [0.03 + 0.045 * (1 - abs(i - 9) / 9) for i in range(19)]), math.inf)
-	wield(molded("Weapon", "Bow", WOOD))
-	wield(stick("Grip", BOW_AT - LIMBS * 0.24, BOW_AT + LIMBS * 0.24, 0.17, DARK))
-	for end in (bend[1], bend[-2]):
-		wield(stick("String", end, string, 0.025, WHITE))
-	tip = string + SHOT * 1.95
-	wield(stick("Shaft", string - SHOT * 0.1, tip, 0.05, WOOD))
-	plate("Point", [(0, 0.32), (0.13, 0), (0, 0.07), (-0.13, 0)], 0.07)
-	wield(molded("Arrowhead", "Point", DARK, frame=hang(tip, tip - SHOT)))
-
-	wrap("Scarf", body, (0, 2.12, 0.02), (0, 1, 0.05), fold(0.08, 0.14, 0.17))
-	molded("Scarf", "Scarf", SCARF)
-
-	def kerchief(u, v):  # its point hangs to his left, as sketched
-		w = 0.5 * (1 - v) + 0.03
-		x, y = (u * 2 - 1) * w - 0.16 * v, 2.12 - 0.9 * v
-		return on(body, (x, y, -3), (0, 0, 1))[0] + V((0, 0, -0.13 - 0.03 * math.cos(u * 9) * (1 - v)))
-	sheet("Kerchief", kerchief, 8, 7, 0.04)
-	molded("Kerchief", "Kerchief", SCARF)
-	wrap("Strap", body, (0.07, 1.45, 0.05), (0.69, -0.72, 0), strap(0.19, 0.05))
-	molded("Strap", "Strap", LEATHER)
-	wrap("Belt", body, (0, 0.98, 0.05), (0, 1, 0), strap(0.17, 0.05))
-	molded("Belt", "Belt", LEATHER)
-	boxes("Box", [((0, 0, 0), (1, 1, 1))])
-	at, out = on(body, (0.4, 1.766, -3), (0, 0, 1))
-	molded("Buckle", "Box", BRASS, frame=facing(at + out * 0.13, out) @ Matrix.Rotation(-0.81, 4, "Z"), scale=(0.27, 0.22, 0.06))
-	at, out = on(body, (-3, 0.9, -0.2), (1, 0, 0))
-	molded("Pouch", "Box", DARK, frame=facing(at + out * 0.22, out), scale=(0.36, 0.32, 0.2))
-
-	low, high = V((0.0, 1.15, 0.98)), V((0.82, 2.4, 0.9))
-	up = (high - low).normalized()
-	stick("Quiver", low, high, 0.42, LEATHER)
-	stick("QuiverRim", high - up * 0.08, high + up * 0.03, 0.48, DARK)
-	for i, (x, z, long) in enumerate(((-0.1, 0, 0.75), (0.08, 0.08, 0.9), (0.0, -0.1, 0.62), (0.13, -0.05, 0.7), (-0.05, 0.12, 0.55))):
-		way = (up + V((x, 0, z)) * 1.1).normalized()
-		a = high + V((x, 0, z)) * 0.8
-		end = a + way * long
-		stick("Shaft", a - up * 0.1, end, 0.045, WOOD)
-		for turn in (0, math.pi / 2):
-			ball("Feather", end - way * 0.06, (0.2, 0.42, 0.03), SCARF if i % 2 else WHITE, rot=hang(end, end - way).to_3x3().to_4x4() @ Matrix.Rotation(turn + i, 4, "Y"), piece="Round")
-
-	# a short sword on his right hip, its sheath running down behind him
-	hilt, way = V((1.0, 1.12, 0.52)), V((0.62, 0.55, -0.12)).normalized()
-	stick("Sheath", hilt - way * 0.95 + V((0, 0, 0.35)), hilt, 0.2, DARK)
-	stick("Guard", hilt + V((-0.12, 0.13, 0)), hilt + V((0.12, -0.13, 0)), 0.1, BRASS)
-	stick("Hilt", hilt, hilt + way * 0.5, 0.11, LEATHER)
-	ball("Pommel", hilt + way * 0.55, 0.18, BRASS, piece="Round")
-	finish("Bunny", counts | {"Nose": 1}, 5.1, "bunny", lambda side: arm(side, *at_side(side, (0.6, 1.95, -0.02), (0.42, -1.3, -0.3)), 0.38, FUR, 0.8, 0.32, FUR))
-
-if WHO == "guard":  # 208 px of the enlarged sketch = 1 stud. In the bees' tufts, with dot eyes: Rafa saw him in the soft fur, with the bees' eyes and the Bunny's muzzle too, and chose this
+if WHO == "guard":  # 208 px of the enlarged sketch = 1 stud. In the bees' tufts, with dot eyes: Rafa saw him in the soft fur, with the bees' eyes and a pink nose over a Y mouth too, and chose this
 	FUR, CAPE = (176, 138, 100), (150, 44, 40)
 	px = lambda x, y: (-(x - 300) / 208, (750 - y) / 208)  # a point of the sketch -> (x, y)
 	mold("Body", (-1.2, 0.2, -1.1), (1.2, 2.6, 1.2), 0.05, lambda p, step: blend(egg(p, (0, 1.22, 0.05), (0.84, 0.74, 0.74)), egg(p, (0, 1.75, 0.02), (0.64, 0.6, 0.56)), 0.3), 500, 4)

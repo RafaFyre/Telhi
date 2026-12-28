@@ -1,5 +1,5 @@
 -- Keyframed attacks (Kett): the hero's model holds an idle pose and swings through poses saved in Studio
--- (src/shared/Poses/<name>.luau, made by tools/build-beetle.py and tools/build-ant-captain.py) on the timeline in Heroes.luau (hero.poses):
+-- (src/shared/Poses/<name>.luau, made by tools/build-kett.py and tools/build-ant-captain.py) on the timeline in Heroes.luau (hero.poses):
 --   0 .. windup     from wherever each part was into the windup pose (eased)
 --   windup .. mid   the swing's first half;  mid .. finish  its second half (the branch's hitbox is live from mid)
 --   finish .. hold  held at the end;  hold .. back  eased back into idle, never at once

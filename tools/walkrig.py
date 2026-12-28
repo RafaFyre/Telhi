@@ -26,7 +26,9 @@ def mesh_files():  # MeshId -> its .obj, from the build scripts' MESH_IDS
 		if f == "bugparts.py" or f.startswith("build-") and f.endswith(".py"):
 			folder = "ant-major" if f == "bugparts.py" else f[6:-3]  # every big bug's meshes/ has the shared Ball and Rod
 			for piece, mesh in re.findall(r'"(\w+)": "(rbxassetid://\d+)"', read("tools", f)):
-				out[mesh] = os.path.join(MODELS, folder, "meshes", piece + ".obj")
+				path = os.path.join(MODELS, folder, "meshes", piece + ".obj")
+				if mesh not in out or os.path.exists(path):  # (a script may use another bug's mesh without having its file)
+					out[mesh] = path
 	return out
 
 
@@ -123,9 +125,10 @@ def weapon(name):  # Gear.luau's: how it's held, and its parts
 	colors = dict(zip(names.split(", "), re.findall(r"\([\d, ]+\)", values)))
 	three = lambda t, k: Vector([float(x) for x in re.search(k + r" = (?:v|Vector3\.new)\(([^)]*)\)", t)[1].split(",")])
 	model = re.search(rf'\n\t(?:\["{name}"\]|{name}) = \{{ hold = "(\w+)", from = \{{ "([^"]+)", "(\w+)" \}}, grip = CFrame.identity, scale = ([\d.]+)', src)
-	held, block = (model[1], "") if model else re.search(rf'\n\t{name} = \{{ hold = "(\w+)", parts = \{{(.*?)\n\t\}} \}}', src, re.S).groups()
+	empty = re.search(rf'\n\t\["{name}"\] = \{{ hold = "(\w+)", parts = \{{\}} \}}', src)  # only a way to hold the hand
+	held, block = ((model or empty)[1], "") if model or empty else re.search(rf'\n\t{name} = \{{ hold = "(\w+)", parts = \{{(.*?)\n\t\}} \}}', src, re.S).groups()
 	rows = [l for l in block.split("\n") if "size =" in l]
-	assert model or rows and "shape" not in block, (name, "has round parts")
+	assert model or empty or rows and "shape" not in block, (name, "has round parts")
 	hold = re.search(rf"\n\t{held} = \{{(.*?)\}},\n(?:\t\w+ = \{{|\}}|\t--)", src, re.S)[1]
 	out = {k: three(hold, k) for k in ("upper", "fore")} | {"aim": Vector((0, 0, -1)) if "aim = -Vector3.zAxis" in hold else three(hold, "aim")}
 	out["top"], out["sway"] = three(hold, "top") if "top = Vector3.new" in hold else Vector((0, 1, 0) if "top = Vector3.yAxis" in hold else (0, 0, 1)), float(re.search(r"sway = ([\d.]+)", hold)[1])
@@ -150,9 +153,9 @@ class Rig:
 		if "ready" in w:
 			w["ready"] = {k: Vector((v.x * side, *v[1:])) for k, v in w["ready"].items()}
 		tip = lambda p, to: sorted((p["cf"] @ Vector((k * p["size"].x / 2, 0, 0)) for k in (1, -1)), key=lambda e: (e - to).length)
-		if "joint" in upper:
+		if "joint" in lower:
 			shoulder, elbow = upper["cf"] @ upper["joint"], lower["cf"] @ lower["joint"]
-			palm = elbow
+			palm = lower["cf"] @ lower["tip"] if "tip" in lower else elbow
 		else:
 			assert max(upper["size"]) == upper["size"].x and max(lower["size"]) == lower["size"].x, "a rod of an arm"
 			shoulder = tip(upper, lower["cf"].translation)[1]
@@ -306,7 +309,7 @@ class Rig:
 		# A flag's strips, from the pole out, each hinged on the one before, and the emblem on the widest (BugAnim's a.flag).
 		self.strips = [p for p in self.parts if p["name"] == "Banner"] if sum(p["name"] == "Banner" for p in self.parts) > 1 else []
 		if self.strips:
-			flap = re.search(r"local FLAP = \{ turn = ([\d.]+), rate = [\d.]+, wave = ([\d.]+) \}", read("src", "client", "BugAnim.client.luau"))
+			flap = re.search(r"local FLAP = \{ turn = ([\d.]+), rate = [\d.]+, wave = ([\d.]+) \}", read("src", "client", "Flag.luau"))
 			crest, wave = map(float, flap.groups())
 			edge = lambda p, way: p["rest"] @ Vector((way * p["size"].x / 2, 0, 0))
 			start = edge(self.strips[0], -1)

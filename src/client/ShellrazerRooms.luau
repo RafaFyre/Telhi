@@ -32,7 +32,7 @@ function Rooms.install(rig,name)
 			p.Name,p.Size,p.Color=label,size,color
 			p.Anchored,p.CanCollide,p.CanTouch=true,solid==true,false
 			p.CanQuery=p.CanCollide
-			p.Material=Enum.Material.SmoothPlastic
+			p.Material=Enum.Material.Concrete
 			rig.mount(floor,p,C(x,y,z))
 			return p
 		end

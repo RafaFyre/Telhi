@@ -10,6 +10,12 @@ local F = {size=20,files=10,spacing=5,contact=3}
 local Config = {Bands=B,Clash={heroNear=25,routLoss=0.25}}
 local Bugs = {blocks={},list={},volleys={},blockById={}}
 local ALLY, EMPTY, SIGHT, PITCH = "A", {}, 40, 51
+local flightTime = 0
+local Flight = (function()
+    local os = {clock=function() return flightTime end}
+    local warn = error
+    -- INSERT_FLIGHT
+end)()
 local Traits = {}
 -- INSERT_TRAITS
 local Climb = {climbs=function() return false end}
@@ -183,16 +189,42 @@ local types = {}
 for i=1,4 do
 	types[i]={hp=30,damage=12+i,ap=1,light=1,heavy=0,attackCooldown=1,range=60,ranged=i==4,speed=10,traits={}}
 end
-for i=1,15000 do
+-- Keep the old regression fixture alongside real 200-member ranks.
+local ranks, formations = 20, 15000
+local banner = {kind=5,hp=45,damage=7,ap=1,light=2,heavy=0,attackCooldown=1,range=3.5,speed=12,traits={}}
+local armies={{clash=true,blockSize=200},{clash=true,blockSize=200}}
+local function newBug(faction,stats)
+	return {stats=stats,kind=stats.kind,live=false,faction=faction}
+end
+-- INSERT_MUSTER
+
+if POPULATION > 0 then
+	if BANNERS then BugNet.bears[5] = true end
+	ranks, formations = 200, POPULATION//200
+	F.size,F.files,PITCH = ranks,20,101
+	for kind,stats in types do
+		stats.kind=kind
+	end
+end
+for i=1,formations do
 	local j = (i-1)//2
 	local side = if i%2==1 then 1 else -1
-	local x, z = (j%100-50)*51, (j//100)*28
+	local x, z = (j%100-50)*PITCH, (j//100)*(if ranks==200 then 60 else 28)
 	local kind = (j+j//7)%4+1
 	local stats = types[kind]
 	local k = {id=i,s=0,army={clash=true},faction=if side==1 then ALLY else "B",cx=x,cz=z-9*side,tx=x,tz=z-4*side,
 		fx=0,fz=side,speed=9,ranged=stats.ranged,members={},dirty=true}
-	for rank=1,20 do
-		k.members[rank]={rank=rank,block=k,kind=kind,hp=30,stats=stats}
+	if ranks==200 then
+		k.army=armies[if side==1 then 1 else 2]
+		if Bugs.muster then
+			Bugs.muster(k,stats,if BANNERS then banner else nil,ranks)
+		else
+			for rank=1,ranks do Bugs.spawnNumber(k.faction,if BANNERS and rank==F.files//2 then banner else stats,k) end
+		end
+	else
+		for rank=1,ranks do
+			k.members[rank]={rank=rank,block=k,kind=kind,hp=30,stats=stats}
+		end
 	end
 	Bugs.blocks[i]=k
 	Bugs.blockById[i]=k
@@ -272,6 +304,8 @@ for index=1,SECONDS*60+8 do
 	frame=index
 	current={}
 	local start=os.clock()
+	flightTime = frame/60
+	measure("flight",Flight.step,flightTime,Bugs,nil,nil,ALLY)
 	if motionWorker then advanceMovement() end
 	if frame <= SECONDS*60 and frame>=nextPass and (not worker or coroutine.status(worker)=="dead") then
 		worker=coroutine.create(function() Field.target(coroutine.yield) end)
@@ -315,11 +349,16 @@ end
 assert(maxDelay<=6, "late client snapshot")
 if coroutine.status(worker)~="dead" then passes-=1 end
 local alive=0
-for _,k in Bugs.blocks do alive+=#k.members end
+for _,k in Bugs.blocks do
+	alive+=#k.members
+	if POPULATION>0 then
+		for i,m in k.members do assert(m.rank==i and m.block==k,"rank or owner drift") end
+	end
+end
 assert((not DEFER or not pending) and deliveries+skipped==(SECONDS*10+1)*#observers, "missing client packets: "..deliveries)
 assert(pass==SECONDS*2 and completedBands==pass, "missing combat or band pass")
-assert(contacts>10000, "peak engagement below 10000 formations: "..contacts)
-assert(alive<300000 and bytes>0, "expected casualties and packed snapshots")
+assert(contacts>formations*2/3, "low peak engagement: "..contacts)
+assert(alive<formations*ranks and bytes>0, "expected casualties and packed snapshots")
 table.sort(frames)
 table.sort(ticks)
 local lines={string.format("passes %d contact %d survivors %d records %d bytes %d",passes,contacts,alive,records,bytes),
@@ -426,5 +465,42 @@ if DEFER then
 	Bugs.capture({})
 	Bugs.send(true)
 	assert(#result.live==1 and result.live[1].id==100)
+end
+-- Focused identity checks after the timed run. Exercise seat changes,
+-- prefix casualties, bearer death and fallback after a non-prefix edit.
+if POPULATION>0 and BANNERS and Bugs.muster then
+	Bugs.spatial=nil
+	local k={id=1,army=armies[1],s=0,cx=900,cz=900,tx=900,tz=900,fx=0,fz=1,faction=ALLY}
+	Bugs.blocks={k}
+	Bugs.muster(k,types[1],banner,ranks)
+	local flag=k.bearer
+	assert(flag and flag.rank==10)
+	-- Direct hits and heals can override the default before a volley.
+	local probe=table.clone(k)
+	Bugs.muster(probe,types[1],banner,ranks)
+	probe.members[1].hp=7.5
+	probe.members[2].hp=39
+	deal(probe,15.25)
+	assert(probe.members[1].hp==0 and probe.members[2].hp==31.25)
+	deal(probe,31.25+7*30+4.5)
+	assert(probe.bearer.hp==40.5 and probe.members[11].hp==30)
+	assert(flag.hp==45 and k.members[1].hp==30)
+	local other=k.members[23]
+	k.seat=20
+	deal(k,90)
+	move()
+	assert(k.members[20]==flag and k.members[7]==other and other.rank==7)
+	deal(k,60)
+	move()
+	assert(flag.rank==20 and k.members[20]==flag and #k.members==195)
+	for i,m in k.members do assert(m.rank==i) end
+	cutTo(k,170)
+	move()
+	assert(not k.bearer and flag.hp==0 and k.uniform and #k.members==170)
+	k.members[12].hp=0
+	k.dirty=true
+	move()
+	assert(#k.members==169 and not k.rankOffset)
+	for i,m in k.members do assert(m.rank==i and m.hp>0) end
 end
 return table.concat(lines,"\n")

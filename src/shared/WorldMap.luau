@@ -1,6 +1,6 @@
--- Points of interest on the world map. Each one is its own Roblox server (see server/Cities.luau).
--- pos (on the map's ground plane, roughly -110..110 by -70..70) decides which POIs link in campaigns.
--- Its look is the model Models/Maps/WorldMap/Pois/<id>; keep that model at the same spot.
+-- The Locations on the world map. Each one is its own Roblox server (see server/Cities.luau).
+-- pos (on the map's ground plane, roughly -110..110 by -70..70) decides which Locations link in campaigns.
+-- Its look is the model Models/Maps/WorldMap/Locations/<id>; keep that model at the same spot.
 -- battles (optional): the battle types its server takes turns at, instead of Config.Onslaught.battles.
 -- faction (Factions.luau): that faction's home, open to all; winning a battle there aids the faction.
 local WorldMap = {}
@@ -23,10 +23,10 @@ WorldMap.list = {
 }
 
 WorldMap.byId = {}
-for _, poi in WorldMap.list do
-	assert(not WorldMap.byId[poi.id], "duplicate POI id " .. poi.id)
-	WorldMap.byId[poi.id] = poi
-	assert(not poi.faction or require(script.Parent.Factions).byId[poi.faction], "unknown faction on POI " .. poi.id)
+for _, location in WorldMap.list do
+	assert(not WorldMap.byId[location.id], "duplicate Location id " .. location.id)
+	WorldMap.byId[location.id] = location
+	assert(not location.faction or require(script.Parent.Factions).byId[location.faction], "unknown faction on Location " .. location.id)
 end
 
 return WorldMap

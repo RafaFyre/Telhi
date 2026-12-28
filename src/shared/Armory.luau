@@ -35,6 +35,7 @@ Armory.NEAR_BASE = 30 -- studs from the food stash or an outpost within which th
 -- (any part tagged "Outpost"). The server checks it on every purchase; the client closes the armory when it turns false.
 function Armory.canShop(plr: Player): boolean
 	local storage=game:GetService("ReplicatedStorage")
+	if storage:GetAttribute("BattleType")=="Incursion" then return false end -- cut off from the armory
 	if storage:GetAttribute("BattleType")=="Clash" then
 		local phase=storage:GetAttribute("ClashPhase")
 		return phase=="Deployment" or phase=="Night"

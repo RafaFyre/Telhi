@@ -1,4 +1,5 @@
--- AI blocks consolidate into larger formations. Player blocks retain independent orders.
+-- AI blocks consolidate into larger formations. A king's blocks fill each other up to full ones (Mass.fill), each still
+-- ordered on its own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 
@@ -82,6 +83,38 @@ local function refill(blocks)
 				to.started = math.max(to.started, #to.members)
 			else
 				last[rank] = k
+			end
+		end
+	end
+end
+
+-- Partial blocks of a kind within F.join of each other fill up to F.size, the fullest from the smallest. Blocks under a
+-- player's order, still forming or in retreat are left alone, as are Clash's (their members share templates).
+function Mass.fill(blocks)
+	local list = {}
+	for _, k in blocks do
+		if alive(k) and #k.members < F.size and not k.forming and not k.retreat and not (k.unit and k.unit.order)
+			and not (k.army and k.army.clash) then
+			table.insert(list, k)
+		end
+	end
+	table.sort(list, function(a, b)
+		return if #a.members ~= #b.members then #a.members > #b.members else a.id < b.id
+	end)
+	for i, to in list do
+		for j = #list, i + 1, -1 do
+			local from = list[j]
+			local n = math.min(F.size - #to.members, #from.members)
+			if n > 0 and #to.members > 0 and kindRank(from) == kindRank(to) and (from.cx - to.cx) ^ 2 + (from.cz - to.cz) ^ 2 < F.join * F.join then
+				for _ = 1, n do
+					Mass.move(to, table.remove(from.members))
+				end
+				from.dirty = true -- Bugs.step drops it once emptied
+				from.started = math.max(from.started - n, #from.members)
+				to.started = math.max(to.started, #to.members)
+				if from.unit then
+					from.unit.total = nil -- its card counts afresh: those who moved aren't losses
+				end
 			end
 		end
 	end
@@ -341,6 +374,10 @@ do
 	assert(#own == 10 and own[1].n == 200 and own[1] ~= own[2], "Independent player blocks")
 	Mass.place(own[1], Vector3.zero, 0, 1)
 	assert(blocks[1].tx == 0 and blocks[2].tx == nil, "Order only moves selected block")
+	local a, b, c, far, told = block(11, 122, 0), block(12, 49, 0), block(13, 44, 0), block(14, 50, F.join * 2), block(15, 50, 0)
+	told.unit = { order = {} }
+	Mass.fill({ c, far, told, b, a, block(16, 50, 0, true) })
+	assert(#a.members == 200 and #b.members == 15 and #c.members == 0 and #far.members == 50 and #told.members == 50, "Mass: partial blocks fill up to full ones")
 	blocks[10].cx = F.join * 2
 	assert(#Mass.units(blocks) == 10, "Distant block stays separate")
 	blocks[10].cx = 0

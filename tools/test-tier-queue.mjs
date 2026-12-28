@@ -5,7 +5,7 @@ import {pathToFileURL} from "node:url";
 const {LuauState} = await import(pathToFileURL(createRequire(import.meta.url).resolve("luau-web")));
 const state = await LuauState.createAsync();
 const src = readFileSync(new URL("../src/client/BugView.luau",import.meta.url),"utf8");
-const queue = src.slice(src.indexOf("local transitions ="),src.indexOf("local function sortTiers()"));
+const queue = src.slice(src.indexOf("local transitions ="),src.indexOf("local function sortTiers("));
 try {
     const [result] = await state.loadstring(`
 local ticks=0

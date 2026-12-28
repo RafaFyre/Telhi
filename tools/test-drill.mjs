@@ -18,7 +18,7 @@ local script={Parent={}}
 local Session={}
 local function require() return {byId={ant=true,bee=true,flea=true,spider=true,rodent=true},byName={["Ant Gunner"]={}},forget=function() end,endMode=function(p) p.ended=true end} end
 local Progression={of=function() return {} end}
-local Gear={} function Gear.ranged(w) for _,n in w or {} do if Gear.tags[n].category=="Ranged" then return true end end return false end
+local Gear={} function Gear.ranged(w) for _,n in w or {} do if Gear.tags[n] and Gear.tags[n].category=="Ranged" then return true end end return false end
 Gear.classes = {${gear}
 ${guns}
 local Heroes={}

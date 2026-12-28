@@ -1,0 +1,1 @@
+["Queensguard"] = { size = 8.34, lift = 0.72 },

@@ -12,6 +12,7 @@ local Dialogue = require(ReplicatedStorage.Shared.Dialogue)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local DialogueBox = require(script.Parent.DialogueBox)
+local HeroArm = require(script.Parent.HeroArm)
 local Troops = require(script.Parent.Troops)
 
 local player = Players.LocalPlayer
@@ -220,13 +221,7 @@ local SHOTS = {
 			s.from = workspace.CurrentCamera.CFrame
 		end,
 		frame = function(s, u: number): CFrame
-			-- Where Roblox's camera will be: round 1.5 over the root, ShiftLock's offset from it.
-			local focus = s.root.CFrame * Vector3.new(4, 2.5, 0)
-			local look = s.root.CFrame.LookVector
-			local flat = Vector3.new(look.X, 0, look.Z)
-			local down = CFrame.lookAt(Vector3.zero, if flat.Magnitude > 0.01 then flat else -Vector3.zAxis) * CFrame.Angles(math.rad(-10), 0, 0)
-			local behind = down + focus - down.LookVector * s.zoom
-			return s.from:Lerp(behind, TweenService:GetValue(u, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
+			return s.from:Lerp(HeroArm.frame(s.root.Parent, s.root), TweenService:GetValue(u, Enum.EasingStyle.Quart, Enum.EasingDirection.Out))
 		end,
 	},
 }
@@ -273,12 +268,9 @@ local function begin(stop: Vector3, began: number, path: { Vector3 })
 	if not (root and hum) or not player:GetAttribute("Mode") then
 		return
 	end
-	local cam = workspace.CurrentCamera
-	local zoom = (cam.CFrame.Position - cam.Focus.Position).Magnitude
 	local s: any = {
 		began = began, root = root, hum = hum, rays = scenery(), shot = 0,
 		walk = if hum.WalkSpeed > 0 then hum.WalkSpeed else 16,
-		zoom = if cam.CameraType == Enum.CameraType.Custom and zoom > 2 and zoom < 130 then zoom else 12.5, -- 12.5: Roblox's own to start with
 		flies = Heroes.active(player).flight ~= nil, flown = false,
 	}
 	local top, foot, joint = Arrival.ramp(stop)

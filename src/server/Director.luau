@@ -14,12 +14,15 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Sides = require(ReplicatedStorage.Shared.Sides)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
-local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
+local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
+local WorldWar = require(ReplicatedStorage.Shared.WorldWar)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Armory = require(script.Parent.Armory)
 local Clash = require(script.Parent.Clash)
+local Incursion = require(script.Parent.Incursion)
 local Missions = require(script.Parent.Missions)
+local Progress = require(script.Parent.Progress)
 local Standing = require(script.Parent.Standing)
 local Turtles = require(script.Parent.Turtles)
 local World = require(script.Parent.World)
@@ -198,6 +201,7 @@ function Director.stop()
 	war = nil
 	carnage = nil
 	Clash.stop()
+	Incursion.stop()
 	Field.clear()
 	Bugs.front, Bugs.openBattle = nil,false
 	ReplicatedStorage:SetAttribute("BattleType",nil)
@@ -669,31 +673,35 @@ function Director.start(o)
 	war=nil
 	carnage, Bugs.front = nil, nil
 	Clash.stop()
+	Incursion.stop()
 	Field.clear() -- before newSide raises Carnage's armies
 	endObjective()
 	local city = WorldMap.byId[o.cityId or ReplicatedStorage:GetAttribute("CityId") or ""]
 	-- For the general's speech (client/Arrival.client.luau) and the battle map.
 	ReplicatedStorage:SetAttribute("BattlePlace", if city then city.name else "the outskirts")
-	Sides.draw(city and city.faction, rng:NextNumber(), rng:NextNumber()) -- before anything spawns
+	local now = workspace:GetServerTimeNow()
+	Sides.draw(city, city and WorldWar.attacker(city, now), rng:NextNumber(), rng:NextNumber()) -- before anything spawns
 	ReplicatedStorage:SetAttribute("BattleFaction", Sides.ours.id)
 	ReplicatedStorage:SetAttribute("BattleEnemy", Sides.theirs.id)
-	local battles = city and city.battles or Config.Onslaught.battles
+	local fight = city and WorldWar.at(city.id, now) -- the battle the world map shows here
+	local battles = if fight then { fight.type } else city and city.battles or Config.Onslaught.battles
 	battleIndex = battleIndex % #battles + 1
 	local battleType = o.battleType or battles[battleIndex]
 	ReplicatedStorage:SetAttribute("BattleType", battleType)
-	Bugs.openBattle = battleType == "Clash"
-	Bugs.indexClash(Bugs.openBattle)
+	local clash = battleType == "Clash"
+	Bugs.openBattle = clash or battleType == "Incursion"
+	Bugs.indexClash(clash)
 	if Bugs.openBattle then
 		markers.Parent=nil
 		ReplicatedStorage:SetAttribute("Missions","[]")
-		status.Value="Preparing armies"
+		status.Value=if clash then "Preparing armies" else "Fungal Incursion"
 	end
-	local grand = Bugs.openBattle and city ~= nil and city.grandClash == true
+	local grand = clash and city ~= nil and city.grandClash == true
 	local loadingRound = round
 	local district = if grand then "cinderveil"
-		elseif city and city.id == "rustspires" and Bugs.openBattle then "rustspires"
+		elseif city and city.id == "rustspires" and clash then "rustspires"
 		else nil
-	World.setClashWidth(Bugs.openBattle, grand, district)
+	World.setClashWidth(clash, grand, district)
 	if round ~= loadingRound or opts ~= o then return end
 	ReplicatedStorage:SetAttribute("CinderveilScenery", grand and city.id == "cinderveil")
 	Structures.setClash(Bugs.openBattle)
@@ -714,7 +722,28 @@ function Director.start(o)
 		-- shortcut: one front for every AI hero (the field's center); give each AI an army to fight with if they bunch up.
 		Bugs.front = (Bugs.stash :: any).pos + Vector3.new(0, 0, (telhiLine + CAR.swarmLine) / 2)
 		task.spawn(runCarnage, round)
-	elseif battleType == "Clash" then
+	elseif battleType == "Incursion" then
+		war = nil
+		markers.Parent = nil
+		local tier, kind = ReplicatedStorage:GetAttribute("IncursionTier") or 1, ReplicatedStorage:GetAttribute("IncursionKind") or "push"
+		wave = tier -- what the Coin payouts grow with (Armory.run)
+		local r = round
+		Incursion.start(tier, kind, function(result: string)
+			ending = true
+			status.Value = if result == "won" then "Victory! The last nest is down and the zone is clear."
+				elseif result == "time" then "Defeat. Out of time: the fungus has taken the zone."
+				else "Defeat. No lives left: the zone is lost."
+			if result == "won" then
+				Progress.win()
+			end
+			task.delay(12, function()
+				if round == r then
+					Bugs.clear()
+					Director.start(o)
+				end
+			end)
+		end)
+	elseif clash then
 		war = nil
 		markers.Parent = nil
 		Bugs.front = Vector3.zero
@@ -745,8 +774,14 @@ function Director.start(o)
 	syncAttributes()
 end
 
-function Director.isClash(): boolean return Bugs.openBattle == true end
-function Director.arrivalReady(): boolean return not Director.isClash() or Clash.ready() end
+function Director.isClash(): boolean return Bugs.openBattle == true end -- (or an Incursion: no stash to hold, no turtles, no General)
+function Director.isIncursion(): boolean return ReplicatedStorage:GetAttribute("BattleType") == "Incursion" end
+function Director.arrivalReady(): boolean
+	if Director.isIncursion() then
+		return Incursion.ready()
+	end
+	return not Director.isClash() or Clash.ready()
+end
 function Director.clashArrival(plr) return Clash.arrival(plr) end
 
 function Director.wave(): number
@@ -822,6 +857,9 @@ function Director.tick()
 		if not ending and Clash.running() and os.clock() >= statusAt then
 			statusAt=os.clock()+.5
 			status.Value=Clash.status(ReplicatedStorage:GetAttribute("BattlePlace") or "Outskirts")
+		elseif not ending and Incursion.running() and os.clock() >= statusAt then
+			statusAt = os.clock() + 0.5
+			status.Value = Incursion.status()
 		end
 		return
 	end

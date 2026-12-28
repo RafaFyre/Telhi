@@ -14,7 +14,7 @@ folder.Parent = workspace
 local batch = remote("FxBatch")
 local queue = {}
 local function send(...)
-	queue[#queue + 1] = { ... } -- no nil arguments: they'd cut the list short on the client
+	queue[#queue + 1] = { ... } -- no nil arguments but the last: they'd cut the list short on the client
 end
 -- Each player gets only the effects within FAR of their camera focus (Bugs.luau fills Fx.focusOf from BugFocus), so a
 -- battle across the map costs them no bandwidth; FxView culls again from the camera itself. Craters always go: they
@@ -61,9 +61,11 @@ end
 
 -- Early impacts cancel the matching client tween through the normal FX batch.
 local tracerId=0
-function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number)
+-- flash: how wide a flash its muzzle gives, 0 for none (guns in the hand: BugAnim draws theirs).
+-- by (last, as it may be nil): who shot it from a gun in the hand, a hero's character or a bug's id: clients draw it from that gun's tip.
+function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number, flash: number, by: (Model | number)?)
 	tracerId+=1
-	send("tracer", from, to, color, speed,tracerId)
+	send("tracer", from, to, color, speed, tracerId, flash, by)
 	return tracerId
 end
 
@@ -71,19 +73,25 @@ function Fx.stopTracer(point,id)
 	send("stopTracer",point,id)
 end
 
--- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes.
-function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3)
-	send("lob", from, to, time, color)
+-- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes,
+-- then exploding `splash` studs wide each way. A faint red disc marks where, so it can be dodged. by: as Fx.tracer's.
+function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?)
+	send("lob", from, to, time, color, splash, flash, by)
 end
 
--- Where a lobbed shell will land: a faint red disc of its splash for the `time` it's in the air, so it can be dodged.
-function Fx.mark(pos: Vector3, radius: number, time: number)
-	send("mark", pos, radius, time)
+-- A light explosive going off: flash, fire, smoke, a bang and a ring of `color`, `radius` its splash. (A lobbed shell does it by itself.)
+function Fx.explode(pos: Vector3, radius: number, color: Color3)
+	send("explode", pos, radius, color)
 end
 
 -- Crater a heavy shell leaves: a dark scorch that fades.
 function Fx.crater(pos: Vector3, radius: number)
 	send("crater", pos, radius)
+end
+
+-- A sound: `kind` is a kind of ability, or "slam" or "quake" where one lands (client/Soundscape.luau).
+function Fx.sound(pos: Vector3, kind: string)
+	send("sound", pos, kind)
 end
 
 -- Expanding, fading flat ring: whirls and flares.

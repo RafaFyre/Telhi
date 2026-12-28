@@ -35,20 +35,32 @@ end
 local function salute(a,on)
 	if on then
 		a.saved={}
+		local molded -- a forearm in one piece with its hand
 		local head=a.model:FindFirstChild("Head",true) or a.model.PrimaryPart
 		local hand=head.Position+a.at.RightVector*.62+a.at.LookVector*.48
 		local elbow=hand+a.at.RightVector*.83-Vector3.yAxis*.55
 		for _,p in a.model:GetDescendants() do
 			if p:IsA("BasePart") and (p.Name=="Forearm" or p.Name=="Hand" or p.Name=="Finger") and a.at:PointToObjectSpace(p.Position).X>0 then
+				molded=molded or p:FindFirstChild("Joint") and p
 				a.saved[p]=p.Transparency
 				p.Transparency=1
 			end
 		end
-		a.arm=make(a.model,"Salute",V(.27,.27,(hand-elbow).Magnitude),CFrame.lookAt((hand+elbow)/2,hand),head.Color)
-		a.fist=make(a.model,"Glove",V(.38,.35,.38),C(hand),head.Color)
-		a.fist.Shape=Enum.PartType.Ball
+		if molded then
+			a.arm=molded:Clone()
+			a.arm:ClearAllChildren()
+			a.arm.Name,a.arm.Transparency="Salute",0
+			a.arm.CFrame=CFrame.lookAt((hand+elbow)/2,hand)*A(math.pi/2,0,0) -- it hangs down its own -Y
+			a.arm.Size*=(hand-elbow).Magnitude/a.arm.Size.Y
+			a.arm.Parent=a.model
+		else
+			a.arm=make(a.model,"Salute",V(.27,.27,(hand-elbow).Magnitude),CFrame.lookAt((hand+elbow)/2,hand),head.Color)
+			a.fist=make(a.model,"Glove",V(.38,.35,.38),C(hand),head.Color)
+			a.fist.Shape=Enum.PartType.Ball
+		end
 	elseif a.arm then
-		a.arm:Destroy() a.fist:Destroy()
+		a.arm:Destroy()
+		if a.fist then a.fist:Destroy() end
 		for p,v in a.saved do p.Transparency=v end
 	end
 end

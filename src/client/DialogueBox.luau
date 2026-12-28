@@ -35,7 +35,7 @@ local function portrait(parent: Instance)
 			p.Color = who.flag
 		end
 	end
-	Ui.viewport(parent, model, HeroSelect.faceCamera(model))
+	HeroSelect.headshot(parent, model)
 end
 
 -- Says `pages`, one after another, spread over `atLeast` seconds or longer if they take longer to read.

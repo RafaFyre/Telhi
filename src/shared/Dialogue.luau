@@ -17,7 +17,8 @@ local Dialogue = {}
 -- The general who speaks for each faction when it defends. short: what speeches call that faction, after "the" and as
 -- one thing ("the Hive is", not "are"), as {faction} for its own general and {enemy} for anyone it attacks.
 Dialogue.generals = {
-	ant = { short = "Empire", name = "General Morrak", brag = "The Empire was holding lines before anyone else had legs to stand on one." },
+	ant = { short = "Black Empire", name = "General Morrak", brag = "The Black Empire was holding lines before anyone else had legs to stand on one." },
+	redant = { short = "Red Empire", name = "General Pyrax", brag = "The Red Empire has never asked for a truce, and never been offered one twice." },
 	bee = { short = "Hive", name = "General Aurelle", brag = "Every wing in the Hive would die for this comb, and not one expects to." },
 	flea = { short = "Nomad horde", name = "General Skitch", brag = "We Nomads ride monsters to breakfast. This is a light morning." },
 	spider = { short = "Conclave", name = "General Vesper", brag = "The Conclave had this battle won before the enemy heard of it." },

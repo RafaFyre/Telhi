@@ -262,7 +262,8 @@ local function drawSites()
 		place(m, p.Position.X, p.Position.Z)
 	end
 	sites.finish()
-	local stash = ReplicatedStorage:GetAttribute("BattleType") ~= "Clash" and workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("FoodStash")
+	local battle = ReplicatedStorage:GetAttribute("BattleType")
+	local stash = battle ~= "Clash" and battle ~= "Incursion" and workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("FoodStash")
 	stashMark.Visible = not not stash
 	if stash then
 		place(stashMark, stash.Position.X, stash.Position.Z)

@@ -4592,7 +4592,7 @@
     </Item>
     <Item class="Folder" referent="145">
       <Properties>
-        <string name="Name">Pois</string>
+        <string name="Name">Locations</string>
       </Properties>
       <Item class="Model" referent="146">
         <Properties>

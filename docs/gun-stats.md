@@ -1,6 +1,6 @@
 # Gun stats: draft
 
-In the game as `src/shared/Guns.luau`: change a number there too. No hero or unit carries one yet. All 66 exported guns: 19 Light, 31 Medium, 16 Heavy, no Super Heavy.
+In the game as `src/shared/Guns.luau`: change a number there too. Heroes carry them (`docs/hero-weapons.md`), and so does every creep that shoots (`src/shared/Units.luau`), but a creep keeps its own damage, rate and range: these numbers are for heroes only. All 66 exported guns: 19 Light, 31 Medium, 16 Heavy, no Super Heavy.
 
 - **Class** is how heavy the gun is, not its role. It decides which upgrades a hero can buy for it (`docs/weapon-upgrades.md`).
 - **Damage** is per shot, before armor. **Damage a second** is while firing, not counting reloads; if you change the other two, it's damage / seconds.

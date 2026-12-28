@@ -21,7 +21,7 @@ end
 
 local Progress = {}
 
-local BATTLE = { Onslaught = true, QuickMatch = true }
+local BATTLE = { Onslaught = true, QuickMatch = true, Incursion = true }
 local AUTOSAVE = 60 -- seconds between saves of what battles pay; anything bought saves at once
 local RECEIPTS = 100 -- purchase ids remembered, so one is never paid out twice
 
@@ -59,7 +59,7 @@ local function clean(saved: any): any
 			end
 			local hero = Heroes.byId[id]
 			for category in if hero and typeof(r.arsenal) == "table" then hero.arsenal else {} do
-				local name = r.arsenal[category]
+				local name = if r.arsenal[category] == "Claw Hammer" then "Miter" else r.arsenal[category] -- (its old name)
 				if typeof(name) == "string" and table.find(Heroes.choices(hero, category), name) then
 					rec.arsenal[category] = name
 				end
@@ -131,12 +131,12 @@ local function save(plr: Player, p: any)
 	p.saving = nil
 end
 
--- Yields. Call before anything checks Heroes.unlocked for this player (Session does, before Cities.arrive).
-function Progress.load(plr: Player)
+-- Yields. False if the save couldn't be read. Call before anything checks Heroes.unlocked for this player (Session does, before Cities.arrive).
+function Progress.load(plr: Player): boolean
 	local key = require(script.Parent.SaveKey)("h_", plr.UserId)
 	local saved, ok = nil, true
 	if store then
-		ok, saved = pcall(store.GetAsync, store, key)
+		ok, saved = require(script.Parent.LoadSave)(store, "h_", plr.UserId)
 		if not ok then
 			warn("Telhi: couldn't load " .. plr.Name .. "'s heroes: " .. tostring(saved))
 		end
@@ -146,6 +146,7 @@ function Progress.load(plr: Player)
 		profiles[plr] = { key = key, coin = d.coin, bxp = d.bxp, heroes = d.heroes, loaded = ok, dCoin = 0, dBxp = 0, buys = {} }
 		sync(plr)
 	end
+	return ok
 end
 
 -- Adds Coin (negative: spends it) and battle experience. Saved by the autosave, or the next purchase.
@@ -250,11 +251,27 @@ MarketplaceService.ProcessReceipt = function(info)
 	return if p.buys[info.PurchaseId] then Enum.ProductPurchaseDecision.NotProcessedYet else Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- The last save of someone leaving: no autosave comes after it, so it tries a few times itself.
+local function saveLast(plr: Player, p: any)
+	saving += 1 -- the server stays open between tries too
+	for try = 1, 3 do
+		save(plr, p)
+		while p.saving do
+			task.wait()
+		end
+		if not (store and p.loaded and p.dirty) then
+			break
+		end
+		task.wait(try)
+	end
+	saving -= 1
+end
+
 Players.PlayerRemoving:Connect(function(plr)
 	local p = profiles[plr]
 	profiles[plr] = nil
 	if p then
-		save(plr, p)
+		saveLast(plr, p)
 	end
 end)
 
@@ -269,7 +286,7 @@ end)
 
 game:BindToClose(function()
 	for plr, p in table.clone(profiles) do
-		task.spawn(save, plr, p)
+		task.spawn(saveLast, plr, p)
 	end
 	while saving > 0 do
 		task.wait()

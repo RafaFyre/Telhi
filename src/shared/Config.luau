@@ -23,7 +23,7 @@ local Config = {
 	-- stash's (server/Structures.luau).
 	Fortress = { hp = 5000 },
 	-- The fortress's own guns (Structures.luau; its casemates and watchtower have the towers' guns): range is flat studs; shell, shellSpeed as bugs' (below); one shot every cooldown seconds.
-	Turret = { damage = 20, ap = 3, range = 155, cooldown = 0.5, shell = 2, shellSpeed = 220 },
+	Turret = { damage = 20, ap = 3, range = 155, cooldown = 0.5, shell = 2, shellSpeed = 220, flash = 2 },
 
 	Hero = { cooldown = 0.6 }, -- (what a weapon reaches: Swings.luau) damage, armor piercing and HP come from the picked hero (Heroes.luau)
 	HeroSlots = 1, -- heroes a player may equip at once (Heroes.loadout); above 1, hero select numbers them by priority
@@ -33,7 +33,8 @@ local Config = {
 	-- max(2, ceil(heroes / 2)) heroes. A royal army (the Ant King's) burrows up by the stash instead, 1 to 3 at a time
 	-- every `every` seconds (Main). In the Proving Grounds each hero just gets one every `every` seconds.
 	-- Each is a random unit marked ally = true below, with its own stats except speed and leash, so it keeps up with you.
-	Creep = { every = 1.5, speed = 16, leash = 45 },
+	-- follow: studs their hero may go from its place in their formation before they come after it (server Follow.luau)
+	Creep = { every = 1.5, speed = 16, leash = 45, follow = 12 },
 
 	-- A hero's creeps off a turtle form up in a platoon block of `size` by the stash, every other one ranged, then
 	-- go out to the hero together. Each platoon out shows as a card on that player's Strategic View track.
@@ -70,19 +71,19 @@ local Config = {
 	-- each kind on its tower fires, as a bug's shots (below), each gun every `cooldown` seconds.
 	WarTurtle = { lane = 60, depth = 60, objective = 3, ahead = 90, apart = 90, sizes = {
 		["War Turtle"] = { most = 5, cost = 1000, turn = 0.4, crush = Vector2.new(37, 29), roam = 120, range = 180, guns = {
-			cannon = { damage = 60, ap = 4, range = 180, cooldown = 4, shell = 4, shellSpeed = 200, splash = 8 },
-			machinegun = { damage = 8, ap = 1, range = 140, cooldown = 0.8, shell = 1, shellSpeed = 260 },
+			cannon = { damage = 60, ap = 4, range = 180, cooldown = 4, shell = 4, shellSpeed = 200, splash = 8, flash = 3 },
+			machinegun = { damage = 8, ap = 1, range = 140, cooldown = 0.8, shell = 1, shellSpeed = 260, flash = 1.5 },
 		} },
 		["Baby War Turtle"] = { most = 3, cost = 1000, turn = 1.2, crush = Vector2.new(9, 7.5), roam = 60, range = 110, guns = {
-			cannon = { damage = 60, ap = 4, range = 110, cooldown = 4, shell = 4, shellSpeed = 160, splash = 5 },
-			machinegun = { damage = 8, ap = 1, range = 80, cooldown = 0.8, shell = 1, shellSpeed = 220 },
+			cannon = { damage = 60, ap = 4, range = 110, cooldown = 4, shell = 4, shellSpeed = 160, splash = 5, flash = 2 },
+			machinegun = { damage = 8, ap = 1, range = 80, cooldown = 0.8, shell = 1, shellSpeed = 220, flash = 1 },
 		} },
 	} },
 
 	-- The stash's General: an allied bug that holds the stash and sends its creeps to intercept threats to the stash
-	-- and to rescue heroes in trouble (General.luau). A flea with a gold flag; ants and bees have their own (Generals, below).
+	-- and to rescue heroes in trouble (General.luau). A flea in steel plates on a gold dais; ants, bees and rodents have their own (Generals, below).
 	General = Units.unit({
-		name = "General", model = "Flea", weapons = { right = "Sword" }, keywords = { "Insect", "Small" }, flag = Color3.fromRGB(230, 180, 40),
+		name = "General", model = "Flea", weapons = { right = "Sword" }, armor = { "Armor 3" }, keywords = { "Insect", "Small" }, flag = Color3.fromRGB(230, 180, 40),
 		platform = 3, -- studs high; it stands on a dais by the stash so it's easy to spot
 		hp = 300, light = 3, heavy = 1, speed = 0, mass = 3, heft = 3, -- holds its platform; walking off would leave it floating
 		damage = 12, ap = 2, range = 4, aggro = 20, attackCooldown = 1, leash = 15,
@@ -259,8 +260,19 @@ local Config = {
 Config.Generals = {}
 for id, name in { ant = "Ant", bee = "Bee" } do
 	local g = table.clone(Config.General) :: any
-	g.name, g.model, g.weapons, g.keywords, g.dot = name .. " General", name .. " Banner Bearer", nil, { "Insect", "Medium" }, 2.6
+	g.name, g.model, g.weapons, g.armor, g.keywords, g.dot = name .. " General", name .. " Banner Bearer", nil, nil, { "Insect", "Medium" }, 2.6
 	Config.Generals[id] = Units.unit(g)
+end
+do -- the red ants': the black ones' in orange-red
+	local g = table.clone(Config.Generals.ant)
+	g.name, g.look = "Red Ant General", Units.RED
+	Config.Generals.redant = Units.unit(g)
+end
+do -- shortcut: the rodents have no flagbearer yet, so a Rabbit Swordsman leads them
+	local g = table.clone(Config.General) :: any
+	g.name, g.model, g.armor, g.keywords = "Rodent General", "Rabbit Swordsman", nil, { "Mammal", "Medium" }
+	g.weapons = { right = "Rabbit Sword", left = "Rabbit Shield" }
+	Config.Generals.rodent = Units.unit(g)
 end
 
 return Config

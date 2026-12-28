@@ -311,9 +311,9 @@ def sockets(helm, color, off, size=1):  # a collar where each antenna comes thro
 		lump("Head", [V((at.x + math.cos(k) * r * size, y, at.z + math.sin(k) * r * size)) for y, r in ((top - 0.12, 0.15), (top + 0.045 * size, 0.115)) for k in numpy.linspace(0, 2 * math.pi, 7)[:-1]], color, 0.012)
 
 
-def helmet():  # the green one, the same on sets 1 to 3: a tall round dome, tipped back off his eyes, less deep behind
-	size = 0.88  # its thickness too. Under 0.8 his eyelids come through it
-	crown = [about(Matrix.Translation(HEAD + V((0, 0.12, -0.06))) @ Matrix.Rotation(math.radians(11), 4, "X"), (0.84 * size, 0.68 * size, deep * size), 2.1, (22.5, [0, 20, 40, 60, 76])) for deep in (0.81, 0.66)]
+def helmet(size=0.88, half=(0.84, 0.68, 0.81, 0.66), at=(0, 0.12, -0.06)):  # the green one, the same on sets 1 to 3: a tall round dome, tipped back off his eyes, less deep behind
+	# size: its thickness too. Under 0.8 his eyelids come through it. half: across, up, ahead, behind; at: from the middle of the head (both for the other bugs: build-bug-armor.py)
+	crown = [about(Matrix.Translation(HEAD + V(at)) @ Matrix.Rotation(math.radians(11), 4, "X"), (half[0] * size, half[1] * size, deep * size), 2.1, (22.5, [0, 20, 40, 60, 76])) for deep in half[2:]]
 	cap = lambda a, e, off: crown[abs(a) > 90](a, e, off * size)
 	cap.grid = crown[0].grid
 	brim = lambda a: -1 - 13 * (1 - math.cos(math.pi * min(1, max(0, (abs(a) - 50) / 80)))) / 2  # its edge: level and low, over his eyelids and the tops of his eyes, a little lower behind

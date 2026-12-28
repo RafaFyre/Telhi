@@ -60,30 +60,30 @@ local function refresh()
 		view.newButton.Visible = commander
 	end
 
-	local poi = view.selected
+	local location = view.selected
 	local p = view.panel
-	if not poi or over then
+	if not location or over then
 		p.frame.Visible = false
 		return
 	end
-	local mine = s.owner[poi.id] == "player"
-	local threatened = poi.id == s.threatened
+	local mine = s.owner[location.id] == "player"
+	local threatened = location.id == s.threatened
 	-- canAttack reads owner/threatened/phase, which the decoded JSON has.
-	local can = CampaignRules.canAttack(WorldMap.list, s, poi.id)
-	p.name.Text = string.upper(poi.name)
+	local can = CampaignRules.canAttack(WorldMap.list, s, location.id)
+	p.name.Text = string.upper(location.name)
 	p.detail.Text = string.format(
 		"%s  |  %s  |  %s",
-		if poi.kind == "city" then "City" else "Hive",
+		if location.kind == "city" then "City" else "Hive",
 		if mine then "Yours" else "Held by the enemy",
-		if poi.battles and poi.battles[1] == "Clash" then "Clash" else "Onslaught"
+		if location.battles and location.battles[1] == "Clash" then "Clash" else "Onslaught"
 	)
-	p.blurb.Text = poi.blurb
+	p.blurb.Text = location.blurb
 	p.buttonLabel.Text = if threatened or mine then "DEFEND" else "ATTACK"
 	p.button.Visible = can and commander
 	p.message.Text = if s.phase == "battle" then "A battle is under way."
 		elseif can and not commander then "Only " .. s.commander .. " gives orders."
 		elseif not can and mine then "Held. Defend it if the enemy comes."
-		elseif not can then "Too far. Take a POI next to it first."
+		elseif not can then "Too far. Take a Location next to it first."
 		else ""
 	p.frame.Visible = true
 end
@@ -99,8 +99,8 @@ local function open()
 	view = { gui = gui, selected = nil }
 
 	view.panel = WorldMapView.panel(gui)
-	view.buttons, view.destroyScene = WorldMapView.scene(function(poi)
-		view.selected = poi
+	view.buttons, view.destroyScene = WorldMapView.scene(function(location)
+		view.selected = location
 		refresh()
 	end)
 	view.panel.button.Activated:Connect(function()

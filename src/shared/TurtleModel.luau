@@ -160,7 +160,7 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, color: Color3, 
 	local p = Instance.new("Part")
 	p.Name = name or "Part"
 	p.Size, p.CFrame, p.Color = size, cf, color
-	p.Material = Enum.Material.SmoothPlastic
+	p.Material = if name == "Eye" or name == "Pupil" then Enum.Material.SmoothPlastic else Enum.Material.Concrete -- matte, but for wet eyes
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, true, true, false
 	p.Parent = parent
 	return p

@@ -8,14 +8,16 @@
 # assets/models/ant/<shape>, with the script that built them, build-ant-variants.py.
 # Roblox space, as in build-mereum.py: it stands on y = 0 facing -Z; its right is +X. Limbs carry the names BugAnim looks for.
 import math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh, bpy, numpy
 from mathutils import Matrix, Vector as V
+import matte
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "assets", "models", "ant")
 BEARER = "bearer" in sys.argv
 NAME, SHEET, TALL = ("Ant Banner Bearer", "bearer.png", 12.8) if BEARER else ("Ant", "sheet.png", 4.9)  # TALL: studs a view shows
-SKIN, LID, WHITE, BLACK = (52, 36, 42), (80, 56, 62), (245, 242, 235), (8, 6, 10)
+SKIN, LID, WHITE, BLACK = (24, 22, 26), (46, 43, 50), (245, 242, 235), (8, 6, 10)
 STEEL, GOLD, FLAG = (95, 98, 105), (240, 190, 40), (190, 30, 30)  # FLAG: only for the views, the game paints every Banner its team's color
 ANTENNAE = "rbxassetid://138882180858686"  # Mereum's uploaded mesh (MESH_IDS in build-mereum.py), both in one
 BANNER_HEAD = ""  # the ant's head on the banner
@@ -68,6 +70,7 @@ def skin(side, height):  # just under the body's side, height from -1 (its botto
 
 
 # --- head: a small, flat skull, so the eyes stick out as Mereum's do
+# In the game his eyes are the bee's and his arms the Beetle's and the Major's: run node tools/finish-bugs.mjs after this script
 HEAD = V((0, 3.1, -0.2))
 head = ball("Head", HEAD, (1.2, 1.02, 0.98))
 for s, side in ((1, "Right"), (-1, "Left")):
@@ -237,7 +240,7 @@ def xml(it):
 		e = (f'<Item class="{"MeshPart" if mesh else "Part"}"><Properties><string name="Name">{it["name"]}</string>'
 			'<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
 			f'<CoordinateFrame name="CFrame">{cf}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8>'
-			'<token name="Material">272</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
+			f'<token name="Material">{matte.of(it["name"], c)}</token><token name="TopSurface">0</token><token name="BottomSurface">0</token>'
 			+ (f'<Content name="MeshId"><url>{meshId}</url></Content><Vector3 name="InitialSize">{full}</Vector3>' if mesh else f'<token name="shape">{2 if it["kind"] == "cylinder" else 1}</token>')
 			+ f'<Vector3 name="size">{size}</Vector3></Properties>')
 		if it["kind"] == "ball":  # a sphere mesh, so it can be an ellipsoid

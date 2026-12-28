@@ -69,6 +69,18 @@ local function volley() Flight.volley(k,t,{shellSpeed=60},10,function(_,n)dealt+
 volley() step(.2) assert(dealt==0) t.cx=40 step(.31) assert(dealt==0)
 volley() t.cx=45 step(.8) assert(dealt==5,'partial volley')
 volley() step(.8) assert(dealt==15,'full volley')
-return 'Flight tests passed'
+Flight.clear()
+heroes={}
+Bugs.list={}
+for i=1,2500 do Bugs.list[i]=bug(500+i) end
+local crossing=bug(12)
+crossing.pos=v(12,0,-24)
+table.insert(Bugs.list,crossing)
+shot() step(.1)
+for _,o in Bugs.list do assert(not o.flightPos,"unreachable body indexed") end
+crossing.pos=v(12,0,8)
+step(.2)
+assert(hits[1]==crossing,"outside sample must survive to next sweep")
+return 'Flight tests passed, 2501 out-of-range entries skipped and crossing preserved'
 `
 try{console.log(await state.loadstring(suite,'flight',true)())}finally{state.destroy()}

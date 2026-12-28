@@ -3,7 +3,7 @@
 -- that sent it, out from the stash for the rest), and once a second this general places the blocks that have taken
 -- the field: first guarding its king (meeting enemies that come within GUARD_R of him, the rest ringing him), and
 -- once OFFENSIVE are in his army, keeping only a guard and sending the rest against the enemy groups nearest him.
--- As they gather, his blocks consolidate into big and huge ones (Mass.luau), each with a card in Strategic View: one he
+-- His partial blocks near each other fill up to full ones (Mass.fill), each with a card in Strategic View: one he
 -- gives an order there (Wing.command) keeps it, and the general places only the rest.
 -- His Rally overrides it (Wing.order): every block goes to the rally point until Follow hands them back. With its
 -- king dead the wing holds by the stash. The army table owns its creeps, as General.owner owns the General's: no
@@ -336,6 +336,7 @@ function Wing.think()
 				a.count += #k.members -- still mustering (a block taking the field is counted below)
 			end
 		end
+		Mass.fill(a.blocks)
 		local live = {}
 		for _, k in a.blocks do
 			if not k.gone and #k.members > 0 then

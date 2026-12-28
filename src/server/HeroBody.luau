@@ -19,6 +19,8 @@ local DEATH_SOUNDS = {
 	"rbxassetid://99922129469106", -- hero_death_2
 }
 
+local FRAMED = { Body = true, Head = true, Armor = true, Arm = true, Forearm = true, WeaponArm = true, WeaponForearm = true } -- the parts the camera makes room for
+
 -- Puts `hero`'s model on the character, replacing the one it wears.
 local function mount(char: Model, hero)
 	local root = char.HumanoidRootPart :: BasePart
@@ -29,6 +31,17 @@ local function mount(char: Model, hero)
 	local model = Heroes.buildModel(drawn) -- standing on y = 0 at the origin, facing -Z, like the root's own frame
 	local body = model.Body :: BasePart
 	root.Size = Vector3.new(body.Size.X, 2, body.Size.Z) -- the hero's footprint: what bumps into walls and other heroes
+	local height, left, right = 0, 0, 0 -- of its body, head, arms and armor, without flag and weapons: how far off the camera stands (HeroArm)
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and FRAMED[p.Name] then
+			local c, s = p.CFrame, p.Size / 2
+			local x = math.abs(c.XVector.X) * s.X + math.abs(c.YVector.X) * s.Y + math.abs(c.ZVector.X) * s.Z
+			height = math.max(height, c.Y + math.abs(c.XVector.Y) * s.X + math.abs(c.YVector.Y) * s.Y + math.abs(c.ZVector.Y) * s.Z)
+			left, right = math.min(left, c.X - x), math.max(right, c.X + x)
+		end
+	end
+	model:SetAttribute("Height", height)
+	model:SetAttribute("Width", right - left)
 	local feet = CFrame.new(0, -HeroBody.ROOT_Y, 0)
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
@@ -78,10 +91,22 @@ function HeroBody.dress(char: Model, hero)
 end
 
 -- Plays the hero's weapon swing on every client (BugAnim watches Body's Attack attribute, same as for bugs).
-function HeroBody.swing(char: Model)
+-- pitch: a shot's, how far up it goes (radians): BugAnim tilts the gun to it.
+function HeroBody.swing(char: Model, pitch: number?)
 	local body = char:FindFirstChild("HeroBody") and char.HeroBody:FindFirstChild("Body")
 	if body then
+		if pitch then
+			body:SetAttribute("Aim", pitch)
+		end
 		body:SetAttribute("Attack", (body:GetAttribute("Attack") or 0) + 1)
+	end
+end
+
+-- Plays the hero's parry (Swings.parry) on every client: BugAnim watches the Parry attribute.
+function HeroBody.parry(char: Model)
+	local body = char:FindFirstChild("HeroBody") and char.HeroBody:FindFirstChild("Body")
+	if body then
+		body:SetAttribute("Parry", (body:GetAttribute("Parry") or 0) + 1)
 	end
 end
 

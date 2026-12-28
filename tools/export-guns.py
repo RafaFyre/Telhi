@@ -8,6 +8,7 @@ import glob, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh, bpy
 from mathutils import Matrix, Vector as V
+import matte
 from gunparts import COLORS
 from obj_names import named
 
@@ -75,9 +76,9 @@ def mesh_part(mesh, shades, middle, size):  # named Weapon: BugAnim carries it w
 	turn = "".join(f"<R{i}{j}>{int(i == j)}</R{i}{j}>" for i in range(3) for j in range(3))
 	return ('<Item class="MeshPart"><Properties><string name="Name">Weapon</string>'
 		'<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
-		f'<CoordinateFrame name="CFrame">{xyz(middle)}{turn}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF1E1E1E}</Color3uint8><token name="Material">272</token>'
+		f'<CoordinateFrame name="CFrame">{xyz(middle)}{turn}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF1E1E1E}</Color3uint8><token name="Material">{matte.of("Weapon", ())}</token>'
 		f'<Content name="MeshId"><url>{mesh}</url></Content><Content name="TextureID"><url>{shades}</url></Content>'
-		f'<Vector3 name="InitialSize">{xyz(size)}</Vector3><Vector3 name="size">{xyz(size)}</Vector3></Properties></Item>')
+		f'<Vector3 name="InitialSize">{xyz(size)}</Vector3><Vector3 name="size">{xyz(size)}</Vector3></Properties>{matte.paint(shades)}</Item>')
 
 
 os.makedirs(UPLOAD, exist_ok=True)

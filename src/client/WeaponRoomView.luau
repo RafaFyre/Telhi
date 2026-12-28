@@ -18,7 +18,7 @@ local function build(floor,weapon,battle)
 		p.Name = weapon
 		p.Anchored,p.CanCollide,p.CanTouch,p.CanQuery = true,false,false,false
 		p.Size,p.Color = size*scale,color
-		p.Material = Enum.Material.SmoothPlastic
+		p.Material = Enum.Material.Concrete
 		if round then p.Shape=Enum.PartType.Cylinder end
 		local offset = base*(cf.Rotation+cf.Position*scale)
 		p.CFrame = floor.part.CFrame*offset
@@ -77,6 +77,24 @@ local function build(floor,weapon,battle)
 			room.ammo=ammo
 		end
 	end
+	-- Compile deck-local and barrel-local streams when equipment changes.
+	-- Lobby models and horns never need the aiming solver.
+	local fixed,turning={},{}
+	local inverse=room.pivot:Inverse()
+	for p,offset in pieces do
+		if p==room.flash or p==room.ammo then continue end
+		if room.flash and rotating[p] then
+			table.insert(turning,{p,inverse*offset})
+		else
+			table.insert(fixed,{p,offset})
+		end
+	end
+	room.fixed,room.turning=fixed,turning
+	room.pieces,room.rotating=nil,nil
+	if room.flash then
+		room.muzzle=C(0,0,-Rules.stats[weapon].length*scale)
+		room.breech=V(0,0,.8*scale)
+	end
 	return room
 end
 
@@ -90,7 +108,9 @@ function View.mount(floors,rig)
 			local old = active[id]
 			if old and old.weapon~=layout[id] then
 				if old.removeCrew then old.removeCrew() end
-				for p in old.pieces do p:Destroy() end
+				for _,piece in old.fixed do piece[1]:Destroy() end
+				for _,piece in old.turning do piece[1]:Destroy() end
+				if old.flash then old.flash:Destroy() old.ammo:Destroy() end
 				active[id]=nil
 			end
 			if layout[id] and not active[id] then active[id]=build(floor,layout[id],rig~=nil) end
@@ -110,10 +130,10 @@ function View.mount(floors,rig)
 		table.insert(parts,p)
 		table.insert(frames,cf)
 	end
-	local function pose()
+	local function pose(output)
 		if not runners and not next(active) then return end
-		table.clear(parts)
-		table.clear(frames)
+		local emit=output or emit
+		if not output then table.clear(parts) table.clear(frames) end
 		local now=os.clock()
 		if runners then
 			local camera=workspace.CurrentCamera
@@ -125,6 +145,11 @@ function View.mount(floors,rig)
 		end
 		for id,room in active do
 			local cf=floors[id].part.CFrame
+			for _,piece in room.fixed do emit(piece[1],cf*piece[2]) end
+			if not room.flash then
+				if room.crew then room.crew(cf*room.base,1,0,emit) end
+				continue
+			end
 			local pivot=cf*room.pivot
 			local desired=C()
 			if room.aim and now-room.last<room.duration+1 then
@@ -139,22 +164,26 @@ function View.mount(floors,rig)
 			local prog=math.clamp(age/room.duration,0,1)
 			local scale=room.scale
 			local barrel=pivot*room.rotation*C(0,0,kick*.72*scale)
-			local rotation=barrel*room.pivot:Inverse()
-			local hand=room.crew and room.crew(cf*room.base,prog,kick,emit)
-			for p,offset in room.pieces do
-				if p==room.flash then
-					p.Transparency=math.min(1,age/.12)
-					emit(p,barrel*C(0,0,-Rules.stats[room.weapon].length*scale))
-				elseif p==room.ammo then
-					p.Transparency=if prog>.08 and prog<.78 then 0 else 1
-					local breech=barrel*V(0,0,.8*scale)
-					emit(p,C(hand:Lerp(breech,math.clamp((prog-.22)/.55,0,1)))*barrel.Rotation*A(0,math.pi/2,0))
-				else
-					emit(p,(if room.rotating[p] then rotation else cf)*offset)
-				end
+			local hand=room.crew(cf*room.base,prog,kick,emit)
+			for _,piece in room.turning do emit(piece[1],barrel*piece[2]) end
+			-- Hidden effects stay out of the move stream until visible again.
+			local flashing=age<.12
+			if flashing or room.flashing then
+				room.flash.Transparency=math.min(1,age/.12)
+				if flashing then emit(room.flash,barrel*room.muzzle) end
+			end
+			room.flashing=flashing
+			local loading=prog>.08 and prog<.78
+			if loading~=room.loading then
+				room.ammo.Transparency=if loading then 0 else 1
+				room.loading=loading
+			end
+			if loading then
+				local breech=barrel*room.breech
+				emit(room.ammo,C(hand:Lerp(breech,math.clamp((prog-.22)/.55,0,1)))*barrel.Rotation*A(0,math.pi/2,0))
 			end
 		end
-		if #parts>0 then workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
+		if not output and #parts>0 then workspace:BulkMoveTo(parts,frames,Enum.BulkMoveMode.FireCFrameChanged) end
 	end
 	local function destroy()
 		update({})

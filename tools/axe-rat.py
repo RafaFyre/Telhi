@@ -10,7 +10,7 @@ import json, math, os, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy
 from mathutils import Matrix, Vector as V
-import bugparts, walkrig
+import bugparts, matte, walkrig
 
 WHAT = sys.argv[sys.argv.index("--") + 1:]
 FOLDER = os.path.join(walkrig.MODELS, "mouse-axeman" + ("-closed" if "fat" in WHAT else ""), "parts")
@@ -36,7 +36,7 @@ def item(name, piece, ids, inside=""):
 	color = next((c for k, c in PLAIN.items() if piece.endswith(k)), PLAIN["Head"])
 	e = (f'<Item class="MeshPart"><Properties><string name="Name">{name}</string>'
 		'<bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
-		f'<CoordinateFrame name="CFrame">{frame(p["at"], p["turn"])}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF000000 | color}</Color3uint8><token name="Material">272</token>'
+		f'<CoordinateFrame name="CFrame">{frame(p["at"], p["turn"])}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF000000 | color}</Color3uint8><token name="Material">{matte.of(name, (color >> 16, color >> 8 & 255, color & 255))}</token>'
 		f'<Content name="MeshId"><url>{mesh}</url></Content><Vector3 name="InitialSize">{uploaded}</Vector3><Vector3 name="size">{size}</Vector3></Properties>')
 	if mesh != EGG and all(maps.values()):
 		e += '<Item class="SurfaceAppearance"><Properties><string name="Name">SurfaceAppearance</string>' + "".join(f'<Content name="{k}Map"><url>{url}</url></Content>' for k, url in maps.items()) + "</Properties></Item>"

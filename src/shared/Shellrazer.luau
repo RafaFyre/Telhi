@@ -61,6 +61,7 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 		p.Color, p.Anchored, p.CanCollide = color,true,solid == true
 		p.CanTouch, p.CastShadow = false, solid == true
 		p.TopSurface,p.BottomSurface = Enum.SurfaceType.Smooth,Enum.SurfaceType.Smooth
+		p.Material = if name == "Eye" or name == "Pupil" then Enum.Material.SmoothPlastic else Enum.Material.Concrete -- matte, but for wet eyes
 		if shape then p.Shape = shape end
 		p.Parent = m
 		table.insert(parts,p)

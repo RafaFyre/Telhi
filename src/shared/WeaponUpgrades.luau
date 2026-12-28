@@ -32,7 +32,7 @@ local STATS = {
 	haste = { percent = true, add = function(h, _, v) -- Main.server, Hero.client: strikes this many times as fast
 		h.haste = (h.haste or 1) + v
 	end },
-	reach = { percent = true, add = function(h, _, v) -- Main.server; not for a keyframed swing (hero.poses), which hits where the weapon is
+	reach = { percent = true, add = function(h, _, v) -- Main.server; not for a keyframed swing (Kett's hero.poses), which hits where the weapon is
 		h.reach = (h.reach or 1) + v
 	end },
 	splash = { add = function(h, _, v) -- Main.server's spill: studs around each enemy struck

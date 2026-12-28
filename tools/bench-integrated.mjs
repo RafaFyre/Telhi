@@ -19,6 +19,8 @@ const net = read("src/shared/BugNet.luau");
 const traits = read("src/shared/Traits.luau");
 const split = blocks.includes("function Blocks.assignBands") && !process.env.TELHI_ALIGNED;
 const parts = {
+    FLIGHT: server("Flight"),
+    MUSTER: section(bugs, "function Bugs.spawnNumber", "local nextBlockId"),
     TRAITS: section(traits, "Traits.VULNERABLE =", "Traits.CLOUD =") + section(traits, "function Traits.exposed", "-- By keyword."),
     RULES: section(read("src/shared/Rules.luau"), "local Rules = {}", "-- Onslaught: the attacking army"),
     NET: section(net, "local BugNet = {}", "BugNet.kinds =") + "BugNet.bears = {}\n" + section(net,"BugNet.STATE =", "function BugNet.selfTest"),
@@ -126,10 +128,22 @@ try {
     }
     const seconds = Number(process.env.TELHI_SECONDS || 6);
     if (!Number.isInteger(seconds) || seconds < 1) throw Error("Expected a positive whole number of seconds");
-    let test = "local SECONDS = " + seconds + "\nlocal DEFER = " + bugs.includes("function Bugs.capture") + "\nlocal SPLIT = " + split + "\nlocal VERIFY = " + Boolean(process.env.TELHI_FIXED) + "\n" + read("tests/integrated.luau");
+    let test = "local BANNERS = "+!process.env.TELHI_NO_BANNERS+"\nlocal SECONDS = " + seconds + "\nlocal DEFER = " + bugs.includes("function Bugs.capture") + "\nlocal SPLIT = " + split + "\nlocal VERIFY = " + Boolean(process.env.TELHI_FIXED) + "\n" + read("tests/integrated.luau");
+    const population = Number(process.env.TELHI_POPULATION || 0);
+    if (population && ![300000,3000000].includes(population)) throw Error("Expected 300000 or 3000000");
+    test = "local POPULATION = "+population+"\n"+test;
     // Keep deterministic scheduling while measuring delivery without the
     // test-only per-byte checksum loop. Verify bytes in a separate run.
     if (process.env.TELHI_NO_CHECKSUM) test = test.replace("local VERIFY = true", "local VERIFY = false");
+    if (process.env.TELHI_ROAM) {
+        // Same histories at first, then split and rejoin across near/far
+        // refresh thresholds. Camera movement never moves the heroes.
+        test = test.replace("stepCount,tickTime=frame/6,frame/60", `stepCount,tickTime=frame/6,frame/60
+            for i,viewer in observers do
+                local group = if frame<100 or frame>270 then 0 else i%4
+                focusOf[viewer]={X=group*800-1200,Z=group*500+frame*3}
+            end`);
+    }
     if (process.env.TELHI_DENSE_HEROES) {
         // Additional AI heroes on the same front, keeping network load fixed.
         test = test.replace("local Field = {heroes=", `for i=13,60 do
@@ -158,13 +172,16 @@ try {
     if (process.env.TELHI_TRACE) {
         test = test.replace("frames[frame]=ms", "frames[frame]=ms\n if ms>16.67 then print(frame,math.round(ms),math.round(current.move or 0),math.round(current.bands or 0),math.round(current.combat or 0),Bugs.spatial and #Bugs.spatial.motion) end");
     }
+    // 75 rows of 200-member ranks span 4440 studs. Keep separated
+    // armies clear of each other and the fixture's no-wake observers.
+    const separation = population===3000000 ? 6000 : 2500;
     if (process.env.TELHI_FRONT) {
         // First ten files in contact while ninety files are still marching.
-        test = test.replace("local kind = (j+j", "if side==1 and j%100>=10 then z-=2500 end\n local kind = (j+j")
-            .replace("assert(contacts>10000", "assert(contacts>500 and contacts<4000");
+        test = test.replace("local kind = (j+j", "if side==1 and j%100>=10 then z-="+separation+" end\n local kind = (j+j")
+            .replace("assert(contacts>formations*2/3", "assert(contacts>formations/30 and contacts<formations/3");
     } else if (process.env.TELHI_SPREAD) {
-        test = test.replace("local kind = (j+j", "if side==1 then z-=2500 end\n local kind = (j+j")
-            .replace("assert(contacts>10000", "assert(contacts==0").replace("assert(alive<300000", "assert(alive==300000");
+        test = test.replace("local kind = (j+j", "if side==1 then z-="+separation+" end\n local kind = (j+j")
+            .replace("assert(contacts>formations*2/3", "assert(contacts==0").replace("assert(alive<formations*ranks", "assert(alive==formations*ranks");
     }
     if (bugs.includes("Bugs.indexClash")) {
         test = test.replace('army={clash=true},faction=', 'army={clash=true},heroD=math.huge,nearHero=1,marching=false,fighting=false,faction=').replace('then ALLY else "B",cx=x','then ALLY else "Enemy",cx=x')
@@ -174,6 +191,24 @@ try {
     if (blocks.includes("local function runBands()")) {
         parts.SCHEDULE = parts.SCHEDULE.replace("prepared = runBands()", 'prepared = measure("bands",runBands)');
     }
+    if (process.env.TELHI_WORKERS) {
+        // Synchronous mock of the message transport. Exercise the production
+        // search buffers and result validation, without estimating Actor time.
+        const kernel = section(server("LaneWorker.server"),"local function lanes","actor:BindToMessageParallel");
+        parts.AI += `
+        do
+            ${kernel}
+            function Field.startLanes(spatial,count)
+                local job={epoch=spatial.epoch(),data=buffer.create(count*24),needed={}}
+                function job.dispatch(n)
+                    local data=buffer.create(n*24)
+                    buffer.copy(data,0,job.data,0,n*24)
+                    for side in job.needed do job[side]=lanes(data,side,F.contact,PITCH/2) end
+                end
+                return job
+            end
+        end`;
+    }
     for (const [key, value] of Object.entries(parts)) test = test.replace("-- INSERT_" + key + "\n", () => value + "\n");
     if (process.env.TELHI_FIXED) {
         // Pause every 16 checkpoints for repeatable interleaving, independent of CPU speed.
@@ -182,11 +217,26 @@ try {
     }
     const result = await state.loadstring(test, "integrated", true)();
     console.log(...result);
-    if (seconds === 6 && process.env.TELHI_FIXED && !["NO_CHECKSUM","FRONT","SPREAD","ALIGNED","MARCH"].some(k => process.env["TELHI_"+k])) {
-        const [alive, checksum] = process.env.TELHI_DENSE_HEROES ? [132498,6871983] : [133507,678080360];
+    if (process.env.TELHI_ROAM && population && seconds===6 && process.env.TELHI_FIXED &&
+        !["NO_CHECKSUM","FRONT","SPREAD","ALIGNED","MARCH","DENSE_HEROES","NO_BANNERS"].some(k=>process.env["TELHI_"+k])) {
+        const expected = population===300000 ? 314475788 : 289053060;
+        if (!result.join(" ").includes("packet checksum "+expected))
+            throw Error("Moving camera packet stream changed");
+    }
+    if (!process.env.TELHI_ROAM && population && seconds===6 && process.env.TELHI_FIXED && !["NO_CHECKSUM","FRONT","SPREAD","ALIGNED","MARCH","DENSE_HEROES"].some(k=>process.env["TELHI_"+k])) {
+        const [alive,checksum] = process.env.TELHI_NO_BANNERS
+            ? (population===300000 ? [246649,1003300899] : [2522379,2048909702])
+            : (population===300000 ? [246989,970185278] : [2525250,2110584427]);
+        const output = result.join(" ");
+        if (!output.includes("survivors "+alive+" ") || !output.includes("packet checksum "+checksum))
+            throw Error("200-member formation outcomes or packet bytes changed");
+    }
+    if (!process.env.TELHI_ROAM && !population && seconds === 6 && process.env.TELHI_FIXED && !["NO_CHECKSUM","FRONT","SPREAD","ALIGNED","MARCH"].some(k => process.env["TELHI_"+k])) {
+        // Scheduled snapshots with real Flight.volley, captured before the scheduler rewrite.
+        const [alive, checksum] = process.env.TELHI_DENSE_HEROES ? [150787,1248346018] : [152157,421428313];
         const output = result.join(" ");
         if (!output.includes("contact 15000 survivors "+alive+" ") || !output.includes("packet checksum "+checksum))
-            throw Error("Combat outcomes changed from the unsliced reference");
+            throw Error("Combat outcomes or packed records changed from the scheduled projectile reference");
     }
 } catch (error) {
     console.error(error.message);

@@ -11,7 +11,7 @@ All three are approved in their low-poly versions (2026-12-19). **Next: Rafa upl
 | Bee | [bee](img/big-bugs/bee.png) | approved 2026-12-19; meshes uploaded, in the game, not yet seen in Studio |
 | Stickbug | [front](img/big-bugs/stickbug-front.webp), [side](img/big-bugs/stickbug-side.webp) | shape, walk and run approved 2026-12-24; meshes not uploaded (`BB_stickbug_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
 | Stickbug 2 | [front](img/big-bugs/stickbug-2-front.webp), [side](img/big-bugs/stickbug-2-side.webp) | shape, walk and run approved 2026-12-25; meshes not uploaded (`BB_stickbug2_*` in `big-bugs-upload/`), not in the game |
-| Roach | [front](img/big-bugs/roach-front.webp), [side](img/big-bugs/roach-side.webp) | shape approved 2026-12-24; meshes not uploaded (`BB_roach_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
+| Roach | [front](img/big-bugs/roach-front.webp), [side](img/big-bugs/roach-side.webp) | shape approved 2026-12-24; meshes not uploaded (`BB_roach_*` in `big-bugs-upload/roach-stickbug-pillbug/`); in the game since 2026-12-27 as the Roach Warrior, with eggs for a body (`tools/build-roach-game.py`) |
 | Pillbug | [naked](img/big-bugs/pillbug-naked.webp), [shell, front](img/big-bugs/pillbug-front.webp), [shell, side](img/big-bugs/pillbug-side.webp) | shape approved 2026-12-24, walk and run awaiting approval; meshes not uploaded (`BB_pillbug_*` and `BB_pillbugeyes_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
 
 ## Where things are
@@ -255,5 +255,13 @@ Built 2026-12-19, not yet seen in Studio. Each has a `motion.mp4` in its folder 
 3. Look at it in Studio, then check the walk, the elbows and the blinking against his `motion.mp4`.
 4. Swap it in, all at once (tried on a copy with made-up IDs, 2026-12-19): Beetle and Ant Major to `Models/Bugs/`, Kett and Bumblebee (Kleet) to
    `Models/Heroes/kett` and `kleet`. Kaido borrows the Bumblebee at 1.7 times its size. The Ant Major's `model` in `Units.luau` becomes his own; he keeps his Heavy MG (`Gear.luau`).
-5. Kett is the Beetle with the old one's branch, his hitbox. `build-beetle.py` makes him and his swing (`src/shared/Poses/Kett.luau`), the branch
+5. Kett is the Beetle with a branch, his hitbox. `build-kett.py` makes him and his swing (`src/shared/Poses/Kett.luau`), the branch
    going where it went before. His hand is the Ant Major's RightForearm (`FIST_ID`).
+
+## Kett's armor and branch
+
+From Rafa's picture, 2026-12-27 ([it](img/big-bugs/kett.png)): "overhaul beetle. Give armor that looks like this, and upgrade the branch to look like the branch too".
+Built by `tools/build-kett.py` as in [its sheet](../assets/models/kett/sheet.png) and [his swing](../assets/models/kett/swing.png). A roofed shell in five hoops, a dark breastplate,
+steel shoulders with gold rings, five-cornered forearm guards, steel boots; his skin is navy. Rafa, same day: "good job. Remove the banner, flag, and give him the same pants from the main armor set": then "make it armor 3 pants, so it's got steel boots. Then give him a belt": the legs are set 3's own shapes, steel where its boots are leather. The branch is as long as before, so he hits as far. The picture's cigar was left out.
+
+In the game since 2026-12-27. After a change to his shapes: run the script, upload what changed from `assets/models/big-bugs-upload/kett/`, put the new IDs in `MESH_IDS` and `COLORS`, and run it again.

@@ -1,4 +1,4 @@
--- Keyed moves of the whole body (Mereum's): his leap (crouch, arms up at the top, down on one knee and his left fist),
+-- Keyed moves of the whole body (Mereum's): his leap (crouch, legs straight as he takes off, arms up, down on one knee and his left fist),
 -- the staff raised for Comrades, and tapped twice for Ant Hole. An ability names its move in Heroes.luau (`move`), the
 -- server starts it (HeroBody.move) and BugAnim plays it over whatever the limbs were doing.
 local smooth = require(script.Parent.PoseSwing).smooth
@@ -18,7 +18,7 @@ export type Pose = {
 	low: { left: Reach, right: Reach }?, -- his lower arms
 	staff: { at: Vector3, bend: Vector3, dir: Vector3, slide: number }, -- dir: which way it points; slide: how far down it he grips it
 }
-export type Keys = { { any } } -- rows of { seconds, pose }; no pose is what he'd be doing anyway
+export type Keys = { { any } } -- rows of { seconds, pose, curve in from the row before (or smooth) }; no pose is what he'd be doing anyway
 
 local v = Vector3.new
 
@@ -39,6 +39,14 @@ local CROUCH: Pose = {
 	low = { left = spread, right = spread },
 	staff = { at = v(2.9, -1, -0.9), bend = v(0.5, 1, 0.4), dir = v(0, 1, 0), slide = 1.2 },
 }
+local long = leg(v(0.05, -4.65, 0.9), v(0.3, 0.1, -1), 0.1, -0.9) -- straight out behind him, on his toes
+local PUSH: Pose = { -- off the ground: his arms halfway up
+	lean = -0.3, roll = 0, wings = 0.25, fist = 0, down = 0.5,
+	legs = { left = long, right = long, ground = 1 },
+	hand = reach(v(2.35, 1.15, -0.4), v(0.65, 0.35, 0.15)),
+	low = { left = reach(v(2.75, 0.05, -0.55), v(0.5, -0.1, 0.4)), right = reach(v(2.75, 0.05, -0.55), v(0.5, -0.1, 0.4)) },
+	staff = { at = v(2.4, 1.25, -0.7), bend = v(0.75, 0.35, 0.15), dir = v(-0.15, 1, -0.05), slide = 0.6 },
+}
 local AIR: Pose = {
 	lean = -0.15, roll = 0, wings = 0, fist = 0, down = 1,
 	legs = { left = tuck, right = tuck, ground = 0 },
@@ -46,6 +54,8 @@ local AIR: Pose = {
 	low = { left = up, right = up },
 	staff = { at = v(1.9, 3.5, -0.5), bend = v(1, -0.3, -0.1), dir = v(-0.3, 1, -0.1), slide = 0 },
 }
+local RISE: Pose = table.clone(AIR) -- hanging already, his legs still trailing
+RISE.legs = { left = long, right = long, ground = 0 }
 local LAND: Pose = {
 	lean = -0.8, roll = 0.25, wings = 0.45, fist = 1, down = 0,
 	legs = {
@@ -76,13 +86,21 @@ Moves.TAPPED = 0.72 -- seconds into `tap` at which the staff hits the ground the
 Moves.raise = { { 0 }, { 0.4, RAISE }, { 1.4, RAISE }, { 1.9 } } :: Keys
 Moves.tap = { { 0 }, { 0.2, LIFT }, { 0.34, TAP }, { 0.4, TAP }, { 0.58, LIFT }, { Moves.TAPPED, TAP }, { 0.85, TAP }, { 1.1 } } :: Keys
 
+local DRIVE, SNAP, TUCK, KNEEL = 0.1, 0.12, 0.25, 0.06 -- seconds a leap takes to straighten his legs, snap into the hang, draw his legs up after, and snap into the landing
+local function sine(k: number): number -- how a leap goes from pose to pose: quick off the mark
+	return math.sin(k * math.pi / 2)
+end
+local function cosine(k: number): number -- and into the landing: slow off it, then a dead stop
+	return 1 - math.cos(k * math.pi / 2)
+end
+
 -- A leap's, timed as the server moves him: `crouch` seconds down, `time` in the air, `land` held where he lands.
 function Moves.leap(a: { crouch: number, time: number, land: number }): Keys
-	local off = a.crouch
-	local down = off + a.time
+	local off, down = a.crouch, a.crouch + a.time
 	return {
-		{ 0 }, { off * 0.6, CROUCH }, { off, CROUCH }, { off + a.time * 0.4, AIR }, { off + a.time * 0.6, AIR },
-		{ down, LAND }, { down + a.land, LAND }, { down + a.land + 0.35 },
+		{ 0 }, { a.crouch * 0.6, CROUCH, sine }, { off - DRIVE, CROUCH }, { off, PUSH, sine },
+		{ off + SNAP, RISE, sine }, { off + SNAP + TUCK, AIR, sine }, { down, AIR },
+		{ down + KNEEL, LAND, cosine }, { down + a.land, LAND }, { down + a.land + 0.35, nil, sine },
 	}
 end
 
@@ -102,7 +120,7 @@ function Moves.at(keys: Keys, t: number): (Pose?, number)
 	for i = 2, #keys do
 		local from, to = keys[i - 1], keys[i]
 		if t < to[1] then
-			local k = smooth((t - from[1]) / (to[1] - from[1]))
+			local k = (to[3] or smooth)((t - from[1]) / (to[1] - from[1]))
 			local p, q = from[2], to[2]
 			if p and q then
 				return if p == q then p else mix(p, q, k), 1
@@ -115,9 +133,9 @@ function Moves.at(keys: Keys, t: number): (Pose?, number)
 	return nil, 0
 end
 
-do -- self-check: crouched at takeoff, arms up at the top, kneeling as he lands, then over
+do -- self-check: crouched, legs straight at takeoff, hanging until he lands, kneeling at once, then over
 	local keys = Moves.leap({ crouch = 0.5, time = 2.5, land = 0.5 })
-	for t, want in { [0.5] = CROUCH, [1.75] = AIR, [3.01] = LAND } do
+	for t, want in { [0.39] = CROUCH, [0.5] = PUSH, [0.88] = AIR, [2.99] = AIR, [3.07] = LAND } do
 		local p, k = Moves.at(keys, t)
 		assert(p and k == 1 and (p.staff.at - want.staff.at).Magnitude < 1e-3, "Moves.leap poses")
 	end

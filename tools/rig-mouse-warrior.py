@@ -2,6 +2,7 @@
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b "assets/models/mouse-warrior/Mouse Warrior.blend" --python-exit-code 1 -P tools/rig-mouse-warrior.py -- <folder for the stills> Armed|Unarmed|Relaxed
 #   writes assets/models/mouse-warrior/rigged-2/Mouse Warrior <version>.blend and .glb: every part whole on one bone, the three moves as actions at 24 frames a second, in place.
 # Then the same with idle|walk|run|poses in the version's place films all three side by side: rigged-2/<move>.mp4, or rigged-2/versions.png.
+# Rafa's rabbits (tools/cut-rabbits.py) the same way: -b "assets/models/rabbit-berserker/Rabbit Berserker.blend", and berserker|swordsman|mauler as a last argument; writes to rabbit-<name>/rigged/.
 # Moves only turn parts, and shift the hips and chest: the game's joints can do that, but not stretch a part.
 import bmesh, bpy, math, os, sys
 import numpy as np
@@ -9,8 +10,14 @@ from mathutils import Matrix, Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "assets", "models", "mouse-warrior", "rigged-2")  # rigged/ is the first version, with ears all pink
-STILLS, WHAT = sys.argv[-2:]
+STILLS, WHAT, *WHO = sys.argv[sys.argv.index("--") + 1:]
+WHO = WHO[0] if WHO else "mouse"
+MOUSE = WHO == "mouse"
+NAME = "Mouse Warrior" if MOUSE else "Rabbit " + WHO.title()
+OUT = os.environ.get("OUT") or os.path.join(ROOT, "assets", "models", *(("mouse-warrior", "rigged-2") if MOUSE else ("rabbit-" + WHO, "rigged")))  # the mouse's rigged/ is his first version, with ears all pink
+# each hand's handle: the parts its line is read from, and what goes with the weapons when they're put down
+HANDLE = {"mouse": {}, "berserker": {"Right": ["RightHaft"], "Left": ["LeftHaft"]}, "swordsman": {"Right": ["Blade", "Hilt"]}, "mauler": {"Right": ["Haft"], "Left": ["Haft"]}}[WHO]
+ARMS = {"mouse": ("Axe", "Shield"), "berserker": ("RightAxe", "LeftAxe", "RightHaft", "LeftHaft"), "swordsman": ("Blade", "Hilt", "Shield", "Rim", "Boss"), "mauler": ("Mace", "Haft")}[WHO]
 VERSIONS = ("Armed", "Unarmed", "Relaxed")
 FRAMES = {"Idle": 192, "Walk": 24, "Run": 14}
 os.makedirs(OUT, exist_ok=True)
@@ -20,6 +27,7 @@ X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 turn = lambda axis, a: Quaternion(axis, a)
 sin, cos, tau = math.sin, math.cos, math.tau
 SIDES = (("Right", -1), ("Left", 1))
+MOUSE_LEG = 26.85  # his thigh, shin and foot, in the sculpt's units
 
 
 def frame(a, b):
@@ -96,8 +104,24 @@ def split_ear(ear):  # its front stays the pink part, and its back, up to the cr
 	assert len(ear.data.polygons) + len(back.data.polygons) == total <= count and min(len(ear.data.polygons), len(back.data.polygons)) > count * 0.2
 
 
+def grip_middles(joint, mesh):  # where in the world the middle of each fist's hole is
+	if MOUSE:
+		return ("Right", (-57.5, -16.5, 60)), ("Left", (9.5, -22, 35))
+	got = []
+	for s, parts in HANDLE.items():
+		line = np.array([joint[n] + v.co for n in parts for v in mesh[n].vertices])
+		fist = np.mean([joint[n] + v.co for n in mesh if n.startswith((s + "Hand", s + "Finger")) for v in mesh[n].vertices], 0)
+		along = np.linalg.eigh(np.cov(line.T))[1][:, 2]
+		if parts == ["Haft"] or s + "Haft" in parts:
+			mid = (line.min(0) + line.max(0)) / 2
+		else:
+			mid = line.mean(0)
+		got.append((s, mid + along * along.dot(fist - mid)))
+	return got
+
+
 def build(version):
-	for s, _ in SIDES:
+	for s, _ in SIDES if MOUSE else ():
 		split_ear(scene.objects[s + "Ear"])
 	bpy.context.view_layer.update()
 	obs = {o.name: o for o in scene.objects}
@@ -105,17 +129,19 @@ def build(version):
 	order = []
 	while len(order) < len(obs):
 		order += [n for n in obs if n not in order and (parent[n] is None or parent[n] in order)]
+	obs_moves = {n: o.get("moves with") for n, o in obs.items()}
 	joint = {n: obs[n].matrix_world.translation.copy() for n in order}
 	mesh = {n: obs[n].data for n in order}
 
 	# the version's own stance: turned about the joints, then kept as how he rests
 	way = {}
 	fore = {s: joint[s + "Hand"] - joint[s + "Forearm"] for s, _ in SIDES}
-	thumb = {"Right": joint["RightFinger1"] - joint["RightFinger3"], "Left": joint["LeftFinger4"] - joint["LeftFinger1"]}  # toward the thumb's side of the hand
+	thumb = {"Right": joint["RightFinger1"] - joint["RightFinger3"], "Left": joint["LeftFinger4"] - joint["LeftFinger1"] if MOUSE else joint["LeftFinger1"] - joint["LeftFinger3"]}  # toward the thumb's side of the hand
 	if version != "Armed":
-		for n in ("Axe", "Shield"):
+		grips = grip_middles(joint, mesh)
+		for n in ARMS:
 			order.remove(n)
-		for s, at in (("Right", (-57.5, -16.5, 60)), ("Left", (9.5, -22, 35))):  # fills the hole the handle left in his fist
+		for s, at in grips:  # fills the hole the handle left in his fist
 			bm = bmesh.new()
 			bm.from_mesh(mesh[s + "Hand"])
 			for along in (-3.5, 0, 3.5):
@@ -124,7 +150,7 @@ def build(version):
 			bm.free()
 			mesh[s + "Hand"].shade_smooth()
 			mesh[s + "Hand"].set_sharp_from_angle(angle=math.radians(40))
-	if version == "Unarmed":
+	if version == "Unarmed" and MOUSE:
 		way["LeftHand"] = from_to(fore["Left"], thumb["Left"], fore["Left"], Z)
 	if version == "Relaxed":
 		for s, side in SIDES:
@@ -134,7 +160,7 @@ def build(version):
 			way[s + "Hand"] = from_to(fore[s], thumb[s], (0, -0.12, -1), (-side, -0.45, 0))  # the backs of his hands ahead
 	# the sculpt's tail grew out of his left sleeve: from his hips it now goes out through the slit in the cloak and curls up beside him, clear of the arm
 	q = Quaternion()
-	for i, to in enumerate(((-0.35, 0.80, -0.50), (0.80, 0.60, -0.05), (0.95, 0.10, 0.10), (0.95, 0, 0.30), (0.85, 0, 0.60), (0.50, 0, 0.90), (0.10, 0, 1)), 1):
+	for i, to in enumerate(((-0.35, 0.80, -0.50), (0.80, 0.60, -0.05), (0.95, 0.10, 0.10), (0.95, 0, 0.30), (0.85, 0, 0.60), (0.50, 0, 0.90), (0.10, 0, 1)) if MOUSE else (), 1):
 		tip = joint[f"Tail{i + 1}"] if i < 7 else max((joint["Tail7"] + v.co for v in mesh["Tail7"].vertices), key=lambda v: v.z)
 		q = (q @ (tip - joint[f"Tail{i}"])).rotation_difference(Vector(to)) @ q  # no twist from one to the next
 		way[f"Tail{i}"] = q
@@ -144,7 +170,7 @@ def build(version):
 		turned[n] = way.get(n, turned[p] if p else Quaternion())
 		rest[n] = rest[p] + turned[p] @ (joint[n] - joint[p]) if p else joint[n]
 		mesh[n].transform(turned[n].to_matrix().to_4x4())
-	if version == "Relaxed":  # what the raised arms hid
+	if version == "Relaxed" and MOUSE:  # what the raised arms hid
 		for v in mesh["Chest"].vertices:  # a scrap of armor by his right shoulder
 			x, z = rest["Chest"].x + v.co.x, rest["Chest"].z + v.co.z
 			if x < -36 and z > 42:
@@ -159,12 +185,14 @@ def build(version):
 
 	# the skeleton: a bone at every joint that turns; the rest of the face goes with the head
 	carrier = {n: n for n in order} | {n: "Head" for n in ("UpperJaw", "Nose", "Teeth", "Mouth", "RightEye", "LeftEye")} | {"Tongue": "LowerJaw", "RightEarBack": "RightEar", "LeftEarBack": "LeftEar"}
+	if not MOUSE:
+		carrier = {n: n if n.endswith("Pupil") else obs_moves[n] for n in order}
 	bones = [n for n in order if carrier[n] == n]
 	above = {n: carrier[parent[n]] if parent[n] else "Root" for n in bones}
 	middle = lambda n: sum((v.co for v in mesh[n].vertices), Vector()) / len(mesh[n].vertices)
-	AIM = {"Hips": "Chest", "Chest": "Head"} | {s + a: s + b for s, _ in SIDES for a, b in (("UpperArm", "Forearm"), ("Forearm", "Hand"), ("Thigh", "Shin"), ("Shin", "Foot"))} | {f"Tail{i}": f"Tail{i + 1}" for i in range(1, 7)}
+	AIM = {"Hips": "Chest", "Chest": "Head"} | {s + a: s + b for s, _ in SIDES for a, b in (("UpperArm", "Forearm"), ("Forearm", "Hand"), ("Thigh", "Shin"), ("Shin", "Foot"))} | {f"Tail{i}": f"Tail{i + 1}" for i in range(1, 7) if MOUSE}
 	arm = bpy.data.armatures.new("Skeleton")
-	rig = bpy.data.objects.new("Mouse Warrior " + version, arm)
+	rig = bpy.data.objects.new(NAME + " " + version, arm)
 	scene.collection.objects.link(rig)
 	bpy.context.view_layer.objects.active = rig
 	bpy.ops.object.mode_set(mode="EDIT")
@@ -197,6 +225,9 @@ def build(version):
 		sole = [rest[s + "Foot"] + v.co for v in mesh[s + "Foot"].vertices]
 		leg[s] = {"hip": hip, "ankle": ankle, "a": knee - hip, "b": ankle - knee, "floor": min(v.z for v in sole), "toe": min(v.y for v in sole) + 2.5, "heel": max(v.y for v in sole) - 2, "sole": [v for v in sole if v.z < 4]}
 	most = [0]
+	size = 1 if MOUSE else sum(leg[s]["ankle"].z - leg[s]["floor"] + leg[s]["a"].length + leg[s]["b"].length for s in leg) / 2 / MOUSE_LEG  # his step, to the mouse's
+	print(version, "legs", [round(leg[s]["ankle"].z - leg[s]["floor"] + leg[s]["a"].length + leg[s]["b"].length, 1) for s in leg], "steps", round(size, 2))
+	stiff = version == "Armed" and WHO == "mauler"  # both hands on one handle: his arms go with his chest
 
 	def pose(way, shift=Vector(), rise=0, feet=None):  # way: part -> its turn in the world from rest; the others go with what they hang from. shift: the hips'. rise: the chest's. feet: side -> (back, up, tipped onto the toes)
 		way = dict(way)
@@ -205,9 +236,9 @@ def build(version):
 			l = leg[s]
 			back, up, tip = (feet or {}).get(s, (0, 0, 0))
 			about = Vector((l["ankle"].x, l["toe"] if tip > 0 else l["heel"], l["floor"]))
-			ankle = about + turn(X, tip) @ (l["ankle"] - about) + Vector((0, back, up - l["floor"]))
+			ankle = about + turn(X, tip) @ (l["ankle"] - about) + Vector((0, back * size, up * size - l["floor"]))
 			ankle.z -= min((turn(X, tip) @ (v - about)).z for v in l["sole"])  # rolls on its own edge, not through the ground
-			hip = rest["Hips"] + shift + hips @ (l["hip"] - rest["Hips"])
+			hip = rest["Hips"] + shift * size + hips @ (l["hip"] - rest["Hips"])
 			v, a, b = ankle - hip, l["a"].length, l["b"].length
 			most[0] = max(most[0], v.length / (a + b))
 			d = min(v.length, (a + b) * 0.9999)
@@ -225,17 +256,20 @@ def build(version):
 			q = base[n].inverted() @ up.inverted() @ seen[n] @ base[n]
 			p.rotation_quaternion = q if q.dot(last.get(n, q)) >= 0 else -q  # the short way round between keys
 			last[n] = p.rotation_quaternion.copy()
-		rig.pose.bones["Hips"].location = base["Hips"].inverted() @ shift
+		rig.pose.bones["Hips"].location = base["Hips"].inverted() @ (shift * size)
 		rig.pose.bones["Chest"].location = base["Chest"].inverted() @ (Z * rise)
 	last = {}
 
-	def tail(way, start, size, p, lag=0.6):  # a wave down it
+	def tail(way, start, far, p, lag=0.6):  # a wave down it
 		q = start
 		for i in range(1, 8):
-			q = q @ turn(Z, size * sin(p - i * lag))
+			q = q @ turn(Z, far * sin(p - i * lag))
 			way[f"Tail{i}"] = q
+		way["Tail"] = start @ turn(Z, far * sin(p)) @ turn(X, far * sin(2 * p))  # a rabbit's
 
 	def arms(way, body, swing, bend=0.0, out=0.0):  # swing: side -> how far back
+		if stiff:
+			return
 		for s, side in SIDES:
 			q = body @ turn(Y, -side * out) @ turn(X, swing[s])
 			way[s + "UpperArm"] = q
@@ -275,7 +309,8 @@ def build(version):
 	def run(t):
 		p = t * tau
 		twist, sway = cos(p), sin(p + 0.4)
-		feet = {"Left": step(t % 1, 0.36, 7.5, 4.6, 0.75, -0.15), "Right": step((t + 0.5) % 1, 0.36, 7.5, 4.6, 0.75, -0.15)}
+		far = {"swordsman": 6.6, "mauler": 5.4}.get(WHO, 7.5)  # as far as his legs reach
+		feet = {"Left": step(t % 1, 0.36, far, 4.6, 0.75, -0.15), "Right": step((t + 0.5) % 1, 0.36, far, 4.6, 0.75, -0.15)}
 		lean = 0.10 if version == "Armed" else 0.20
 		hips = turn(Z, -0.14 * twist) @ turn(Y, 0.04 * sway) @ turn(X, 0.08)
 		body = turn(Z, 0.17 * twist) @ turn(Y, -0.04 * sway) @ turn(X, lean + 0.03 * cos(2 * p))
@@ -312,19 +347,23 @@ def build(version):
 		for s, side in SIDES:
 			way[s + "Pupil"] = q @ turn(Z, eye[0]) @ turn(X, eye[1])
 			way[s + "Brow"] = q @ turn(Y, side * 0.05 * (1 if eye[1] < 0 else 0) * min(1, abs(eye[1]) * 10))
+			if stiff:
+				continue
 			hang = (0.045 if version == "Relaxed" else 0.03) * b
-			way[s + "UpperArm"] = body @ turn(Y, -side * (0.02 + hang)) if (version, s) != ("Armed", "Right") else body @ turn(X, 0.02 * b)  # his axe rests on his shoulder
+			way[s + "UpperArm"] = body @ turn(Y, -side * (0.02 + hang)) if (WHO, version, s) != ("mouse", "Armed", "Right") else body @ turn(X, 0.02 * b)  # his axe rests on his shoulder
 			way[s + "Forearm"] = way[s + "UpperArm"] @ turn(X, 0.03 * late)
 		tail(way, turn(Z, 0.05 * weight), 0.075, 2 * p, 0.55)
 		flick = lambda at: 0.22 * max(0, 1 - abs(s_ - at) / 0.14)
 		ears(way, 0.02 * late, (flick(3.5) + flick(3.85), flick(1.6) + flick(6.8)))
 		pose(way, Vector((1.4 * weight, 0, -1.5 - 0.25 * abs(weight) + 0.15 * b)), 0.75 * b)
 
+	over_all = {"mouse": ("Hips",), "berserker": (), "swordsman": ("Skirt",), "mauler": ("Skirt", "Loincloth")}[WHO]
+
 	def poking():  # the verts of his legs that show through the front of what covers them, and how far back they'd have to go
 		bpy.context.view_layer.update()
-		tree = {n: BVHTree.FromPolygons([obs[n].matrix_world @ v.co for v in mesh[n].vertices], [p.vertices[:] for p in mesh[n].polygons]) for n in ("Hips", "RightShin", "LeftShin")}
+		tree = {n: BVHTree.FromPolygons([obs[n].matrix_world @ v.co for v in mesh[n].vertices], [p.vertices[:] for p in mesh[n].polygons]) for n in (*over_all, "RightShin", "LeftShin")}
 		for s, _ in SIDES:
-			for n, over, most_ in ((s + "Thigh", "Hips", 9), (s + "Shin", "Hips", 9), (s + "Thigh", s + "Shin", 2.5)):
+			for n, over, most_ in (*((s + n, o, 9) for o in over_all for n in ("Thigh", "Shin")), *([(s + "Thigh", s + "Shin", 2.5)] if MOUSE else [])):  # (the rabbits' trousers hang out over their socks and boots)
 				m = obs[n].matrix_world
 				for v in mesh[n].vertices:
 					at = m @ v.co
@@ -380,8 +419,8 @@ def build(version):
 	scene.frame_start, scene.frame_end, scene.render.fps = 1, FRAMES["Idle"], 24
 	scene.frame_set(1)
 	print(version, len(order), "parts,", len(bones) + 1, "bones,", sum(len(p.vertices) - 2 for n in order for p in mesh[n].polygons), "triangles")
-	bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f"Mouse Warrior {version}.blend"), compress=True)
-	bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"Mouse Warrior {version}.glb"), export_animations=True, export_animation_mode="ACTIONS")
+	bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f"{NAME} {version}.blend"), compress=True)
+	bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{NAME} {version}.glb"), export_animations=True, export_animation_mode="ACTIONS")
 
 
 def film(move):
@@ -391,7 +430,7 @@ def film(move):
 	name = {"poses": "Idle"}.get(move, move.title())
 	rigs = []
 	for i, v in enumerate(VERSIONS):
-		with bpy.data.libraries.load(os.path.join(OUT, f"Mouse Warrior {v}.blend")) as (src, dst):
+		with bpy.data.libraries.load(os.path.join(OUT, f"{NAME} {v}.blend")) as (src, dst):
 			dst.objects, dst.actions = src.objects, [name]
 		for o in dst.objects:
 			scene.collection.objects.link(o)
@@ -412,7 +451,7 @@ def film(move):
 	scene.collection.objects.link(cam)
 	scene.camera = cam
 
-	def shot(yaw, file, wide=480, tall=170, px=1440, mid=68):  # the three in a row, each seen from the same side
+	def shot(yaw, file, wide=480, tall=170, px=1440, mid=68 if MOUSE else 77):  # the three in a row, each seen from the same side
 		side = Vector((cos(yaw), sin(yaw), 0))
 		for i, r in enumerate(rigs):
 			r.location = side * ((i - 1) * wide / 3) + Vector((8 if i else 0, 0, 0)) * abs(cos(yaw))

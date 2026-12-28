@@ -19,7 +19,7 @@ local TOP, BOTTOM = 82, 1030 -- the title's top edge, and just under the last bo
 local GIRDER_Y = 200 -- the girder's and the title's middle
 local ROPE_X = 114 -- the wire the boards hang from
 local BOARD = Vector2.new(408, 100)
-local BOARD_X, BOARD_Y, BOARD_GAP = 374, 406, 136 -- the first board's middle, and the drop to the next
+local BOARD_X, BOARD_Y, BOARD_GAP = 374, 406, 114 -- the first board's middle, and the drop to the next
 local WIRE_X = 880 -- the claw's wire where it reaches for the boards: as far left as it goes
 local REPEATS = 15 -- of the picture, down a wire
 local LONG = 192 * REPEATS
@@ -196,7 +196,7 @@ end
 function Rig.board(title: string, enabled: boolean, highlight: boolean?, onTaken: () -> ()): ImageButton
 	local i = #boards + 1
 	local y = BOARD_Y + (i - 1) * BOARD_GAP
-	local face = billboard("menu-board-" .. i, BOARD_X, y, BOARD.X, BOARD.Y, 5, "ImageButton")
+	local face = billboard("menu-board-" .. (i - 1) % 5 + 1, BOARD_X, y, BOARD.X, BOARD.Y, 5, "ImageButton")
 	local zoom = Instance.new("UIScale")
 	zoom.Parent = face
 	local board = { face = face, zoom = zoom, y = y, onTaken = onTaken }
@@ -313,7 +313,7 @@ function Rig.build(parent: ScreenGui)
 		art("screw-phillips", 82, y, 34, 34, 7)
 	end
 	tiled(art("steel-cable-very-thick", ROPE_X, WIRE_Y, 64, LONG, 2), 1, REPEATS)
-	for i = 0, 4 do
+	for i = 0, 5 do
 		art("pole", 150, BOARD_Y + i * BOARD_GAP, 100, 20, 3)
 		art("screw-phillips", ROPE_X, BOARD_Y + i * BOARD_GAP, 42, 42, 4)
 	end

@@ -1,5 +1,5 @@
 -- Shift lock while playing a hero: the mouse stays locked to the screen centre and the hero always faces where the
--- camera looks. Hold Left Alt for a free cursor (to click the Proving Grounds list, buttons); the Telhi settings menu
+-- camera looks. The camera itself is on HeroArm all through a battle. Hold Left Alt for a free cursor (to click the Proving Grounds list, buttons); the Telhi settings menu
 -- and Roblox's own menu free it too.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -9,8 +9,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes) -- the active hero's gun sets the reticle height
 
+local HeroArm = require(script.Parent.HeroArm)
+
 local player = Players.LocalPlayer
-local OFFSET = Vector3.new(4, 1, 0) -- camera well over the right shoulder: hero sits left, the centre stays clear to aim
 
 -- Reticle at the exact screen centre (where the locked mouse aims); replaces the mouse icon while locked.
 local reticle = Instance.new("ScreenGui")
@@ -39,7 +40,6 @@ local locked = false
 local function setLocked(hum: Humanoid?, value: boolean)
 	if hum then
 		hum.AutoRotate = not value
-		hum.CameraOffset = if value then OFFSET else Vector3.zero
 	end
 	if locked ~= value then
 		locked = value
@@ -49,11 +49,25 @@ local function setLocked(hum: Humanoid?, value: boolean)
 	end
 end
 
+-- Puts the camera on its arm. Roblox's own camera turns it with the mouse, stick or finger; only its place is ours.
+-- Strategic View, a leap, the arrival and the drill's scenes have the camera to themselves (Scriptable).
+local armed = false
+local function arm(char: Model?, root: BasePart?)
+	local cam = workspace.CurrentCamera
+	local on = char ~= nil and root ~= nil and player:GetAttribute("Mode") ~= nil and cam.CameraType == Enum.CameraType.Custom
+	player.CameraMinZoomDistance = if on then 5 else 0.5 -- the wheel can't take Roblox's camera into first person, which hides the hero
+	if on then
+		cam.CFrame = HeroArm.frame(char :: Model, root :: BasePart, if armed then cam.CFrame else nil) -- back from elsewhere: behind the hero again
+	end
+	armed = on
+end
+
 -- After the camera scripts, which reset MouseBehavior every frame.
 RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value + 1, function()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	arm(char, root)
 	local want = hum ~= nil and root ~= nil and hum.Health > 0
 		and player:GetAttribute("Mode") ~= nil
 		and not player:GetAttribute("DrillCamera")

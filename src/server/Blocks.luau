@@ -15,7 +15,6 @@ local Traits = require(ReplicatedStorage.Shared.Traits)
 local Bugs = require(script.Parent.Bugs)
 local Flight = require(script.Parent.Flight)
 local Field = require(script.Parent.Field)
-local BattleSound = require(script.Parent.BattleSound)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local BugNet = require(ReplicatedStorage.Shared.BugNet)
 
@@ -135,7 +134,7 @@ end
 local function frontLoss(k, count)
 	if count > 0 then
 		if Bugs.spatial then Bugs.spatial.wake(k) end
-		if k.uniform and not k.hasLive and k.dirty ~= true then
+		if (k.uniform or k.flagPlan) and not k.hasLive and k.dirty ~= true then
 			k.dirty = (k.dirty or 0) + count
 		else
 			k.dirty = true
@@ -148,20 +147,42 @@ local function deal(k, amount: number)
 	local killed = 0
 	local list = k.members
 	local lost = if type(k.dirty) == "number" then k.dirty else 0
+	-- Sleeping members can inherit full health. Read it once and never
+	-- write to any soldier beyond the hit, even when a salvo spans ranks.
+	-- Unpromoted Clash soldiers inherit full HP via a metatable. Read
+	-- overrides directly, including partial hits and any individual heals.
+	if k.lineHP and k.dirty~=true and not k.hasLive then
+		local base, bearer = k.lineHP, k.bearer
+		for i = lost+1,#list do
+			if amount<=0 then break end
+			local m = list[i]
+			local hp = rawget(m,"hp") or (if m==bearer then k.flagPlan.flagHP else base)
+			if hp<=0 then continue end
+			if amount<hp then
+				m.hp=hp-amount
+				break
+			end
+			m.hp=0
+			amount-=hp
+			killed+=1
+		end
+		frontLoss(k,killed)
+		return
+	end
+	local active = k.hasLive or k.dirty==true or not (k.uniform or k.flagPlan)
 	for i = lost + 1, #list do
+		if amount <= 0 then break end
 		local m = list[i]
-		if amount <= 0 then
+		local hp = m.hp
+		if hp <= 0 then continue end
+		if amount < hp then
+			m.hp = hp - amount
 			break
 		end
-		if m.hp > 0 then
-			local take = math.min(m.hp, amount)
-			m.hp -= take
-			amount -= take
-			if m.hp <= 0 then
-				killed += 1
-				if m.live then m.killed = true end
-			end
-		end
+		m.hp = 0
+		amount -= hp
+		killed += 1
+		if active and m.live then m.killed = true end
 	end
 	frontLoss(k, killed)
 end
@@ -349,13 +370,35 @@ end
 -- only blocks close enough to cross the direct-damage / timed-fight boundary.
 local boundary = {}
 local function wingFiles(army, w: number): { any }
-	local out = {}
-	for _, file in army.files do
-		if file.wing == w then
-			out[#out + 1] = file
+	-- File membership is fixed at deployment. Contents (front, queue,
+	-- shooters and regiment) remain live through these references.
+	local cache=army.wingIndex
+	if not cache or cache.source~=army.files or cache.count~=#army.files then
+		cache={source=army.files,count=#army.files,groups={}}
+		for _,file in army.files do
+			local group=cache.groups[file.wing]
+			if not group then group={} cache.groups[file.wing]=group end
+			table.insert(group,file)
 		end
+		army.wingIndex=cache
 	end
-	return out
+	return cache.groups[w] or {}
+end
+
+-- Only materialize the ordered block list on an actual merge attempt.
+local function eligible(files)
+	local found=false
+	local function accept(k)
+		if not k or k.gone or #k.members==0 then return true end
+		found=true
+		return (k.band or 2)>=6 and not (k.hasLive or k.retreat or k.broken)
+	end
+	for _,file in files do
+		if not accept(file.front) then return false end
+		for _,k in file.queue do if not accept(k) then return false end end
+		for _,k in file.shooters do if not accept(k) then return false end end
+	end
+	return found
 end
 
 local function wingBlocks(files): { any }
@@ -971,26 +1014,17 @@ function Blocks.think(farCells, splitDeadline)
 					wing.farSince = nil
 					continue
 				end
-				local blocks = wingBlocks(files)
-				local far = #blocks > 0
-				for _, k in blocks do
-					if (k.band or 2) < 6 or k.hasLive or k.retreat or k.broken then
-						far = false
-						break
-					end
-				end
-				if not far then
+				if not eligible(files) then
 					wing.farSince = nil
 				elseif not wing.farSince then
 					wing.farSince = now
 				elseif now - wing.farSince >= B.regimentAfter then
-					merge(army, w, files, blocks)
+					merge(army, w, files, wingBlocks(files))
 					wing.farSince = nil
 				end
 			end
 		end
 		stepRegiments(now, farCells)
-		BattleSound.step(now)
 	end
 	-- Keep the same simulation timestamp and creation order across batches.
 	local function advanceContact()

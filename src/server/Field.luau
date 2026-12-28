@@ -71,7 +71,7 @@ function Field.startLanes(spatial, count)
 	if not workers[1]:GetAttribute("Ready") or not workers[2]:GetAttribute("Ready") then return end
 	laneToken += 1
 	local data = buffer.create(count*24)
-	local job = {token=laneToken,epoch=spatial.epoch(),data=data}
+	local job = {token=laneToken,epoch=spatial.epoch(),data=data,needed={}}
 	pendingLanes = job
 	function job.dispatch(n)
 		if n~=count then
@@ -79,7 +79,9 @@ function Field.startLanes(spatial, count)
 			buffer.copy(compact,0,data,0,n*24)
 			data=compact
 		end
-		for side,worker in workers do worker:SendMessage("Search",job.token,data,side,F.contact,PITCH/2) end
+		for side,worker in workers do
+			if job.needed[side] then worker:SendMessage("Search",job.token,data,side,F.contact,PITCH/2) end
+		end
 	end
 	return job
 end
@@ -797,7 +799,7 @@ end
 -- else the nearest within REACH; a block of shooters the strongest block (alive x damage) or hero (heroStrength) within
 -- its range. The Swarm's own heroes (stats.hero) count as heroes too. A hero takes at most its `worth` of blocks,
 -- so a few go for it, not the whole line.
--- Read by Bugs.step: a block's bugs choose among its target's 20 members, or go for its hero.
+-- Read by Bugs.step: a block's bugs choose among its target's members, or go for its hero.
 local REACH = 80
 local function indexBlock(cells, k)
 	local key = (k.cx // SIGHT) * 100003 + k.cz // SIGHT
@@ -1151,7 +1153,8 @@ function Field.target(pause: (() -> ())?)
 		end
 	end
 	local fielded, flyers, airborne = {}, {}, {}
-	local lanes = spatial and #Bugs.blocks>=20000 and Field.startLanes and Field.startLanes(spatial,#Bugs.blocks)
+	-- Grand Clash at 200 soldiers per formation starts with 15,000 blocks.
+	local lanes = spatial and #Bugs.blocks>=8192 and Field.startLanes and Field.startLanes(spatial,#Bugs.blocks)
 	for i, k in Bugs.blocks do
 		if i % 256 == 0 then checkpoint() end
 		if lanes and (spatial~=Bugs.spatial or not k.gridSerial or i*24>buffer.len(lanes.data)) then lanes=nil end
@@ -1163,9 +1166,17 @@ function Field.target(pause: (() -> ())?)
 				buffer.writef64(data,p,k.cx)
 				buffer.writef64(data,p+8,k.cz)
 				buffer.writeu32(data,p+16,k.gridSerial)
-				buffer.writeu8(data,p+20,if k.faction==ALLY then 1 else 2)
-				if k.band==6 and not k.ranged and k.fx==0 and math.abs(k.fz)==1 then
-					buffer.writei8(data,p+21,k.fz)
+				local side = if k.faction==ALLY then 1 else 2
+				buffer.writeu8(data,p+20,side)
+				if k.band==6 and not k.ranged and k.fx==0 and math.abs(k.fz)==1 and not (k.broken or k.retreat or k.forming) then
+					-- A valid local answer needs no Actor work. Keep the record
+					-- in the opponent grid even when it needs no query itself.
+					local cached = k.laneCache
+					if not cached or cached.fx~=k.fx or cached.fz~=k.fz or cached.side~=k.faction
+						or cached.x~=k.cx or cached.z~=k.cz or cached.stamp~=spatial.window(k.region) then
+						buffer.writei8(data,p+21,k.fz)
+						lanes.needed[side] = true
+					end
 				end
 			end
 			if k.winged then flyers[k.faction] = true end
@@ -1260,6 +1271,19 @@ function Field.target(pause: (() -> ())?)
 		if k.gone or #k.members == 0 then
 			continue
 		end
+		-- Unchanged ground lanes can retain their entire order. The region
+		-- stamp includes enemy motion, cell transfers and removals. Hero
+		-- quotas, live point targets and sleeping ranks still use arbitration.
+		local cached = k.laneCache
+		if cached and f and f.regions and f.groundOnly and k.band==6 and not k.ranged
+			and not (k.retreat or k.broken or k.forming or k.foe or k.pri or k.heroT)
+			and k.region and not f.meleePoints[k.region] and cached.side==k.faction
+			and cached.x==k.cx and cached.z==k.cz and cached.fx==k.fx and cached.fz==k.fz
+			and cached.foe==k.target and (not k.target or (not spatial.quiet and not k.sleepClock
+				and not k.target.gone and #k.target.members>0 and not k.target.flies))
+			and cached.stamp==spatial.window(k.region) then
+			continue
+		end
 		if f and not (k.retreat or k.broken or k.forming) and (not f.regions or (k.region and occupied(f,k,spatial))) then
 			local pointsNearby = not f.regions or f.meleePoints[k.region] or
 				(k.ranged and (not f.groundOnly or k.members[1].stats.range + F.files*F.spacing/2 > 160))
@@ -1272,13 +1296,16 @@ function Field.target(pause: (() -> ())?)
 					and c.side == k.faction and (not c.foe or (not c.foe.gone and #c.foe.members > 0 and not c.foe.flies)) then
 					t = c.foe
 				else
+					local resolved = false
 					local out = lanes and stamp<=lanes.epoch and lanes[if k.faction==ALLY then 1 else 2]
 					if out and k.fx==0 and math.abs(k.fz)==1 and k.fz==buffer.readi8(lanes.data,(i-1)*24+21)
 						and k.cx==buffer.readf64(lanes.data,(i-1)*24) and k.cz==buffer.readf64(lanes.data,(i-1)*24+8) then
-						t = fielded[buffer.readu32(out,(i-1)*4)]
-						if t and (t.gone or t.flies or #t.members==0 or t.faction==k.faction) then t=nil end
+						local id = buffer.readu32(out,(i-1)*4)
+						t = fielded[id]
+						resolved = id==0 or (t and not t.gone and not t.flies and #t.members>0 and t.faction~=k.faction)
+						if not resolved then t=nil end
 					end
-					if not t then t = pickTarget(k, f.cells, nil, load, nil, f.rows, true) end
+					if not resolved then t = pickTarget(k, f.cells, nil, load, nil, f.rows, true) end
 					c = c or {}
 					c.stamp,c.x,c.z,c.fx,c.fz,c.side,c.foe = stamp,k.cx,k.cz,k.fx,k.fz,k.faction,t
 					k.laneCache = c

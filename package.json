@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test \"tools/test-*.mjs\" \"tools/test-*.cjs\""
+  },
+  "devDependencies": {
+    "luau-web": "1.5.1"
+  }
+}

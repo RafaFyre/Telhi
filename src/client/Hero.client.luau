@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local AbilityText = require(ReplicatedStorage.Shared.AbilityText)
+local Soundscape = require(script.Parent.Soundscape)
 local Ui = require(script.Parent.Ui)
 
 local player = Players.LocalPlayer
@@ -136,12 +137,7 @@ local function swingFx()
 	if not root then
 		return
 	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = Heroes.SWING_SOUNDS[math.random(#Heroes.SWING_SOUNDS)]
-	sound.Volume = 0.5
-	sound.Parent = root
-	sound:Play()
-	Debris:AddItem(sound, 1)
+	Soundscape.play("melee", root.Position, true)
 	local voice = Heroes.active(player).voice
 	if voice and voice.attack then
 		local v = Instance.new("Sound")
@@ -152,19 +148,13 @@ local function swingFx()
 	end
 end
 
--- A ranged hero's shot, heard at once on this client (the mortar's deeper). Only you hear your own shots.
-local SHOT = "rbxassetid://120199496780539" -- hero_fly_rifle
+-- A ranged hero's shot, heard at once on this client. Others hear it from BugAnim.
 local function shotFx(gun)
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if not root or player:GetAttribute("Ammo") == "RELOADING" or player:GetAttribute("Settled") == false then
 		return -- the server won't fire it
 	end
-	local sound = Instance.new("Sound")
-	sound.SoundId, sound.Volume = SHOT, 0.5
-	sound.PlaybackSpeed = if gun.lob then 0.55 else 1
-	sound.Parent = root
-	sound:Play()
-	Debris:AddItem(sound, 2)
+	Soundscape.play(gun.sound or "rifle", root.Position, true)
 end
 
 -- Armor clang when your hero takes a hit.
@@ -208,18 +198,38 @@ local function strikeEvery(): number
 	local hero = Heroes.mine(player)
 	return if hero.gun then hero.gun.rate else STRIKE_COOLDOWN / (hero.haste or 1)
 end
--- Where a gun points.
--- shortcut: aims where the mouse points (on touch: the last tap, on gamepad: screen centre), as Rally does.
--- Mouse locked: through the raised reticle instead (Heroes.GUN_AIM_Y), out to the sky if nothing's there.
-local function gunAim(): Vector3
-	if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
-		return mouse.Hit.Position
-	end
+-- Where a gun points: the first enemy, wall or ground under the cursor, or out to the sky if nothing's there.
+-- Mouse locked: under the raised reticle (Heroes.GUN_AIM_Y).
+local AIM_REACH = 500 -- studs, past any gun's range
+local aimRays = RaycastParams.new()
+local function gunAim(root: BasePart): Vector3
 	local cam = workspace.CurrentCamera
-	local ray = cam:ViewportPointToRay(cam.ViewportSize.X * 0.5, cam.ViewportSize.Y * Heroes.GUN_AIM_Y)
-	local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000)
-	return if hit then hit.Position else ray.Origin + ray.Direction * 1000
+	local at = if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+		then cam.ViewportSize * Vector2.new(0.5, Heroes.GUN_AIM_Y)
+		else UserInputService:GetMouseLocation()
+	local ray = cam:ViewportPointToRay(at.X, at.Y)
+	local way = ray.Direction
+	local from = ray.Origin + way * math.max(0, (root.Position - ray.Origin):Dot(way)) -- not at what's between the camera and your hero
+	aimRays.FilterDescendantsInstances = { root.Parent :: Instance }
+	local hit = workspace:Raycast(from, way * AIM_REACH, aimRays)
+	local reach = if hit then hit.Distance else AIM_REACH
+	return from + way * (require(script.Parent.BugView).pointed(from, way, reach) or reach)
 end
+-- Your own gun follows the cursor between shots too (BugAnim tilts it by Aim; the server sets it as you fire, for everyone).
+task.spawn(function()
+	while true do
+		task.wait(0.05)
+		local gun = player:GetAttribute("Mode") and not player:GetAttribute("Strategic") and Heroes.active(player).gun
+		local char = gun and player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local model = char and char:FindFirstChild("HeroBody")
+		local body = model and model:FindFirstChild("Body")
+		if root and body then
+			local d = gunAim(root) - root.Position - Vector3.yAxis -- from where shots leave (Abilities.shoot)
+			body:SetAttribute("Aim", if gun.lob or d.Magnitude < 0.5 then 0 else math.asin(math.clamp(d.Unit.Y, -1, 1)))
+		end
+	end
+end)
 local lastSwing = 0
 local strikeQueued = false
 local function useAbility(i: number, level: number?)
@@ -229,13 +239,14 @@ local function useAbility(i: number, level: number?)
 		return
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 	if level and (not hum or hum.Health <= 0 or hum:GetAttribute("Flying")) then
 		return -- the server won't: dead, or in mid leap
 	end
 	waitOf[i] = if level then a.levels[level].cooldown else a.cooldown
 	readyAt[i] = os.clock() + waitOf[i]
-	local shot = a.kind == "power" and Heroes.active(player).gun ~= nil -- Overpower with a gun out
-	abilityRemote:FireServer(i, if shot then gunAim() else mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
+	local shot = root and a.kind == "power" and Heroes.active(player).gun ~= nil -- Overpower with a gun out
+	abilityRemote:FireServer(i, if shot then gunAim(root) else mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
 end
 -- A charged ability (a.levels: Kingswrath) builds up while its key or slot is held and goes when it's let go.
 local charging: { i: number, a: any, at: number }? = nil
@@ -324,7 +335,7 @@ end
 player:GetAttributeChangedSignal("Talking"):Connect(showHud)
 player:GetAttributeChangedSignal("Strategic"):Connect(showHud)
 local held: { [string]: boolean } = {} -- actions whose key or button is down right now
--- Strategic View turns the camera with Q and E and plants its rally flag with R.
+-- Strategic View turns the camera with Q and E; R does nothing there (no reloading).
 local STRATEGIC_KEYS = { [Enum.KeyCode.Q] = true, [Enum.KeyCode.E] = true, [Enum.KeyCode.R] = true }
 local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInputType)
 	ContextActionService:BindAction(name, function(_, state, input)
@@ -348,14 +359,14 @@ local function strikeNow()
 	local gun = Heroes.mine(player).gun
 	local cooldownLeft = strikeEvery() - (os.clock() - lastSwing)
 	if cooldownLeft > 0 then
-		-- Matches the server's cooldown, so the swing you see is a swing that lands. A keyframed hero (Kett) keeps
+		-- Matches the server's cooldown, so the swing you see is a swing that lands. A melee hero keeps
 		-- one strike clicked mid-swing and throws it when the cooldown ends, the next swing starting from where
 		-- the last one is (BugAnim). The 0.05 s margin keeps it clear of the server's own cooldown check.
-		if hero.poses and not strikeQueued then
+		if not gun and not strikeQueued then
 			strikeQueued = true
 			task.delay(cooldownLeft + 0.05, function()
 				strikeQueued = false
-				if Heroes.active(player) == hero and not player:GetAttribute("Strategic") then
+				if Heroes.active(player) == hero and os.clock() - lastSwing >= strikeEvery() and not player:GetAttribute("Strategic") then
 					lastSwing = os.clock()
 					strike:FireServer()
 					swingFx()
@@ -367,7 +378,8 @@ local function strikeNow()
 	lastSwing = os.clock()
 	if gun then
 		shotFx(gun)
-		strike:FireServer(gunAim())
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		strike:FireServer(if root then gunAim(root) else nil)
 	else
 		strike:FireServer()
 		swingFx()
@@ -394,15 +406,39 @@ local function starterAction(action)
 	else return false end
 	return true
 end
+-- Sprint: double-tap W, or tap Ctrl (again to stop). It lasts until you stand still.
+local TAP = 0.3 -- seconds: between the two taps of W, and the longest a tap of Ctrl is (held, it dives or is Ctrl+Q)
+local sprinting = false
+local lastW, ctrlAt = -math.huge, -math.huge
+local function sprint(on: boolean)
+	if sprinting == on then return end
+	sprinting = on
+	controls:FireServer("sprint", on)
+	if not on then return end
+	task.spawn(function()
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local moved = os.clock()
+		while sprinting and hum and player.Character == char and os.clock() - moved < 0.2 do -- 0.2: turning about stops you for a moment
+			if hum.MoveDirection.Magnitude > 0.1 then moved = os.clock() end
+			task.wait()
+		end
+		sprint(false)
+	end)
+end
 UserInputService.InputBegan:Connect(function(input,processed)
 	if UserInputService:GetFocusedTextBox() or player:GetAttribute("DrillCamera") or not player:GetAttribute("Mode") or player:GetAttribute("Strategic") then return end
-	if input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift then controls:FireServer("sprint",true) end
+	if input.KeyCode==Enum.KeyCode.W then
+		if os.clock()-lastW<TAP then sprint(true) end
+		lastW=os.clock()
+	elseif input.KeyCode==Enum.KeyCode.LeftControl then ctrlAt=os.clock()
+	elseif input.KeyCode==Enum.KeyCode.Q then ctrlAt=-math.huge end
 	if processed or player:GetAttribute("Mode")=="Tutorial" then return end
-	if input.KeyCode==Enum.KeyCode.R and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then order:FireServer("rally",mouse.Hit.Position) end
+	if input.KeyCode==Enum.KeyCode.G then order:FireServer("rally",mouse.Hit.Position) end
 	if input.KeyCode==Enum.KeyCode.Q and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then order:FireServer("follow") end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode==Enum.KeyCode.LeftShift or input.KeyCode==Enum.KeyCode.RightShift then controls:FireServer("sprint",false) end
+	if input.KeyCode==Enum.KeyCode.LeftControl and os.clock()-ctrlAt<TAP then sprint(not sprinting) end
 end)
 player:GetAttributeChangedSignal("DrillStage"):Connect(showHud)
 local function bindAll()
@@ -428,7 +464,7 @@ local function bindAll()
 
 	-- shortcut: rallies where the mouse points (on touch: the last tap, on gamepad: screen centre); add a proper tap-to-place mode for mobile.
 	bind("Rally", function()
-		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or starterAction("reload") then return end
+		if starterAction("reload") then return end
 		order:FireServer("rally", mouse.Hit.Position)
 	end, Enum.KeyCode.R, Enum.KeyCode.ButtonL2)
 

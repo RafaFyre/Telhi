@@ -265,9 +265,7 @@ end
 
 -- Returns a function that rebuilds it when the equipped warbands change, and its walk cycle.
 local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string }) -> (), (number) -> ())
-	local flea = ReplicatedStorage.Shared.Models.Bugs:WaitForChild("Flea") :: Model
-	local ext = flea:GetExtentsSize()
-	local cardSize, cardY = math.max(ext.X, ext.Y, ext.Z) * 0.9, (flea:WaitForChild("Body") :: BasePart).Position.Y -- as BugView's
+	local cardSize, cardY = 3.4, 1.66 -- the Flea's, as BugView's CARDS
 	-- Each: { model, spot, parts, offsets (from its middle, facing +x), head } and, by part: legs (as TurtleModel.base gives
 	-- them), bob (which front-rank troop it's part of), cards ({ decal, k (its number), frame }).
 	local groups = {}
@@ -637,8 +635,7 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 			p.Parent = anchor
 		end
 		prompt(1, Vector3.new(0, 4, 0), "Open map", function()
-			setShown(false)
-			WorldMapView.open(show, function()
+			if WorldMapView.open(show, function()
 				travelling = true
 				back.Visible = false
 				show()
@@ -646,7 +643,9 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 					close(function() end)
 				end)
 				onFallback()
-			end)
+			end) then
+				setShown(false)
+			end
 		end)
 		prompt(2, Vector3.new(0, 3, -4), "Warband", function()
 			WarbandView.open(playerGui)

@@ -1,18 +1,19 @@
 # The ants' armor (build-ant-armor.py) as the game wears it: set 1 (shirt, trousers, scarf, belt, boots and the green helmet) on the Ant and the Ant Banner Bearer,
-# and set 3 (padding, chestplate, arm guards, shin plates; the same helmet and boots) on the Ant Major, cut again for his shape.
+# and set 3 (padding, chestplate, arm guards, shin plates; the same helmet and boots) on the Ant Major, cut again for his shape, and on the Ant (the Queensguard),
+# in the Captain's meshes (build-ant-captain.py), which were cut on him.
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-ant-clothes.py
 #   reads assets/models/ant-armor/Ant Armor.blend; runs build-ant.py, build-ant-armor.py and build-ant-major.py for their shapes (without their files)
 #   ->  src/shared/Models/Bugs/Ant Clothes.rbxmx and Ant Armor 3.rbxmx (a Model for each ant model, each piece where it goes on it, named for the part that carries it: Gear.equip puts it on),
 #       assets/models/big-bugs-upload/ant-armor-1/ and major-armor-3/ (what to upload), assets/models/ant-clothes/sheet.png
 # One mesh does for every limb it can: a sleeve is the same all round, so it serves both sides, both pairs of arms, and stretches with the arm.
 # shortcut: a piece with no MeshId below, or no picture, is left off in the game; upload it, fill in its ID and run this again.
-import math, os, sys
+import json, math, os, sys
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bmesh, bpy, numpy
 from mathutils import Matrix, Vector as V
 from mathutils.bvhtree import BVHTree
-import bugparts
+import bugparts, matte, walkrig
 from obj_names import named
 
 COLORS = "rbxassetid://115484239876705"  # BB_antarmor1_Colors.png's image ID
@@ -304,25 +305,82 @@ for name, parts in bodies.items():
 			dressed[name].append(("Foot", "Foot", Matrix.Translation(V((ankle.x, 0, ankle.z + (BACK if big else 0))) + grow(mid)), grow(size)))
 	print(name, {w[1]: len(worn[w[1]][0].polygons) for w in dressed[name]} if name == "Ant Major" else "", len(dressed[name]), "pieces,", sum(len(worn[w[1]][0].polygons) for w in dressed[name]), "triangles")
 
+# --- set 3 on the Ant: the Captain's meshes, already uploaded, each where it was cut on the standing ant
+THIRD = "Ant in set 3"
+captain = script("build-ant-captain.py", "ROOT = ")
+FOLDER = os.path.join(UPLOAD, "ant-armor-3")
+with open(os.path.join(FOLDER, "places.json")) as f:
+	places = json.load(f)
+bodies[THIRD], dressed[THIRD] = bodies["Ant"], []
+for n, at in places.items():
+	verts, faces = walkrig.load_obj(os.path.join(FOLDER, f"BB_antarmor3_{n}.obj"))
+	mid, size = V(at["middle"]), V(at["size"])
+	me = bpy.data.meshes.new(n)
+	me.from_pydata([V([a * b for a, b in zip(v, size)]) for v in verts], [], faces)
+	worn["Third" + n], MESH_IDS["Third" + n] = (me, mid, size), captain["MESH_IDS"][n]
+	on = n.removeprefix("Right").removeprefix("Left").removeprefix("Lower")
+	on = "Weapon" + on if n in ("RightArm", "RightForearm") else on
+	dressed[THIRD].append((on, "Third" + n, Matrix.Translation(mid), size))
+thirds = lambda piece: piece.startswith("Third")
 
-def xml(on, piece, cf, size):
-	at = "".join(f"<{t}>{v:.6f}</{t}>" for t, v in zip("XYZ", cf.translation)) + "".join(f"<R{i}{j}>{cf[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
+# --- the team's arm bands, on each one's two highest arms: plain cylinders, so nothing to upload. Each lies in its sleeve's part, and moves with it;
+# the game gives it the team's color by its name, TeamBand (BugView, Heroes.buildModel).
+bands = {}  # who -> {which of his pieces: (its place, its size)}
+for name, wears in dressed.items():
+	big, bands[name] = name == "Ant Major", {}
+	uppers = sorted((i for i, w in enumerate(wears) if OF.get(w[0]) == "Arm"), key=lambda i: -wears[i][2].translation.y)[:2]
+	assert wears[uppers[0]][2].translation.x * wears[uppers[1]][2].translation.x < 0, "one on each side"
+	for i in uppers:
+		_, piece, cf, size = wears[i]
+		me, _, full = worn[piece]
+		arm = min((p for p in bodies[name] if OF.get(p["name"]) == "Arm"), key=lambda p: (p["cf"].translation - cf.translation).length)
+		if big:  # a molded arm hangs down its own -Y from the joint, a stick lies along its X
+			mold = molds[arm["piece"]]
+			grow = V([a / b for a, b in zip(arm["size"], mold[3])])
+			at, long = arm["cf"] @ V([a * b for a, b in zip(V((0, -0.58, 0)) - mold[2], grow)]), 0.4 * grow.y
+			along = arm["cf"].to_3x3() @ V((0, 1, 0))
+		else:
+			at, long, along = arm["cf"].translation, 0.42 * arm["size"].x, arm["cf"].to_3x3() @ V((1, 0, 0))
+		turn = V((1, 0, 0)).rotation_difference(along).to_matrix()  # a Roblox cylinder lies along its X
+		cloth = BVHTree.FromPolygons([cf @ V([a * b / c for a, b, c in zip(v.co, size, full)]) for v in me.vertices], [f.vertices[:] for f in me.polygons])
+		rim = [V((h, math.cos(a) * r, math.sin(a) * r)) for h in (-long / 2, 0, long / 2) for a in numpy.linspace(0, 2 * math.pi, 33)[:-1]
+			for r in [reach(cloth, at + turn @ V((h, 0, 0)), turn @ V((0, math.cos(a), math.sin(a))))]]
+		mid = V((0, *((min(q[k] for q in rim) + max(q[k] for q in rim)) / 2 for k in (1, 2))))
+		wide = 2 * max((q - mid).yz.length for q in rim) + (0.12 if big else 0.07)
+		bands[name][i] = Matrix.Translation(at + turn @ mid) @ turn.to_4x4(), V((long, wide, wide))
+		print(name, "band", [round(v, 2) for v in bands[name][i][1]], "sleeve", [round(max(q[k] for q in rim) - min(q[k] for q in rim), 2) for k in (1, 2)])
+
+
+def place(cf):
+	return "".join(f"<{t}>{v:.6f}</{t}>" for t, v in zip("XYZ", cf.translation)) + "".join(f"<R{i}{j}>{cf[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
+
+
+def band(cf, size):  # blue, until the game says whose it is
+	return ('<Item class="Part"><Properties><string name="Name">TeamBand</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CanQuery">false</bool><bool name="CastShadow">false</bool>'
+		f'<CoordinateFrame name="CFrame">{place(cf)}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF285ADC}</Color3uint8><token name="Material">1312</token><token name="shape">2</token>'
+		f'<token name="TopSurface">0</token><token name="BottomSurface">0</token><Vector3 name="size">{"".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", size))}</Vector3></Properties></Item>')
+
+
+def xml(on, piece, cf, size, extra=""):
+	picture = captain["COLORS"] if thirds(piece) else MAJOR_COLORS if majors(piece) else COLORS
 	full, size = ("".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", s)) for s in (worn[piece][2], size))
 	return (f'<Item class="MeshPart"><Properties><string name="Name">{on}</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
-		f'<CoordinateFrame name="CFrame">{at}</CoordinateFrame><Color3uint8 name="Color3uint8">4294967295</Color3uint8><token name="Material">272</token><Content name="MeshId"><url>{MESH_IDS[piece]}</url></Content>'
-		f'<Content name="TextureID"><url>{MAJOR_COLORS if majors(piece) else COLORS}</url></Content><Vector3 name="InitialSize">{full}</Vector3><Vector3 name="size">{size}</Vector3></Properties></Item>\n')
+		f'<CoordinateFrame name="CFrame">{place(cf)}</CoordinateFrame><Color3uint8 name="Color3uint8">4294967295</Color3uint8><token name="Material">{matte.of(on, ())}</token><Content name="MeshId"><url>{MESH_IDS[piece]}</url></Content>'
+		f'<Content name="TextureID"><url>{picture}</url></Content><Vector3 name="InitialSize">{full}</Vector3><Vector3 name="size">{size}</Vector3></Properties>{matte.paint(picture)}{extra}</Item>\n')
 
 
 ready = lambda n: MESH_IDS[n] and (MAJOR_COLORS if majors(n) else COLORS)  # (without its picture it would be white)
-for file, wearers in (("Ant Clothes", ("Ant", "Ant Banner Bearer")), ("Ant Armor 3", ("Ant Major",))):
+for file, wearers in (("Ant Clothes", ("Ant", "Ant Banner Bearer")), ("Ant Armor 3", ("Ant Major", THIRD))):
 	with open(os.path.join(ROOT, "src", "shared", "Models", "Bugs", file + ".rbxmx"), "w", encoding="utf8", newline="\n") as f:
 		f.write(f'<roblox version="4">\n<Item class="Model"><Properties><string name="Name">{file}</string></Properties>\n')
 		for name in wearers:
-			f.write(f'<Item class="Model"><Properties><string name="Name">{name}</string></Properties>\n' + "".join(xml(*w) for w in dressed[name] if ready(w[1])) + "</Item>\n")
+			f.write(f'<Item class="Model"><Properties><string name="Name">{"Ant" if name == THIRD else name}</string></Properties>\n' + "".join(xml(*w, band(*bands[name][i]) if i in bands[name] else "") for i, w in enumerate(dressed[name]) if ready(w[1])) + "</Item>\n")
 		f.write("</Item>\n</roblox>\n")
 print(sum(not ready(n) for n in MESH_IDS), "of", len(MESH_IDS), "meshes wait for their IDs, or their picture's")
 
-# --- the views: front, three-quarter, side, back
+# --- the views: front, three-quarter, side, back (set 3 on the Ant is the Captain's: see his sheet)
+del bodies[THIRD], dressed[THIRD]
+worn = {n: w for n, w in worn.items() if not thirds(n)}
 scene = bpy.context.scene
 for ob in list(scene.objects):
 	bpy.data.objects.remove(ob)

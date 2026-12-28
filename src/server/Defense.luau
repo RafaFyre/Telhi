@@ -1,5 +1,6 @@
 local Players = game:GetService("Players")
 local remote = require(script.Parent.Remote)("Defense")
+local HeroBody = require(script.Parent.HeroBody)
 local Defense = {}
 local states = setmetatable({}, {__mode="k"})
 local function state(h)
@@ -49,7 +50,7 @@ remote.OnServerEvent:Connect(function(p,key,dir)
 		h:SetAttribute("Guarding",false)
 		return
 	end
-	if not p:GetAttribute("Mode") or p:GetAttribute("Strategic") or Defense.stunned(p) then return end
+	if not p:GetAttribute("Mode") or Defense.stunned(p) then return end
 	local now=os.clock()
 	if key=="Block" and not s.guard then
 		s.guard=true
@@ -91,6 +92,7 @@ function Defense.absorb(h,damage,stagger)
 	if now<=s.parry then
 		s.parry,s.ready=0,0
 		poise(h,s,s.poise-25)
+		HeroBody.parry(h.Parent)
 		remote:FireClient(p,"PARRY")
 	elseif now<=s.dodge then
 		s.dodge=0
@@ -139,6 +141,22 @@ function Defense.strike(hit,p,b,damage,ap,from,heft)
 			remote:FireClient(p,"CRITICAL")
 		end
 	end
-	return hit(b,damage,ap,from,heft)
+	return Defense.mark(p,b,hit(b,damage,ap,from,heft))
+end
+
+-- Tells player `p` that they hit `b` for `dealt`, or killed it, once a frame however many one blow strikes: DefenseHud's hitmarker.
+local marks = {}
+function Defense.mark(p,b,dealt)
+	if p and dealt>0 then
+		if not marks[p] then
+			task.defer(function()
+				local kind=marks[p]
+				marks[p]=nil
+				if p.Parent then remote:FireClient(p,kind) end
+			end)
+		end
+		marks[p]=if b.hp<=0 or marks[p]=="Kill" then "Kill" else "Hit"
+	end
+	return dealt
 end
 return Defense

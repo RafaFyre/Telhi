@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local Ui = require(script.Parent.Ui)
 local WorldMapView = require(script.Parent.WorldMapView)
 local CampaignParty = require(script.Parent.CampaignParty)
+local IncursionPanel = require(script.Parent.IncursionPanel)
 local Hub = require(script.Parent.Hub)
 local MenuRig = require(script.Parent.MenuRig)
 local Config = require(ReplicatedStorage.Shared.Config)
@@ -135,6 +136,14 @@ local function openCampaigns()
 	CampaignParty.open(showMenu)
 end
 
+local function openIncursion()
+	gui.Enabled = false
+	GuiService.SelectedObject = nil
+	IncursionPanel.open(showMenu, function()
+		camera.CameraType = Enum.CameraType.Custom
+	end)
+end
+
 local function button(title: string, enabled: boolean, mode: string, highlight: boolean?)
 	local b = MenuRig.board(title, enabled, highlight, function()
 		if mode == "Onslaught" then
@@ -143,6 +152,8 @@ local function button(title: string, enabled: boolean, mode: string, highlight: 
 			findQuickMatch()
 		elseif mode == "Campaigns" then
 			openCampaigns()
+		elseif mode == "Incursion" then
+			openIncursion()
 		else
 			startMode(mode)
 		end
@@ -161,6 +172,7 @@ local function buildButtons()
 	button("Onslaught", tutorialDone or tour, "Onslaught",tour)
 	button("Quick Match", tutorialDone, "QuickMatch")
 	button("Campaign", tutorialDone, "Campaigns")
+	button("Fungal Incursion", tutorialDone, "Incursion")
 	button("Proving Grounds", tutorialDone, "ProvingGrounds")
 	button("Tutorial", not tour, "Tutorial", not tutorialDone and not tour)
 end

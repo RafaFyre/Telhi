@@ -34,3 +34,91 @@ The same Studio log at 01:54:25–01:54:36 UTC shows 13,427 blocks and 16 regime
 - [Roblox performance guidance](https://create.roblox.com/docs/performance-optimization/improve)
 - [Epic animation budgeting](https://dev.epicgames.com/documentation/en-us/unreal-engine/animation-budget-allocator?application_version=4.27)
 - [MSquared crowd rendering](https://docs.msquared.io/creation/unreal-development/features-and-tutorials/the-animated-crowd)
+
+## December 26 performance pass
+
+The scheduled benchmark now loads the real Flight module and feeds it simulated time. The previous harness stopped on Flight.volley before producing metrics. Historical unsliced results above remain unresolved and are not comparable to delayed projectile damage. Before editing the scheduler, the corrected six-second fixture produced 152157 survivors and packet checksum 421428313, or 150787 and 1248346018 with dense heroes. Both matched after the changes, including 732 deliveries within five frames. Run tools/bench-integrated.mjs with TELHI_FIXED=1 and repeat with TELHI_DENSE_HEROES=1.
+
+- Server targeting builds bounds on a second query of a large block within a tick. Keep the rank traversal order for ties. Expand bounds on any new code that moves px or pz during targeting. The full-scan comparison in tools/test-performance-sweep.mjs checks 16800 queries. A separate 30000-query run against 200 members took 472 ms for full scans and 122 ms for indexed searches in luau-web.
+- Flight tracks direct shots and the next ballistic landing. Live shots still use swept collision. Network delivery restores record order by linear gather for crowded cells. Large volleys use a spatial index with an ordered fallback.
+- BugView now schedules only moving rows in the current phase. Full, movement and regiment records wake sleeping rows. Individual sprites transfer from layout to live slots when kind and faction match. Formation flags stay in the row path. Slot placement shares frame time across layout, tier selection and rendering.
+- Three alternating before/after pairs without other test jobs had median server frame p95 of 10.74 to 10.18 ms, movement tick p95 of 12.30 to 13.41 ms, projectile totals of 72.1 to 39.7 ms and delivery totals of 368.3 to 340.1 ms. Earlier overlapping runs were noisy with post-change frame p95 up to 48.63 ms. Do not extrapolate these WASM times to Studio FPS. The integrated fixture uses 15000 blocks of 20 and 12 observers. It does not simulate 3 million troops or full client rendering.
+- All 25 test scripts and the Rojo build passed. In Studio check camera reversals, transitions between layout and live flagbearers, stationary formations starting to march, mixed direct fire and artillery, and tick spikes during first contact. Compare the same camera route and settings on Rusted Spires and Cinderveil.
+
+## December 27 Clash architecture and production-size tests
+
+Run tools/bench-integrated.mjs with TELHI_FIXED=1 and TELHI_POPULATION=300000 or 3000000. Each fixture now fields 200 distinct soldiers per block, including a bearer, using the real Clash roster builder and synthetic combat stats. The scene puts every block into contact with 12 network observers. TELHI_NO_BANNERS=1 isolates homogeneous ranks. Omitting population retains the original 20-member test. TELHI_WORKERS=1 runs the real lane kernel synchronously to verify answers, not parallel execution speed.
+
+Median of three paired six-second luau-web runs against the pre-pass server snapshot, with packet checksums enabled. Times in milliseconds.
+
+| Soldiers | Server frame p95 before / after | Movement tick p95 before / after | Total formation work before / after | Survivors | Packet checksum |
+| --- | --- | --- | --- | --- | --- |
+| 300,000 | 4.12 / 2.82 | 10.50 / 3.14 | 124.1 / 19.6 | 246989 | 970185278 |
+| 3,000,000 | 16.79 / 10.14 | 57.76 / 11.12 | 807.5 / 141.6 | 2525250 | 2110584427 |
+
+- Clash compiles each army roster by unit and banner. Individual tables keep identity and mutable HP. Prefix losses adjust a block offset, and the bearer trades seats with only one other soldier. Joins, promotion, non-prefix casualties and other mixed edits must set dirty=true before compaction. Keep the rank and identity checks when modifying this code.
+- Two lane Actors now qualify at 8192 blocks. Packed grid links preserve cell traversal and original serial ties. Skip unchanged queries, and fall back locally on stale data or absent results. Movement balances two heartbeats from measured CPU costs. The standalone movement fixture uses a fixed split and the default benchmark uses serial targeting.
+- Reuse aligned initial packet buffers only for matching deployment batches with no personal payloads. Keep sprite transform caches invalidated on pool return. The still-row cache excludes moving, flying, draped and fighting ranks and continues flag updates.
+- The three-million runs still peaked at 20.34 to 23.19 ms after the pass. Studio validation remains necessary for actual parallel scheduling, client FPS, memory, frame spikes, network traffic, camera movement and banner handoff. Use the same battle and camera route at Rusted Spires and Cinderveil.
+
+## December 27 follow-up, three passes
+
+1. BugView shares orientation for unselected, unflagged cards deeper than 100 studs and smaller than 32 projected pixels. Both camera axes contribute to the 0.01 rotation threshold. Position and animation still update independently. The 600-frame synthetic slow pan in test-performance-sweep.mjs required 54 facing changes. Check camera roll, high zoom, fast reversals and flag alignment in Studio.
+2. Tier allocation partitions numeric scratch with bounded fallback to a full sort. Exact distance thresholds matched 2005 sorted references. One 200-iteration 4000-distance run took 57.6 ms versus 89.7 ms for sorting. This excludes placement and rendering.
+3. Unmodified Clash rosters cache ordinary and banner HP defaults. Raw per-member HP overrides take precedence. Mixed edits, live formations and non-Clash rosters retain the normal path. The integrated checks cover partial damage, healing, banner hits and isolation between rosters. Both population checksums and survivor counts remained unchanged. Two alternating pairs at three million averaged 108.2 ms of projectile work versus 132.3 ms before over six simulated seconds. Overall server frame p95 was mixed. No Studio FPS change established.
+
+The artillery test now includes the same gunTip helper used by FxView. Run test-performance-sweep.mjs and test-lob.mjs alongside both fixed population checks above.
+
+## December 27 follow-up, projectile grid, terrain and animation
+
+- Flight bounds small direct-fire batches by swept grid cells. Every live body still records a sample for crossing shots. The sparse-fire test keeps 2501 unreachable bodies out of the grid and verifies an interception on the next step. Large batches retain the full grid path.
+- BugView caches the last fixed terrain position per visual. Coordinates, height, surface identity and height buffer must match. Camera-dependent detail remains uncached. The 100k-position test with 75% stationary took 261 ms before and 97 ms after in one run.
+- Repeated server stat lookup changes showed no consistent gain and were removed. BugAnim reuses verified per-rig part offsets and skips inactive swing evaluation. The synthetic idle lookup test with 120 parts and 40 pose entries took 60 ms before and 21 ms after across 5000 passes. It uses mocked transforms and checks reorder, shifted base, removal and timing boundaries.
+- Run test-flight.mjs and test-performance-sweep.mjs. The fixed integrated fixtures preserved 246989 and 2525250 survivors and packet checksums 970185278 and 2110584427. These timings do not establish a Studio FPS change. Check live shots crossing grid edges, camera approach to Cinderveil, and switching weapons mid-swing in Studio.
+
+## December 27 new systems and three follow-up passes
+
+- Reuse atlas neighbor searches, Incursion membership and nest updates, flight offsets, flag transforms and sound cooldown slots. Keep camera collision queries live and invalidate completed journeys on both local route changes and replicated Trip changes.
+- Terrain uses one scratch slice per paint operation and a byte-to-voxel lookup. The atlas test compares all 2,799,360 cells with the old formula. The server decodes vertex colors once per vertex.
+- Map panning updates label position separately from style. Guided mode projects only Glasshollow. Check pan, zoom, border toggle, new trips and closing during painting in Studio.
+- BattleNoise indexes centers before assignment and moves them afterward. The soundscape test checks ties and negative coordinates against an exhaustive scan. Median of three Luau Web runs for 4,004 synthetic fights was 160.7 ms for the scan and 6.8 ms for the grid, with 706 identical groups.
+- All 32 tests and Rojo build passed. Fixed integrated frame p95 in ms went from 2.38 to 2.52 at 300k and 8.95 to 9.33 at 3M in single runs. Both checksums and survivor counts matched. These runs establish no overall speedup. Measure client and server separately in Studio.
+
+## Nine follow-up passes
+
+1. Index hero swing rows by part name and reuse the rig scan for chest membership.
+2. Share fortress cloth bends at each row height and batch visible banners and planted flags into one move per frame.
+3. Swap-remove dead nest entries and reuse Incursion player checks.
+4. Cache WorldWar plans by staggered turns and caravan arrivals. Interpolate positions at query time.
+5. Parent atlas miniatures after construction.
+6. Skip unchanged battle marker reconciliation.
+7. Reuse melee point records and release faded loops.
+8. Connect Incursion frame callbacks only during flights and rides.
+9. Share rotor and wing rotations within each ship pose.
+
+The atlas comparison matched the prior implementation at 1,126 timestamps. Median time over three Luau Web runs of 2,000 refreshes was 132.3 ms before and 17.2 ms after. The atlas test covers forward and backward clock crossings. The flag test checks shared rows, distance culling and batching. All 32 suites and the Rojo build passed. Fixed 300k and 3M frame p95 measured 2.29 and 8.84 ms, with unchanged checksums. These are harness timings. In Studio check repeated drops, camera release on death, banner streaming and map transitions.
+
+## Shellrazer architecture, December 28
+
+1. Battery.fit compiles full and reserve firing lists in existing gun iteration order. Refit keeps cooldowns.
+2. Each plan tracks two deadlines. Scan only for acquisition. Wake trained weapons independently and reschedule after each step or mode switch.
+3. Reuse target positions within one scan. Keep per-gun random member selection and recheck life, aim, range and applicable cover at firing.
+4. Recycle contact records per hull between scans. Drop old target references on return to the pool.
+5. WarTurtle.tick sends a flat array of id, floor, aim and cooldown tuples once per active tick. Deploy server and client together. The new receiver also accepts old single events.
+6. Both visual tiers use the same ten-entry circular pose history through promotions and demotions.
+7. Equipment changes compile deck and barrel transforms. The lobby and horns bypass aiming.
+8. Flash and ammunition visibility transitions control participation in movement updates.
+9. Apply hull transforms first, then submit all noncolliding deck parts together. Boarding and rider support still read the physical deck.
+
+Run test-shellrazer-loader.cjs for refits, target death, reserve scheduling, event batches and deck poses. Run test-shell-history.mjs for interpolation and wraparound. Check live multiplayer event delivery, occupied decks, camera transitions and simultaneous salvos in Studio before inferring FPS or bandwidth gains.
+
+## Battle pipeline rewrite and 99 percent target
+
+The target is a 99 percent drop in elapsed frame time with troop identity, simulation cadence, packet order and visual budgets held fixed. The measured changes fall short of that target.
+
+- Bugs captures a decision plan per equivalent viewer history per bucket. Per-viewer history and cursors remain independent. Every distance-dependent decision is revalidated before replay. No packet or record lists survive via tokens. A divergent observer takes the original path. Byte reuse requires identical common sections and empty private sections.
+- Field bypasses arbitration for an unchanged, already assigned ground lane with a valid geometry stamp and no nearby point targets. Blocks indexes wing files, tests live eligibility with early exit, and assembles an ordered list only when a merge is due.
+- BugView publishes base transforms to BugAnim for tracked rigs. BugAnim moves the body once with the pose and still places hidden bodies. Untracked rigs fall back to direct movement. Removal clears staged bases before pool reuse. Sprite transforms are rebuilt when kind, position or orientation changes.
+- The 3M spread and partial-front fixtures now separate armies by 6000 studs. The prior 2500-stud displacement overlapped the 4440-stud formation depth and entered the test harness's unsupported live wake path. TELHI_ROAM=1 moves cameras at capture boundaries, holding them fixed across deferred sends. Fixed checksums are 314475788 and 289053060.
+- Three alternating A/B runs per population using TELHI_FIXED=1 and TELHI_NO_CHECKSUM=1, six simulated seconds each. Median 300K p95 frame time 2.05 to 1.84 ms and cumulative delivery 72.6 to 62.3 ms. Median 3M p95 8.99 to 8.90 ms and delivery 93.8 to 77.2 ms. Verify bytes separately with the checksum enabled. The simulation does not measure Roblox rendering, scheduler contention or client FPS.
+- Studio follow-up should profile a stationary camera and a turning camera, offscreen rig re-entry, changing weapons, a busy front and split observer groups. Compare BugView, BulkMove, BugAnim, GPU frame time and server p95 independently.

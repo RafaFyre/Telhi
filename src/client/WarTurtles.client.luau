@@ -138,14 +138,19 @@ local function distant(id,r)
 	return t
 end
 
+-- Fixed ten-sample history, shared by both visual tiers.
+local function push(places,time,r)
+	local i=(places.head or 0)%10+1
+	local p=places[i] or {}
+	p.t,p.at,p.yaw=time,Vector3.new(r[3],r[4],r[5]),r[6]
+	places[i],places.head=p,i
+end
+
 local pending={}
 local function receive(t,r,time)
 	t.latest=r
-	if t.distant then
-		table.insert(t.places,{t=time,at=Vector3.new(r[3],r[4],r[5]),yaw=r[6]})
-		if #t.places>10 then table.remove(t.places,1) end
-		return
-	end
+	push(t.places,time,r)
+	if t.distant then return end
 	t.boarding=r[9]
 	if t.code~=r[8] and t.rig then
 		t.code=r[8]
@@ -159,10 +164,6 @@ local function receive(t,r,time)
 			t.model.Name="Personal Shellrazer"
 			boardingMarker(t)
 		end
-	end
-	table.insert(t.places, { t = time, at = Vector3.new(r[3], r[4], r[5]), yaw = r[6] })
-	if #t.places > 10 then
-		table.remove(t.places, 1)
 	end
 	if r[7] < (t.hp or 1) then t.hurt = os.clock() - t.born end
 	if t.hp~=r[7] then
@@ -203,15 +204,21 @@ end
 end)
 
 local action=ReplicatedStorage:WaitForChild("ShellrazerAction") :: RemoteEvent
-action.OnClientEvent:Connect(function(id,floor,aim,cooldown)
+local function dispatch(id,floor,aim,cooldown)
 	local t=turtles[id]
 	if t and t.weapons then t.weapons.action(floor,aim,cooldown) end
+end
+action.OnClientEvent:Connect(function(batch,...)
+	if type(batch)~="table" then dispatch(batch,...) return end
+	for i=1,#batch,4 do dispatch(batch[i],batch[i+1],batch[i+2],batch[i+3]) end
 end)
 
 -- Where it stands at server time `at`, between the two places either side.
 local function poseAt(places, at: number): CFrame
-	local a, b = places[1], places[1]
-	for _, p in places do
+	local count=#places
+	local a,b=places[places.head%count+1],nil
+	for offset=0,count-1 do
+		local p=places[(places.head+offset)%count+1]
 		b = p
 		if p.t >= at then
 			break
@@ -239,7 +246,17 @@ local function under(root: BasePart?, hum: Humanoid?)
 	return nil
 end
 
+-- Hull movement must precede deck reads. Decorative weapons and crew
+-- have no collision or queries, so submit them together after all hulls.
+local deckParts,deckFrames={},{}
+local function queueDeck(part,frame)
+	local i=#deckParts+1
+	deckParts[i],deckFrames[i]=part,frame
+end
+
 RunService.PreSimulation:Connect(function(dt)
+	table.clear(deckParts)
+	table.clear(deckFrames)
 	local frameStart=os.clock()
 	local camera=workspace.CurrentCamera
 	local eye=camera and camera.CFrame.Position
@@ -272,7 +289,7 @@ RunService.PreSimulation:Connect(function(dt)
 	for id, current in turtles do
 		local t=current
 		if t.largeRig then
-			local pos=t.places[#t.places].at
+			local pos=t.places[t.places.head].at
 			local distance=if eye then (eye-pos).Magnitude else 0
 			local near=riding==t or (root and (root.Position-pos).Magnitude<550)
 			local promote=t.distant and (near or distance<1000)
@@ -280,7 +297,7 @@ RunService.PreSimulation:Connect(function(dt)
 			if (promote or demote) and (not swapped or near) then
 				local r=t.latest
 				local nextRig=if promote then add(id,r[2],r[11],r[10]) else distant(id,r)
-				receive(nextRig,r,t.places[#t.places].t)
+				receive(nextRig,r,t.places[t.places.head].t)
 				nextRig.places,nextRig.born=t.places,t.born
 				if t.weapons then t.weapons.destroy() end
 				t.model:Destroy()
@@ -371,13 +388,16 @@ RunService.PreSimulation:Connect(function(dt)
 		debug.profilebegin("Telhi.ShellMove")
 		workspace:BulkMoveTo(t.parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 		debug.profileend()
-		if t.weapons then t.weapons.pose() end
+		if t.weapons then t.weapons.pose(queueDeck) end
 		if riding == t and was and root then
 			-- Follow the actual moving deck, including the tower's small roll.
 			local oldFrame = previous or was
 			local newFrame = if surface then surface.CFrame else base
 			root.CFrame = root.CFrame.Rotation + newFrame * oldFrame:PointToObjectSpace(root.Position)
 		end
+	end
+	if #deckParts>0 then
+		workspace:BulkMoveTo(deckParts,deckFrames,Enum.BulkMoveMode.FireCFrameChanged)
 	end
 	if _G.cprofAdd then _G.cprofAdd("Shellrazers",os.clock()-frameStart) end
 end)

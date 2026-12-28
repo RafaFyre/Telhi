@@ -1,13 +1,13 @@
 -- Warbands on the server: hiring and equipping (rules in Shared/Warband.luau), and which creep a hero gets next in
 -- battle. The warband itself lives in the player's save slot (Standing.luau). Clients read two attributes: Warband (it,
--- as JSON, set by Standing) and At (the POI their turtle is beside, nil on the road).
+-- as JSON, set by Standing) and At (the Location their turtle is beside, nil on the road).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Warband)
 local Travel = require(ReplicatedStorage.Shared.Travel)
-local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
+local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Standing = require(script.Parent.Standing)
 local remote = require(script.Parent.Remote)
 

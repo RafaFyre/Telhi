@@ -25,7 +25,7 @@ local function hunkerOf() return nil end
 local Config={AllyFaction="ally"}
 local HeroBody={swing=function() end}
 local shots={}
-local foe={hp=5,faction="foe",x=0,z=-20}
+local foe={hp=5,faction="foe",x=0,z=-20,radius=1}
 local Bugs={list={foe},awaken=function() end,aimOf=function(b) return Vector3.new(b.x,1,b.z) end,
  shoot=function(s,_,from,at,target,isBug) table.insert(shots,{s=s,from=from,at=at,target=target,isBug=isBug}) end}
 local Abilities={}
@@ -58,6 +58,18 @@ end
 local st=fire({damage=9,range=40,clip=12,reload=2},-20)
 assert(#shots==1 and st.ammo==11 and shots[1].at.X==0 and shots[1].at.Z==-20 and shots[1].at.Y==1,"other guns: one shot, dead on")
 fire({damage=5,range=25,clip=1,reload=2,pellets=8,spread=20},-20)
+do -- goes where the cursor is: up, down, and no nearby enemy pulls it off
+ local function at(gun,x,y,z) table.clear(shots) gun.clip,gun.reload=5,2 assert(Abilities.shoot({},root,{gun=gun},Vector3.new(x,y,z))) return shots[1] end
+ local function near(p,x,y,z) return (p-Vector3.new(x,y,z)).Magnitude<1e-6 end
+ local up=at({range=60},0,31,-40)
+ assert(near(up.at,0,31,-40) and not up.target,"up at a wall or a flyer")
+ assert(near(at({range=25},0,31,-40).at,0,16,-20),"past its range: as far as it goes, the same way")
+ local by=at({range=60},3,1,-20)
+ assert(near(by.at,3,1,-20) and not by.target,"beside an enemy is a miss")
+ assert(at({range=60},1.5,1,-20).target==foe,"an enemy that just moved is still hit")
+ assert(near(at({range=60,splash=4,blast=true},0,9,-30).at,0,9,-30),"explosives too")
+ assert(near(at({range=60,splash=4,lob=true},0,9,-30).at,0,0,-30),"a lobbed shell lands under it")
+end
 do -- Overpower: the real branch of Abilities.use
  local Fx={ring=function() end} local color,plr
  local look=Vector3.new(0,0,-1)
