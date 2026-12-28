@@ -87,6 +87,13 @@ const drawn = await run(`local FRAMES,COLS,VIEWS={},4,{"front","left","back","ri
  FRAMES.Unit_Ant_Major_ally_back_walk_2=nil FRAMES.Unit_Ant_Major_enemy_back_walk_2=nil f=drawnAs(major,0) assert(f.ally[1]=="Ant_Major_ally_front_walk_0")
  local red=drawnAs({name="Red Ant Major",model="Ant Major",look={frames="Red "}},0) assert(red.ally[1]=="Ant_Major_ally_front_walk_0") return "ok"`)
 assert.equal(drawn, 'ok')
+// and every unit has all 64 of its photos uploaded, or none yet: with some missing it would quietly show its old frames
+const ids = fs.readFileSync(path.join(import.meta.dirname, '../src/client/BugFrames.luau'), 'utf8')
+for (const [, unit] of view.matchAll(/\["(Unit [^"]+)"\] = \{ size/g)) {
+	const n = ids.match(new RegExp(`\\["${unit.replaceAll(' ', '_')}_(ally|enemy)_(front|back|left|right)_(walk|attack)_[0-3]"\\] = "rbxassetid://\\d+"`, 'g'))?.length ?? 0
+	assert(n === 64 || n === 0, `${unit}: ${n} of 64 pictures have ids`)
+	console.log(`${unit}: ${n ? 'its own frames' : 'no frames of its own yet'}`)
+}
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-'))
 save('Red Block', watch.shots[0], dir)
