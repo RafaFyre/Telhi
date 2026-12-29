@@ -1,0 +1,1 @@
+["Dragonfly Gunship"] = { size = 32.00, lift = -0.25 },

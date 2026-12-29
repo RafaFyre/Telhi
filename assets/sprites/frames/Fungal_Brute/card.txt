@@ -1,0 +1,1 @@
+["Fungal Brute"] = { size = 15.72, lift = -0.25 },

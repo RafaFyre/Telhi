@@ -1,0 +1,1 @@
+["Dragonfly Fighter"] = { size = 31.89, lift = 0.18 },

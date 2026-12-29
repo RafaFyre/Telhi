@@ -119,7 +119,13 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 			break
 		end
 	end
+	-- Its minibosses, by turns: one to every F.huge troops, in a block that leaves its flag behind (every block of 200 has one).
+	local bosses = {}
+	for _, unit in who.line do
+		if table.find(unit.keywords or {}, "Miniboss") then table.insert(bosses, unit) end
+	end
 	local size = m.blockSize
+	local every = F.huge // size
 	army.blockSize, army.muster = size, at
 	army.rowDepth = size / F.files * F.spacing
 	local interval = if banner then banner.per // size else 0
@@ -135,7 +141,8 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 		local fi = (i-1)%files+1
 		local row = (i-1)//files
 		local file = army.files[fi]
-		local shooting = row > 0 and rng:NextNumber() < tactic.ranged
+		local boss = if #bosses > 0 and (i-1) % every == every // 2 then bosses[(i-1) // every % #bosses + 1] else nil
+		local shooting = row > 0 and not boss and rng:NextNumber() < tactic.ranged
 		local stats = Sides.pick(entry,if shooting then ranged else melee,C.tier,rng:NextNumber())
 		local p = open(file.x, z - fz*row*step)
 		local k = Bugs.newBlock(faction,p,0,fz,false)
@@ -144,7 +151,7 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 		k.heroD,k.nearHero,k.marching,k.fighting = math.huge,1,false,false
 		Traits.mark(k,stats.traits.line)
 		local carries = interval > 0 and (i-1) % interval == interval // 2
-		Bugs.muster(k,stats,if carries then banner else nil,size)
+		Bugs.muster(k,stats,boss or if carries then banner else nil,size)
 		if i > active then
 			k.reserve = true
 			entry.reserve[per-i+1] = k

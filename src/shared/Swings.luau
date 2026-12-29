@@ -221,12 +221,12 @@ Swings.list = {
 	["Rabbit Sword"] = { hit = 0.18, reach = 6, arc = 140, moves = MEDIUM },
 	["Rabbit Mace"] = { hit = 0.34, reach = 6, arc = 140, moves = HEAVY },
 	Scythe = { hit = 0.18, reach = 7, arc = 160, moves = MEDIUM }, -- Zil's (SpiderLord.luau)
+	["Butcher Knife"] = { hit = 0.34, reach = 8, arc = 150, moves = HEAVY },
+	["Long Sword"] = { hit = 0.18, reach = 8, arc = 160, moves = MEDIUM },
 	-- Only creeps carry these (their reach and damage are Units.luau's).
 	Spear = { hit = 0.2, reach = 5.5, lane = 1, moves = { punch } }, -- a thrust
 	Club = { hit = 0.18, reach = 5, arc = 120, moves = MEDIUM },
 	["Great Axe"] = { hit = 0.34, reach = 6, arc = 140, moves = HEAVY },
-	["Butcher Knife"] = { hit = 0.34, reach = 8, arc = 150, moves = HEAVY },
-	["Long Sword"] = { hit = 0.18, reach = 8, arc = 160, moves = MEDIUM },
 	Branch = { hit = 0.32, reach = 9, arc = 90, pad = 0 }, -- the Beetle's
 	Scepter = { hit = Mace.HIT, reach = 11, arc = 200 }, -- Mereum's sweeps (Mace.luau)
 	Fireball = { hit = 0, reach = 0, arc = 0, moves = { cast } }, -- a shot: only how it's thrown
@@ -242,6 +242,7 @@ Swings.kick = {
 	["Piercing Gun"] = { back = 0.35, flip = 0.05 },
 	Mortar = { back = 0.5, flip = 0.25 },
 	["Heavy MG"] = { back = 0.3, flip = 0 },
+	["Elephant Gun"] = { back = 0.8, flip = 0.35 },
 } :: { [string]: { back: number, flip: number } }
 
 -- How far into `move` one is `t` seconds after starting it, if its hit lands at `lands` instead of `hit`, as a creep's does: the

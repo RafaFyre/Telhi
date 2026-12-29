@@ -1,0 +1,1 @@
+["Axe Mouse"] = { size = 15.14, lift = 0.59 },

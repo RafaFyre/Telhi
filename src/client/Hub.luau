@@ -267,7 +267,7 @@ local function viewFrom(dx: number, dz: number): string
 end
 
 -- Returns a function that rebuilds it when the equipped warbands change, and its walk cycle.
-local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string }) -> (), (number) -> ())
+local function buildConvoy(parent: Model, G: Vector3, room: Room): ((any) -> (), (number) -> ())
 	local cardSize, cardY = 3.38, 1.27 -- the Flea's, as BugView's CARDS (its Body's height and lift)
 	-- Each: { model, spot, parts, offsets (from its middle, facing +x), head } and, by part: legs (as TurtleModel.base gives
 	-- them), bob (which front-rank troop it's part of), cards ({ decal, k (its number), frame }).
@@ -276,16 +276,17 @@ local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string })
 	local shown: string? = nil
 
 	-- Puts an army in `m`, its front rank real models, and returns how high its name goes.
-	local function army(m: Model, g, id: string): number
+	local function army(m: Model, g, id: string, count: number): number
 		local creep = Warband.byId[id]
 		local rig = Heroes.buildModel(creep.stats)
 		rig.PrimaryPart = nil -- it's its Body, which would be the pivot; it stands at the origin facing -Z, so turn it about that
 		rig.WorldPivot = CFrame.identity
 		local size = rig:GetExtentsSize()
 		local wide = math.max(GAP, size.X + 1)
-		for k = 1, RIGS do
-			local r = if k == RIGS then rig else rig:Clone()
-			r:PivotTo(CFrame.new(size.Z / 2 + GAP, 0, (k - (RIGS + 1) / 2) * wide) * CFrame.Angles(0, -math.pi / 2, 0))
+		local rigs = math.min(RIGS, count)
+		for k = 1, rigs do
+			local r = if k == rigs then rig else rig:Clone()
+			r:PivotTo(CFrame.new(size.Z / 2 + GAP, 0, (k - (rigs + 1) / 2) * wide) * CFrame.Angles(0, -math.pi / 2, 0))
 			r.Parent = m
 			for _, p in r:GetDescendants() do
 				if p:IsA("BasePart") then
@@ -294,7 +295,7 @@ local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string })
 				end
 			end
 		end
-		for k = 1, math.min(ARMY, creep.count) - RIGS do
+		for k = 1, math.min(ARMY, count) - rigs do
 			local file, rank = (k - 1) % FILES, (k - 1) // FILES
 			local p = part(m, Vector3.new(cardSize, cardSize, 0.05), CFrame.new(-rank * GAP, cardY, (file - (FILES - 1) / 2) * GAP), Color3.new())
 			p.Transparency, p.CastShadow = 1, false
@@ -314,8 +315,12 @@ local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string })
 		end
 		return out
 	end
-	local function show(equipped: { string })
+	local function show(w)
+		local equipped = w.equipped
 		local key = table.concat(equipped, ",")
+		for _, id in equipped do
+			key ..= "," .. (w.levels[id] or 1)
+		end
 		if key == shown then
 			return
 		end
@@ -337,7 +342,7 @@ local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string })
 			local g = { model = m, spot = SPOTS[spots[i]], parts = {}, offsets = {}, bob = {}, cards = {}, legs = {}, head = nil }
 			local top, legs, head
 			if order[i] <= #ids // 2 then
-				top = army(m, g, id)
+				top = army(m, g, id, Warband.count(w, id))
 			else
 				legs, head = TurtleModel.facility(m, Vector3.zero, S, part, blob)
 				top = TurtleModel.FACILITY_TOP * S + 6
@@ -508,7 +513,7 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 			world = m
 		end
 		if rooms.weapons then rooms.weapons.update(w.weapons[w.fortress] or {}) end
-		showConvoy(w.equipped)
+		showConvoy(w)
 	end
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Hub"
@@ -551,7 +556,18 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 		controls:Enable(true)
 		if not travelling then hubRemote:FireServer(false) end
 		gui:Destroy()
-		model:Destroy()
+		model.Parent = nil
+		task.spawn(function() -- taken apart a few milliseconds a frame: a battle may be starting
+			local deadline = os.clock() + 0.002
+			for _, p in if world then world:GetChildren() else {} do
+				p:Destroy()
+				if os.clock() >= deadline then
+					task.wait()
+					deadline = os.clock() + 0.002
+				end
+			end
+			model:Destroy()
+		end)
 		after()
 	end
 

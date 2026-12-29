@@ -12,6 +12,7 @@ local RES = 4 -- Terrain's voxels, in studs
 local CHUNK = 64 -- voxels painted at once, each way
 local PASSES = 2 -- times it's painted, each measured to set the next right
 local PATIENCE = 5 -- seconds to wait for painted Terrain to take raycasts
+local SLICE = 0.05 -- seconds of painting between frames
 local DEEP = 8 -- studs of ground under the lowest of a chunk
 -- The ground round homes: a stone foundation showing SLAB_OUT studs past their walls, then earth worn bare by feet, its
 -- edge wandering RAGGED studs either way of WORN_OUT.
@@ -200,7 +201,12 @@ function Hills.paint(map: Instance, grand: boolean?): (number, number, number)
 				task.wait()
 			end
 			local missed = {}
-			for _, k in left do
+			local deadline = os.clock() + SLICE
+			for i, k in left do
+				if i % 512 == 0 and os.clock() >= deadline then
+					task.wait()
+					deadline = os.clock() + SLICE
+				end
 				local d = off(k)
 				if d then
 					got(k, d)
@@ -230,7 +236,8 @@ function Hills.paint(map: Instance, grand: boolean?): (number, number, number)
 	-- Avoid allocating a second field of 12 million corrections or measuring
 	-- every voxel by ray for the grand field. Yield between batches of tiles.
 	local over = if grand then {} else table.create(columns, 0)
-	local deadline = os.clock()+0.008
+	local slice = if grand then 0.008 else SLICE
+	local deadline = os.clock()+slice
 	for pass = 1, (if grand then 1 else PASSES) do
 		if grand then terrain:Clear() else clear() end
 		for cx = x0, x1 - 1, CHUNK do
@@ -249,24 +256,39 @@ function Hills.paint(map: Instance, grand: boolean?): (number, number, number)
 				local y0 = (lo - DEEP) // RES
 				local ny = math.ceil(hi / RES) + 1 - y0
 				local material, filled = table.create(nx), table.create(nx)
+				-- Most layers are all ground or all air: those share their rows, and only the surface's are worked out.
+				local base, air = ground.Material, Enum.Material.Air
+				local airs, empty, whole = table.create(nz, air), table.create(nz, 0), table.create(nz, 1)
 				for i = 1, nx do
 					local ms, fs = table.create(ny), table.create(ny)
+					local row, solid, least, most = tops[i], table.create(nz, base), math.huge, -math.huge
+					for k = 1, nz do
+						solid[k] = covered[(cx + i - 1 - x0) * nz0 + cz + k - z0] or base
+						least, most = math.min(least, row[k]), math.max(most, row[k])
+					end
 					for j = 1, ny do
-						local m, f, foot = table.create(nz, Enum.Material.Air), table.create(nz, 0), (y0 + j - 1) * RES
-						for k = 1, nz do
-							local full = math.clamp((tops[i][k] - foot) / RES, 0, 1)
-							if full > 0 then
-								m[k], f[k] = covered[(cx + i - 1 - x0) * nz0 + cz + k - z0] or ground.Material, full
+						local foot = (y0 + j - 1) * RES
+						if least >= foot + RES then
+							ms[j], fs[j] = solid, whole
+						elseif most <= foot then
+							ms[j], fs[j] = airs, empty
+						else
+							local m, f = table.create(nz, air), table.create(nz, 0)
+							for k = 1, nz do
+								local full = math.clamp((row[k] - foot) / RES, 0, 1)
+								if full > 0 then
+									m[k], f[k] = solid[k], full
+								end
 							end
+							ms[j], fs[j] = m, f
 						end
-						ms[j], fs[j] = m, f
 					end
 					material[i], filled[i] = ms, fs
 				end
 				terrain:WriteVoxels(Region3.new(Vector3.new(cx, y0, cz) * RES, Vector3.new(cx + nx, y0 + ny, cz + nz) * RES), RES, material, filled)
-				if grand and os.clock() >= deadline then
+				if os.clock() >= deadline then
 					task.wait()
-					deadline = os.clock()+0.008
+					deadline = os.clock()+slice
 				end
 			end
 		end

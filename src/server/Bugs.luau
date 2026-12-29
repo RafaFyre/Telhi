@@ -2022,7 +2022,7 @@ local function finishStep(dt: number, now: number, started: number)
 		-- Its other weapon (Units.luau's swap), once no blow with this one is still to land.
 		local swap = s.swap
 		if swap and best and now >= (b.swapAt or 0) and now - b.lastAttack >= 1.2 and (if swap.beyond then bestDist > swap.beyond else bestDist < swap.within) then
-			local other = Units.byName[swap.to]
+			local other = swap.stats or Units.byName[swap.to]
 			b.stats, b.kind, b.swapAt = other, BugNet.kindOf[swap.to], now + Units.SWAP
 			b.lastAttack = now + 0.8 - other.attackCooldown -- until it's in hand
 			if b.block then

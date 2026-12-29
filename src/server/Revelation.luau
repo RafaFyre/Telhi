@@ -30,7 +30,7 @@ Revelation.endMode = nil :: ((Player) -> ())?
 local remote = require(script.Parent.Remote)("Council") -- client: what it did; back: all its side may know
 local orderRemote = require(script.Parent.Remote)("WingOrder") -- client: an order; back: what came of it, to show
 local SIDES = { "attack", "defend" }
-local match -- { players = { [plr] = { side, role, front } }, council, general, wings, chosen (side -> ...), orders, assault, phase, ends, rooms }; nil while there's none
+local match -- { players = { [plr] = { side, role, front, ready } }, council, general, wings, chosen (side -> ...), orders, assault, phase, ends, rooms }; nil while there's none
 local was: { [Player]: boolean } = {} -- who was a general in their last match. shortcut: forgotten when they change servers
 
 local function random(): number
@@ -256,8 +256,18 @@ local function sideOf(side: string): { Player }
 	return out
 end
 
+local function readied(m): (number, number) -- how many of both sides' players are ready, and how many there are
+	local ready, all = 0, 0
+	for _, p in m.players do
+		ready += if p.ready then 1 else 0
+		all += 1
+	end
+	return ready, all
+end
+
 local function tell(side: string)
 	local m = match
+	local ready, all = readied(m)
 	local roles, fronts = {}, { 0, 0, 0 }
 	for _, r in Council.ROLES do
 		roles[r.id] = 0
@@ -296,6 +306,7 @@ local function tell(side: string)
 			general = general and general.DisplayName, isGeneral = general == plr,
 			out = out, voting = Council.voting(c), votes = Council.tally(c), vote = c.votes[plr],
 			roles = roles, role = p.role, fronts = fronts, front = p.front,
+			ready = ready, players = all, isReady = p.ready == true,
 			-- the other side's card is only told once the assault is on
 			chosen = m.chosen[side], theirs = m.chosen[if side == "attack" then "defend" else "attack"],
 		})
@@ -498,7 +509,15 @@ local function run(m)
 		m.council = { attack = Council.new(), defend = Council.new() }
 		Capture.close()
 		MegaMap.recall()
+		for _, p in m.players do
+			p.ready = nil
+		end
 		phase(m, "council", Council.TIME, function(left)
+			local ready, all = readied(m)
+			if ready == all then -- everyone is ready: no need to wait out the clock
+				m.ends = 0
+				return
+			end
 			if left < Council.TIME - Council.IDLE then
 				for _, side in SIDES do
 					if not Council.voting(m.council[side]) then
@@ -581,7 +600,7 @@ function Revelation.join(plr: Player)
 		task.spawn(run, match)
 	else
 		(if match.phase == "council" then toRoom else deploy)(plr)
-		tell(side)
+		tellAll() -- (both sides count who is ready)
 	end
 end
 
@@ -604,7 +623,7 @@ function Revelation.left(plr: Player)
 	if m.general[p.side] == plr then
 		appoint(p.side)
 	end
-	tell(p.side)
+	tellAll()
 end
 Players.PlayerRemoving:Connect(function(plr)
 	Revelation.left(plr)
@@ -622,6 +641,11 @@ remote.OnServerEvent:Connect(function(plr, action, value)
 		changed = council and match.general[p.side] == plr and Council.discard(c, value)
 	elseif action == "vote" then
 		changed = council and Council.vote(c, plr, value)
+	elseif action == "ready" then
+		if council and (p.ready == true) ~= (value == true) then
+			p.ready = value == true
+			tellAll()
+		end
 	elseif action == "role" then -- in an assault it counts from the next respawn, as the front does
 		changed = typeof(value) == "string" and Council.roleById[value] ~= nil and p.role ~= value
 		p.role = if changed then value else p.role

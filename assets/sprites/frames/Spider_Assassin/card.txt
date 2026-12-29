@@ -1,0 +1,1 @@
+["Spider Assassin"] = { size = 7.27, lift = 0.75 },

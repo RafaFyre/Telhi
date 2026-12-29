@@ -1,0 +1,1 @@
+["Rodent Engineer"] = { size = 6.37, lift = 0.96 },

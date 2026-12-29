@@ -1,0 +1,1 @@
+["Roach Warrior"] = { size = 8.92, lift = 1.41 },

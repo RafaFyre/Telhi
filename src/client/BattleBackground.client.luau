@@ -27,11 +27,14 @@ local function landmark(): string
 	return ReplicatedStorage:GetAttribute("CityId") or Journey.place
 end
 
+local SLICE = 0.004 -- seconds a frame it's built for
 local model: Model? = nil
 local stepping: RBXScriptConnection? = nil
 local shown: string? = nil
 
 local shownWidth, shownDistrict
+local building = 0 -- goes up with every change, so a build it overtook throws its work away
+local kept = nil -- the last landmark's { key, model, step }, for the next battle there (one is thousands of parts to build)
 local resetSky
 local sky = {
 	rustspires = {Color3.fromRGB(247,192,127), Color3.fromRGB(166,92,51),.29},
@@ -48,17 +51,34 @@ local function update()
 	end
 	shown,shownWidth = want,width
 	shownDistrict = district
+	building += 1
+	local ticket = building
 	if resetSky then resetSky(); resetSky=nil end
 	if stepping then
 		stepping:Disconnect()
 		stepping = nil
 	end
 	if model then
-		model:Destroy()
+		if kept and kept.model == model then
+			model.Parent = nil
+		else
+			model:Destroy()
+		end
 		model = nil
 	end
 	if not want then
 		return
+	end
+	local key = `{want} {width} {district}`
+	if kept and kept.key == key and not scene then
+		model = kept.model
+		model.Parent = workspace
+		stepping = RunService.RenderStepped:Connect(kept.step)
+		return
+	end
+	if kept then
+		kept.model:Destroy()
+		kept = nil
 	end
 	local m = Instance.new("Model")
 	m.Name = "BattleBackground"
@@ -86,12 +106,24 @@ local function update()
 	local extra=math.max(0,(width or half.X*2)/2-half.X)
 	local edge = Vector3.new(-0.33 * (half.X+extra), -1, half.Z) -- a third of the way along toward the -x corner
 	local at = Journey.beside(want, -Vector2.yAxis)
+	-- Built out of sight a few milliseconds a frame, then shown whole: in one go it froze the battle's first frame.
+	local deadline = os.clock() + SLICE
 	local step = Background.build(m, Vector3.zero, function()
 		return at, Vector2.xAxis
-	end, Background.BATTLE, { id = want, edge = edge, extra = extra })
+	end, Background.BATTLE, { id = want, edge = edge, extra = extra }, function()
+		if os.clock() >= deadline then
+			task.wait()
+			deadline = os.clock() + SLICE
+		end
+	end)
+	if ticket ~= building then
+		m:Destroy()
+		return
+	end
 	step(0)
 	m.Parent = workspace
 	model = m
+	kept = { key = key, model = m, step = step }
 	stepping = RunService.RenderStepped:Connect(step) -- the hive cities' ships
 end
 

@@ -31,6 +31,10 @@ In the game since 2026-12-26: `wields` and `arsenal` in `src/shared/Heroes.luau`
 | Rabbit Berserker | Twin Axes | Medium | Rabbit Axe | Light | Stubby SMG | An axe in each hand; added 2026-12-27, my guess |
 | Rabbit Swordsman | Sword and Shield | Medium | Rabbit Sword | Light | Hand Cannon | His own sword and shield; added 2026-12-27, my guess |
 | Rabbit Mauler | Mace Bearer | Heavy | Rabbit Mace | Light | Shorty 12g | Big and slow; added 2026-12-27, my guess |
+| Super Major | Black Ant champion | Heavy, Super Heavy | Butcher Knife | LMG, Sniper | Elephant Gun | The miniboss's own two; added 2026-12-29, my guess |
+| Rumblebee | Bee champion | Super Heavy | Super Masher | Shotgun | Super Shotgun | The weapons of his two versions; added 2026-12-29, my guess |
+| Giant Rabbit | Rodent champion | Heavy, Super Heavy | Jishin Kanabo | Light | Shorty 12g | As the Mauler; added 2026-12-29, my guess |
+| Flea Blademaster | Flea champion | Medium | Long Sword | Pistol | Compact 45 | A blade first; added 2026-12-29, my guess |
 
 ## Shooters (gun out first)
 

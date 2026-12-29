@@ -103,7 +103,7 @@ function HeroArm.frame(char: Model, root: BasePart, turn: CFrame?): CFrame
 	)
 	-- Something in the way shortens the whole arm, so the hero stays in its place on the screen.
 	table.clear(skip)
-	skip[1] = char
+	skip[1] = root -- all of the hero that's solid (HeroBody's mount): setting the filter to its whole model each frame is costly
 	for _ = 1, 8 do
 		rays.FilterDescendantsInstances = skip
 		local hit = workspace:Spherecast(middle, THICK, arm, rays)

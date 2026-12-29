@@ -7,32 +7,53 @@ local Config = require(shared.Config)
 local Shellrazer = require(shared.Shellrazer)
 local folder = workspace:WaitForChild("Turtles")
 local turtles = {}
+local waiting = {} -- runs whose turtle isn't built yet: one a frame, as a battle opens with several
+local spare = {} -- by kind and size: turtles that have left, for the next delivery (one is hundreds of parts to build)
+local SPARES = 2 -- kept of each
 local facing = CFrame.Angles(0,-math.pi/2,0)
 
 local function add(run)
-	if turtles[run] then return end
 	-- Beast: a Lobby Beast (Sides.luau's beasts). Size: one that stands at the attackers' edge all battle, that many times bigger.
 	local beast,size=run:GetAttribute("Beast"),run:GetAttribute("Size")
-	local model,_,rig=Shellrazer.build(beast~=nil,nil,false,false,size or true,nil,beast)
-	if not size then -- (you can climb the attackers')
-		for _,p in rig.parts do
-			p.CanCollide,p.CanQuery,p.CanTouch=false,false,false
+	local key=`{beast} {size}`
+	local old=spare[key] and table.remove(spare[key])
+	local model,rig
+	if old then
+		model,rig=old.model,old.rig
+	else
+		local _
+		model,_,rig=Shellrazer.build(beast~=nil,nil,false,false,size or true,nil,beast)
+		if not size then -- (you can climb the attackers')
+			for _,p in rig.parts do
+				p.CanCollide,p.CanQuery,p.CanTouch=false,false,false
+			end
 		end
 	end
 	turtles[run]={
 		start=run:GetAttribute("Start"),stop=CFrame.new(run:GetAttribute("Stop")),
 		facing=if beast then facing*TurtleRun.shift(rig.unit,rig.ramp.rear,size or 1) else facing,
-		stands=size~=nil,model=model,rig=rig,frames={},last=-math.huge,
+		key=key,stands=size~=nil,model=model,rig=rig,frames={},last=-math.huge,
 	}
 end
-folder.ChildAdded:Connect(add)
+folder.ChildAdded:Connect(function(run) table.insert(waiting,run) end)
 folder.ChildRemoved:Connect(function(run)
 	local t=turtles[run]
-	if t then t.model:Destroy() turtles[run]=nil end
+	if not t then return end
+	turtles[run]=nil
+	local kept=spare[t.key] or {}
+	spare[t.key]=kept
+	if #kept<SPARES then
+		t.model.Parent=nil
+		table.insert(kept,t)
+	else
+		t.model:Destroy()
+	end
 end)
-for _,run in folder:GetChildren() do add(run) end
+for _,run in folder:GetChildren() do table.insert(waiting,run) end
 
 RunService.RenderStepped:Connect(function()
+	local run=table.remove(waiting,1)
+	if run and run.Parent==folder and not turtles[run] then add(run) end
 	local clock=workspace:GetServerTimeNow()
 	for _,t in turtles do
 		local now=clock-t.start

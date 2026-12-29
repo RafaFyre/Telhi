@@ -87,16 +87,22 @@ const drawn = await run(`local FRAMES,COLS,VIEWS={},4,{"front","left","back","ri
  FRAMES.Unit_Ant_Major_ally_back_walk_2=nil FRAMES.Unit_Ant_Major_enemy_back_walk_2=nil f=drawnAs(major,0) assert(f.ally[1]=="Ant_Major_ally_front_walk_0")
  local red=drawnAs({name="Red Ant Major",model="Ant Major",look={frames="Red "}},0) assert(red.ally[1]=="Ant_Major_ally_front_walk_0") return "ok"`)
 assert.equal(drawn, 'ok')
-// and every unit has all 64 of its photos uploaded, or none yet: with some missing it would quietly show its old frames
+// and every unit has all its photos uploaded, or none yet: with some missing it would quietly show its old frames
 const ids = fs.readFileSync(path.join(import.meta.dirname, '../src/client/BugFrames.luau'), 'utf8')
 for (const [, unit] of view.matchAll(/\["(Unit [^"]+)"\] = \{ size/g)) {
-	const n = ids.match(new RegExp(`\\["${unit.replaceAll(' ', '_')}_(ally|enemy)_(front|back|left|right)_(walk|attack)_[0-3]"\\] = "rbxassetid://\\d+"`, 'g'))?.length ?? 0
-	assert(n === 64 || n === 0, `${unit}: ${n} of 64 pictures have ids`)
+	const count = team => ids.match(new RegExp(`\\["${unit.replaceAll(' ', '_')}_${team}_(front|back|left|right)_(walk|attack)_[0-3]"\\] = "rbxassetid://\\d+"`, 'g'))?.length ?? 0
+	const n = count('ally'), foes = count('enemy') // (none for the enemy: he shares the ally's)
+	assert((n === 32 && (foes === 32 || foes === 0)) || n + foes === 0, `${unit}: ${n} ally and ${foes} enemy pictures have ids, of 32 each`)
 	console.log(`${unit}: ${n ? 'its own frames' : 'no frames of its own yet'}`)
 }
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'photo-'))
 save('Red Block', watch.shots[0], dir)
 assert.equal(fs.readdirSync(path.join(dir, 'frames/Red_Block')).length, 65)
+const alike = structuredClone(watch.shots[0])
+alike[1] = alike[0]
+for (const s of alike.flat()) s.rgba = Buffer.from(s.rgba)
+save('Red Block', alike, dir)
+assert.equal(fs.readdirSync(path.join(dir, 'frames/Red_Block')).length, 33, 'the enemy shares the ally\'s when they look the same')
 fs.rmSync(dir, {recursive: true})
 console.log('Passed: the strip, the strides, the cutting out and the cards')

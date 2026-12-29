@@ -160,6 +160,11 @@ function WarRoom.word(state): string
 		else `{state.general or "The general"} is discarding cards: {left} to go, then you vote.`
 end
 
+-- What the ready button says, and its colour. Once both sides are all ready the assault starts.
+function WarRoom.ready(state): (string, Color3)
+	return `{if state.isReady then "READY" else "READY UP"}  {state.ready}/{state.players}`, if state.isReady then Ui.YELLOW else Ui.GREEN
+end
+
 -- One card: its split as bars, the reserve under them.
 local function drawCard(b: GuiObject, card, color: Color3, note: string): TextLabel
 	text(b, string.upper(card.name), 0.06, 0.05, 0.88, 0.11, Ui.WHITE, nil, true)
@@ -174,7 +179,7 @@ local function drawCard(b: GuiObject, card, color: Color3, note: string): TextLa
 	return text(b, note, 0.06, 0.83, 0.88, 0.1, Ui.YELLOW, nil, true)
 end
 
--- The council screen. send(action, value) goes to the server; buttons: { hero, warband, walk, leave }, what each does.
+-- The council screen. send(action, value) goes to the server; buttons: { hero, warband, ready, walk, leave }, what each does.
 -- Returns its update(state) and the clock's label, which the caller keeps ticking.
 function WarRoom.screen(gui: ScreenGui, first: any, send: (string, any) -> (), buttons: { [string]: () -> () }): ((any) -> (), TextLabel)
 	local bg = Ui.sheet(gui)
@@ -310,8 +315,8 @@ function WarRoom.screen(gui: ScreenGui, first: any, send: (string, any) -> (), b
 		end)
 	end
 	local council = {}
-	for n, k in { { "hero", "HERO AND WEAPONS" }, { "warband", "CREEPS" }, { "walk", "WALK THE ROOM" } } do
-		council[n] = Ui.button(bg, k[2], UDim2.fromScale(0.155, 0.075), UDim2.fromScale(0.485 + (n - 1) * 0.165, 0.892), Ui.GREEN, buttons[k[1]])
+	for n, k in { { "hero", "HERO AND WEAPONS" }, { "warband", "CREEPS" }, { "ready", "" }, { "walk", "WALK THE ROOM" } } do
+		council[n] = Ui.button(bg, k[2], UDim2.fromScale(0.1175, 0.075), UDim2.fromScale(0.485 + (n - 1) * 0.1225, 0.892), Ui.GREEN, buttons[k[1]])
 	end
 
 	return function(state)
@@ -331,10 +336,12 @@ function WarRoom.screen(gui: ScreenGui, first: any, send: (string, any) -> (), b
 		end
 		job.Text = role.job .. (if role.aboard then " No craft to fly yet: you start aboard, on foot." else "")
 		-- equipment can't change once the assault is on
-		for n = 1, 2 do
+		for n = 1, 3 do
 			council[n].Visible = state.phase == "council"
 		end
-		council[3]:FindFirstChild("Label").Text = if state.phase == "council" then "WALK THE ROOM" else "BACK TO BATTLE"
+		local ready = council[3]:FindFirstChild("Label") :: TextLabel
+		ready.Text, ready.TextColor3 = WarRoom.ready(state)
+		council[4]:FindFirstChild("Label").Text = if state.phase == "council" then "WALK THE ROOM" else "BACK TO BATTLE"
 	end, clock:FindFirstChild("Label") :: TextLabel
 end
 

@@ -55,6 +55,7 @@ for i, name in LIST do
 	body.Anchored = true
 	local home = CFrame.new((i - (#LIST + 1) / 2) * 30, body.Position.Y, 0) * body.CFrame.Rotation
 	m:PivotTo(home * body.CFrame:Inverse() * m:GetPivot()) -- all of it: welds don't carry the rest along till it's in the workspace, and BugAnim measures it as it comes in
+	body:SetAttribute("Aloft", u.traits ~= nil and u.traits.soars == true) -- a dragonfly beats its wings
 	m.Parent = workspace.Bugs
 	table.insert(posing, { unit = u, model = m, body = body, parts = {} :: { BasePart }, at = home, strikes = {} :: { Pose }, walk = {} :: { { t: number, pose: Pose } } })
 end
@@ -96,7 +97,7 @@ while posedAt - from < DONE do
 			table.insert(b.walk, { t = t, pose = poseOf(b) })
 		end
 		if t >= WALK - 1.5 then
-			b.at = CFrame.new(0, 0, -b.unit.speed * dt) * b.at
+			b.at = CFrame.new(0, 0, -math.min(b.unit.speed, 22) * dt) * b.at -- (a faster one would pass the camera)
 		end
 		b.body.CFrame = b.at
 	end
@@ -153,7 +154,8 @@ for _, b in posing do
 			end
 		end)
 	end
-	local bug = { size = math.max(high - low, 2 * wide) * 1.06, lift = (low + high) / 2 / math.cos(PITCH), turn = turn, flag = b.unit.flag, statues = {} }
+	local bug = { size = math.max(high - low, 2 * wide) * (1.06 + wide / FAR), -- (what of it is nearer the camera looks bigger)
+		 lift = (low + high) / 2 / math.cos(PITCH), turn = turn, flag = b.unit.flag, statues = {} }
 	print(string.format("%s: a stride in %.2f s, %.1f studs across", b.unit.name, period, bug.size))
 	for k, pose in poses do
 		local m = b.model:Clone()

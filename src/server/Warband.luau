@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Warband)
+local Units = require(ReplicatedStorage.Shared.Units)
 local Travel = require(ReplicatedStorage.Shared.Travel)
 local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Standing = require(script.Parent.Standing)
@@ -53,7 +54,7 @@ end)
 
 ------------------------------------------------------------------ hiring and equipping
 
--- WarbandCmd: ("hire", id), ("equip", id, slot?), ("unequip", id) or ("fortress", one of Rules.FORTRESSES). Lobby only, outside a battle, like FactionCmd.
+-- WarbandCmd: ("hire", id), ("equip", id, slot?), ("unequip", id), ("level", id, 1 or -1) or ("fortress", one of Rules.FORTRESSES). Lobby only, outside a battle, like FactionCmd.
 local WeaponRooms = require(ReplicatedStorage.Shared.WeaponRooms)
 remote("WarbandCmd").OnServerEvent:Connect(function(plr, action, id, slot, fortress)
 	local s = Standing.slot(plr)
@@ -67,6 +68,8 @@ remote("WarbandCmd").OnServerEvent:Connect(function(plr, action, id, slot, fortr
 		Standing.commit(plr)
 	elseif action == "weapon" and fortress == w.fortress and WeaponRooms.set(w.weapons, w.fortress, slot, id) then
 		Standing.commitSoon(plr)
+	elseif action == "level" and Rules.level(w, id, slot) then
+		Standing.commitSoon(plr)
 	elseif action == "fortress" and table.find(Rules.FORTRESSES, id) then
 		w.fortress = id
 		Standing.commitSoon(plr)
@@ -77,12 +80,10 @@ end)
 
 ------------------------------------------------------------------ in battle
 
--- Each kind as it fights for a hero: its own stats, at creep speed so it keeps up.
+-- Each kind as it fights for a hero: its own stats, at creep speed so it keeps up (a Super Creep that's faster stays so).
 local stats = {}
 for id, c in Rules.byId do
-	local s = table.clone(c.stats)
-	s.speed, s.leash = Config.Creep.speed, Config.Creep.leash
-	stats[id] = s
+	stats[id] = Units.altered(c.stats, { speed = if c.super then math.max(c.stats.speed, Config.Creep.speed) else Config.Creep.speed, leash = Config.Creep.leash })
 end
 
 local out: { [Player]: { { bug: any, id: string } } } = {} -- a player's warband creeps on the field

@@ -211,7 +211,7 @@ local function gunAim(root: BasePart): Vector3
 	local ray = cam:ViewportPointToRay(at.X, at.Y)
 	local way = ray.Direction
 	local from = ray.Origin + way * math.max(0, (root.Position - ray.Origin):Dot(way)) -- not at what's between the camera and your hero
-	aimRays.FilterDescendantsInstances = { root.Parent :: Instance }
+	aimRays.FilterDescendantsInstances = { root } -- all a ray can hit of the hero, and cheaper to set than its whole model
 	local hit = workspace:Raycast(from, way * AIM_REACH, aimRays)
 	local reach = if hit then hit.Distance else AIM_REACH
 	return from + way * (require(script.Parent.BugView).pointed(from, way, reach) or reach)

@@ -11,7 +11,7 @@ const client=read('client/Hero.client'),server=read('server/Main.server')
 const state=await LuauState.createAsync()
 for(const f of ['client/Hero.client','server/Main.server','server/AiHeroes'])state.loadstring(read(f),f,true) // compiles
 const guns=[...read('shared/Guns').matchAll(/\["([^"]+)"\] = \{ kind = .*?\brate = ([\d.]+)/g),...read('shared/Gear').matchAll(/^\t\[?"?([\w ]+?)"?\]? = .*gun = \{.*?\brate = ([\d.]+)/gm)]
-assert.equal(guns.length,76)
+assert.equal(guns.length,77)
 const run=state.loadstring(`
 local time=0
 local os={clock=function() return time end}

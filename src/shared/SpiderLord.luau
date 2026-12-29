@@ -19,8 +19,9 @@ do
 end
 
 -- size: how many times an ant's his weapons are. upper: which way each pair's upper arms point (Gear.holds' upper, for the pair), fanned out so six weapons clear each other.
+SpiderLord.look = { scale = 0.9 } -- Rafa, 2026-12-29: 10% smaller than his model; `size` below went down with it
 SpiderLord.build = {
-	size = 2.6, fist = 0.76,
+	size = 2.34, fist = 0.76,
 	upper = { [""] = Vector3.new(0.96, -0.38, 0.1), Mid = Vector3.new(0.72, -0.85, 0), Low = Vector3.new(0.5, -0.95, -0.3) },
 }
 

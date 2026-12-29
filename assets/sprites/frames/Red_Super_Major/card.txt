@@ -1,0 +1,1 @@
+["Red Super Major"] = { size = 20.85, lift = 1.12 },

@@ -455,7 +455,14 @@ local function runOnslaught(myRound: number)
 	war.phase = "break"
 	war.breakEnd = os.clock() + WAR.firstDelay
 	syncAttributes()
-	task.wait(WAR.firstDelay)
+	for _, i in { 2, 5 } do -- one at a time, once the battle is up: each is solid to the whole map's paths
+		task.wait(3) -- (past the AI heroes' coming)
+		if round ~= myRound then
+			return
+		end
+		Structures.outpost(pois[i].Position + Vector3.new(0, 0, 60)) -- our side of the POI, which missions need clear
+	end
+	task.wait(war.breakEnd - os.clock())
 	local waves = opts.targetWaves or WAR.waves
 	for w = 1, waves do
 		if round ~= myRound then
@@ -781,10 +788,6 @@ function Director.start(o)
 		for i, n in natives do
 			n[2].Parent = if beasts then nil else n[3]
 			dragons[i] = if beasts then Turtles.standBeast(beasts[i % #beasts + 1], camps[i]) else n[1]
-		end
-		for i=1,2 do
-			local p=pois[i==1 and 2 or 5].Position
-			Structures.outpost(p+Vector3.new(0,0,60)) -- our side of the POI, which missions need clear
 		end
 		task.spawn(runOnslaught, round)
 	end

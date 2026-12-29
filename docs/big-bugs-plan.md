@@ -293,7 +293,15 @@ troops (`Sides.luau`). The three new ones come from `tools/build-minibosses.py` 
 
 - **Super Major**: "like a regular major, but super", with a giant butcher's knife (after Zaraki's in Bleach) and an elephant gun. He changes over by how far his enemy is (`swap` in `Units.luau`, `Bugs.step`): the gun beyond 26 studs, the knife within 16.
 - **Giant Rabbit**: an animal's head, ears swept back like a headdress, "heavy metal armor, like Kett". The Jishin Kanabo is our guess.
-- **Flea Blademaster**: small and "extremely skilled ... think Yoda", with Malenia's long sword, flowing hair (`Hair` links in `BugAnim.client.luau`) and winged sallet. He steps aside from shots (`dodges`). The name is our guess. Fleas aren't fielded in ordinary battles yet, so neither is he. Under the armor he wears dark blue-black chainmail (Rafa, same day; the skirt was dropped, and the gold bands over his shoulders and back too: "the cape will fill that role"): shirt, sleeves and trousers, with a ring picture of their own that repeats, `BB_fleablademaster_Chain.png`.
+- **Flea Blademaster**: small and "extremely skilled ... think Yoda", with Malenia's long sword, flowing hair (`Hair` links in `BugAnim.client.luau`) and winged sallet. He steps aside from shots (`dodges`). The name is our guess. Under the armor he wears dark blue-black chainmail (Rafa, same day; the skirt was dropped, and the gold bands over his shoulders and back too: "the cape will fill that role"): shirt, sleeves and trousers, with a ring picture of their own that repeats, `BB_fleablademaster_Chain.png`.
 
 **In the game** in their own bodies, with their own weapons: meshes and pictures uploaded 2026-12-29, not yet seen in Studio.
+
+Since 2026-12-29 (Rafa), all five are also:
+- **in Clash**: one to every 2,000 of an army's troops, leading a melee block in place of its flag, half of them on the field from the start (`muster` in `Clash.luau`).
+- **an Onslaught event**: the attackers' miniboss marches on the stash; slay it for 400 Coin and 10 supplies (`KINDS.miniboss` in `Missions.luau`).
+- **legendary heroes**: the Spider Lord is Zil; the others go by their own names (`Heroes.luau`).
+- **Super Creeps**: the keyword `Super Creep`. A player fields one, and one more a level, up to 5 (`Warband.levels`); they stay live round their hero. The - and + on the warband screen are free, for testing.
+
+The Spider Lord and Zil are 10% smaller than the model (`SpiderLord.look`).
 All stats are first guesses.

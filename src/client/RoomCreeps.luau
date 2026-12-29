@@ -87,7 +87,8 @@ function RoomCreeps.new(side: string, at: CFrame, room): ((boolean) -> (), () ->
 
 	local function place(r, base: CFrame)
 		if not (BugView.stageBase and BugView.stageBase(r.model, base)) then -- BugAnim moves it from there, once it has it
-			r.body.CFrame = base
+			-- the whole model: out of the workspace its welds move nothing, and BugAnim measures where the limbs sit as it comes in
+			r.model:PivotTo(base * r.body.CFrame:Inverse() * r.model:GetPivot())
 		end
 	end
 	local started = os.clock()

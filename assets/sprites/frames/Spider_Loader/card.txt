@@ -1,0 +1,1 @@
+["Spider Loader"] = { size = 4.42, lift = 0.23 },

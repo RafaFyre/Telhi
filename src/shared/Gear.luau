@@ -282,6 +282,9 @@ Gear.stats = {
 	["Rabbit Axe"] = { damage = 32, ap = 2, heft = 5, own = true }, -- the pair, as the Blades
 	["Rabbit Sword"] = { damage = 22, ap = 2, heft = 5, own = true }, -- as the Sword
 	["Rabbit Mace"] = { damage = 24, ap = 2, heft = 8, own = true }, -- as the Hammer
+	["Butcher Knife"] = { damage = 40, ap = 5, heft = 16, own = true }, -- the miniboss heroes'
+	["Long Sword"] = { damage = 34, ap = 6, heft = 5, own = true },
+	["Elephant Gun"] = { damage = 110, ap = 12, own = true, gun = { sound = "sniper", shell = 12, projectileRadius = 0.4, shellSpeed = 260, range = 90, rate = 1, clip = 2, reload = 3 } },
 	Pistol = { damage = 8, ap = 1, gun = { sound = "pistol", shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, range = 35, rate = 0.15, clip = 10, reload = 1.5 } },
 	Fireball = { damage = 14, ap = 3, gun = { sound = "fireball", shell = 2, projectileRadius = 0.8, shellSpeed = 90, splash = 2.5, blast = true, color = Color3.fromRGB(255, 120, 30), range = 45, rate = 0.225, clip = 10, reload = 1.5 } },
 	Gun = { damage = 9, ap = 2, gun = { shell = 2, projectileRadius = 0.25, shellSpeed = 90, range = 40, rate = 0.125, clip = 12, reload = 2 } },
@@ -664,7 +667,12 @@ end
 -- Puts the ants' war flag in his left hands, its strips and emblem in the model itself, where Flag.luau looks for them.
 local function hoist(m: Model, piece)
 	local bearer = (script.Parent :: Instance).Models.Bugs["Ant Banner Bearer"]
-	local pole = bearer:FindFirstChild("Pole") :: BasePart
+	local pole: BasePart -- the long one: the knob on its top is a Pole too, and a client may have it first
+	for _, p in bearer:GetChildren() do
+		if p.Name == "Pole" and (not pole or p.Size.X > pole.Size.X) then
+			pole = p
+		end
+	end
 	local way = pole.CFrame.XVector * (if pole.CFrame.XVector.Y > 0 then 1 else -1)
 	local foot = pole.Position - way * pole.Size.X / 2
 	for _, was in bearer:GetChildren() do

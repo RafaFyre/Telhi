@@ -1,0 +1,1 @@
+["Flea Captain"] = { size = 8.85, lift = 2.75 },

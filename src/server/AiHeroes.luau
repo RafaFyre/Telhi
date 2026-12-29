@@ -239,6 +239,8 @@ assert((standoff(Vector3.zero, Vector3.zero, 31, Vector3.zAxis) - Vector3.new(0,
 -- PathfindingService: when the straight way is blocked it walks to the next corner of a Nav path to the goal.
 -- shortcut: AI heroes walk round clumps, never climb them (players' climbing heroes do, HeroClimb).
 -- A hero with flight flies to a goal further than flyFrom (FLY_FROM by default); stay: it hovers there.
+local PATHS = 4 -- most ways searched in one think, all heroes together: eleven at once held up the frame
+local searched = 0
 local function moveTo(ai, hum: Humanoid, goal: Vector3, flyFrom: number?, stay: boolean?)
 	local root = hum.RootPart
 	if root and ai.hero.flight and (ai.fly or flat(goal - root.Position).Magnitude > (flyFrom or FLY_FROM)) then
@@ -251,7 +253,8 @@ local function moveTo(ai, hum: Humanoid, goal: Vector3, flyFrom: number?, stay: 
 	if root and not Nav.clear(root.Position.X, root.Position.Z, goal.X, goal.Z) then
 		local pos = root.Position
 		local key = (goal.X // 4) * 100003 + goal.Z // 4
-		if ai.pathKey ~= key or os.clock() - (ai.pathAt or 0) > 2 then
+		if searched < PATHS and (ai.pathKey ~= key or os.clock() - (ai.pathAt or 0) > 2) then
+			searched += 1
 			-- (to the open ground by it: a goal on a wall is in the wall's cells)
 			ai.path, ai.pathI, ai.pathKey, ai.pathAt = Nav.path(pos.X, pos.Z, Nav.free(goal.X, goal.Z)), 1, key, os.clock()
 		end
@@ -408,13 +411,19 @@ end
 -- is the hero basic attack (Main.server.luau).
 function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> (), running: () -> boolean)
 	task.spawn(function()
+		local turn = 0 -- who thinks first, so everyone gets to search
 		while true do
 			task.wait(0.3)
 			if running() and not Bugs.combatPaused and #list > 0 and Bugs.home then
 				local p0 = os.clock() -- PROF
 				local grid, threat = scanEnemies(Bugs.front or Bugs.home.pos)
-				for _, ai in list do
-					think(ai, strike, grid, threat)
+				searched = 0
+				turn += PATHS
+				for i = 1, #list do
+					local ai = list[(turn + i) % #list + 1]
+					if ai then
+						think(ai, strike, grid, threat)
+					end
 				end
 				if _G.profAdd then _G.profAdd("AiHeroes.think", os.clock() - p0) end -- PROF
 			end
@@ -422,13 +431,14 @@ function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> (), running: () 
 	end)
 	while true do
 		local want = if running() and not Bugs.openBattle then math.max(0, Config.Onslaught.heroes - #Players:GetPlayers()) else 0
-		while #list < want do
-			add()
+		local short = #list < want
+		if short then
+			add() -- one body at a time: building eleven in one frame froze the battle's start
 		end
 		while #list > want do
 			remove(list[#list])
 		end
-		task.wait(2)
+		task.wait(if short then 0.25 else 2)
 	end
 end
 

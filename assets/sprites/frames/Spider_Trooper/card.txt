@@ -1,0 +1,1 @@
+["Spider Trooper"] = { size = 6.25, lift = -0.07 },

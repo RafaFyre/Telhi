@@ -51,9 +51,9 @@ function Wing.guard(): number
 end
 
 -- A new creep for a hero without a royal army, at `at`: in its guard while `slot` (its lowest free one) is within that, else its
--- army's (its owner is the army table): hand that one to Wing.muster once it's where it falls in.
+-- army's (its owner is the army table; never a Super Creep): hand that one to Wing.muster once it's where it falls in.
 function Wing.creep(owner, stats, at: Vector3, slot: number, rally: Vector3?): any
-	if slot <= Wing.guard() then
+	if slot <= Wing.guard() or table.find(stats.keywords or {}, "Super Creep") then
 		return Bugs.spawn(ALLY, stats, at, owner, slot, rally)
 	end
 	if not Wing.armies[owner] then

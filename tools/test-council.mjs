@@ -150,12 +150,18 @@ commands[3].Triggered:Fire({UserId=4},"/room") assert(#shapes==4 and shapes[1].g
 R.join(a) assert(told[a].phase=="council" and told[c].isGeneral,"back in, no longer general")
 pass(5*730+20) assert(told[c].winner=="defend","the capital stands") assert(mega.closed==1 and a:GetAttribute("Revelation")==nil and d:GetAttribute("Revelation")==nil,"over after five assaults")
 R.join(c) R.join(a) assert(mega.opened==2) R.left(c) R.left(a) assert(mega.closed==2,"closed when all have left") pass(5)
+-- ready up: both sides, all of them, and the assault starts without the clock
+R.join(a) R.join(b) say(a,"ready",true) pass(1) assert(told[a].phase=="council" and told[a].isReady and not told[b].isReady and told[b].ready==1 and told[b].players==2,"one of two is ready")
+say(a,"ready",false) say(b,"ready",true) pass(1) assert(told[a].phase=="council" and told[a].ready==1 and not told[a].isReady,"not ready after all")
+say(a,"ready",true) pass(1) assert(told[a].phase=="assault" and told[b].phase=="assault" and told[a].chosen,"all ready, and off")
+commands[1].Triggered:Fire({UserId=1},"/council") pass(1) assert(told[a].phase=="council" and told[a].assault==2 and told[a].ready==0,"ready again for each council")
+say(a,"ready",true) R.left(b) pass(1) assert(told[a].phase=="assault","the one they waited for left") R.left(a) assert(mega.closed==3) pass(5)
 -- sectors that fall, and a win
 earned={} R.join(a) R.join(b) pass(125) assert(told[a].phase=="assault" and cap.open>=6) stand(a,spot) stand(b,spot) pass(2) assert(#cap.heroes==2,"heroes at the points: "..#cap.heroes)
 cap.taken={{front=1,name="B",side="attack",by={a}}} pass(1.5) assert(earned[a]==Points.COIN and word[b]:find("attackers have B"),"a point taken pays")
 orderRemote.OnServerEvent:Fire(a,{id="hold",at=spot}) local n=#events cap.fallen={1} pass(1.5) assert(live[1]==2 and cap.cleared==1 and told[b].live[1]==2 and #events==n+1 and events[#events].kind=="end","a sector falls, and its orders with it")
 for s=2,5 do for f=1,3 do if live[f]<5 then cap.fallen={f} pass(1.5) end end end pass(2) assert(told[a].phase=="over" and told[a].winner=="attack" and earned[a]>=1500 and earned[b]==750,"the attackers win")
-pass(15) assert(mega.closed==3 and a:GetAttribute("Revelation")==nil,"home after a win: "..mega.closed.." "..tostring(a:GetAttribute("Revelation")))
+pass(15) assert(mega.closed==4 and a:GetAttribute("Revelation")==nil,"home after a win: "..mega.closed.." "..tostring(a:GetAttribute("Revelation")))
 `,'council',true)()
 
 // The screen, in each state it has.
@@ -217,7 +223,7 @@ ${read('src/client/PointsView.luau')}
 end
 local sent={}
 local none={} for i=1,12 do none[i]=0 end
-local function base(t) local s={phase="council",assault=1,ends=0,side="attack",seed=7,live={1,1,1},general="Ana",isGeneral=true,out={},voting=false,votes=none,roles={ground=21,captain=3,fighter=4,boarder=2,defender=1,lander=1},role="ground",fronts={8,7,6},front=2,wings={"Bo","","Cy"},swaps=2,mates={{id=2,name="Bo"},{id=3,name="Cy"},{id=4,name="Di"}}} for i=1,12 do s.out[i]=false end for k,v in t do s[k]=v end return s end
+local function base(t) local s={phase="council",assault=1,ends=0,side="attack",seed=7,live={1,1,1},general="Ana",isGeneral=true,out={},voting=false,votes=none,roles={ground=21,captain=3,fighter=4,boarder=2,defender=1,lander=1},role="ground",fronts={8,7,6},front=2,wings={"Bo","","Cy"},swaps=2,ready=3,players=8,isReady=false,mates={{id=2,name="Bo"},{id=3,name="Cy"},{id=4,name="Di"}}} for i=1,12 do s.out[i]=false end for k,v in t do s[k]=v end return s end
 local six={true,false,true,true,false,false,true,false,true,false,false,true}
 local states={base{out={true,false,true,false,false,false,true,false,false,false,false,false}},
  base{isGeneral=false,wing=1,wings={"Ana Banana","","Cy"},out=six,voting=true,vote=6,votes={0,4,0,0,3,11,0,6,0,1,2,0},role="captain"},
@@ -227,13 +233,13 @@ local playing=hudPage({phase="assault",side="attack",live={1,1,1},front=2}) loca
 assert(playing:find("Taking C: 35%%") and won:find("VICTORY"),"what a hero reads at a point")
 for n,s in states do
  local gui=Instance.new("ScreenGui") local function no() end
- local update,clock=W.screen(gui,base{},function(a,v) table.insert(sent,a..(if type(v)=="table" then "" else tostring(v))) end,{hero=no,warband=no,walk=no,leave=no})
+ local update,clock=W.screen(gui,base{},function(a,v) table.insert(sent,a..(if type(v)=="table" then "" else tostring(v))) end,{hero=no,warband=no,ready=function() table.insert(sent,"ready") end,walk=no,leave=no})
  update(base{}) update(s) clock.Text=n==3 and "9:41" or "1:32"
  table.insert(pages,dump(gui.kids[1]))
  local function press(i) if i.ClassName=="ImageButton" or i.ClassName=="TextButton" then i.Activated:Fire() end for _,k in table.clone(i.kids) do press(k) end end press(gui.kids[1]) press(gui.kids[1])
 end
 local got={} for _,s in sent do got[s]=true end
-for _,s in {"discard2","vote6","rolelander","front3","wing2","replace"} do assert(got[s],"no button sends "..s) end assert(not got.vote1,"a discarded card can be voted for")
+for _,s in {"discard2","vote6","rolelander","front3","wing2","replace","ready"} do assert(got[s],"no button sends "..s) end assert(not got.vote1,"a discarded card can be voted for")
 table.insert(pages,playing) table.insert(pages,won) return table.concat(pages,"\\n")`,'screen',true)
 const [out]=await pages()
 const list=out.split('\n').map(p=>JSON.parse(p))
@@ -256,4 +262,4 @@ const k=Math.min(h/11,w/t.offsetWidth);t.style.fontSize=10*k+'px';t.style.transf
 for(const k of n.c)draw(k,e)}
 document.body.style.height='100vh';document.body.style.position='relative';draw(${p},document.body)</script>`))
 }
-console.log('Passed: cards, discards, votes, ties, generals, a whole match of councils and assaults, and the council screen in three states')
+console.log('Passed: cards, discards, votes, ties, generals, a whole match of councils and assaults, readying up, and the council screen in three states')

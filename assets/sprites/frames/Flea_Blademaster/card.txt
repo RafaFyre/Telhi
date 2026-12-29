@@ -1,0 +1,1 @@
+["Flea Blademaster"] = { size = 9.45, lift = 0.07 },

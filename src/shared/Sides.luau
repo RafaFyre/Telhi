@@ -51,7 +51,7 @@ local ROSTERS = {
 		{ "Thrall", 1, 14 }, { "Spider Assassin", 1, 4, 0.5 }, { "Spider Trooper", 1, 4, 0.5 }, { "Spider Cutter", 2, 3, 0.5 }, { "Spider Webber", 2, 0.8, 0.1 },
 		{ "Spider Machinegunner", 3, 1, 0.2 }, { "Spider Web Sniper", 3, 0.7, 0.1 }, { "Spider Sniper", 3, 0.7, 0.1 },
 	},
-	-- shortcut: no flagbearer or captain, and no frames for the far view (client/BugFrames.luau): they show as dots there.
+	-- shortcut: no flagbearer or captain.
 	rodent = {
 		{ "Giant Rabbit", 1, 0, per = Config.Field.huge },
 		{ "Rodent Dragonfly Gunship", 1, 0, per = 800 }, { "Rodent Dragonfly Fighter", 1, 0, per = 640 }, { "Rodent Dragonfly Dive Bomber", 1, 0, per = 960 },

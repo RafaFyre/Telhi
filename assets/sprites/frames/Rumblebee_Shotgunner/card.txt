@@ -1,0 +1,1 @@
+["Rumblebee Shotgunner"] = { size = 14.64, lift = 0.32 },

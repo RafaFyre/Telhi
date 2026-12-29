@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Sides = require(ReplicatedStorage.Shared.Sides)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Units = require(ReplicatedStorage.Shared.Units)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Nav = require(script.Parent.Nav)
@@ -509,6 +510,36 @@ function KINDS.champion(host)
 		cleanup = function()
 			if champ.hp > 0 then
 				champ.retreat = camp -- still an enemy hero to outpost engineers while it's on the field
+			end
+		end,
+	}
+end
+
+-- The attackers' miniboss marches on the stash.
+function KINDS.miniboss(host)
+	local camp = host.camps[rng:NextInteger(1, #host.camps)]
+	local kinds = {}
+	for _, unit in Sides.theirs.line do
+		if table.find(unit.keywords, "Miniboss") then
+			table.insert(kinds, unit)
+		end
+	end
+	local boss = Bugs.spawn("Enemy", Units.altered(kinds[rng:NextInteger(1, #kinds)], { hp = MS.miniboss.hp }), camp)
+	local name = boss.stats.name
+	arrow(host, boss)
+	return {
+		text = function()
+			return "Slay the miniboss: " .. name
+		end,
+		where = function()
+			return Bugs.posOf(boss)
+		end,
+		step = function()
+			return if boss.hp <= 0 then "done" else nil
+		end,
+		cleanup = function()
+			if boss.hp > 0 then
+				boss.retreat = camp
 			end
 		end,
 	}

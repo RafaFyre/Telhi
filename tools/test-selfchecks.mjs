@@ -109,6 +109,9 @@ local function own(side,region)
  local has=false
  for _,u in side.line do has=has or u.name==ARMY[id][2] end
  assert(has,region.." without its line infantry")
+ local boss=false
+ for _,u in side.line do boss=boss or table.find(u.keywords,"Miniboss")~=nil end
+ assert(boss,region.." has no miniboss for the event (Missions.luau) and Clash")
  return id
 end
 for turn=0,40 do

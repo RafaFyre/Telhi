@@ -1,7 +1,7 @@
 // Far-view frames photographed in Studio, so they look as the units do in game (tools/render-frames.py draws its own in Blender).
 // 1. node tools/photo.mjs build ["Ant Gunner,Queensguard"]   makes TelhiPhoto.rbxl, a scene that poses those units (none named: the black ants' army)
 // 2. Open it in Studio and press Play. Other windows may cover it, but don't minimize it.
-// 3. node tools/photo.mjs shoot   watches that window (it needs ffmpeg 8 or later) till it has every page, then writes assets/sprites/frames/<Unit>/<team>_<view>_<walk|attack>_<0-3>.png,
+// 3. node tools/photo.mjs shoot   watches that window (it needs ffmpeg 8 or later) till it has every page, then writes assets/sprites/frames/<Unit>/<team>_<view>_<walk|attack>_<0-3>.png (no enemy ones if they'd look the same),
 //    card.txt (its row for CARDS in BugView.luau, as "Unit <its name>") and one sheet to look at, assets/sprites/sheets/<Unit>.png
 // 4. node tools/photo.mjs stage   copies them all to assets/sprites/upload-units, named as BugFrames.luau keys them, for Studio's Bulk Import
 // tools/test-photo.mjs checks it all without Studio.
@@ -164,10 +164,15 @@ export function png(w, h, rgba) {
 export function save(name, teams, dir = path.join(ROOT, 'assets/sprites')) {
 	const {pics, size, lift} = frames(teams), out = path.join(dir, 'frames', name.replaceAll(' ', '_'))
 	const card = `["${name}"] = { size = ${size.toFixed(2)}, lift = ${lift.toFixed(2)} },`
+	// Nothing on it in its team's color: the ally's pictures do for both (framesOf in BugView.luau)
+	let differ = 0
+	for (const [k, p] of Object.entries(pics)) if (k.startsWith('ally')) for (let i = 0, q = pics[k.replace('ally', 'enemy')]; i < p.length; i += 4) if (p[i + 3] === 255 && q[i + 3] === 255 && Math.max(...[0, 1, 2].map(c => Math.abs(p[i + c] - q[i + c]))) > 40) differ++
+	if (differ < 100) for (const k of Object.keys(pics)) if (k.startsWith('enemy')) delete pics[k]
+	fs.rmSync(out, {recursive: true, force: true}) // (a set from before)
 	fs.mkdirSync(out, {recursive: true}); fs.mkdirSync(path.join(dir, 'sheets'), {recursive: true})
 	for (const [k, p] of Object.entries(pics)) fs.writeFileSync(path.join(out, k + '.png'), png(SIZE, SIZE, p))
 	fs.writeFileSync(path.join(out, 'card.txt'), card + '\n')
-	const w = 8 * SIZE, h = 8 * SIZE, sheet = Buffer.alloc(w * h * 4) // a row for each team's view, on grey
+	const w = 8 * SIZE, h = Object.keys(pics).length / 8 * SIZE, sheet = Buffer.alloc(w * h * 4) // a row for each team's view, on grey
 	Object.values(pics).forEach((p, n) => {
 		for (let i = 0; i < SIZE * SIZE; i++) {
 			const o = ((Math.floor(n / 8) * SIZE + Math.floor(i / SIZE)) * w + n % 8 * SIZE + i % SIZE) * 4, a = p[i * 4 + 3] / 255
@@ -222,7 +227,7 @@ function shoot() {
 			}
 			if (c.left) return
 			stop('That is all of them. Cutting them out...', 0)
-			for (const [i, name] of list.entries()) console.log(save(name, c.shots[i]))
+			for (const [i, name] of list.entries()) try { console.log(save(name, c.shots[i])) } catch (e) { process.exitCode = 1; console.log(name + ': ' + e.message) }
 			console.log('Done: assets/sprites/frames, and a sheet of each in assets/sprites/sheets. You can stop Studio.')
 		} catch (e) { stop(e.message, 1); process.exitCode = 1; console.log(e.message) }
 	})

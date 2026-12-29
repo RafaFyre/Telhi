@@ -1,0 +1,1 @@
+["Giant Rabbit"] = { size = 21.31, lift = 1.42 },

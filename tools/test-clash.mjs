@@ -216,7 +216,8 @@ end
 local melee={ranged=false,traits={line='melee'}}
 local ranged={ranged=true,traits={line='ranged'}}
 local banner={model="Ant Banner Bearer",per=cfg.Field.big}
-local who={name='Faction',general={},line={melee,ranged,banner},beasts=BEASTS and {'Tarantula Morning','Tarantula Night'} or nil}
+local boss={model="Super Major",per=cfg.Field.huge,keywords={'Miniboss'},speed=11,hp=1,traits={line='shock'}}
+local who={name='Faction',general={},line={melee,ranged,banner,boss},beasts=BEASTS and {'Tarantula Morning','Tarantula Night'} or nil}
 local bugs={blocks={},regiments={}}
 local spawned=0
 function bugs.spawn(f,s,p) return {faction=f,stats=s,pos=p,x=p.X,z=p.Z,hp=3000} end
@@ -232,7 +233,7 @@ do
  local muster=Bugs.muster
  function Bugs.muster(k,s,flag,n)
   muster(k,s,flag,n)
-  assert(#k.members==n and k.uniform==(not flag) and not k.dirty)
+  assert(#k.members==n and k.uniform==(not flag) and k.dirty==(flag==boss))
   assert(k.speed==math.min(s.speed,if flag then flag.speed else s.speed)*.9)
   for i,m in k.members do
    assert(m.army==k.army and m.block==k and m.rank==i and m.muster)
@@ -335,15 +336,20 @@ assert(counts.Telhi==150000 and counts.Enemy==150000 and reserve==150000,'exact 
 assert(attrs:GetAttribute('ClashPhase')=='Deployment' and bugs.combatPaused)
 clock=60;resume();assert(attrs:GetAttribute('ClashPhase')=='Battle' and not bugs.combatPaused and attrs:GetAttribute('ClashDayStarted')==1)
 for _,e in elders do assert(e.reserveRange==1600) end
-local flags,reserveFlags=0,0
+local flags,reserveFlags,minis,inFront=0,0,0,0
 for _,k in bugs.blocks do
  local n=0
  for _,b in k.members do if b.stats==banner then n+=1 end end
- assert(n<=1)
+ local m=0
+ for _,b in k.members do if b.stats==boss then m+=1 end end
+ assert(n+m<=1 and not (m==1 and k.ranged),'a miniboss leads a melee block, in place of its flag')
+ minis+=m
+ if m==1 and not k.reserve then inFront+=1 end
  flags+=n
  if k.reserve then reserveFlags+=n end
 end
-assert(flags==1500 and reserveFlags==750)
+assert(minis==150 and inFront>=70,'one miniboss to every 2000 troops, half of them on the field from the start')
+assert(flags==1350 and reserveFlags==750-(150-inFront))
 assert(command.PrimaryAlias=="/engage")
 trigger({UserId=2})
 for _,e in elders do assert(e.reserveRange==1600) end

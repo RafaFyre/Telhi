@@ -22,6 +22,7 @@ Warband.missionNames = {
 	sabotage = "Stop enemy outposts",
 	assassinate = "Assassinate generals",
 	champion = "Slay champions",
+	miniboss = "Slay minibosses",
 }
 
 -- unit: its name and stats (Config.Enemies). count: how many creeps it brings. cost: Coin to hire it, once, for good.
@@ -45,7 +46,14 @@ Warband.list = {
 	{ unit = "Queensguard", count = 120, cost = 2000, hire = { at = "kesh", faction = "ant" } },
 	{ unit = "Bee Guard", count = 60, cost = 2500, hire = { at = "amberdeep", mission = "champion", times = 2, faction = "bee" } },
 	{ unit = "Ant Major", count = 50, cost = 3000, hire = { at = "kesh", mission = "assassinate", times = 3, faction = "ant" } },
+	-- Super Creeps (the keyword, Units.luau): one at level 1, one more a level.
+	{ unit = "Super Major", count = 1, cost = 5000, hire = { at = "kesh", mission = "miniboss", times = 3 } },
+	{ unit = "Rumblebee", count = 1, cost = 5000, hire = { at = "amberdeep", mission = "miniboss", times = 3 } },
+	{ unit = "Spider Lord", count = 1, cost = 5000, hire = { at = "cinderveil", mission = "miniboss", times = 3 } },
+	{ unit = "Giant Rabbit", count = 1, cost = 5000, hire = { at = "rustspires", mission = "miniboss", times = 3 } },
+	{ unit = "Flea Blademaster", count = 1, cost = 5000, hire = { at = "drownedmall", mission = "miniboss", times = 3 } },
 }
+Warband.LEVELS = 5 -- a Super Creep's highest
 
 local units = {}
 for _, u in Config.Enemies do
@@ -55,6 +63,7 @@ Warband.byId = {} -- by unit name
 for _, c in Warband.list do
 	local h = c.hire
 	c.stats = assert(units[c.unit], "warband creep isn't in Config.Enemies: " .. c.unit)
+	c.super = Keywords.has(c.stats, "Super Creep")
 	assert(not Warband.byId[c.unit], "warband creep listed twice: " .. c.unit)
 	assert(h.at or h.mission or h.faction, "warband creep can't be hired: " .. c.unit)
 	assert(not h.at or WorldMap.byId[h.at], "unknown place to hire " .. c.unit)
@@ -91,9 +100,9 @@ function Warband.owns(w, id: string): boolean
 	return w.owned[id] == true or (unlockAll and Warband.byId[id] ~= nil)
 end
 
--- equipped: a unit name per slot, "" for an empty one. missions: kind -> how many won. fortress: one of FORTRESSES.
+-- equipped: a unit name per slot, "" for an empty one. levels: Super Creep -> its level, if past 1. missions: kind -> how many won. fortress: one of FORTRESSES.
 function Warband.new()
-	return { weapons = {}, fortress = "Juvenile Shellrazer", owned = {}, equipped = table.create(Warband.SLOTS, ""), missions = {} }
+	return { weapons = {}, fortress = "Juvenile Shellrazer", owned = {}, levels = {}, equipped = table.create(Warband.SLOTS, ""), missions = {} }
 end
 
 local RENAMED = { ["Hive Drone"] = "Hired Bee Swordsman", ["Bee Swordsman"] = "Hired Bee Swordsman" } -- old name in a save -> the creep it is now
@@ -114,6 +123,14 @@ function Warband.clean(saved: any)
 		end
 		for old, id in RENAMED do
 			w.owned[id] = w.owned[id] or saved.owned[old] == true or nil
+		end
+	end
+	if typeof(saved.levels) == "table" then
+		for id, c in Warband.byId do
+			local n = saved.levels[id]
+			if c.super and typeof(n) == "number" and n >= 2 and n <= Warband.LEVELS then
+				w.levels[id] = math.floor(n)
+			end
 		end
 	end
 	if typeof(saved.equipped) == "table" then
@@ -187,16 +204,43 @@ function Warband.unequip(w, id: string): boolean
 	return slot ~= false and slot ~= nil
 end
 
+-- How many a creep brings: a Super Creep one a level.
+function Warband.count(w, id: string): number
+	local c = Warband.byId[id]
+	return if c.super then w.levels[id] or 1 else c.count
+end
+
+-- Moves an owned Super Creep `by` levels, 1 or -1. False if it can't go there.
+-- shortcut: free, for testing (Rafa, 2026-12-29); charge for it here once levels have a price
+function Warband.level(w, id: string, by: number): boolean
+	local c = Warband.byId[id]
+	if not (c and c.super and Warband.owns(w, id)) or by ~= 1 and by ~= -1 then
+		return false
+	end
+	local to = Warband.count(w, id) + by
+	if to < 1 or to > Warband.LEVELS then
+		return false
+	end
+	w.levels[id] = to
+	return true
+end
+
 -- How many of each equipped creep take the field with a hero who commands `cap`: all of them, or, when that's more than
--- cap, each kind's share of it.
+-- cap, each kind's share of it, once every Super Creep has its place.
 function Warband.field(w, cap: number): { [string]: number }
 	local total, out = 0, {}
 	for _, id in w.equipped do
-		total += if id ~= "" then Warband.byId[id].count else 0
+		if id ~= "" and Warband.byId[id].super then
+			out[id] = Warband.count(w, id)
+			cap -= out[id]
+		else
+			total += if id ~= "" then Warband.byId[id].count else 0
+		end
 	end
+	cap = math.max(0, cap)
 	local before, given = 0, 0
 	for _, id in w.equipped do
-		if id ~= "" then
+		if id ~= "" and not out[id] then
 			before += Warband.byId[id].count
 			local upTo = math.floor(before * math.min(1, cap / total) + 1e-6) -- running total, so the shares add up to cap
 			out[id] = upTo - given
@@ -259,6 +303,16 @@ function Warband.selfTest()
 	assert(Warband.clean({ fortress = "Tarantula Night" }).fortress == "Tarantula Night", "a Lobby Beast is kept")
 	assert(c.fortress == "Juvenile Shellrazer" and Warband.clean({ fortress = "Baby War Turtle" }).fortress == "Baby War Turtle" and Warband.clean({ fortress = 3 }).fortress == "Juvenile Shellrazer", "a real fortress, or the War Turtle")
 	assert(Warband.unequip(w, "Flea") and w.equipped[2] == "" and not Warband.unequip(w, "Flea") and not Warband.unequip(w, ""), "unequips once")
+	assert(not Warband.level(w, "Rumblebee", 1), "can't level what you don't own")
+	w.owned.Rumblebee = true
+	assert(Warband.equip(w, "Flea", 1) and Warband.equip(w, "Rumblebee", 2) and Warband.field(w, 100).Rumblebee == 1 and Warband.field(w, 100).Flea == 99, "a Super Creep starts as one, whatever the share")
+	assert(not Warband.level(w, "Rumblebee", -1) and not Warband.level(w, "Flea", 1) and not Warband.level(w, "Rumblebee", 3), "not under 1; only Super Creeps; one at a time")
+	for _ = 2, Warband.LEVELS do
+		assert(Warband.level(w, "Rumblebee", 1))
+	end
+	assert(not Warband.level(w, "Rumblebee", 1) and Warband.field(w, 1000).Rumblebee == 5 and Warband.clean(w).levels.Rumblebee == 5, "five at level 5, the most, and saved")
+	assert(Warband.level(w, "Rumblebee", -1) and Warband.count(w, "Rumblebee") == 4, "and down again")
+	assert(next(Warband.clean({ levels = { Rumblebee = 9, Flea = 3, ["Spider Lord"] = "x" } }).levels) == nil, "junk levels dropped")
 	unlockAll = true
 	assert(Warband.equip(Warband.new(), "Ant Major") and not Warband.equip(Warband.new(), "Nobody"), "unlocked: anyone real")
 	unlockAll = Config.Warband.unlockAll

@@ -275,7 +275,7 @@ Heroes.list = {
 		wields = { Melee = {}, Ranged = {} },
 		hp = 320, lightArmor = 5, heavyArmor = 4, mass = 14, speed = 14,
 		reach = 1.5, -- his arms are long
-		model = "Spider Lord", kit = "Loud", weapons = SpiderLord.loadouts.Loud.weapons, holds = SpiderLord.loadouts.Loud.holds, build = SpiderLord.build,
+		model = "Spider Lord", kit = "Loud", weapons = SpiderLord.loadouts.Loud.weapons, holds = SpiderLord.loadouts.Loud.holds, build = SpiderLord.build, look = SpiderLord.look,
 		color = Color3.fromRGB(110, 25, 40),
 		sway = { twist = 0.024, roll = 0.008 },
 		passives = {
@@ -367,6 +367,49 @@ Heroes.list = {
 		wields = { Melee = { "Heavy" }, Ranged = { "Light" } },
 		hp = 190, lightArmor = 3, heavyArmor = 2, mass = 7,
 		model = "Rabbit Mauler", weapons = { right = "Rabbit Mace", left = "Rabbit Grip" }, color = Color3.fromRGB(110, 90, 80),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
+	-- The other minibosses (Units.luau) as heroes, legendary as Zil is (Rafa, 2026-12-29).
+	-- shortcut: numbers and skills are first guesses.
+	{
+		id = "supermajor", name = "Super Major", title = "The Black Ant Empire's Champion", tier = "free", legendary = true,
+		keywords = { "Insect", "Huge", "Heavily Armored", "Ant" },
+		arsenal = { Melee = "Butcher Knife", Ranged = "Elephant Gun" },
+		wields = { Melee = { "Heavy", "Super Heavy" }, Ranged = { "LMG", "Sniper" } },
+		hp = 320, lightArmor = 4, heavyArmor = 4, mass = 13, speed = 13,
+		model = "Super Major", weapons = { right = "Butcher Knife" }, holds = { swing = "haul", shoot = "heft" }, voice = ANT_VOICE,
+		color = Color3.fromRGB(60, 50, 60),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
+	{
+		id = "rumblebee", name = "Rumblebee", title = "The Bee Kingdom's Champion", tier = "free", legendary = true,
+		keywords = { "Insect", "Large", "Heavily Armored", "Bee" },
+		arsenal = { Melee = "Super Masher", Ranged = "Super Shotgun" },
+		wields = { Melee = { "Super Heavy" }, Ranged = { "Shotgun" } },
+		hp = 280, lightArmor = 4, heavyArmor = 2, mass = 12, speed = 13,
+		model = "Rumblebee", weapons = { right = "Super Masher" }, holds = { swing = "heave", shoot = "hip" }, build = { size = 2.5, fist = 1, upper = {} }, voice = BEETLE_VOICE,
+		color = Color3.fromRGB(240, 200, 40),
+		sway = { twist = 0.024, roll = 0.008 },
+		passives = { { name = "Flight", flight = { time = 30, speed = 20 } } },
+	},
+	{
+		id = "giantrabbit", name = "Giant Rabbit", title = "The Rodent Republic's Champion", tier = "free", legendary = true,
+		keywords = { "Mammal", "Huge", "Heavily Armored" },
+		arsenal = { Melee = "Jishin Kanabo", Ranged = "Shorty 12g" },
+		wields = { Melee = { "Heavy", "Super Heavy" }, Ranged = { "Light" } },
+		hp = 340, lightArmor = 4, heavyArmor = 5, mass = 15, speed = 14,
+		model = "Giant Rabbit", weapons = { right = "Jishin Kanabo", left = "Rabbit Grip" },
+		color = Color3.fromRGB(110, 90, 80),
+		sway = { twist = 0.024, roll = 0.008 },
+	},
+	{
+		id = "blademaster", name = "Flea Blademaster", title = "The Flea League's Champion", tier = "free", legendary = true,
+		keywords = { "Insect", "Small" },
+		arsenal = { Melee = "Long Sword", Ranged = "Compact 45" },
+		wields = { Melee = { "Medium" }, Ranged = { "Pistol" } },
+		hp = 180, lightArmor = 3, heavyArmor = 1, mass = 4, speed = 20,
+		model = "Flea Blademaster", weapons = { right = "Long Sword" },
+		color = Color3.fromRGB(150, 90, 60),
 		sway = { twist = 0.024, roll = 0.008 },
 	},
 }
@@ -469,6 +512,28 @@ local ABILITIES = {
 		{ kind = "trap", name = "Webspinner", cooldown = 12, range = 25, trigger = 5, radius = 9, life = 120, max = 3 },
 		{ kind = "kit", name = "Adaptable Peons", cooldown = 6 },
 	},
+	supermajor = {
+		{ kind = "smash", name = "Smash", cooldown = 12, distance = 60, width = 10, speed = 120, damage = 100, ap = 4, heft = 20 },
+		{ kind = "power", name = "Overpower", cooldown = 8, mul = 3, ap = 2 },
+		{ kind = "summon", art = "Comrades", name = "Majors", cooldown = 45, unit = "Ant Major", count = 5, life = 30 },
+		{ kind = "rush", name = "Charge", cooldown = 40, radius = 50, boost = 0.5, fast = 10, drag = 0.5, slow = 15, heal = 8, healFor = 15 },
+	},
+	rumblebee = {
+		{ kind = "charge", art = "Rumblebee Special", name = "Rumble", cooldown = 10, distance = 30, speed = 30, push = true, damage = 50, ap = 3, heft = 40 },
+		{ kind = "descent", name = "Descent", cooldown = 14, height = 25, radius = 14, damage = 80, ap = 4, heft = 24, self = 0 },
+		{ kind = "smash", name = "Smash", cooldown = 12, distance = 60, width = 10, speed = 120, damage = 80, ap = 4, heft = 20 },
+	},
+	giantrabbit = {
+		{ kind = "descent", art = "Descent", name = "Great Leap", cooldown = 10, height = 40, radius = 16, damage = 90, ap = 4, heft = 26, self = 0 },
+		{ kind = "smash", name = "Smash", cooldown = 12, distance = 80, width = 10, speed = 120, damage = 90, ap = 4, heft = 20 },
+		{ kind = "whirl", art = "Blade Whirl", name = "Kanabo Whirl", cooldown = 8, radius = 13, damage = 45, ap = 3, heft = 20 },
+	},
+	blademaster = {
+		{ kind = "charge", art = "Horn Charge", name = "Quick Cut", cooldown = 5, distance = 30, damage = 45, ap = 6, heft = 6 },
+		{ kind = "whirl", art = "Blade Whirl", name = "Dance of Blades", cooldown = 7, radius = 11, damage = 50, ap = 5, heft = 6 },
+		{ kind = "counter", name = "Counter", cooldown = 8, window = 3, mul = 2 },
+		{ kind = "roll", name = "Reposition", cooldown = 14, boost = 1, fast = 4 },
+	},
 	-- torrent: his slash is a travelling wedge of green spikes, whose widest part stands this many seconds at the end
 	-- while the rest catches up to it (Fx.torrent).
 	mereum = {
@@ -556,8 +621,8 @@ end
 local function holding(h, name: string)
 	local other = table.clone(h)
 	wield(other, name)
-	other.weapons = if h.build then h.weapons else { right = name, left = h.shield } -- (six hands hold both already)
-	other.resting = if h.build then h.weapon else nil -- the kind he has out but isn't fighting with (BugAnim)
+	other.weapons = if h.kit then h.weapons else { right = name, left = h.shield } -- (six hands hold both already)
+	other.resting = if h.kit then h.weapon else nil -- the kind he has out but isn't fighting with (BugAnim)
 	other.heavyGun, other.poses, other.mace, other.secondary = nil, nil, nil, nil -- (they go with its own weapon)
 	return other
 end

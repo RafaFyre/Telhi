@@ -1,0 +1,1 @@
+["Rabbit Mauler"] = { size = 5.30, lift = 0.75 },

@@ -78,11 +78,15 @@ local function project(p: Vector3, aspect: number): (number, number)
 end
 
 -- A creep's stats on two lines: x, y its card's inner corner.
-local function statLines(card: Instance, creep, x: number, y: number, right: number)
+local function statLines(card: Instance, band, creep, x: number, y: number, right: number)
 	local s = creep.stats
-	local line = string.format("Creeps %d  HP %d  L Armor %d  H Armor %d  Attack %d", creep.count, s.hp, s.light, s.heavy, s.damage)
+	local line = string.format("Creeps %d  HP %d  L Armor %d  H Armor %d  Attack %d", Warband.count(band, creep.unit), s.hp, s.light, s.heavy, s.damage)
 	text(box(card, x, y, right, y + 14), line, 14, LEFT)
 	text(box(card, x, y + 14, right, y + 28), "Abilities: " .. Warband.abilities(s), 14, LEFT)
+end
+
+local function superTag(card: Instance, x0: number, x1: number)
+	text(box(card, x0, 1, x1, 20), "SUPER CREEP", 14, RIGHT).TextColor3 = Ui.YELLOW
 end
 
 local function scroller(parent: Instance, pos: UDim2, size: UDim2): ScrollingFrame
@@ -367,10 +371,10 @@ function WarbandView.open(playerGui: PlayerGui): (() -> ())?
 			end)
 			text(box(row, 0, 0, 37, ROW - 5, BAR), tostring(slot), 26).TextColor3 = WHITE
 			if id ~= "" then
-				text(box(row, 46, 1, 380, 20), id, 20, LEFT)
+				text(box(row, 46, 1, 240, 20), if Warband.byId[id].super then id .. "  Lv " .. Warband.count(band, id) else id, 20, LEFT)
 				box(row, 38, 21, 388, 23, INK)
-				text(box(row, 200, 1, 380, 20), if slot <= Config.Warband.withYou then "Arrives with you" else "Arrives by turtle", 14, RIGHT)
-				statLines(row, Warband.byId[id], 46, 24, 386)
+				text(box(row, 245, 1, 380, 20), if slot <= Config.Warband.withYou then "Arrives with you" else "Arrives by turtle", 14, RIGHT)
+				statLines(row, band, Warband.byId[id], 46, 24, 386)
 			else
 				text(box(row, 46, 0, 380, ROW - 5), if slot == picked then "Tick a creep below" else "Empty", 18, LEFT)
 			end
@@ -399,9 +403,24 @@ function WarbandView.open(playerGui: PlayerGui): (() -> ())?
 					end
 				end)
 				local card = box(ownedList, 64, y, 400, y + ROW - 5, CARD)
-				text(box(card, 8, 1, 328, 20), id, 20, LEFT)
+				text(box(card, 8, 1, if creep.super then 150 else 328, 20), id, 20, LEFT)
+				if creep.super then
+					local level = Warband.count(band, id)
+					superTag(card, 152, 232)
+					if level > 1 then
+						inkButton(card, 238, 1, 262, 20, "-", function()
+							cmd:FireServer("level", id, -1)
+						end)
+					end
+					text(box(card, 263, 1, 303, 20), "Lv " .. level, 16)
+					if level < Warband.LEVELS then
+						inkButton(card, 304, 1, 328, 20, "+", function()
+							cmd:FireServer("level", id, 1)
+						end)
+					end
+				end
 				box(card, 0, 21, 336, 23, INK)
-				statLines(card, creep, 8, 24, 334)
+				statLines(card, band, creep, 8, 24, 334)
 			end
 		end
 		headingText.Text = if full and n > 0 then "CREEP INVENTORY (PICK A SLOT TO SWAP)" else "CREEP INVENTORY"
@@ -424,7 +443,10 @@ function WarbandView.open(playerGui: PlayerGui): (() -> ())?
 			local card = box(hireList, 12, y, 400, y + height - 1, CARD)
 			text(box(card, 8, 1, 380, 20), id, 20, LEFT)
 			box(card, 0, 21, 388, 23, INK)
-			statLines(card, creep, 8, 24, 386)
+			if creep.super then
+				superTag(card, 270, 380)
+			end
+			statLines(card, band, creep, 8, 24, 386)
 			text(box(card, 8, 54, 290, 69), "How to hire:", 14, LEFT)
 			for i, need in needs do
 				local line = text(box(card, 16, 54 + 16 * i, 300, 69 + 16 * i), (if need.ok then "✓ " else "✗ ") .. need.text, 14, LEFT)

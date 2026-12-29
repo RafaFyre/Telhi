@@ -136,6 +136,11 @@ local TRIES = 5 -- nearest enemies whose line is checked, per turret
 local function fire()
 	if clash or Bugs.combatPaused then return end
 	local now=os.clock()
+	local due = {}
+	for _, t in turrets do
+		if t.hp>0 and now>=t.ready then table.insert(due, t) end
+	end
+	if #due == 0 then return end
 	local foes = {}
 	for _, k in Bugs.blocks do
 		if k.faction ~= ALLY and #k.members > 0 then
@@ -150,8 +155,7 @@ local function fire()
 	for _,reg in Bugs.regiments do
 		if reg.faction~=ALLY and reg.count>0 and not reg.gone then table.insert(foes,{x=(reg.x1+reg.x2)/2,z=(reg.z1+reg.z2)/2,regiment=reg}) end
 	end
-	for _, t in turrets do
-		if t.hp<=0 or now<t.ready then continue end
+	for _, t in due do
 		local stats=t.stats
 		t.ready=now+math.min(stats.cooldown,.5) -- when it looks again, if it finds nothing to shoot
 		local near = {}
@@ -160,13 +164,19 @@ local function fire()
 			if d2 < stats.range * stats.range and (stats.lob or not f.regiment)
 				and (not t.arc or (f.x - t.at.X) * t.front.X + (f.z - t.at.Z) * t.front.Z >= t.arc * math.sqrt(d2)) then
 				local priority=if stats.lob and (f.regiment or (f.block and f.block.fighting)) then .3 else 1
-				table.insert(near, { d2 = d2*priority, foe = f })
+				d2 *= priority
+				-- (only the nearest few are kept, in order: sorting every foe for every turret cost the most when a wave landed)
+				if #near < TRIES or d2 < near[TRIES].d2 then
+					local i = #near + 1
+					while i > 1 and d2 < near[i - 1].d2 do
+						i -= 1
+					end
+					table.insert(near, i, { d2 = d2, foe = f })
+					near[TRIES + 1] = nil
+				end
 			end
 		end
-		table.sort(near, function(a, b)
-			return a.d2 < b.d2
-		end)
-		for i = 1, math.min(TRIES, #near) do
+		for i = 1, #near do
 			local f = near[i].foe
 			local list = (f.block or f.regiment) and (f.block or f.regiment).members
 			local target = f.bug or (list and #list>0 and list[math.random(#list)])

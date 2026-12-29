@@ -1,0 +1,1 @@
+["Dragonfly Dropship"] = { size = 31.91, lift = 0.64 },

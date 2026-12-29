@@ -128,6 +128,47 @@ local CARDS: { [string]: Card } = {
 	["Unit Ant Captain"] = { size = 13.86, lift = 1.71 },
 	["Unit Ant Major"] = { size = 19.78, lift = -0.63 },
 	["Unit Ant Engineer"] = { size = 7.04, lift = 0.66 },
+	["Unit Axe Mouse"] = { size = 15.14, lift = 0.59 },
+	["Unit Axe Rat"] = { size = 12.59, lift = 0.97 },
+	["Unit Bloater"] = { size = 9.89, lift = 0.62 },
+	["Unit Dragonfly Dive Bomber"] = { size = 31.88, lift = -0.27, flies = true },
+	["Unit Dragonfly Dropship"] = { size = 31.91, lift = 0.64, flies = true },
+	["Unit Dragonfly Fighter"] = { size = 31.89, lift = 0.18, flies = true },
+	["Unit Dragonfly Gunship"] = { size = 32.00, lift = -0.25, flies = true },
+	["Unit Flea Blademaster"] = { size = 9.45, lift = 0.07 },
+	["Unit Flea Captain"] = { size = 8.85, lift = 2.75 },
+	["Unit Fungal Brute"] = { size = 15.72, lift = -0.25 },
+	["Unit Giant Rabbit"] = { size = 21.31, lift = 1.42 },
+	["Unit Hare"] = { size = 11.78, lift = 0.96 },
+	["Unit Infected Beetle"] = { size = 7.20, lift = -0.22 },
+	["Unit Infected Gunner"] = { size = 5.02, lift = 0.25 },
+	["Unit Pack Roach"] = { size = 10.06, lift = 1.59 },
+	["Unit Rabbit Berserker"] = { size = 4.91, lift = 0.28 },
+	["Unit Rabbit Gunner"] = { size = 4.75, lift = 0.76 },
+	["Unit Rabbit Mauler"] = { size = 5.30, lift = 0.75 },
+	["Unit Enemy Rodent Hero"] = { size = 5.30, lift = 0.74 },
+	["Unit Rabbit Swordsman"] = { size = 7.77, lift = 0.69 },
+	["Unit Rat Trooper"] = { size = 4.78, lift = 0.65 },
+	["Unit Red Super Major Gunner"] = { size = 17.04, lift = -1.01 },
+	["Unit Red Super Major"] = { size = 20.85, lift = 1.12 },
+	["Unit Roach Warrior"] = { size = 8.92, lift = 1.41 },
+	["Unit Rodent Engineer"] = { size = 6.37, lift = 0.96 },
+	["Unit Rumblebee Shotgunner"] = { size = 14.64, lift = 0.32 },
+	["Unit Rumblebee"] = { size = 18.53, lift = 1.12 },
+	["Unit Shambler"] = { size = 5.03, lift = 0.26 },
+	["Unit Spider Assassin"] = { size = 7.27, lift = 0.75 },
+	["Unit Spider Cutter"] = { size = 7.81, lift = 0.84 },
+	["Unit Spider Loader"] = { size = 4.42, lift = 0.23 },
+	["Unit Spider Lord"] = { size = 21.33, lift = -1.63 },
+	["Unit Spider Machinegunner"] = { size = 8.82, lift = -0.38 },
+	["Unit Spider Sniper"] = { size = 13.78, lift = -0.84 },
+	["Unit Spider Trooper"] = { size = 6.25, lift = -0.07 },
+	["Unit Spider Web Sniper"] = { size = 13.35, lift = -0.67 },
+	["Unit Spider Webber"] = { size = 8.24, lift = -0.10 },
+	["Unit Spore Runner"] = { size = 3.39, lift = -0.17 },
+	["Unit Super Major Gunner"] = { size = 17.04, lift = -0.99 },
+	["Unit Super Major"] = { size = 20.85, lift = 1.09 },
+	["Unit Thrall"] = { size = 3.13, lift = 0.00 },
 }
 
 -- Whose frames a character model without any of its own is drawn with, far off.
@@ -136,7 +177,7 @@ local DRAWN_AS = {
 }
 -- The frames a unit is drawn with far off, and their card. (The ant's feet stay on the ground, whoever borrows it.)
 local function drawnAs(s, bodyY: number): ({ [string]: { string } }?, Card?)
-	local own = "Unit " .. s.name -- its own photos, once they're all uploaded
+	local own = "Unit " .. (if s.riders then s.model else s.name) -- its own photos, once they're all uploaded (a dragonfly's: one set a kind, whoever its crew)
 	local photos = CARDS[own] and framesOf(own, false)
 	if photos then
 		return photos, CARDS[own]
@@ -145,7 +186,7 @@ local function drawnAs(s, bodyY: number): ({ [string]: { string } }?, Card?)
 	if s.flag then -- one with a flag of his own (a general): without it, as a frame's would be the team's
 		model = model:gsub(" Banner Bearer", "")
 	end
-	-- shortcut: a dragonfly is drawn as its pilot, until it has frames of its own
+	-- (without its photos a dragonfly is drawn as its pilot)
 	for _, name in { model, if s.riders then Units.byName[s.riders[1]].model else DRAWN_AS[model] } do
 		local card = CARDS[name]
 		local flagged = card ~= nil and card.flag ~= nil
@@ -508,6 +549,7 @@ local function rigKey(v): number
 	return v.kind * 2 + (if v.ally then 1 else 0)
 end
 
+local welded = {} :: { [number]: Model } -- by rigKey: a rig put together once, for the rest to be copied from
 local rigged = {} -- the bugs drawn as rigs now, as keys: the only ones moved every frame
 local rigFrame -- (v, now) -> CFrame, with the surface helpers below
 local function makeRig(v)
@@ -516,6 +558,9 @@ local function makeRig(v)
 	local m = pool and table.remove(pool)
 	local body
 	if m then
+		body = m.Body :: BasePart
+	elseif welded[rigKey(v)] then
+		m = welded[rigKey(v)]:Clone()
 		body = m.Body :: BasePart
 	else
 		m = look.model:Clone()
@@ -536,6 +581,7 @@ local function makeRig(v)
 			end
 		end
 		body.Anchored = true
+		welded[rigKey(v)] = m:Clone()
 	end
 	v.model, v.body, v.aloft = m, body, nil
 	rigged[v] = true

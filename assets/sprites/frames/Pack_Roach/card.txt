@@ -1,0 +1,1 @@
+["Pack Roach"] = { size = 10.06, lift = 1.59 },

@@ -45,6 +45,11 @@ local function shut()
 	end
 	hud.Enabled = state ~= nil
 end
+local function readyUp() -- or, pressed again, not ready after all
+	if state then
+		remote:FireServer("ready", not state.isReady)
+	end
+end
 local function openHero()
 	shutWindow()
 	window = HeroSelect.open(playerGui, player:GetAttribute("Hero") or Heroes.default)
@@ -65,7 +70,7 @@ local function open()
 	local update, clock = WarRoom.screen(gui, state, function(action, value)
 		remote:FireServer(action, value)
 	end, {
-		hero = openHero, warband = openWarband, walk = shut,
+		hero = openHero, warband = openWarband, ready = readyUp, walk = shut,
 		leave = function()
 			leave:FireServer()
 		end,
@@ -77,6 +82,7 @@ local function open()
 	player:SetAttribute("MenuOpen", true)
 end
 local openButton = Ui.button(hud, "WAR COUNCIL (M)", UDim2.fromScale(0.14, 0.05), UDim2.new(0.61, 0, 0, 7), Ui.YELLOW, open)
+local readyButton = Ui.button(hud, "READY UP", UDim2.fromScale(0.14, 0.05), UDim2.new(0.25, 0, 0, 7), Ui.GREEN, readyUp)
 
 local function surface(part: BasePart, face: Enum.NormalId, density: number): SurfaceGui
 	local s = Instance.new("SurfaceGui")
@@ -193,6 +199,9 @@ task.spawn(function()
 			local time = Council.clock(state.ends - workspace:GetServerTimeNow())
 			hudClock.Text = `{if state.phase == "council" then "WAR COUNCIL" elseif state.phase == "over" then "THE END" else "ASSAULT " .. state.assault .. " OF " .. Council.ASSAULTS}  {time}`
 			openButton.Visible = state.phase ~= "over" and not player:GetAttribute("Strategic") -- the map camera has the screen
+			readyButton.Visible = state.phase == "council"
+			local label = readyButton:FindFirstChild("Label") :: TextLabel
+			label.Text, label.TextColor3 = WarRoom.ready(state)
 			if screen then
 				screen.clock.Text = time
 			end

@@ -114,7 +114,7 @@ end
 -- view: Background.HUB or Background.BATTLE. home: the landmark you're at, to show in the
 -- parallax band instead of out with the rest: from O its near (-z) side looks to touch `edge`.
 local BAND_RATE = 4
-function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2), view: typeof(Background.HUB), home: { id: string, edge: Vector3, extra: number? }?): (number) -> ()
+function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2), view: typeof(Background.HUB), home: { id: string, edge: Vector3, extra: number? }?, pause: (() -> ())?): (number) -> ()
 	local template = WorldMapView.template() -- its cities coated into hives
 	local groups = {}
 	local fleets = {} -- the groups with ships
@@ -154,7 +154,9 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 		table.insert(groups, g)
 		return g
 	end
+	local rest = pause or function() end -- called between pieces: it may yield, so a build during play is spread over frames
 	for _, p in template.Terrain:GetChildren() do
+		rest()
 		if p:IsA("BasePart") and p.Name ~= "Ground" then
 			local g = add({ p }, MID * view.midOut, MID_HAZE)
 			g.radius /= view.midOut -- layOut pushes it out again
@@ -162,6 +164,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 		end
 	end
 	for _, location in template.Locations:GetChildren() do
+		rest()
 		local ps = {}
 		for _, d in location:GetDescendants() do
 			if d:IsA("BasePart") then
@@ -213,6 +216,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 			local bank = blob(model, Vector3.new(long * 0.4, h, long * rng:NextNumber(0.9, 1.2)), cf, HAZE)
 			bank.Transparency = 0.5
 			bank.CastShadow = false
+			rest()
 		end
 	end
 
@@ -223,6 +227,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 	local ROCK, BARK, LEAF = Color3.fromRGB(105, 110, 125), Color3.fromRGB(85, 60, 40), Color3.fromRGB(55, 105, 55)
 	local SLOTS, TREES = 14, { [3] = true, [8] = true, [12] = true }
 	for i = 1, SLOTS do
+		rest()
 		local at = CFrame.new(O) * CFrame.Angles(0, (i + rng:NextNumber(-0.3, 0.3)) / SLOTS * 2 * math.pi, 0) * CFrame.new(HORIZON + rng:NextNumber(-200, 200), 0, 0)
 		if TREES[i] then
 			local h = rng:NextNumber(1400, 1900)
@@ -259,6 +264,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 	local push = math.max(1, WALL * 1.02 / nearest) -- 1.02: the wall's corners stick out 1%
 	-- The forest ring: hills half buried, each wooded with clumps of canopy sitting on its curve.
 	for i = 1, 18 do
+		rest()
 		local at = CFrame.new(O) * CFrame.Angles(0, (i + rng:NextNumber(-0.35, 0.35)) / 18 * 2 * math.pi, 0) * CFrame.new(FOREST + rng:NextNumber(-150, 150), 0, 0)
 		local a, h, c = rng:NextNumber(250, 450), rng:NextNumber(120, 260), rng:NextNumber(300, 500) -- half-sizes: radial, height, along the ring
 		blob(horizon, Vector3.new(a, h, c) * 2, at, Color3.fromRGB(95, 130, 60):Lerp(HAZE, FOREST_HAZE))
@@ -279,6 +285,7 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 		local size = b.Size * mesh.Scale * out
 		local cf = b.CFrame
 		b:Destroy()
+		rest()
 		blob(horizon, size, cf.Rotation + O + (cf.Position - O) * out, b.Color, mesh.MeshType).CastShadow = false
 	end
 	local wallR, bottom = WALL * FAR_OUT, 0

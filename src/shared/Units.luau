@@ -469,7 +469,7 @@ Units.list = {
 		model = "Rumblebee",
 		weapons = { right = "Super Masher" }, holds = { swing = "heave" }, build = { size = 2.5, fist = 1, upper = {} },
 		sidearm = { hands = { "rightLow", "leftLow" }, weapon = "CBJ-MS", damage = 5, ap = 1, range = 35, every = 0.25, shell = 1.5, shellSpeed = 90, flash = 0.5 }, -- (first-guess numbers)
-		keywords = { "Insect", "Large", "Bee", "Flyer", "Heavily Armored", "Shocktroop", "Miniboss" },
+		keywords = { "Insect", "Large", "Bee", "Flyer", "Heavily Armored", "Shocktroop", "Miniboss", "Super Creep" },
 		minWave = math.huge, weight = 0,
 		hp = 200, light = 4, heavy = 2, speed = 9, mass = 9, heft = 20, damage = 40, ap = 5, range = 7, aggro = 28, attackCooldown = 2.4,
 	},
@@ -582,8 +582,8 @@ Units.list = {
 		-- shortcut: always the Loud loadout, the only one whose weapons are all in Gear.luau; and first-guess stats.
 		name = "Spider Lord",
 		model = "Spider Lord",
-		weapons = SpiderLord.loadouts.Loud.weapons, holds = SpiderLord.loadouts.Loud.holds, build = SpiderLord.build,
-		keywords = { "Insect", "Huge", "Gunner", "Miniboss" },
+		weapons = SpiderLord.loadouts.Loud.weapons, holds = SpiderLord.loadouts.Loud.holds, build = SpiderLord.build, look = SpiderLord.look,
+		keywords = { "Insect", "Huge", "Gunner", "Miniboss", "Super Creep" },
 		minWave = math.huge, weight = 0, web = { range = 45, every = 7 },
 		hp = 1500, light = 4, heavy = 3, speed = 11, mass = 14, shell = 3, shellSpeed = 110, damage = 9, ap = 3, range = 60, aggro = 65, attackCooldown = 0.15,
 	},
@@ -593,7 +593,7 @@ Units.list = {
 		name = "Super Major",
 		model = "Super Major",
 		weapons = { right = "Butcher Knife" }, holds = { swing = "haul" },
-		keywords = { "Insect", "Huge", "Heavily Armored", "Ant", "Shocktroop", "Miniboss" },
+		keywords = { "Insect", "Huge", "Heavily Armored", "Ant", "Shocktroop", "Miniboss", "Super Creep" },
 		minWave = math.huge, weight = 0, swap = { to = "Super Major Gunner", beyond = 26 },
 		hp = 1500, light = 4, heavy = 4, speed = 11, mass = 13, heft = 24, damage = 70, ap = 6, range = 8, aggro = 95, attackCooldown = 2.2,
 	},
@@ -601,7 +601,7 @@ Units.list = {
 		name = "Super Major Gunner",
 		model = "Super Major",
 		weapons = { right = "Elephant Gun" }, holds = { shoot = "heft" },
-		keywords = { "Insect", "Huge", "Heavily Armored", "Ant", "Shocktroop", "Miniboss" },
+		keywords = { "Insect", "Huge", "Heavily Armored", "Ant", "Shocktroop", "Miniboss", "Super Creep" },
 		minWave = math.huge, weight = 0, swap = { to = "Super Major", within = 16 },
 		hp = 1500, light = 4, heavy = 4, speed = 11, mass = 13, shell = 12, shellSpeed = 260, damage = 150, ap = 12, range = 90, aggro = 95, attackCooldown = 3.2,
 	},
@@ -610,7 +610,7 @@ Units.list = {
 		name = "Giant Rabbit",
 		model = "Giant Rabbit",
 		weapons = { right = "Jishin Kanabo", left = "Rabbit Grip" },
-		keywords = { "Mammal", "Huge", "Heavily Armored", "Shocktroop", "Miniboss" },
+		keywords = { "Mammal", "Huge", "Heavily Armored", "Shocktroop", "Miniboss", "Super Creep" },
 		minWave = math.huge, weight = 0,
 		hp = 1800, light = 4, heavy = 5, speed = 12, mass = 15, heft = 26, damage = 65, ap = 5, range = 8, aggro = 32, attackCooldown = 2.2,
 	},
@@ -619,7 +619,7 @@ Units.list = {
 		name = "Flea Blademaster",
 		model = "Flea Blademaster",
 		weapons = { right = "Long Sword" },
-		keywords = { "Insect", "Small", "Shocktroop", "Miniboss" },
+		keywords = { "Insect", "Small", "Shocktroop", "Miniboss", "Super Creep" },
 		minWave = math.huge, weight = 0, dodges = 1.2,
 		hp = 900, light = 3, heavy = 1, speed = 22, mass = 2, heft = 8, damage = 55, ap = 8, range = 8, aggro = 40, attackCooldown = 1,
 	},
@@ -843,6 +843,29 @@ for _, u in Units.list :: { any } do
 end
 for name in Traits.names do
 	assert(Units.byName[name], "traits for a unit that doesn't exist: " .. name)
+end
+
+-- A copy of a unit with some of its numbers changed, also on the row it changes over to (swap).
+function Units.altered(u, set: { [string]: any })
+	local function with(row)
+		local c = table.clone(row)
+		for k, v in set do
+			c[k] = v
+		end
+		return c
+	end
+	local mine = with(u)
+	if u.swap then
+		local other = with(Units.byName[u.swap.to])
+		mine.swap, other.swap = table.clone(u.swap), table.clone(other.swap)
+		mine.swap.stats, other.swap.stats = other, mine
+	end
+	return mine
+end
+do
+	local major = Units.altered(Units.byName["Super Major"], { hp = 1 })
+	local gunner = major.swap.stats
+	assert(gunner.hp == 1 and gunner.swap.stats == major and Units.byName["Super Major"].hp > 1 and not Units.byName["Super Major"].swap.stats, "both rows are altered, and only the copies")
 end
 
 -- A fresh model of a unit (or a hero that borrows one), where its character model stands, facing -Z, with its gear on.

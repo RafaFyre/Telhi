@@ -1,0 +1,1 @@
+["Rabbit Berserker"] = { size = 4.91, lift = 0.28 },

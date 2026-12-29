@@ -21,6 +21,7 @@ Keywords.ROLES = {
 	"Flanker", -- goes round the enemy's line to what's behind it
 	"Bomber", -- flies high over the enemy and drops its shells
 	"Miniboss", -- its faction's champion: one for every 2000 or so of its troops (Sides.luau), never by weight
+	"Super Creep", -- a player's creep that acts like a mini hero (Rafa, 2026-12-29): single digits, one per level (Warband.luau), always live in its hero's guard (Wing.creep)
 	-- Kin and rank (the bee and ant heroes, Heroes.luau): Royal Will spares Bee and Royalty; Royal Presence and Royal
 	-- Claim work on Ant.
 	"Bee",

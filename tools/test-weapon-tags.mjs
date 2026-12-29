@@ -17,7 +17,7 @@ places.Minigun=places['Heavy MG'] // (build-weapons.py's GAME_NAMES: for the Dra
 const pieces=melee.flatMap(([,n,x])=>x.split('<Item class="MeshPart">').slice(1).map((p,i)=>[n+(i?' Glow':''),p]))
 for(const[n,p]of pieces)if(''+nums(p,'CFrame')!==''+places[n].middle||''+nums(p,'size')!==''+places[n].size)throw Error(n+' is not where or as big as it was exported')
 if(new Set(pieces.map(([,p])=>p.match(/rbxassetid:\/\/\d+/)[0])).size!==20||melee.length!==19)throw Error('every melee weapon needs a mesh of its own')
-const drawn=melee.filter(([,n])=>!['Minigun','Scythe','Butcher Knife','Long Sword','Elephant Gun'].includes(n)) // (the last three are the minibosses': no hero's, so without stats of their own)
+const drawn=melee.filter(([,n])=>!['Minigun','Scythe','Butcher Knife','Long Sword','Elephant Gun'].includes(n)) // (the last three are the minibosses' own)
  .map(([,n])=>`"${n}"`).join(',')
 const state=await LuauState.createAsync()
 try{
@@ -104,7 +104,7 @@ for _,h in Heroes.list do -- a second weapon each, of the other category
  local s=h.secondary
  assert(Heroes.canSwitch(h) and s and h.wields,h.id)
  if s then
-  assert((h.gun~=nil)~=(s.gun~=nil) and (h.build and s.weapons==h.weapons or not h.build and Gear.ranged(s.weapons)==(s.gun~=nil)) and Heroes.canSwitch(s),h.id.." second weapon")
+  assert((h.gun~=nil)~=(s.gun~=nil) and (h.kit and s.weapons==h.weapons or not h.kit and Gear.ranged(s.weapons)==(s.gun~=nil)) and Heroes.canSwitch(s),h.id.." second weapon")
   assert(if s.gun then not s.poses and not s.mace else s.heft and not s.heavyGun,h.id.." fights the second weapon's way")
  end
 end

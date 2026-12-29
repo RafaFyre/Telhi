@@ -130,7 +130,7 @@ free to change). Section 13 lists the questions still open.
 - Later, when players make their own factions in The Ruin and two of them play a Revelation, the limit is gone.
 - Before each assault both generals get 12 cards, each a split of the troops over the three fronts. The general discards 6
   and the team votes on the other 6.
-- Players have 2 minutes to vote, talk, and change equipment, weapons and creeps.
+- Players have 2 minutes to vote, talk, and change equipment, weapons and creeps. Once all of both sides are ready, the assault starts at once.
 - The attackers' war room is on their flagship hiveliner, and moves to another if that one is destroyed. The defenders'
   is in their Huge fort, and moves to a surviving Large fort if that falls.
 - Landed hiveliners lie across the map. Creeps and lobby beasts pour out of both ends to their battlefields, in the card's numbers.

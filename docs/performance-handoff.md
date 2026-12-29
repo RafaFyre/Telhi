@@ -122,3 +122,28 @@ The target is a 99 percent drop in elapsed frame time with troop identity, simul
 - The 3M spread and partial-front fixtures now separate armies by 6000 studs. The prior 2500-stud displacement overlapped the 4440-stud formation depth and entered the test harness's unsupported live wake path. TELHI_ROAM=1 moves cameras at capture boundaries, holding them fixed across deferred sends. Fixed checksums are 314475788 and 289053060.
 - Three alternating A/B runs per population using TELHI_FIXED=1 and TELHI_NO_CHECKSUM=1, six simulated seconds each. Median 300K p95 frame time 2.05 to 1.84 ms and cumulative delivery 72.6 to 62.3 ms. Median 3M p95 8.99 to 8.90 ms and delivery 93.8 to 77.2 ms. Verify bytes separately with the checksum enabled. The simulation does not measure Roblox rendering, scheduler contention or client FPS.
 - Studio follow-up should profile a stationary camera and a turning camera, offscreen rig re-entry, changing weapons, a busy front and split observer groups. Compare BugView, BulkMove, BugAnim, GPU frame time and server p95 independently.
+
+## Battle start, December 29
+
+Thirty sweeps over what runs when a battle begins, from a Studio log where the first ten seconds had frames of 300 to 1100 ms. Most of that time was outside every profiler scope: things built in one frame. None of this has been measured in Studio yet.
+
+Changed:
+
+1. AiHeroes.run adds one AI hero every 0.25 s, not eleven in a frame.
+2. HeroBody.falls filters its rays by hero roots, not whole characters. Nothing else on a hero takes rays.
+3. AI heroes search at most four paths a think between them, and take turns going first.
+4. The two free outposts stand 3 and 6 seconds into the first break, not both in Director.start.
+5. Structures.fire returns when no turret is ready and keeps only the five nearest foes per turret.
+6. Hills.paint shares rows that are all ground or all air, and yields every 0.05 s. It used to hold one frame for the whole map.
+7. BattleBackground builds its landmarks 4 ms a frame out of sight, then shows them whole.
+8. It keeps the last landmark's model for the next battle there.
+9. Hub's model is taken apart 2 ms a frame once it's out of the world.
+10. Turtles.client builds one turtle a frame.
+11. It keeps up to two of each kind that have left, for the next delivery.
+12. BugView copies a rig that's already welded, once per kind and team.
+13. HeroArm's camera cast filters the root, not the whole hero, every frame.
+14. So does the gun's aim ray, twenty times a second.
+
+Looked at and left alone: Field.target (its 122 ms slice fell in a frame the whole process stalled; 300,000 bugs peak at 3.5 ms offline), Director.tick, the live bug step, deploy bursts, creep pools and slots, General and Wing, client surfaces, the tier queue, BugAnim's tracking, the battle map's copy, WarTurtles.client, Fx batches, sounds, and the small per-frame hero loops. The log also has 160 "Unable to transcode" errors, one per runtime-baked mesh, and a few image or mesh IDs that no longer load; neither comes from a line of code that can be fixed here.
+
+Offline, old against new with the same output: painting a 1536-stud map 803 to 403 ms, longest frame 803 to 117 ms; 35 turrets against 40 blocks and 900 loose bugs 7.9 to 3.1 ms a pass. Run test-battle-start.mjs after touching any of these.

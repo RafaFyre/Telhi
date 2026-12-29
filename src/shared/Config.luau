@@ -164,6 +164,7 @@ local Config = {
 	--   assassinate: an enemy general and `guards` bugs take the field `out` studs in front of a wing's camp. Its morale
 	--                heals Swarm bugs within `aura` studs `regen` HP a second.
 	--   champion: an enemy hero with `hp` marches on the stash; slay it.
+	--   miniboss: so does one of the attackers' minibosses (Units.luau), with `hp`.
 	-- Generals and champions are marked with a red arrow for `arrow` seconds. `tier`: guards are picked as on this
 	-- Onslaught wave.
 	Missions = {
@@ -174,6 +175,7 @@ local Config = {
 		sabotage = { engineers = 8, build = 40, radius = 28, near = 60 },
 		assassinate = { guards = 60, out = 350, aura = 50, regen = 1 },
 		champion = { hp = 2500 },
+		miniboss = { hp = 4000 },
 	},
 
 	-- Onslaught's Carnage (Director.luau): two armies of armySize creeps each, the Telhi and the Swarm, meet in the
@@ -230,6 +232,7 @@ local Config = {
 				sabotage = { last = 240, reward = 6, penalty = 4, coin = 250 },
 				assassinate = { last = 180, reward = 8, coin = 300 },
 				champion = { last = 180, reward = 8, coin = 300 },
+				miniboss = { last = 240, reward = 10, coin = 400 },
 			},
 		},
 		supplyPerWave = 5,

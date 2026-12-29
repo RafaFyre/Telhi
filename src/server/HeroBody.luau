@@ -218,17 +218,17 @@ HeroBody.aboard = function(_at: Vector3): boolean
 	return false
 end
 
-local filtered = {} -- the characters the filter was last set for (setting it every tick is costly)
+local filtered = {} -- the roots the filter was last set for: all a ray can hit of a hero (mount), and far cheaper to set than whole characters
 -- Once a tick (Main): heroes as Bugs.heroes() gives them.
 function HeroBody.falls(heroes)
 	local same = #filtered == #heroes
 	for i, h in heroes do
-		same = same and filtered[i] == h.root.Parent
+		same = same and filtered[i] == h.root
 	end
 	if not same then
 		filtered = {}
 		for i, h in heroes do
-			filtered[i] = h.root.Parent
+			filtered[i] = h.root
 		end
 		floorRays.FilterDescendantsInstances = filtered
 	end
