@@ -2,6 +2,7 @@
 local storage=game:GetService("ReplicatedStorage")
 local Rooms=require(storage.Shared.WeaponRooms)
 local Shellrazer=require(storage.Shared.Shellrazer)
+local Beasts=require(storage.Shared.Beasts)
 local Bugs=require(script.Parent.Bugs)
 local Surfaces=require(storage.Shared.Surfaces)
 local ally=require(storage.Shared.Config).AllyFaction
@@ -11,7 +12,7 @@ local Battery={}
 
 local function geometry(name)
 	if mounts[name] then return mounts[name] end
-	local model,_,rig=Shellrazer.build(name~=Rooms.defaultName,nil,false,name=="Elder Shellrazer")
+	local model,_,rig=Shellrazer.build(name~=Rooms.defaultName,nil,false,name=="Elder Shellrazer",nil,nil,Beasts.kinds[name] and name)
 	local data={unit=rig.unit,ramp=rig.ramp}
 	for _,id in Rooms.slots[name] do
 		local floor=rig.floors[id]

@@ -1,4 +1,4 @@
--- The armory: sells ReplicatedStorage.Shared.Armory's items for Coin, and pays Coin through the match.
+-- The armory: sells ReplicatedStorage.Shared.Armory's items for Requisition, and pays it through the match.
 -- Everything here lasts one match on this server: leave and rejoin and you keep it, a new match (Armory.reset) or
 -- another server starts you at nothing. Hero items add to that player's hero (Armory.hero); Base items are everyone's.
 local Players = game:GetService("Players")
@@ -18,20 +18,20 @@ local Armory = {}
 Armory.onBuild = function(_item) end
 Armory.onReset = function() end
 
-local BATTLE = { Onslaught = true, QuickMatch = true, Incursion = true } -- the modes that earn and spend Coin
-local saved: { [number]: { coin: number, owned: { [string]: boolean }, personal: any? } } = {} -- by UserId, so it outlasts a leave
+local BATTLE = { Onslaught = true, QuickMatch = true, Incursion = true } -- the modes that earn and spend Requisition
+local saved: { [number]: { requisition: number, owned: { [string]: boolean }, personal: any? } } = {} -- by UserId, so it outlasts a leave
 local base: { [string]: boolean } = {} -- Base items, bought for everyone
 
 local function data(plr: Player)
 	local d = saved[plr.UserId]
 	if not d then
-		d = { coin = Catalog.START_COIN, owned = {} }
+		d = { requisition = Catalog.START_REQUISITION, owned = {} }
 		saved[plr.UserId] = d
 	end
 	return d
 end
 
--- Clients read Coin and ArmoryOwned (item ids, comma-separated) to draw the armory.
+-- Clients read Requisition and ArmoryOwned (item ids, comma-separated) to draw the armory.
 local function sync(plr: Player)
 	local d = data(plr)
 	local owned = {}
@@ -42,7 +42,7 @@ local function sync(plr: Player)
 		table.insert(owned, id)
 	end
 	plr:SetAttribute("PersonalShellrazer", d.personal and d.personal.json)
-	plr:SetAttribute("Coin", d.coin)
+	plr:SetAttribute("Requisition", d.requisition)
 	plr:SetAttribute("ArmoryOwned", table.concat(owned, ","))
 end
 
@@ -92,7 +92,7 @@ function Armory.warTurtles(): number
 	return n
 end
 
--- A new match: everyone's Coin and items go.
+-- A new match: everyone's Requisition and items go.
 function Armory.reset()
 	table.clear(saved)
 	table.clear(base)
@@ -108,30 +108,23 @@ function Armory.reset()
 	end
 end
 
--- Pays every COIN_EVERY seconds: 1 Coin a second times the wave (wave 0 and Carnage, which has none, pay as wave 1).
+-- Pays every PAY_EVERY seconds: 1 Requisition a second times the wave (wave 0 and Carnage, which has none, pay as wave 1).
 function Armory.run(wave: () -> number, running: () -> boolean)
 	task.spawn(function()
 		while true do
-			task.wait(Catalog.COIN_EVERY)
+			task.wait(Catalog.PAY_EVERY)
 			if running() then
-				local pay = Catalog.COIN_EVERY * math.max(1, wave())
+				local pay = Catalog.PAY_EVERY * math.max(1, wave())
 				for _, plr in Players:GetPlayers() do
 					if BATTLE[plr:GetAttribute("Mode")] then
-						Armory.give(plr, pay)
+						data(plr).requisition += pay
+						sync(plr)
 						Progress.earn(plr, 0, Progression.BXP_PAYOUT)
 					end
 				end
 			end
 		end
 	end)
-end
-
--- Pays a player n Coin (the payouts, a Clash coin cache). It goes in the bank too, to keep (Progress.luau): the armory
--- only spends the match's.
-function Armory.give(plr: Player, n: number)
-	Progress.earn(plr, n, 0)
-	data(plr).coin += n
-	sync(plr)
 end
 
 function Armory.personal(plr)
@@ -157,7 +150,7 @@ remote("ShellrazerEquip").OnServerEvent:Connect(function(plr,name,floor,weapon)
 	end
 end)
 
--- Buys the selected items (a list of ids): all of them, or none if the Coin doesn't cover the lot.
+-- Buys the selected items (a list of ids): all of them, or none if the Requisition doesn't cover the lot.
 remote("ArmoryBuy").OnServerEvent:Connect(function(plr, ids)
 	if typeof(ids) ~= "table" or not BATTLE[plr:GetAttribute("Mode")] or not Catalog.canShop(plr) then
 		return
@@ -172,10 +165,10 @@ remote("ArmoryBuy").OnServerEvent:Connect(function(plr, ids)
 		items[item] = true
 		total += item.cost
 	end
-	if not next(items) or d.coin < total then
+	if not next(items) or d.requisition < total then
 		return
 	end
-	d.coin -= total
+	d.requisition -= total
 	for item in items do
 		local owned = if item.section == "Base" then base else d.owned
 		owned[item.id] = true
@@ -199,11 +192,11 @@ remote("ArmoryBuy").OnServerEvent:Connect(function(plr, ids)
 	end
 end)
 
--- "/coin 500" gives you 500 Coin; "/coin 500 Name" gives that player, "/coin 500 all" everyone. Studio, or the
+-- "/req 500" gives you 500 Requisition; "/req 500 Name" gives that player, "/req 500 all" everyone. Studio, or the
 -- game's creator live, like /stress.
 local cmd = Instance.new("TextChatCommand")
-cmd.Name = "CoinCommand"
-cmd.PrimaryAlias = "/coin"
+cmd.Name = "RequisitionCommand"
+cmd.PrimaryAlias = "/req"
 cmd.Parent = game:GetService("TextChatService")
 cmd.Triggered:Connect(function(source: TextSource, text: string)
 	local plr = Players:GetPlayerByUserId(source.UserId)
@@ -221,7 +214,7 @@ cmd.Triggered:Connect(function(source: TextSource, text: string)
 		end
 	end
 	for _, p in targets do
-		data(p).coin += tonumber(amount) :: number
+		data(p).requisition += tonumber(amount) :: number
 		sync(p)
 	end
 end)

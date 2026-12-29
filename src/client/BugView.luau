@@ -106,8 +106,7 @@ local CARDS: { [string]: Card } = {
 	},
 	["Ant Major"] = { size = 8.46, lift = -0.44 },
 	["Beetle"] = { size = 7.27, lift = -0.39 },
-	-- shortcut: his pictures are still the old Flea's, flag and all; upload assets/sprites/frames/Flea's, then make this { size = 3.38, lift = -0.39 }, here and in Hub.luau, and drop drawnAs's Flea case
-	["Flea"] = { size = 3.4, lift = 0 },
+	["Flea"] = { size = 3.38, lift = -0.39 },
 	["Roach"] = { size = 6.78, lift = -0.50 },
 	["Bee"] = { size = 8.45, lift = 1.35, flies = true },
 	["Bee Banner Bearer"] = {
@@ -133,8 +132,7 @@ local CARDS: { [string]: Card } = {
 
 -- Whose frames a character model without any of its own is drawn with, far off.
 local DRAWN_AS = {
-	["War Snail"] = "Beetle", ["Ant Captain"] = "Ant Major",
-	["Roach"] = "Beetle", -- shortcut: until its own frames (assets/sprites/upload) are uploaded
+	["War Snail"] = "Beetle", ["Ant Captain"] = "Ant Major", ["Rumblebee"] = "Bumblebee", ["Rumblebee Shotgunner"] = "Bumblebee", ["Super Major"] = "Ant Major", ["Flea Blademaster"] = "Flea",
 }
 -- The frames a unit is drawn with far off, and their card. (The ant's feet stay on the ground, whoever borrows it.)
 local function drawnAs(s, bodyY: number): ({ [string]: { string } }?, Card?)
@@ -145,12 +143,10 @@ local function drawnAs(s, bodyY: number): ({ [string]: { string } }?, Card?)
 	end
 	local model: string = s.model
 	if s.flag then -- one with a flag of his own (a general): without it, as a frame's would be the team's
-		if model == "Flea" then
-			return nil, nil
-		end
 		model = model:gsub(" Banner Bearer", "")
 	end
-	for _, name in { model, DRAWN_AS[model] } do
+	-- shortcut: a dragonfly is drawn as its pilot, until it has frames of its own
+	for _, name in { model, if s.riders then Units.byName[s.riders[1]].model else DRAWN_AS[model] } do
 		local card = CARDS[name]
 		local flagged = card ~= nil and card.flag ~= nil
 		-- (the red ants' own, or the black ones' until theirs are uploaded)
@@ -273,21 +269,32 @@ local function spriteOf(ally: boolean, kind: number?): string -- a kind standing
 	local frames = kind and looks[kind] and looks[kind].frames
 	return if frames then frames[team][COLS + 1] else SPRITES[team]
 end
--- Fetch every sprite and frame now, so a bug entering a band isn't blank while its image downloads.
+-- Visible cards request their images directly. Warm the rest gradually instead
+-- of constructing and submitting the entire animation library on the first frame.
 task.spawn(function()
-	local ids = { SPRITES.ally, SPRITES.enemy }
-	for _, id in FRAMES do
-		table.insert(ids, id)
+	local batch, seen = {}, {}
+	local function flush()
+		ContentProvider:PreloadAsync(batch)
+		for _, image in batch do image:Destroy() end
+		table.clear(batch)
+		task.wait(0.1)
 	end
-	local decals = {}
-	for _, id in ids do
-		if id ~= "" then
-			local d = Instance.new("Decal")
-			d.Texture = id
-			table.insert(decals, d)
+	local function warm(id)
+		if id ~= "" and not seen[id] then
+			seen[id] = true
+			local image = Instance.new("ImageLabel")
+			image.Image = id
+			table.insert(batch, image)
+			if #batch == 16 then flush() end
 		end
 	end
-	ContentProvider:PreloadAsync(decals)
+	warm(SPRITES.ally)
+	warm(SPRITES.enemy)
+	-- Preload standing images used for dots. Animation frames load on demand.
+	for name, id in FRAMES do
+		if name:match("_front_attack_0$") then warm(id) end
+	end
+	if #batch > 0 then flush() end
 end)
 
 -- Strategic View's selection: a green box around a dot's quad or a rig's body.
@@ -785,9 +792,39 @@ function BugView.pointed(from: Vector3, way: Vector3, reach: number): number?
 	return first
 end
 
+-- What a dragonfly's gun was last shot at, for its rig: BugAnim turns the gun to it (the rear one with tail).
+function BugView.aim(v, at: Vector3, tail: boolean)
+	if v.body and looks[v.kind].stats.riders then
+		v.body:SetAttribute(if tail then "TailAt" else "AimAt", at)
+		if tail then
+			v.body:SetAttribute("Tail", (v.body:GetAttribute("Tail") or 0) + 1)
+		else
+			v.aimAt, v.aimed = at, os.clock()
+		end
+	end
+end
+
 -- A rig's body: on its surface, turned to its heading there.
+local TURN = 3.5 -- radians a second a dragonfly turns at the most
 function rigFrame(v, now: number): CFrame
-	return surfaceFrame(v, now) * CFrame.Angles(0, v.yaw, 0) * looks[v.kind].tilt
+	local look = looks[v.kind]
+	local yaw = v.yaw
+	if look.stats.riders then
+		if look.stats.flight == "hover" and v.aimAt and now - v.aimed < 2 then -- its left side to its enemy, whichever way it flies
+			local p = BugView.position(v, now)
+			yaw = math.atan2(v.aimAt.Z - p.Z, p.X - v.aimAt.X)
+		end
+		local by = (yaw - (v.turned or yaw) + math.pi) % (2 * math.pi) - math.pi
+		local most = TURN * math.clamp(now - (v.turnedAt or now), 0, 0.1)
+		yaw -= by - math.clamp(by, -most, most)
+		v.turned, v.turnedAt = yaw, now
+	end
+	local cf = surfaceFrame(v, now) * CFrame.Angles(0, yaw, 0) * look.tilt
+	return if v.posed then v.posed(look, cf, now) else cf -- staggered, or being executed (Execution.luau)
+end
+
+function BugView.look(v)
+	return looks[v.kind]
 end
 
 function BugView.select(id: number, on: boolean)
@@ -935,9 +972,16 @@ local function drawFlags(c, count: number, cf: CFrame, size: Vector3, turn: CFra
 		end
 		showCell(v, now, p)
 		local at = turn + (p + Vector3.yAxis * look.card.lift)
-		parts[#parts + 1], cframes[#cframes + 1] = v.flip, at
 		v.cardBase, v.flagBase = at, flagFrame(v, now, at)
-		parts[#parts + 1], cframes[#cframes + 1] = v.flag, v.flagBase
+		-- Sliding also updates these transforms. dropFlip clears both on pool return.
+		if v.spriteFrame ~= at then
+			v.spriteFrame = at
+			parts[#parts + 1], cframes[#cframes + 1] = v.flip, at
+		end
+		if v.flagFrame ~= v.flagBase then
+			v.flagFrame = v.flagBase
+			parts[#parts + 1], cframes[#cframes + 1] = v.flag, v.flagBase
+		end
 	end
 end
 
@@ -979,7 +1023,8 @@ local function drawRows(c, count: number, cf: CFrame, size: Vector3, most: numbe
 		return if look.card then look.card.size else look.dot * 1.5
 	end
 	-- Thin overlapping cards when each soldier spans only a few pixels.
-	local pixels = sizeOf(looks[kindA])*focalPixels/math.max(1,toCam.Magnitude)
+	local sizeA = sizeOf(looks[kindA])
+	local pixels = sizeA*focalPixels/math.max(1,toCam.Magnitude)
 	if pixels < 2/detailScale then
 		most = if drape then math.max(4,math.floor(most*detailScale)) else 1
 	elseif pixels < 6/detailScale and not drape then
@@ -990,14 +1035,21 @@ local function drawRows(c, count: number, cf: CFrame, size: Vector3, most: numbe
 	c.slideHz = if pixels < 2 then 10 elseif pixels < 5 then 20 else nil
 	c.slideStride = if detailScale>=0.8 then 1 elseif pixels<2 then 4 elseif pixels<5 then 2 else 1
 	c.minShift = if pixels<5 then math.min(3,0.65*toCam.Magnitude/focalPixels) else 0
-	local _, rows = rowsOf(count, across, sizeOf(looks[kindA]), most)
+	local nA, rows = rowsOf(count, across, sizeA, most)
+	local sizeB, nB = sizeA, nA
+	if rows > 1 and kindB ~= kindA then
+		sizeB = sizeOf(looks[kindB])
+		nB = rowsOf(count, across, sizeB, most)
+	end
+	local wantA = Vector3.new(nA * sizeA, sizeA, 0.05)
+	local wantB = if sizeA == sizeB then wantA else Vector3.new(nB * sizeB, sizeB, 0.05)
 	local alt = if drape then altOf(c, now) else 0 -- (a block's is in its cf)
 	dropRows(c, rows)
 	drawFlags(c, count, cf, size, turn, drape, alt, now)
 	for i = 1, rows do
 		local kind = if i % 2 == 1 then kindA else kindB
 		local look = looks[kind]
-		local s = sizeOf(look)
+		local s = if kind == kindA then sizeA else sizeB
 		local p = cf.Position + away * ((i - 0.5) / rows - 0.5) * deep
 		if rows > 1 then -- each row in the gaps of the one before
 			p += right * (if i % 2 == 1 then -s / 4 else s / 4)
@@ -1022,8 +1074,8 @@ local function drawRows(c, count: number, cf: CFrame, size: Vector3, most: numbe
 			row.part.Parent = meshFolder
 			c.rows[i] = row
 		end
-		local n = rowsOf(count, across, s, most)
-		local want = Vector3.new(n * s, s, 0.05)
+		local n = if kind == kindA then nA else nB
+		local want = if kind == kindA then wantA else wantB
 		if row.size ~= want then
 			row.size, row.part.Size = want, want
 			row.part.SurfaceGui.CanvasSize = Vector2.new(128 * n, 128)
@@ -1082,8 +1134,9 @@ local function slideGroup(group, now)
 			parts[#parts + 1], cframes[#cframes + 1] = row.part, row.at
 		end
 		for _, v in c.flags do
-			parts[#parts + 1], cframes[#cframes + 1] = v.flip, v.cardBase + delta
-			parts[#parts + 1], cframes[#cframes + 1] = v.flag, v.flagBase + delta
+			v.spriteFrame, v.flagFrame = v.cardBase + delta, v.flagBase + delta
+			parts[#parts + 1], cframes[#cframes + 1] = v.flip, v.spriteFrame
+			parts[#parts + 1], cframes[#cframes + 1] = v.flag, v.flagFrame
 		end
 	end
 end
@@ -1335,6 +1388,13 @@ snapshot.OnClientEvent:Connect(function(buf: buffer)
 		local id, kind, owner, ally, x, z, hp, attacks, h = r.id, r.kind, r.owner, r.ally, r.x, r.z, r.hp, r.attacks, r.h
 		local s = onto[id] or 0
 		local v = BugView.bugs[id]
+		local swap = v and v.kind ~= kind and looks[kind].stats.swap
+		if swap and swap.to == looks[v.kind].stats.name then -- the same bug, with its other weapon in hand
+			v.kind = kind
+			if v.model then
+				v.model:SetAttribute("Held", looks[kind].stats.name) -- BugAnim changes it over
+			end
+		end
 		if v and v.kind ~= kind then
 			remove(id) -- the id was reused by a bug of another kind
 			v = nil
@@ -1488,8 +1548,11 @@ end
 local farTanX, farTanY = math.huge, math.huge
 local function outside(p: Vector3, radius: number): boolean
 	local q = camCF:PointToObjectSpace(p)
-	local depth = radius - q.Z
-	return depth < 0 or math.abs(q.X)>depth*farTanX+radius or math.abs(q.Y)>depth*farTanY+radius
+	-- Sphere against frustum side planes. Adding the full radius to both
+	-- depth and width overdraws especially heavily in wide Studio viewports.
+	return q.Z > radius
+		or math.abs(q.X)+q.Z*farTanX > radius*math.sqrt(1+farTanX*farTanX)
+		or math.abs(q.Y)+q.Z*farTanY > radius*math.sqrt(1+farTanY*farTanY)
 end
 local function layoutBlocks(now: number)
 	local cam = workspace.CurrentCamera.CFrame.Position
@@ -1550,20 +1613,30 @@ local function layoutBlocks(now: number)
 			layouts[#layouts+1]=b
 		end
 	end
-	if demand > meshCap then
+	local capacity = math.min(meshCap, (BugView.layoutCount or 0) + math.max(200,F.size or 0))
+	-- At overview scale, keep the closest animated ranks and let tiled
+	-- formations stand in for the thousands of tiny static dots behind them.
+	local cards = math.min(capacity, RIGS + math.floor(FLIPS * detailScale))
+	local individualRange = F.spacing*focalPixels/8
+	if demand > cards then
 		table.sort(candidates, function(a, b)
 			return distances[a.id] < distances[b.id]
 		end)
 	end
+	-- Grow individual layouts gradually during deployment.
+	-- The remaining formations keep their tiled rows while the queue drains.
 	local used = 0
 	for _, b in candidates do
-		if used + b.alive <= meshCap then
+		local height = if b.s == 0 and not b.aloft then cam.Y - Surfaces.ground(b.x,b.z) else 0
+		local small = distances[b.id] + height*height > individualRange*individualRange
+		if used + b.alive <= capacity and (used < cards or not small) then
 			used += b.alive
 			b.members = true
 		else
 			closeIds[#closeIds + 1] = b.id
 		end
 	end
+	BugView.layoutCount = used
 	for _, b in layouts do
 		if not b.members and b.alive > 0 and next(b.synth) == nil then
 			continue
@@ -1660,7 +1733,7 @@ local function onScreen(cf: CFrame, tanY: number, aspect: number, p: Vector3): b
 		return false
 	end
 	local nx, ny = q.X / (depth * tanY * aspect), q.Y / (depth * tanY) -- -1..1 across the screen
-	return math.abs(nx) <= 1 + 2 * MARGIN and math.abs(ny) <= 1 + 2 * MARGIN * aspect
+	return math.abs(nx) <= 1 + 2 * MARGIN and math.abs(ny) <= 1 + 2 * MARGIN * math.min(1.8,aspect)
 end
 do
 	local t = math.tan(math.rad(35))
@@ -1741,7 +1814,8 @@ local function setTier(v, want: string)
 	end
 end
 function transitions.drain()
-	local deadline = os.clock()+0.00125
+	local deadline = os.clock()+0.00085
+	local changes = 0
 	while transitions.first <= transitions.last do
 		local i = transitions.first
 		local v = transitions[i]
@@ -1754,7 +1828,9 @@ function transitions.drain()
 		if want == have then continue end
 		if have == "rig" then dropRig(v) elseif have == "flip" then dropFlip(v) else dropDot(v) end
 		if want == "rig" then makeRig(v) elseif want == "flip" then takeFlip(v) elseif want=="dot" then takeDot(v) end
-		if os.clock() >= deadline then return end
+		-- Instance parenting also queues renderer work outside this callback.
+		changes += 1
+		if changes >= 24 or os.clock() >= deadline then return end
 	end
 	transitions.first,transitions.last = 1,0
 end
@@ -1795,7 +1871,7 @@ local function sortTiers(now: number)
 			if v.queuedTier or v.model or v.flip or v.dot then setTier(v,"hidden") end
 		else
 			local d = p - cam
-			local dist = d:Dot(d) * (if v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
+			local dist = d:Dot(d) * (if v.posed then 0 elseif v.model then KEEP * KEEP elseif v.flip then KEEP else 1)
 			if v.layout then
 				laid[#laid + 1] = v
 				laidD[#laidD + 1] = dist
@@ -1846,6 +1922,22 @@ local function drawBlock(id: number, now: number, close: boolean)
 	end
 end
 
+-- Crowds no battle knows, for whoever puts them here (HiveArmies.luau): a block's record with rows and flags (empty tables), and count, cf
+-- (0.6 over the ground, facing its way), size and most rows besides. count 0 takes it off the screen and out of here.
+BugView.crowds = {}
+local function drawCrowds(now: number)
+	for c in BugView.crowds do
+		if c.count == 0 or outside(c.cf.Position, c.size.Magnitude * 0.5 + 64) then
+			dropRows(c, 0)
+			if c.count == 0 then
+				BugView.crowds[c] = nil
+			end
+		else
+			drawRows(c, c.count, c.cf, c.size, c.most, false, now)
+		end
+	end
+end
+
 local function updateMeshes(now: number)
 	if now >= meshAt then
 		meshAt = now + MESH_RATE
@@ -1887,9 +1979,42 @@ local function updateMeshes(now: number)
 end
 
 -- Heartbeat, so bodies are placed before BugAnim poses their limbs in the next frame's PreRender.
+-- A large battle can leave thousands of detached parts in these free lists.
+-- Keep a small warm reserve after returning to the hub. Never touch active
+-- visuals, and spread destruction over idle frames instead of a single spike.
+local nextPoolCheck = 0
+local function trimHubPools()
+	if os.clock() < nextPoolCheck then return end
+	local deadline = os.clock() + 0.0004
+	for _ = 1, 24 do
+		if #freeRows > 128 then
+			local row = table.remove(freeRows)
+			row.part:Destroy()
+		elseif #freeFlips > 128 then
+			local flip = table.remove(freeFlips)
+			flip:Destroy()
+		elseif #freeDots > 128 then
+			local dot = table.remove(freeDots)
+			dot:Destroy()
+		else
+			for _, pool in freeRigs do
+				if #pool > 2 then
+					local rig = table.remove(pool)
+					rig:Destroy()
+					return
+				end
+			end
+			nextPoolCheck = os.clock() + 1
+			return
+		end
+		if os.clock() >= deadline then return end
+	end
+end
+
 local sampleTime, sampleFrames = 0,0
 RunService.Heartbeat:Connect(function(dt)
 	if player:GetAttribute("InHub") then
+		trimHubPools()
 		return -- the battle is out of sight from the hub: don't place its bugs
 	end
 	local now = os.clock()
@@ -1956,9 +2081,18 @@ RunService.Heartbeat:Connect(function(dt)
 	local flips = 0
 	if refreshFacing(distantRot,camRot) then distantRot = camRot end
 	local eye, ahead = camCF.Position, camCF.LookVector
+	BugView.spritePhase = ((BugView.spritePhase or 0)+1)%3
 	for v in sprites do
 		if v.flip then flips += 1 end
 		if v.off and not turnFlips then continue end
+		-- Spread tiny formation sprites over three frames at high FPS.
+		-- Never skip a live bug, first placement, camera turn or animation tick.
+		if v.layout and v.spriteFrame and not v.flag and not v.selected
+			and v.drawRotation == camRot and v.drawKind == v.kind and not turnFlips
+			and not (v.flip and moveFlips) and dt < 0.022 and v.id%3 ~= BugView.spritePhase
+			and useDistantFacing(v,(v.drawPoint-eye):Dot(ahead),focalPixels) then
+			continue
+		end
 		local p = if sorted and v.at then v.at else BugView.position(v,now)
 		if v.flip and moveFlips then showCell(v,now,p) end
 		local rotation = camRot
@@ -1966,6 +2100,16 @@ RunService.Heartbeat:Connect(function(dt)
 			rotation = distantRot
 		end
 		local cf = v.spriteFrame
+		-- Measure from the last submitted position so tiny steps accumulate.
+		-- The animation cell above still updates even if placement can wait.
+		if cf and not v.flag and not v.selected and v.drawRotation==rotation and v.drawKind==v.kind then
+			local depth = (p-eye):Dot(ahead)
+			if depth > 50 then
+				local drift = p-v.drawPoint
+				local tolerance = math.min(0.35,0.3*depth/focalPixels)
+				if drift:Dot(drift) < tolerance*tolerance then continue end
+			end
+		end
 		if not cf or v.drawPoint~=p or v.drawRotation~=rotation or v.drawKind~=v.kind then
 			cf = flipFrame(v,p,rotation)
 			v.spriteFrame,v.drawPoint,v.drawRotation,v.drawKind = cf,p,rotation,v.kind
@@ -1984,6 +2128,7 @@ RunService.Heartbeat:Connect(function(dt)
 	debug.profilebegin("Telhi.Rows")
 	updateMeshes(now)
 	slideRows(now)
+	drawCrowds(now)
 	debug.profileend()
 	if _G.cprofAdd then _G.cprofAdd("Rows",os.clock()-meshStart) end
 	local bulkStart=os.clock()
@@ -2003,7 +2148,7 @@ RunService.Heartbeat:Connect(function(dt)
 		local mass = Heroes.active(player).mass
 		local x, z = p.X, p.Z
 		for _, v in bumpable do
-			if BugView.bugs[v.id] == v and v.h1 == 0 and (v.s or 0) == 0 then -- still alive, and on the ground
+			if BugView.bugs[v.id] == v and not v.posed and v.h1 == 0 and (v.s or 0) == 0 then -- still alive, and on the ground
 				local b = BugView.position(v, now)
 				local look = looks[v.kind]
 				local sep = hit + look.radius

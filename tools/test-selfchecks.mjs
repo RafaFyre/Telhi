@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url'
 const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).resolve('luau-web')))
 const read=f=>fs.readFileSync(new URL('../src/'+f+'.luau',import.meta.url),'utf8').replaceAll('\r','')
 const section=(src,a,b)=>{const i=src.indexOf(a),j=src.indexOf(b,i);if(i<0||j<0)throw Error('Missing '+a);return src.slice(i,j)}
-const shared=['Config','Units','Guns','Gear','Keywords','Traits','Rules','BugNet','Warband','WorldMap','Factions','Sides','AtlasSites','AtlasFronts','OnslaughtAtlas','WorldWar','Armory','Progression','WeaponUpgrades']
+const shared=['Config','Units','SpiderLord','Guns','Gear','Keywords','Traits','Rules','BugNet','Warband','WorldMap','Factions','Sides','AtlasSites','AtlasFronts','OnslaughtAtlas','WorldWar','Armory','Progression','WeaponUpgrades']
 const run=async(name,after)=>{
  const state=await LuauState.createAsync()
  try{
@@ -73,14 +73,17 @@ assert(math.abs(Armory.hero(plr).toughness-.81)<1e-9,"Unstoppable")
 await run('Hitmarker',`
 local queue,sent={},{}
 local task={defer=function(f) table.insert(queue,f) end}
+local kills=0 local Progress={kill=function() kills+=1 end}
 local Defense,remote={},{FireClient=function(_,p,kind) table.insert(sent,kind) end}
 ${section(read('server/Defense'),'local marks = {}','return Defense')}
 local p={Parent=1}
 local function blow(...) for _,b in {...} do Defense.mark(p,{hp=b[1]},b[2]) end for _,f in queue do f() end table.clear(queue) end
 blow({5,3},{0,3},{4,3}) blow({5,3}) blow({5,0}) Defense.mark(nil,{hp=0},3)
 assert(table.concat(sent,",")=="Kill,Hit" and #queue==0,table.concat(sent,","))
+blow({-5,3})
+assert(kills==1,"a blow on one already dead is no second kill")
 `)
-// Every Location on the world map, as Director.start draws its battle: the four nations with armies field their own, defending and attacking.
+// Every Location on the world map, as Director.start draws its battle: the nations with armies field their own, defending and attacking.
 await run('Armies',`
 local V2={}
 Vector2={new=function(x,y) return setmetatable({X=x,Y=y},V2) end}
@@ -90,7 +93,11 @@ V2.__mul=function(a,b) return Vector2.new(a.X*b,a.Y*b) end
 V2.__unm=function(a) return a*-1 end
 V2.__index=function(a,k) local m=math.sqrt(a.X^2+a.Y^2) return if k=="Magnitude" then m elseif k=="Unit" then a*(1/m) else nil end
 local Atlas,WorldWar,Sides=require("shared/OnslaughtAtlas"),require("shared/WorldWar"),require("shared/Sides")
-local ARMY={ant={"Black Ant Empire","Ant Warrior"},redant={"Red Ant Empire","Red Ant Warrior"},bee={"Bee Kingdom","Bee Swordsman"},rodent={"Rodent Republic","Axe Mouse"}}
+local ARMY={ant={"Black Ant Empire","Ant Warrior"},redant={"Red Ant Empire","Red Ant Warrior"},bee={"Bee Kingdom","Bee Swordsman"},rodent={"Rodent Republic","Axe Mouse"},spider={"Spider Conclave","Spider Assassin"},flea={"Flea League","Roach Warrior"}}
+for id,n in {spider=2,rodent=4} do
+ assert(#Sides.byId[id].beasts==n and Sides.byId[id].rebels.beasts,id.." fields its Lobby Beasts, and so does its rival house")
+ for _,name in Sides.byId[id].beasts do assert(table.find(require("shared/Warband").FORTRESSES,name),"no such Lobby Beast: "..name) end
+end
 local idOf={}
 for id,a in ARMY do idOf[a[1]]=id end
 local defended,attacked={},{}

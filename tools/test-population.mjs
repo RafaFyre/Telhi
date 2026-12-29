@@ -44,7 +44,7 @@ local Bugs={list={},byId={},blocks={},regiments={}}
 local ALLY="A"
 local serial=0
 local function claimId() serial+=1 return serial end
-local function newBug() return {hp=10} end
+local function newBug() return {hp=10,stats={}} end
 function Bugs.spot(k,i) return 0,k.cx,k.cz end
 function Bugs.place(k,i) return k.cx,k.cz end
 ${section(source,"local cap = Config.Bands.liveCap","-- A new numbers member")}

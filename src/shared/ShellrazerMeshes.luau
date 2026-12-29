@@ -4,9 +4,15 @@
 local storage = game:GetService("ReplicatedStorage")
 local BANK_NAME = "ShellrazerGeneratedMeshes"
 local elder=require(script.Parent.ShellrazerSpec).elder
-local keys = {"Juvenile","Adult"}
+local keys = {"Juvenile","Adult","TarantulaMorning","TarantulaNight","HogWarBoar","HogWarthog","HogBlackPig","HogSaddleback"}
 local templates = {}
-local bounds = require(script.Parent.ShellrazerBounds)
+local bounds = table.clone(require(script.Parent.ShellrazerBounds))
+local beasts = require(script.Parent.Beasts).bounds
+local sizes = {Juvenile=27,Adult=34} -- pieces in each set
+for key,set in beasts do
+	bounds[key],sizes[key]=set,0
+	for _ in set do sizes[key]+=1 end
+end
 
 if game:GetService("RunService"):IsClient() then
 	local deadline = os.clock() + 90
@@ -24,11 +30,13 @@ if game:GetService("RunService"):IsClient() then
 		local result, count = {}, 0
 		if folder then
 			local names = table.clone(bounds[key])
-			if key=="Juvenile" then names.RearFive=true else names.ElderNeck=true names.ElderHead=true end
-			for i=0,3 do names["shin"..i]=true end
-			for _,side in {-1,1} do
-				names["look"..side] = true
-				names["lid"..side] = true
+			if not beasts[key] then
+				if key=="Juvenile" then names.RearFive=true else names.ElderNeck=true names.ElderHead=true end
+				for i=0,3 do names["shin"..i]=true end
+				for _,side in {-1,1} do
+					names["look"..side] = true
+					names["lid"..side] = true
+				end
 			end
 			for name in names do
 				local p = wait(folder,name)
@@ -37,7 +45,7 @@ if game:GetService("RunService"):IsClient() then
 				count += 1
 			end
 		end
-		if count == (if key == "Adult" then 34 else 27) then
+		if count == sizes[key] then
 			templates[key] = result
 			print(("Telhi: Shellrazer %s received %d Blender mesh components"):format(key,count))
 		else
@@ -213,7 +221,7 @@ for _,key in keys do
 	folder.Name = key
 	local count = 0
 	local ok,err = pcall(function()
-		local data = require(script.Parent:WaitForChild("Shellrazer"..key.."Geometry"))
+		local data = require(script.Parent:WaitForChild((if beasts[key] then key else "Shellrazer"..key).."Geometry"))
 		for name,hex in data do
 			if name ~= "palette" then
 				local side = name:match("^eye(%-?%d)$")
@@ -247,7 +255,7 @@ for _,key in keys do
 				count += 1
 			end
 		end
-		assert(count == (if key == "Adult" then 34 else 27), "incomplete Shellrazer geometry")
+		assert(count == sizes[key], "incomplete Shellrazer geometry")
 	end)
 	if not ok then
 		folder:Destroy()

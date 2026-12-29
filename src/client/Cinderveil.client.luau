@@ -79,7 +79,7 @@ local root, sites
 while true do
 	local camera = workspace.CurrentCamera
 	local mode = player:GetAttribute("Mode")
-	if mode and mode ~= "ProvingGrounds" and RS:GetAttribute("CinderveilScenery") and RS:GetAttribute("ClashPhase") then
+	if mode and mode ~= "ProvingGrounds" and mode ~= "Revelation" and RS:GetAttribute("CinderveilScenery") and RS:GetAttribute("ClashPhase") then
 		if not root then
 			root = Instance.new("Folder")
 			root.Name = "CinderveilSkyline"

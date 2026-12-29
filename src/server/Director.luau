@@ -21,8 +21,10 @@ local Field = require(script.Parent.Field)
 local Armory = require(script.Parent.Armory)
 local Clash = require(script.Parent.Clash)
 local Incursion = require(script.Parent.Incursion)
+local Zone = require(ReplicatedStorage.Shared.Incursion)
 local Missions = require(script.Parent.Missions)
 local Progress = require(script.Parent.Progress)
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local Standing = require(script.Parent.Standing)
 local Turtles = require(script.Parent.Turtles)
 local World = require(script.Parent.World)
@@ -105,6 +107,7 @@ local stashPart: BasePart, stashColor: Color3, status: StringValue
 -- { phase = "attack" | "retreat" | "break", deployed, spawned, reserve, defMax, supplies, breakEnd, nextObj }
 local war = nil
 local carnage = nil -- the Carnage battle while one runs (see runCarnage)
+local natives = {} -- { the dragon at each camp, its model, the camp's marker }: a side's beasts (Sides.luau) stand in for them
 local camps, dragons, pois = {}, {}, {} -- world positions; the turtle at each (Turtles.pour); POI markers (parts)
 local markers: Folder
 
@@ -147,6 +150,7 @@ function Director.init(part: BasePart, statusValue: StringValue)
 		local m = marker("Camp", camp, Vector3.new(24, 4, 14), Config.Flags.enemy, 0) -- for the battle map; the turtle's what you see
 		m.Transparency, m.CastShadow = 1, false
 		model.Parent = m
+		table.insert(natives, { dragon, model, m })
 	end
 	for i, p in WAR.pois do
 		pois[i] = marker("Poi", s + p, Vector3.new(10, 1, 10), POI_GREEN, math.pi / 4)
@@ -205,6 +209,7 @@ function Director.stop()
 	Field.clear()
 	Bugs.front, Bugs.openBattle = nil,false
 	ReplicatedStorage:SetAttribute("BattleType",nil)
+	Turtles.cancel()
 	markers.Parent = nil
 	syncAttributes()
 end
@@ -301,7 +306,7 @@ local function stepObjective(now: number, dt: number)
 			if result == "done" then
 				war.supplies += k.reward
 				if ms.id=="stash" then stashHp=math.min(stashMax,stashHp+stashMax*.18) end
-				Standing.mission(ms.id)
+				Standing.mission(ms.id, k.coin)
 			elseif result == "failed" then
 				war.supplies = math.max(0, war.supplies - (k.penalty or 0))
 			end
@@ -577,7 +582,9 @@ local function endCarnage(loser)
 		then `Defeat. Our army sounds the retreat. The field goes to {Sides.theirs.the}.`
 		else `Victory! We've broken {Sides.theirs.the}. The field is ours.`
 	if loser.faction ~= ALLY then
-		Standing.win()
+		Standing.win(Progression.COIN_WIN.Carnage)
+	else
+		Progress.lose(Progression.COIN_WIN.Carnage)
 	end
 	local o, r = opts, round
 	task.delay(12, function()
@@ -664,7 +671,7 @@ function Director.start(o)
 	stopSignals()
 	opts = nil
 	Turtles.cancel()
-	Armory.reset() -- a new match: armory upgrades and Coin last one match
+	Armory.reset() -- a new match: armory upgrades and Requisition last one match
 	wave = 0
 	stashMax = if Bugs.fort then Config.Fortress.hp else Config.Stash.hp
 	stashHp = stashMax
@@ -700,6 +707,7 @@ function Director.start(o)
 	local loadingRound = round
 	local district = if grand then "cinderveil"
 		elseif city and city.id == "rustspires" and clash then "rustspires"
+		elseif battleType == "Incursion" then Zone.ground(ReplicatedStorage:GetAttribute("IncursionTier") or 1)
 		else nil
 	World.setClashWidth(clash, grand, district)
 	if round ~= loadingRound or opts ~= o then return end
@@ -726,7 +734,7 @@ function Director.start(o)
 		war = nil
 		markers.Parent = nil
 		local tier, kind = ReplicatedStorage:GetAttribute("IncursionTier") or 1, ReplicatedStorage:GetAttribute("IncursionKind") or "push"
-		wave = tier -- what the Coin payouts grow with (Armory.run)
+		wave = tier -- what the Requisition payouts grow with (Armory.run)
 		local r = round
 		Incursion.start(tier, kind, function(result: string)
 			ending = true
@@ -734,7 +742,9 @@ function Director.start(o)
 				elseif result == "time" then "Defeat. Out of time: the fungus has taken the zone."
 				else "Defeat. No lives left: the zone is lost."
 			if result == "won" then
-				Progress.win()
+				Progress.win(Progression.COIN_WIN.Incursion * tier)
+			else
+				Progress.lose(Progression.COIN_WIN.Incursion * tier)
 			end
 			task.delay(12, function()
 				if round == r then
@@ -753,7 +763,9 @@ function Director.start(o)
 			status.Value = if won then `Victory! We defeated {Sides.theirs.the}.` else "Defeat. Our armies have fallen."
 			if o.onEnd then finish(won); return end
 			if won then
-				Standing.win()
+				Standing.win(Progression.COIN_WIN.Clash)
+			else
+				Progress.lose(Progression.COIN_WIN.Clash)
 			end
 			task.delay(12, function()
 				if round == r then
@@ -765,6 +777,11 @@ function Director.start(o)
 	else
 		war = { phase = "break", deployed = 0, spawned = 0, reserve = WAR.defenders, defMax = WAR.defenders, supplies = 0, nextObj = 0 }
 		markers.Parent = workspace
+		local beasts = Sides.theirs.beasts
+		for i, n in natives do
+			n[2].Parent = if beasts then nil else n[3]
+			dragons[i] = if beasts then Turtles.standBeast(beasts[i % #beasts + 1], camps[i]) else n[1]
+		end
 		for i=1,2 do
 			local p=pois[i==1 and 2 or 5].Position
 			Structures.outpost(p+Vector3.new(0,0,60)) -- our side of the POI, which missions need clear

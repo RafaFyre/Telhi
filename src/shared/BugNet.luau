@@ -29,7 +29,7 @@ BugNet.kindOf = {} :: { [string]: number }
 BugNet.bears = {} :: { [number]: boolean } -- kinds that carry their team's flag (a general's is his own)
 for i, s in BugNet.kinds do
 	BugNet.kindOf[s.name] = i
-	BugNet.bears[i] = s.model:find("Banner Bearer") ~= nil and not s.flag
+	BugNet.bears[i] = (s.model:find("Banner Bearer") or table.find(s.armor or {}, "War Banner")) ~= nil and not s.flag
 end
 assert(#BugNet.kinds <= 255, "a record's kind is one byte")
 

@@ -28,6 +28,10 @@ Walk.arm = {
 -- wings (optional): radians its wings swing back from where they hang, walking and running, clear of its heels.
 -- tuck (optional): radians its arms are drawn in to its sides as it walks, from where they rest.
 -- rock (optional, the walk's and the run's): radians its back rocks forward and back, once a cycle.
+-- ripple (optional): how far, in cycles, each pair of arms swings behind the pair above it.
+-- sway (optional): how far a robe's skirt swings with the legs under it, as a share of theirs.
+-- chew (optional): radians its mandibles part, now and then, from before its mouth.
+-- leap (optional): it can leap (Moves.lord), these the seconds it's down, in the air and held where it lands: whatever moves it goes by them.
 -- look: how far his head turns when he looks around (1: as in BugAnim's BUG_LOOKS).
 Walk.gaits = {
 	-- The "Generic" walk (0:04 to 0:05.2, 29 frames a cycle): the arms hang loose, barely bending.
@@ -142,6 +146,62 @@ Walk.gaits.roach = {
 			{ 0.667, -15, 27 }, { 0.750, 8, 39 }, { 0.833, 31, 54 }, { 0.917, 48, 67 },
 		},
 		hop = { { 0.0000, 0 }, { 0.0625, 0 }, { 0.1250, 0 }, { 0.1875, 0 }, { 0.2500, 0 }, { 0.3125, 0 }, { 0.3750, 0 }, { 0.4375, 0 }, { 0.5000, 0 }, { 0.5625, 0 }, { 0.6250, 0 }, { 0.6875, 0 }, { 0.7500, 1 }, { 0.8125, 4 }, { 0.8750, 8 }, { 0.9375, 7 } },
+	},
+}
+
+-- The Spider Lord (Rafa, 2026-12-28): slow, long, level steps under his robe, as if he glides, his head and back straight; his three pairs of arms
+-- swing one after another, as his eyes blink. Worked out from the lengths of his legs, so his feet stay where they're set down. He runs in long bounds,
+-- bent forward, his robe thrown out by his knees; it was worked out the same way, for his legs only.
+Walk.gaits.spiderLord = {
+	stride = 6, top = 12, reach = 1, lean = 0, twist = 0.07, roll = 0.02, look = 0.5, ripple = 0.1, sway = 0.6, chew = 0, -- (0: they part only as he bites)
+	leap = { crouch = 0.5, time = 1.2, land = 0.5 },
+	leg = {
+		{ 0.0000, 32, 21, 9 }, { 0.0500, 32, 27, 3 }, { 0.1000, 31, 33, 0 }, { 0.1500, 30, 38, 0 }, { 0.2000, 28, 41, 0 }, { 0.2500, 25, 43, 0 }, { 0.3000, 22, 43, 0 }, { 0.3500, 18, 43, 0 },
+		{ 0.4000, 13, 41, 0 }, { 0.4500, 8, 38, 0 }, { 0.5000, 6, 42, -3 }, { 0.5500, 2, 41, -6 }, { 0.6000, 0, 45, -10 }, { 0.6500, 0, 47, -11 }, { 0.7000, 9, 57, -12 }, { 0.7500, 21, 64, -10 },
+		{ 0.8000, 30, 60, -6 }, { 0.8500, 35, 50, -3 }, { 0.9000, 35, 33, 5 }, { 0.9500, 31, 19, 7 },
+	},
+	arm = {
+		{ 0.0000, 13, 34 }, { 0.1250, 10, 32 }, { 0.2500, 1, 25 }, { 0.3750, -9, 19 }, { 0.5000, -14, 16 }, { 0.6250, -11, 17 }, { 0.7500, -1, 23 }, { 0.8750, 9, 30 },
+	},
+	run = {
+		from = 10, to = 14, stride = 11, top = 24, lean = -0.28, twist = 0.1, roll = 0.015,
+		leg = {
+			{ 0.0000, 37, 32, 6 }, { 0.0417, 38, 44, 1 }, { 0.0833, 38, 54, 0 }, { 0.1250, 35, 60, 0 }, { 0.1667, 31, 64, -1 }, { 0.2083, 26, 65, -4 }, { 0.2500, 19, 64, -7 }, { 0.2917, 14, 63, -12 },
+			{ 0.3333, 10, 65, -20 }, { 0.3750, 5, 63, -26 }, { 0.4167, 5, 67, -29 }, { 0.4583, 12, 76, -30 }, { 0.5000, 21, 86, -30 }, { 0.5417, 33, 95, -28 }, { 0.5833, 48, 99, -26 }, { 0.6250, 59, 98, -23 },
+			{ 0.6667, 66, 92, -19 }, { 0.7083, 68, 83, -15 }, { 0.7500, 66, 70, -11 }, { 0.7917, 62, 58, -7 }, { 0.8333, 56, 46, -3 }, { 0.8750, 50, 36, 2 }, { 0.9167, 44, 29, 6 }, { 0.9583, 41, 29, 7 },
+		},
+		arm = {
+			{ 0.0000, 38, 78 }, { 0.1250, 29, 74 }, { 0.2500, 4, 58 }, { 0.3750, -24, 40 }, { 0.5000, -38, 32 }, { 0.6250, -29, 36 }, { 0.7500, -4, 52 }, { 0.8750, 24, 70 },
+		},
+		hop = { { 0.0000, 0 }, { 0.0625, 0 }, { 0.1250, 0 }, { 0.1875, 0 }, { 0.2500, 0 }, { 0.3125, 0 }, { 0.3750, 0 }, { 0.4375, 0 }, { 0.5000, 0 }, { 0.5625, 0 }, { 0.6250, 0 }, { 0.6875, 0 }, { 0.7500, 1 }, { 0.8125, 5 }, { 0.8750, 11 }, { 0.9375, 16 } },
+	},
+}
+
+-- The Spider (tools/build-spider.py): a prowl that never rises out of its crouch, level and quick, its two pairs of arms swinging one after the other as a
+-- spider's legs do; it runs bent right over, low, its arms reaching. Its leg angles too were worked out from the path of a foot, for its legs only.
+Walk.gaits.spider = {
+	stride = 2.3, top = 10, reach = 1, lean = -0.05, twist = 0.09, roll = 0.03, look = 0.7, ripple = 0.22, chew = 0.4,
+	leg = {
+		{ 0.0000, 80, 68, 12 }, { 0.0500, 80, 76, 4 }, { 0.1000, 79, 83, 0 }, { 0.1500, 76, 89, 0 }, { 0.2000, 71, 92, 0 }, { 0.2500, 64, 94, 0 }, { 0.3000, 57, 95, 0 }, { 0.3500, 49, 95, 0 },
+		{ 0.4000, 40, 94, 0 }, { 0.4500, 34, 95, -5 }, { 0.5000, 30, 100, -17 }, { 0.5500, 26, 102, -29 }, { 0.6000, 17, 96, -34 }, { 0.6500, 16, 96, -36 }, { 0.7000, 29, 109, -38 }, { 0.7500, 54, 124, -30 },
+		{ 0.8000, 83, 128, -15 }, { 0.8500, 95, 116, -4 }, { 0.9000, 91, 93, 3 }, { 0.9500, 83, 73, 10 },
+	},
+	arm = {
+		{ 0.000, 6, 57 }, { 0.083, 3, 58 }, { 0.167, -4, 56 }, { 0.250, -14, 53 }, { 0.333, -24, 49 }, { 0.417, -31, 45 }, { 0.500, -34, 43 }, { 0.583, -31, 42 },
+		{ 0.667, -24, 44 }, { 0.750, -14, 47 }, { 0.833, -4, 51 }, { 0.917, 3, 55 },
+	},
+	run = {
+		from = 6, to = 9, stride = 4.6, top = 16, lean = -0.26, twist = 0.14, roll = 0.025,
+		leg = {
+			{ 0.0000, 83, 78, 6 }, { 0.0417, 84, 94, 1 }, { 0.0833, 82, 108, 0 }, { 0.1250, 71, 115, 0 }, { 0.1667, 55, 114, 0 }, { 0.2083, 36, 108, -3 }, { 0.2500, 21, 102, -15 }, { 0.2917, 10, 95, -31 },
+			{ 0.3333, -4, 82, -43 }, { 0.3750, -21, 59, -46 }, { 0.4167, -32, 46, -51 }, { 0.4583, -32, 49, -57 }, { 0.5000, -24, 66, -60 }, { 0.5417, -14, 86, -57 }, { 0.5833, 0, 107, -50 }, { 0.6250, 18, 128, -40 },
+			{ 0.6667, 47, 146, -30 }, { 0.7083, 90, 155, -23 }, { 0.7500, 114, 148, -20 }, { 0.7917, 112, 130, -15 }, { 0.8333, 103, 110, -6 }, { 0.8750, 93, 91, 2 }, { 0.9167, 85, 76, 4 }, { 0.9583, 81, 71, 5 },
+		},
+		arm = {
+			{ 0.000, 16, 63 }, { 0.083, 12, 64 }, { 0.167, 1, 61 }, { 0.250, -14, 56 }, { 0.333, -29, 50 }, { 0.417, -40, 45 }, { 0.500, -44, 41 }, { 0.583, -40, 40 },
+			{ 0.667, -29, 43 }, { 0.750, -14, 48 }, { 0.833, 1, 54 }, { 0.917, 12, 59 },
+		},
+		hop = { { 0.0000, 0 }, { 0.0625, 0 }, { 0.1250, 0 }, { 0.1875, 0 }, { 0.2500, 0 }, { 0.3125, 0 }, { 0.3750, 0 }, { 0.4375, 0 }, { 0.5000, 0 }, { 0.5625, 0 }, { 0.6250, 0 }, { 0.6875, 2 }, { 0.7500, 6 }, { 0.8125, 9 }, { 0.8750, 8 }, { 0.9375, 4 } },
 	},
 }
 
@@ -325,6 +385,16 @@ Walk.gaits.rabbitMauler = {
 	},
 }
 Walk.gaits.rabbitMauler.wings = { 0.04, 0.18 }
+-- The Mauler on his new body (tools/build-rabbits.py, mauler-refit), the rodents' standard rabbit: baked animations (Clips.luau), at their own strides.
+Walk.gaits.mauler = table.clone(Walk.gaits.rabbitMauler)
+Walk.gaits.mauler.clips, Walk.gaits.mauler.stride, Walk.gaits.mauler.top = "RabbitMauler", 0.8, 1.6
+Walk.gaits.mauler.run = table.clone(Walk.gaits.rabbitMauler.run)
+Walk.gaits.mauler.run.from, Walk.gaits.mauler.run.to, Walk.gaits.mauler.run.stride, Walk.gaits.mauler.run.top = 2.5, 5, 1.67, 5
+-- The Hare: the same, with his own animations (tools/hare_anims.py) and strides.
+Walk.gaits.hare = table.clone(Walk.gaits.mauler)
+Walk.gaits.hare.clips, Walk.gaits.hare.stride, Walk.gaits.hare.top, Walk.gaits.hare.wings = "Hare", 1.61, 3.2, nil
+Walk.gaits.hare.run = table.clone(Walk.gaits.mauler.run)
+Walk.gaits.hare.run.from, Walk.gaits.hare.run.to, Walk.gaits.hare.run.stride, Walk.gaits.hare.run.top = 4.5, 8, 3.16, 7
 
 -- Row j's phase and column k, carrying on past either end of the cycle (n rows).
 local function row(rows: { { number } }, k: number, n: number, j: number): (number, number)
@@ -379,10 +449,11 @@ end
 
 do -- self-check: it passes through its rows, repeats, and has no jump where the cycle starts over
 	local g, s, r, p, m, x = Walk.gaits.generic, Walk.gaits.stickbug, Walk.gaits.roach, Walk.gaits.pillbug, Walk.gaits.mouse, Walk.gaits.axeMouse
+	local sp = Walk.gaits.spider
 	local b, w, k = Walk.gaits.rabbitBerserker, Walk.gaits.rabbitSwordsman, Walk.gaits.rabbitMauler
 	assert(Walk.mix(g.arm, g.run.arm, 2, 0, 0.5) == (Walk.at(g.arm, 2, 0) + Walk.at(g.run.arm, 2, 0)) / 2, "Walk.mix halfway")
 	assert(Walk.gaits.scout.run.leg == m.run.leg and Walk.gaits.scout.run.stride ~= m.run.stride and m.run.hop ~= Walk.gaits.scout.run.hop, "small keeps the Mouse's own numbers")
-	for _, rows in { Walk.leg, Walk.arm, g.leg, g.arm, g.run.leg, g.run.arm, Walk.gaits.antMajor.leg, s.leg, s.arm, s.run.leg, s.run.arm, r.leg, r.arm, r.run.leg, r.run.arm, p.leg, p.arm, p.run.leg, p.run.arm, m.leg, m.arm, m.run.leg, m.run.arm, x.leg, x.arm, x.run.leg, x.run.arm, b.leg, b.arm, b.run.leg, b.run.arm, w.leg, w.arm, w.run.leg, w.run.arm, k.leg, k.arm, k.run.leg, k.run.arm } do
+	for _, rows in { Walk.leg, Walk.arm, sp.leg, sp.arm, sp.run.leg, sp.run.arm, g.leg, g.arm, g.run.leg, g.run.arm, Walk.gaits.antMajor.leg, s.leg, s.arm, s.run.leg, s.run.arm, r.leg, r.arm, r.run.leg, r.run.arm, p.leg, p.arm, p.run.leg, p.run.arm, m.leg, m.arm, m.run.leg, m.run.arm, x.leg, x.arm, x.run.leg, x.run.arm, b.leg, b.arm, b.run.leg, b.run.arm, w.leg, w.arm, w.run.leg, w.run.arm, k.leg, k.arm, k.run.leg, k.run.arm, Walk.gaits.spiderLord.leg, Walk.gaits.spiderLord.arm, Walk.gaits.spiderLord.run.leg, Walk.gaits.spiderLord.run.arm } do
 		assert(rows[1][1] == 0, "a walk's first row is phase 0")
 		for _, r in rows do
 			assert(math.abs(Walk.at(rows, 2, r[1]) - math.rad(r[2])) < 1e-6 and math.abs(Walk.at(rows, 3, r[1] - 3) - math.rad(r[3])) < 1e-4, "Walk.at rows")

@@ -22,6 +22,9 @@ local function require() return {byId={ant=true,bee=true,flea=true,spider=true,r
 local Gear Gear={ranged=function(w) for _,n in w or {} do if Gear.tags[n] and Gear.tags[n].category=="Ranged" then return true end end return false end}
 Gear.classes = {${gear}
 ${guns}
+Gear.HANDS={}
+local SpiderLord=(function() local CFrame,Vector3={},{new=function() end} local function require() return Gear end ${read('shared/SpiderLord')}
+end)()
 local Heroes={}
 ${heroes}
 local json={}
@@ -47,7 +50,7 @@ local V V={__add=function(a,b) return setmetatable({x=a.x+b.x},V) end,__sub=func
 local F F={__mul=function(a,b) return setmetatable({x=a.x+b.x},F) end}
 F.__index=function(s,k) if k=="Rotation" then return s elseif k=="Inverse" then return function() return setmetatable({x=-s.x},F) end elseif k=="ToObjectSpace" then return function(_,o) return setmetatable({x=o.x-s.x},F) end end end
 local function at(x) return setmetatable({x=x},F) end
-local function part(parent) return {Parent=parent,CFrame=at(0),IsA=function() return true end,IsDescendantOf=function(self,p) return self.Parent==p end} end
+local function part(parent) return {Name="Part",FindFirstChild=function() end,Size=1,Parent=parent,CFrame=at(0),IsA=function() return true end,IsDescendantOf=function(self,p) return self.Parent==p end} end
 -- Bent by bend: the hand sits 1 past the forearm; the weapon is the model's own.
 local function limb(kind,m,shoulder,bend,armed)
  local upper,lower=part(m),part(m)

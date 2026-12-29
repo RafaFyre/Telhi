@@ -23,10 +23,10 @@ MODELS, BUGS = os.path.join(ROOT, "assets", "models"), os.path.join(ROOT, "src",
 OUT, UPLOAD = os.path.join(MODELS, "bug-armor"), os.path.join(MODELS, "big-bugs-upload", "bug-armor")
 for folder in (OUT, UPLOAD):
 	os.makedirs(folder, exist_ok=True)
-COLORS = ""  # BB_bugarmor_Colors.png's image ID
-MESH_IDS = {n: "" for n in ("BeetleBody1", "BeetleBody2", "BeetleBody3", "BeetleHead", "BeeBody1", "BeeBody2", "BeeBody3", "BeeHead", "RoachBody1", "RoachBody2", "RoachBody3", "RoachHead",
-	"Flea1Body1", "Flea1Body2", "Flea1Body3", "Flea1Head",
-	"BeetleArm2", "BeetleForearm1", "BeetleForearm2", "BeetleLeg1", "BeetleShin1", "Arm2", "Forearm2", "Leg2", "Shin2", "Arm3", "Forearm3", "Shin3")}
+COLORS = "rbxassetid://90724600942087"  # BB_bugarmor_Colors.png's image ID
+MESH_IDS = {"BeetleBody1": "rbxassetid://88845058110325", "BeetleBody2": "rbxassetid://106328180231116", "BeetleBody3": "rbxassetid://114404819833972", "BeetleHead": "rbxassetid://76316200786655", "BeeBody1": "rbxassetid://83424518215021", "BeeBody2": "rbxassetid://98555035375254", "BeeBody3": "rbxassetid://120789609024682", "BeeHead": "rbxassetid://133806026830493", "RoachBody1": "rbxassetid://99556974228533", "RoachBody2": "rbxassetid://108756805215242", "RoachBody3": "rbxassetid://129008183483176", "RoachHead": "rbxassetid://100313347008392",
+	"Flea1Body1": "rbxassetid://105623112607012", "Flea1Body2": "rbxassetid://73707299991899", "Flea1Body3": "rbxassetid://99171456550179", "Flea1Head": "rbxassetid://77325849606235",
+	"BeetleArm2": "rbxassetid://120723650258727", "BeetleForearm1": "rbxassetid://86916685479183", "BeetleForearm2": "rbxassetid://71406360727115", "BeetleLeg1": "rbxassetid://109868941302419", "BeetleShin1": "rbxassetid://117279430894237", "Arm2": "rbxassetid://91157733601327", "Forearm2": "rbxassetid://106809729021139", "Leg2": "rbxassetid://108367115477458", "Shin2": "rbxassetid://85850442529530", "Arm3": "rbxassetid://89709398887916", "Forearm3": "rbxassetid://115661610310247", "Shin3": "rbxassetid://112694329350251"}
 
 
 def script(name, until, names=None):  # another script's names, run as far as `until`

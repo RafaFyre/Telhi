@@ -13,6 +13,7 @@
 local Config = require(script.Parent.Config)
 local Gear = require(script.Parent.Gear)
 local Mace = require(script.Parent.Mace)
+require(script.Parent.SpiderLord) -- (adds his weapons to Gear)
 
 local Swings = {}
 
@@ -35,6 +36,7 @@ local function move(time: number, cock: number, back: number, side: number, rows
 	end
 	return { time = time, cock = cock, back = back, side = side, rows = rows }
 end
+Swings.move = move -- (Executions.luau's too)
 
 -- Light weapons' quick cuts.
 local slash = move(0.55, 0.07, 0.32, 1, {
@@ -174,6 +176,26 @@ Swings.guards = {
 
 local MEDIUM, HEAVY = { cut, recut, chop }, { heave, upheave, slam }
 
+-- A long hammer in both hands (a hold with support): never so far out to the side that the other hand has to let go. Overhead, then across.
+local smash = move(1.1, 0.12, 0.58, 1, {
+	{ 0, 0, 0, -30, -50, 0.85, 0, 60, 0 },
+	{ 0.14, -8, 10, 40, 24, 0.62, 10, 100, -13 },
+	{ 0.27, -12, 15, 40, 36, 0.6, 18, 108, -20 },
+	{ 0.34, 4, -14, 34, 0, 0.72, 5, 20, 30 },
+	{ 0.38, 8, -26, 32, -26, 0.72, 5, -12, 46 },
+	{ 0.58, 8, -25, 32, -25, 0.72, 5, -10, 45 },
+})
+smash.down = true
+local haul = move(1.1, 0.12, 0.58, 1, {
+	{ 0, 0, 0, -30, -50, 0.85, 0, 60, 0 },
+	{ 0.14, -42, 6, 34, -4, 0.62, -20, 70, -13 },
+	{ 0.27, -52, 9, 34, 4, 0.62, -30, 80, -20 },
+	{ 0.34, 2, -10, 34, -10, 0.72, 5, 10, 26 },
+	{ 0.4, 44, -16, 36, -24, 0.72, 25, -10, 40 },
+	{ 0.58, 46, -16, 36, -24, 0.72, 28, -8, 40 },
+})
+Swings.twoHanded = { smash, haul }
+
 Swings.list = {
 	Claws = { hit = 0.12, reach = 4.5, arc = 110, moves = { rake }, arms = "turn" },
 	Sword = { hit = 0.18, reach = 6, arc = 140, moves = MEDIUM },
@@ -198,10 +220,13 @@ Swings.list = {
 	["Rabbit Axe"] = { hit = 0.18, reach = 6, arc = 180, moves = { scissor }, arms = "both" }, -- one in each hand
 	["Rabbit Sword"] = { hit = 0.18, reach = 6, arc = 140, moves = MEDIUM },
 	["Rabbit Mace"] = { hit = 0.34, reach = 6, arc = 140, moves = HEAVY },
+	Scythe = { hit = 0.18, reach = 7, arc = 160, moves = MEDIUM }, -- Zil's (SpiderLord.luau)
 	-- Only creeps carry these (their reach and damage are Units.luau's).
 	Spear = { hit = 0.2, reach = 5.5, lane = 1, moves = { punch } }, -- a thrust
 	Club = { hit = 0.18, reach = 5, arc = 120, moves = MEDIUM },
 	["Great Axe"] = { hit = 0.34, reach = 6, arc = 140, moves = HEAVY },
+	["Butcher Knife"] = { hit = 0.34, reach = 8, arc = 150, moves = HEAVY },
+	["Long Sword"] = { hit = 0.18, reach = 8, arc = 160, moves = MEDIUM },
 	Branch = { hit = 0.32, reach = 9, arc = 90, pad = 0 }, -- the Beetle's
 	Scepter = { hit = Mace.HIT, reach = 11, arc = 200 }, -- Mereum's sweeps (Mace.luau)
 	Fireball = { hit = 0, reach = 0, arc = 0, moves = { cast } }, -- a shot: only how it's thrown

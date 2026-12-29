@@ -30,6 +30,7 @@ local remote = require(script.Parent.Remote)("WarTurtles")
 
 local Battery=require(script.Parent.ShellrazerBattery)
 local Rooms=require(ReplicatedStorage.Shared.WeaponRooms)
+local Sides=require(ReplicatedStorage.Shared.Sides)
 local WarTurtle = {}
 -- { b, cfg (its Config.WarTurtle.sizes), guns, k (its size, the War Turtle's 1), grid (below), fx, fz (its heading),
 -- ready (a time per gun), sides, aimAt, job (where it's deployed), way (x, z it walks to now), inZ (still walking in, to this z) }
@@ -142,12 +143,13 @@ function WarTurtle.add(b,personal)
 	return t
 end
 
-function WarTurtle.armyShellrazer(faction, at, fz, goal, name)
+-- elder: it has an Elder's health, whatever its name (a beast in an Elder's place).
+function WarTurtle.armyShellrazer(faction, at, fz, goal, name, elder)
 	local stats=table.clone(STATS)
-	if name=="Elder Shellrazer" then stats.hp=STATS.hp*4 end
+	if elder then stats.hp=STATS.hp*4 end
 	local t=WarTurtle.add(Bugs.spawn(faction,stats,at),{name=name,layout=Rooms.defaultLayout(name)})
 	t.fx,t.fz,t.armyGoal=-fz,0,goal
-	if name=="Adult Shellrazer" then t.cfg=table.clone(t.cfg) end
+	if name~="Elder Shellrazer" then t.cfg=table.clone(t.cfg) end
 	t.cfg.crush=t.cfg.crush*t.k
 	stats.girth=STATS.girth*t.k
 	return t
@@ -176,10 +178,15 @@ function WarTurtle.personal(player,personal)
 end
 
 -- A War Turtle sets off from where deliveries do, on the side they come in by, and walks straight in past `stop`, where
--- they stop.
+-- they stop. A side with beasts sends those by turns, bigger: they keep further from the deliveries.
+local entered = 0
 function WarTurtle.enter(stop: Vector3)
 	local T = Config.Turtle
-	WarTurtle.add(Bugs.spawn(ALLY, STATS, stop + Vector3.new(T.radius, 0, T.inset + T.out))).inZ = stop.Z
+	local beasts = Sides.ours.beasts
+	entered += 1
+	local name = beasts and beasts[entered % #beasts + 1]
+	local at = stop + Vector3.new(if name then 250 else T.radius, 0, T.inset + T.out)
+	WarTurtle.add(Bugs.spawn(ALLY, STATS, at), name and { name = name, layout = Rooms.defaultLayout(name) }).inZ = stop.Z
 end
 
 -- The Juvenile's ramp runs to port from the rear tower. Keep the extra area narrow.

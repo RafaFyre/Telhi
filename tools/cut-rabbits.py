@@ -290,6 +290,136 @@ off = np.sort([tree.find_nearest(v)[3] for v in own([n for n in names if kind(n)
 print("off the .stl by", off.mean().round(2), "on average,", off[int(len(off) * 0.99)].round(2), "at 99%, of 150 tall")
 assert off[int(len(off) * 0.99)] < 1, "he keeps his shape"
 
+
+# The berserker's mouth: her sculpt's was open, all in one with her head. It's made shut, with a jaw of its own that drops from there.
+def split(verts, faces, g):  # a mesh cut along g = 0: the verts, its faces outside (g > 0), those inside, and the verts on the cut
+	verts, faces = [Vector(v) for v in verts], [list(f) for f in faces]
+	d = [g(v) for v in verts]
+
+	def cross(a, b):  # where the edge meets the cut
+		out, in_ = (verts[a], verts[b]) if d[a] > 0 else (verts[b], verts[a])
+		for _ in range(14):
+			mid = (out + in_) / 2
+			out, in_ = (mid, in_) if g(mid) > 0 else (out, mid)
+		return (out + in_) / 2
+	for f in faces:  # a vert close to the cut moves onto it, so it leaves no slivers
+		for a, b in zip(f, f[1:] + f[:1]):
+			for a, b in ((a, b), (b, a)):
+				if d[a] * d[b] < 0 and ((at := cross(a, b)) - verts[a]).length < 0.25 * (verts[b] - verts[a]).length:
+					verts[a], d[a] = at, 0
+	new, sides = {}, ([], [])
+	for f in faces:
+		halves = ([], [])
+		for a, b in zip(f, f[1:] + f[:1]):
+			for sign, half in zip((1, -1), halves):
+				if d[a] * sign >= 0:
+					half.append(a)
+			if d[a] * d[b] < 0:
+				e = frozenset((a, b))
+				if e not in new:
+					new[e] = len(verts)
+					verts.append(cross(a, b))
+					d.append(0)
+				for half in halves:
+					half.append(new[e])
+		for half, side in zip(halves, sides):
+			if len(half) > 2 and (any(d[i] for i in half) or side is sides[0]):
+				side += [[half[0], half[i], half[i + 1]] for i in range(1, len(half) - 1)]
+	return verts, *sides, {i for i, x in enumerate(d) if x == 0}
+
+
+def rim(faces, on):  # the edges a cut left open
+	edges = {(a, b) for f in faces for a, b in zip(f, f[1:] + f[:1])}
+	return [(a, b) for a, b in edges if (b, a) not in edges and a in on and b in on]
+
+
+def fewer(verts, faces, count):
+	me = bpy.data.meshes.new("Part")
+	me.from_pydata(verts, [], faces)
+	ob = bpy.data.objects.new("Part", me)
+	bpy.context.scene.collection.objects.link(ob)
+	ob.modifiers.new("Fewer", "DECIMATE").ratio = min(1, count / len(faces))
+	me = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
+	return [v.co.copy() for v in me.vertices], [list(p.vertices) for p in me.polygons]
+
+
+if "Mouth" in names:
+	import bugparts
+	FACE = ("Head", "Mouth", "Teeth", "Tongue")  # only these change: her other meshes stay as uploaded
+	spare = int(np.isin(whose, [index[n] for n in FACE]).sum())
+	skin = own(["Head"])
+	middle, _ = ball_fit(skin[(skin[:, 1] < 0) & (skin[:, 2] > 68)])
+	middle[0] = 0.3
+	hinge = Vector(middle)  # her head is near a ball, so a jaw that turns about its middle slides along in its slot and opens no gap
+	hole = lambda p: max((abs((p[0] - 0.4) / 17) ** 2.5 + abs((p[2] - 83.9) / 8.4) ** 2.5) ** 0.4 - 1, (p[1] + 8) / 20)  # her open mouth and its lips
+	slot = lambda p: max(abs(p[0] - 0.3) - 14.5, p[2] - 87 + 5 * ((p[0] - 0.3) / 14.5) ** 2, p[1] + 9)  # the jaw: its sides, her lips (a scowl), its back
+	v, f, _, on = split(*mesh["Head"], hole)
+
+	# a smooth skin over the hole: how far out her head is all round it, carried on across (a thin plate through those points)
+	def turned(p):
+		q = np.array(p) - middle
+		return (math.atan2(q[0], -q[1]), math.asin(q[2] / np.linalg.norm(q))), np.linalg.norm(q)
+	near = [turned(p) for p in v if 0 <= hole(p) < 0.3]
+	near = near[::max(1, len(near) // 400)]
+	A, R = np.array([a for a, _ in near]), np.array([x for _, x in near])
+	flat = lambda a: np.c_[np.ones(len(a)), a]
+	def bend(a, b):
+		d = ((a[:, None] - b[None]) ** 2).sum(2)
+		return d * np.log(d + 1e-12)
+	fit = np.linalg.solve(np.block([[bend(A, A) + np.eye(len(A)) * 1e-3, flat(A)], [flat(A).T, np.zeros((3, 3))]]), np.r_[R, 0, 0, 0])
+	edge = {b: a for a, b in rim(f, on)}
+	loop = [next(iter(edge))]
+	while (n := edge[loop[-1]]) != loop[0]:
+		loop.append(n)
+	assert len(loop) == len(edge), "one hole"
+	ring, last = np.array([turned(v[i])[0] for i in loop]), loop
+	for t in np.linspace(1, 0, 13)[1:]:
+		a = ring.mean(0) + (ring - ring.mean(0)) * t if t else ring.mean(0)[None]
+		now = list(range(len(v), len(v) + len(a)))
+		v += [Vector(middle + x * np.array((math.sin(u) * math.cos(w), -math.cos(u) * math.cos(w), math.sin(w)))) for (u, w), x in zip(a, np.c_[bend(a, A), flat(a)] @ fit)]
+		for j in range(len(loop)):
+			k = (j + 1) % len(loop)
+			f += [[last[j], last[k], now[k]], [last[j], now[k], now[j]]] if t else [[last[j], last[k], now[0]]]
+		last = now
+	lips = []  # drawn in the skin where they meet, or her shut mouth wouldn't show
+	tree = BVHTree.FromPolygons(v, f)
+	for x in np.linspace(-14.2, 14.2, 17):
+		lips.append(tree.ray_cast(Vector((x + 0.3, -100, 87.1 - 5 * (x / 14.5) ** 2)), Vector((0, 1, 0)))[0])
+	v, f = fewer(v, f, spare - 1150)
+	v, head, jaw, on = split(v, f, slot)
+	count = len(v)
+
+	def deeper(k):  # her skin again, k of the way out from the hinge
+		v.extend([hinge + (p - hinge) * k for p in v[:count]])
+		return len(v) - count
+	walls = lambda faces, n: [t for a, b in rim(faces, on) for t in ([b, a, a + n], [b, a + n, b + n])]
+	n = deeper(0.78)
+	head += walls(head, n)
+	dark = [[i + n for i in t] for t in jaw if max(v[i].z for i in t) > 72]
+	n = deeper(0.86)
+	jaw += walls(jaw, n) + [[i + n for i in t[::-1]] for t in jaw]
+	assert not rim(jaw, set(range(len(v)))), "her jaw is closed all round"
+	line = tube(lips, [0.25] + [0.55] * 15 + [0.25], 6)
+	dark += [[i + len(v) for i in t] for t in line[1]]
+	v += line[0]
+	bugparts.mold("Tongue", (-12, -32, 74), (12, -10, 90), 0.4, lambda p, step: bugparts.egg(p, (0.3, -20.8, 82), (8.5, 5.2, 3.2)), 90, 2)
+	tongue, quads, mid, _ = bugparts.molds["Tongue"]
+	made = {"Head": (v, head), "LowerJaw": (v, jaw), "Mouth": (v, dark), "Tongue": ([p + mid for p in tongue], [[t[0], t[i], t[i + 1]] for t in quads for i in range(1, len(t) - 1)]),
+		"Teeth": ([Vector((p.x, p.y - 1.9 - 0.08 * max(0, p.z - 85), min(87.2, p.z - 1.4))) for p in points], [tris[i] for i in np.flatnonzero(whose == index["Teeth"])])}  # down from under her upper lip and out over the lower one
+	stay = ~np.isin(whose, [index[n] for n in FACE])
+	tris, whose = [t for t, s in zip(tris, stay) if s], whose[stay]
+	index["LowerJaw"] = len(names)
+	names.append("LowerJaw")
+	JOINT |= {"LowerJaw": hinge, "Tongue": hinge}
+	PARENT |= {"LowerJaw": "Head", "Tongue": "LowerJaw"}
+	group |= {"LowerJaw": "LowerJaw", "Tongue": "LowerJaw"}
+	ME["color"]["LowerJaw"] = ME["color"]["Head"]
+	for n, (v, f) in made.items():
+		tris += [[i + len(points) for i in t] for t in f]
+		points += v
+		whose = np.append(whose, [index[n]] * len(f))
+	print("her face:", {n: len(f) for n, (_, f) in made.items()}, "triangles, was", spare, "; hinge", hinge)
+
 TITLE = "Rabbit " + WHO.title()
 OUT = os.path.join(ROOT, "assets", "models", "rabbit-" + WHO)
 os.makedirs(os.path.join(OUT, "meshes"), exist_ok=True)

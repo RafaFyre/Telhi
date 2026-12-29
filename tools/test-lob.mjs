@@ -36,7 +36,7 @@ local function fxPart() local p=Instance.new("Part") table.insert(made,p) return
 local shells=0
 local bullet={Clone=function()
  local trail={Attachment0={},Attachment1={}}
- return {FindFirstChildOfClass=function() return trail end,Clone=function() shells+=1 return {} end}
+ return {FindFirstChildOfClass=function() return trail end,Clone=function() shells+=1 return {FindFirstChildOfClass=function() return {} end} end}
 end}
 local Fx,muzzle,marks={},nil,0
 function Fx.mark() marks+=1 end

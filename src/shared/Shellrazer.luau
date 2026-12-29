@@ -3,6 +3,7 @@ local R = {}
 local spec=require(script.Parent.ShellrazerSpec)
 -- Each rig has its own boarding dimensions.
 local bounds = require(script.Parent.ShellrazerBounds)
+local Beasts = require(script.Parent.Beasts)
 local generated = if game:GetService("RunService"):IsClient() then require(script.Parent.ShellrazerMeshes) else {}
 
 -- Import each GLB as separate MeshParts with its original node names.
@@ -39,15 +40,24 @@ local function pivot(p,r)
 end
 
 -- Optional adult cosmetics are independent so the unadorned animal remains available.
-function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
+-- beast: a name in Beasts.kinds, to put that animal under the adult's towers instead.
+-- delivery: it brings troops, down a ramp on its right. A beast that does is sized so its ramp is just where a juvenile's
+-- is (TurtleRun), or that many times bigger if delivery is a number.
+local ADULT_RAMP = 15.15 -- an adult's ramp surface, in units
+function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly, beast)
+	local animal = beast and Beasts.bodies[beast]
+	assert(not beast or (animal and adult and not elder), "a beast carries the adult's towers")
 	local e=spec.elder
 	local nose=bounds.Adult.jaw[1]+bounds.Adult.jaw[4]/2-e.shorten
 	local tail=bounds.Adult.tail[4]/2-bounds.Adult.tail[1]
 	local u = elder and e.length/(nose+tail) or adult and 10 or 5
+	if beast and delivery then
+		u=spec.ramp.surface*spec.ramp.scale/ADULT_RAMP*(type(delivery)=="number" and delivery or 1)
+	end
 	local faceShift=elder and V(0,-e.lower,e.shorten) or Vector3.zero
 	local eyeScale=elder and e.eye or 1
 	local m = Instance.new("Model")
-	m.Name = elder and "Elder Shellrazer" or adult and "Adult Shellrazer" or "Juvenile Shellrazer"
+	m.Name = beast or elder and "Elder Shellrazer" or adult and "Adult Shellrazer" or "Juvenile Shellrazer"
 	local parts, home, groups, motions = {}, {}, {}, {}
 	local group = "body"
 	-- Match the Blender shoulder height and dome while keeping the toes grounded.
@@ -81,7 +91,21 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 	local scute = adult and rgb(66,99,53) or rgb(83,121,56)
 	local meshes, layout
 	if not partsOnly then meshes,layout=imported(adult) end
-	local layered = meshes and meshes.shin0
+	if beast then -- the adult's towers (capitals), on another animal
+		local key=Beasts.kinds[beast]
+		local skin=generated[key]
+		if meshes and skin then
+			local towersOnly,all={},table.clone(meshes)
+			for id,b in layout do if id:match("^%u") then towersOnly[id]=b end end
+			for id,piece in animal.pieces do
+				towersOnly[id],all[id]=Beasts.bounds[key][piece.mesh],skin[piece.mesh]
+			end
+			meshes,layout=all,towersOnly
+		else
+			meshes,layout=nil,nil
+		end
+	end
+	local layered = meshes and not beast and meshes.shin0
 	if elder and meshes and not layered then meshes,layout=nil,nil end
 	if layered then
 		layout = table.clone(layout)
@@ -100,85 +124,93 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 	local extendRear = lobby and not adult
 	local floors = {}
 	cosmetics = adult and cosmetics or {}
-	oval("Body",V(1.12,.8,1.12),C(0,4,0),shell)
-	oval("Plastron",V(width*1.95,5.7,15.3),C(0,4.17,0),rgb(188,151,88),true)
-	oval("Carapace",V(width*1.94,crown-3.1,15.6),C(0,(crown+3.1)/2,0),shell,true)
-	for i=0,15 do
-		local a = i*pi/8
-		local f = C(sin(a)*(width-.48),4.85,7.48*cos(a))*A(0,a,0)
-		put("Rim",V(2.33+.65*sin(a)^2,.81,1.05),f*A(.18,0,0),i%2==0 and scute or shade,true)
-		if cosmetics.spikes and i%2==0 then
-			put("Spine",V(.64,.64,.64),f*C(0,.51,.28)*A(.78,0,.78),ivory)
-		end
-	end
-	for j,n in {14,10,6} do
-		local b = .24+(j-1)*.42
-		for i=1,n do
-			local a = (i+j*.5)*2*pi/n
-			local f = C(width*.953*cos(b)*sin(a),5+(crown-5)*sin(b),7.68*cos(b)*cos(a))*A(0,a,0)*A(-b,0,0)
-			put("Scute",V((2.67+.62*sin(a)^2)*cos(b)*14/n,2.05,.54),f,i%3==0 and shade or scute,true)
-		end
-	end
-	oval("Crown",V(6,.87,7),C(0,crown-.38,0),scute,true)
-	group="tail"
-	rod("Tail",V(0,4,6),V(0,2.9,9.7),1.34,1.25,shade)
-	rod("TailTip",V(0,3,9.25),V(0,2.4,12),.64,.59,skin)
-	for i=0,3 do
-		offset=lift
-		group="hip"..i
-		local side = i%2==0 and -1 or 1
-		local x,z = side*(adult and 4.18 or 3.68),i<2 and -4.28 or 4.45
-		legs[i]={hip=V(x,9.35,z),ankle=V(x,1.22,z-.156)}
-		oval("Haunch",V(3.5,5.66,3.65),C(x,2.91,z),shade)
-		offset=0
-		group="shin"..i
-		put("Shin",V(2.35,5.15,2.35),C(x,3.55,z)*A(0,-side*.12,0),skin)
-		group="foot"..i
-		oval("Foot",V(3,1.7,3.35),C(x,.85,z-.18),skin)
-		for k=-1,1 do
-			put("Claw",V(.59,.65,.85),C(x+k*.82,.4,z-1.59+.26*k*k)*A(.17,-k*.32,0),ivory)
-		end
-		offset=lift
-		group="hip"..i
-		if i<2 or cosmetics.armor then
-			put("Pauldron",V(.52,1.92,2.5),C(x+side*1.42,3.57,z)*A(0,0,side*.21),cosmetics.armor and iron or scute)
-			for _,s in {-1,1} do
-				put("Stud",V(.24,.28,.28),C(x+side*1.72,3.65,z+s*.76),pin)
+	local neck, jaw
+	if beast then
+		animal.parts(function(id,name,size,cf,color,solid,ball)
+			group,offset=id,0
+			put(name,size,cf,color,solid,ball and Enum.PartType.Ball or nil)
+		end,beast)
+	else
+		oval("Body",V(1.12,.8,1.12),C(0,4,0),shell)
+		oval("Plastron",V(width*1.95,5.7,15.3),C(0,4.17,0),rgb(188,151,88),true)
+		oval("Carapace",V(width*1.94,crown-3.1,15.6),C(0,(crown+3.1)/2,0),shell,true)
+		for i=0,15 do
+			local a = i*pi/8
+			local f = C(sin(a)*(width-.48),4.85,7.48*cos(a))*A(0,a,0)
+			put("Rim",V(2.33+.65*sin(a)^2,.81,1.05),f*A(.18,0,0),i%2==0 and scute or shade,true)
+			if cosmetics.spikes and i%2==0 then
+				put("Spine",V(.64,.64,.64),f*C(0,.51,.28)*A(.78,0,.78),ivory)
 			end
 		end
-	end
-	group="neck"
-	local neck = V(0,3.35+lift,-6)
-	local jaw = V(0,8.13+lift+1.65,-13.47)+faceShift
-	oval("Throat",V(3.7,4.45,7.9),C(0,3.93,-8.31)*A(.31,0,0),skin)
-	oval("Neck",V(3.1,10.1,3.55),C(0,6.82,-11.87)*A(-.55,0,0),skin)
-	offset=lift+1.65
-	group="head"
-	put("Crown",V(2.88,1.23,3.72),C(0,9.59,-13.53),skin)
-	oval("Cheek",V(2.93,2.4,3.1),C(0,8.97,-12.96),skin)
-	put("Smile",V(2.86,.06,1.39),C(0,8.96,-14.72)*A(-.08,0,0),ink)
-	for _,s in {-1,1} do
-		rod("SmileCorner",V(s*1.445,8.14,-13.47),V(s*1.445,9.02,-14.08),.05,.06,ink)
-		put("Brow",V(.5,cosmetics.brows and .72 or .39,2.6),C(s*1.4,10.04,-12.72)*A(-.18,0,0),skin)
-		if cosmetics.scars then
-			for k=0,1 do
-				put("Scar",V(.1,.75,.11),C(s*1.58,9.1,-13.74+k*.33)*A(.5,0,0),rgb(195,149,99))
+		for j,n in {14,10,6} do
+			local b = .24+(j-1)*.42
+			for i=1,n do
+				local a = (i+j*.5)*2*pi/n
+				local f = C(width*.953*cos(b)*sin(a),5+(crown-5)*sin(b),7.68*cos(b)*cos(a))*A(0,a,0)*A(-b,0,0)
+				put("Scute",V((2.67+.62*sin(a)^2)*cos(b)*14/n,2.05,.54),f,i%3==0 and shade or scute,true)
 			end
 		end
-		local eye=meshes and V(s*1.85,9.9,-12.84) or V(s*1.43,9.61,-12.96)
-		if not layered then
-			group="eye"..s
-			put("Eye",V(.12,.63,1.69),C(eye),ivory)
-			group="look"..s
-			put("Pupil",V(.08,.48,.43),C(eye+V(s*.09,0,-.31)),ink)
-			group="lid"..s
-			put("Lid",V(.07,.63,1.69),C(eye-V(s*.04,0,0)),skin)
+		oval("Crown",V(6,.87,7),C(0,crown-.38,0),scute,true)
+		group="tail"
+		rod("Tail",V(0,4,6),V(0,2.9,9.7),1.34,1.25,shade)
+		rod("TailTip",V(0,3,9.25),V(0,2.4,12),.64,.59,skin)
+		for i=0,3 do
+			offset=lift
+			group="hip"..i
+			local side = i%2==0 and -1 or 1
+			local x,z = side*(adult and 4.18 or 3.68),i<2 and -4.28 or 4.45
+			legs[i]={hip=V(x,9.35,z),ankle=V(x,1.22,z-.156)}
+			oval("Haunch",V(3.5,5.66,3.65),C(x,2.91,z),shade)
+			offset=0
+			group="shin"..i
+			put("Shin",V(2.35,5.15,2.35),C(x,3.55,z)*A(0,-side*.12,0),skin)
+			group="foot"..i
+			oval("Foot",V(3,1.7,3.35),C(x,.85,z-.18),skin)
+			for k=-1,1 do
+				put("Claw",V(.59,.65,.85),C(x+k*.82,.4,z-1.59+.26*k*k)*A(.17,-k*.32,0),ivory)
+			end
+			offset=lift
+			group="hip"..i
+			if i<2 or cosmetics.armor then
+				put("Pauldron",V(.52,1.92,2.5),C(x+side*1.42,3.57,z)*A(0,0,side*.21),cosmetics.armor and iron or scute)
+				for _,s in {-1,1} do
+					put("Stud",V(.24,.28,.28),C(x+side*1.72,3.65,z+s*.76),pin)
+				end
+			end
 		end
+		group="neck"
+		neck = V(0,3.35+lift,-6)
+		jaw = V(0,8.13+lift+1.65,-13.47)+faceShift
+		oval("Throat",V(3.7,4.45,7.9),C(0,3.93,-8.31)*A(.31,0,0),skin)
+		oval("Neck",V(3.1,10.1,3.55),C(0,6.82,-11.87)*A(-.55,0,0),skin)
+		offset=lift+1.65
 		group="head"
+		put("Crown",V(2.88,1.23,3.72),C(0,9.59,-13.53),skin)
+		oval("Cheek",V(2.93,2.4,3.1),C(0,8.97,-12.96),skin)
+		put("Smile",V(2.86,.06,1.39),C(0,8.96,-14.72)*A(-.08,0,0),ink)
+		for _,s in {-1,1} do
+			rod("SmileCorner",V(s*1.445,8.14,-13.47),V(s*1.445,9.02,-14.08),.05,.06,ink)
+			put("Brow",V(.5,cosmetics.brows and .72 or .39,2.6),C(s*1.4,10.04,-12.72)*A(-.18,0,0),skin)
+			if cosmetics.scars then
+				for k=0,1 do
+					put("Scar",V(.1,.75,.11),C(s*1.58,9.1,-13.74+k*.33)*A(.5,0,0),rgb(195,149,99))
+				end
+			end
+			local eye=meshes and V(s*1.85,9.9,-12.84) or V(s*1.43,9.61,-12.96)
+			if not layered then
+				group="eye"..s
+				put("Eye",V(.12,.63,1.69),C(eye),ivory)
+				group="look"..s
+				put("Pupil",V(.08,.48,.43),C(eye+V(s*.09,0,-.31)),ink)
+				group="lid"..s
+				put("Lid",V(.07,.63,1.69),C(eye-V(s*.04,0,0)),skin)
+			end
+			group="head"
+		end
+		group="jaw"
+		put("Jaw",V(2.78,.86,2.42),C(0,8.49,-14.16),skin)
+		put("Tongue",V(1.93,.05,1.38),C(0,8.92,-14.43),rgb(166,67,58))
 	end
-	group="jaw"
-	put("Jaw",V(2.78,.86,2.42),C(0,8.49,-14.16),skin)
-	put("Tongue",V(1.93,.05,1.38),C(0,8.92,-14.43),rgb(166,67,58))
 
 	if elder then
 		for i,p in parts do
@@ -202,6 +234,11 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 	if adult then
 		ramp={edge=elder and 1.35 or 1.655, rear=elder and 5.55 or 5, surface=deck+.12,
 			hinge=7, reach=19.2, leaves=6, width=1.25}
+		if beast and delivery then
+			assert(math.abs(ramp.surface-ADULT_RAMP)<1e-6,"ADULT_RAMP is out of date")
+			local k=ramp.surface/spec.ramp.surface
+			ramp.hinge,ramp.reach,ramp.width=spec.ramp.hinge*k,spec.ramp.reach*k,spec.ramp.width*k
+		end
 	end
 	local battle=not lobby and not delivery
 	local function tower(id,x,z,w,levels,top,flag,lower)
@@ -401,7 +438,7 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 		bridge("Rear","Front",true)
 	end
 
-	if battle and adult then boardingBridge() end
+	if adult and not lobby then boardingBridge() end
 
 	-- Stairs share the same motion and pitch as their own tower.
 	if lobby or (battle and adult) then
@@ -459,14 +496,14 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 			if elder and (towers[id] or id:match("Flag$")) then return false end
 			if id:match("^eye") and not layered then return false end
 			if extendRear and id=="Rear" and not layered then return false end
-			if not layered and id:match("^foot") then return false end
+			if not layered and not beast and id:match("^foot") then return false end
 			return layout[id]
 		end
 		local used=0
 		for i,p in parts do
 			local id=groups[i]
 			local replace=replaced(id) and not keep[p.Name]
-			if lobby and layered and id=="body" then p.CanCollide=false end
+			if lobby and (layered and id=="body" or beast and meshes and (id=="body" or id=="tail")) then p.CanCollide=false end -- its mesh is solid there
 			if replace and not p.CanCollide and p.Name~="Banner" and p.Name~="Body" then
 				p:Destroy()
 			else
@@ -493,6 +530,12 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 			-- glTF Y-up. Rotate the exported +X nose onto Roblox -Z.
 			p.Size=(p:GetAttribute("SectionSize") or V(b[4],b[6],b[5]))*u
 			local at=V(-b[2],b[3],-b[1])
+			local piece=animal and animal.pieces[id]
+			if piece then
+				local k=piece.scale
+				p.Size*=V(k.Z,k.Y,k.X)
+				at*=k
+			end
 			if extendRear and id=="RearFlag" then at+=V(0,3*4.76,0) end
 			local center=p:GetAttribute("CenterOffset") or Vector3.zero
 			if elder then
@@ -534,7 +577,15 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 		-- Rotate local down onto the link, including lateral body sway.
 		return A(math.atan2(-v.Z,-v.Y),0,math.asin(v.X/v.Magnitude))
 	end
-	function rig.pose(base,out,time,distance,moving,hurt,deployed)
+	-- tuck: 0 standing to 1 shut in its shell on the ground. The head goes in first, then the body sits down, then the legs
+	-- fold; standing up runs the other way.
+	function rig.pose(base,out,time,distance,moving,hurt,deployed,tuck)
+		local function ease(x)
+			x=math.clamp(x,0,1)
+			return x*x*(3-2*x)
+		end
+		tuck=tuck or 0
+		local inside,sit,fold=ease(tuck/.4),-5.7*ease((tuck-.25)/.45),ease((tuck-.5)/.5)
 		local phase=distance/(u*.95)
 		local roll=sin(phase)*moving
 		local breath=sin(time*1.76)
@@ -546,69 +597,75 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 		local yawn=pulse(time%31-7,3.7)*(1-.4*moving)
 		local roar=pulse(time%31-20,2.2)
 		local open=math.max(yawn*.74,roar)*(1-wince)
-		local body=C(0,.064*breath+.11*sin(phase*2)*moving,0)*pivot(V(0,4+lift,0),A(.018*roll,0,.029*roll))
-		motions.body=body
-		motions.tail=body*pivot(V(0,4+lift,6),A(.055*breath,.14*roll+.06*sin(time),0))
-		if elder then
-			-- The long neck magnifies shell pitch. Keep the fused neck and skull
-			-- level through each stride while retaining breathing and reactions.
-			motions.neck=C(0,.024*breath,0)*pivot(neck,A(.12*open-.13*wince,.038*sin(time*.78),0))
+		local body=C(0,.064*breath+.11*sin(phase*2)*moving+sit,0)*pivot(V(0,4+lift,0),A(.018*roll,0,.029*roll))
+		if beast then
+			animal.pose(motions,body,distance/u,time,moving,deployed,flank,beast)
 		else
-			motions.neck=body*pivot(neck,A(.023*breath+.032*roll+.12*open-.13*wince,.038*sin(time*.78),0))
-		end
-		motions.head=motions.neck -- skull and neck are now fused; face moves with them
-		motions.jaw=motions.head*pivot(jaw,A(-open*.81,0,0))
-		local function ease(x)
-			x=math.clamp(x,0,1)
-			return x*x*(3-2*x)
-		end
-		local function blink(t)
-			return ease(t/.07)-ease((t-.11)/.13)
-		end
-		local clock=(time+seed)%12
-		local shut=math.max(blink(clock),blink(clock-3.7),blink(clock-4.05),blink(clock-9),
-			ease(wince*3),ease((yawn-.5)*2))
-		local gaze=(time+seed)/1.62
-		local n=math.floor(gaze)
-		local function scan(rate)
-			return sin(n*rate)+(sin((n+1)*rate)-sin(n*rate))*ease((gaze-n)*10)
-		end
-		local sideways,up=scan(2.34),scan(4.91)
-		for _,s in {-1,1} do
-			-- The original angular white and pupil close down over a matching
-			-- skin-coloured profile. Keep the dark socket and brow untouched.
-			local z=(.14+.15*s*sideways)*eyeScale
-			local squeeze=1-.98*shut
-			for _,key in {"eye","look"} do
-				local layer=eyes[key..s]
-				if lastShut~=shut then
-					layer.part.Size=layer.size*V(1,squeeze,1)
-					layer.part.Transparency=shut>.985 and 1 or 0
-				end
+			motions.body=body
+			motions.tail=body*C(0,inside,-5.5*inside)*pivot(V(0,4+lift,6),A(.055*breath,.14*roll+.06*sin(time),0))
+			if elder then
+				-- The long neck magnifies shell pitch. Keep the fused neck and skull
+				-- level through each stride while retaining breathing and reactions.
+				motions.neck=C(0,.024*breath+sit,0)*pivot(neck,A(.12*open-.13*wince,.038*sin(time*.78),0))
+			else
+				motions.neck=body*pivot(neck,A(.023*breath+.032*roll+.12*open-.13*wince,.038*sin(time*.78),0))
 			end
-			motions["eye"..s]=motions.head*C(0,-.21*shut*eyeScale,0)
-			motions["look"..s]=motions.head*C(0,(-.16*shut+.035*up*squeeze)*eyeScale,z)
-			motions["lid"..s]=motions.head*C(-s*(layered and .022 or 0),0,0)
-		end
-		lastShut=shut
-		for i=0,3 do
-			local p=(phase/(2*pi)+i%2*.5+math.floor(i/2)*.25)%1
-			local swing=math.max(0,(p-.68)/.32)
-			local reach=.34*2*pi*.95
-			local z=p<.68 and (p-.34)*2*pi*.95 or reach*cos(pi*swing)
-			local liftFoot=sin(pi*swing)^2*moving
-			local leg=legs[i]
-			local h=body*leg.hip
-			local a=leg.ankle+V(0,1.05*liftFoot,z*moving)
-			-- Both knees bend forward. The paw plants flat during stance,
-			-- pitches on lift-off and levels out again before contact.
-			local d=a-h
-			local bend=math.sqrt(math.max(.09,4.32^2-d:Dot(d)/4))
-			local knee=(h+a)/2-V(0,d.Z,-d.Y).Unit*bend
-			motions["hip"..i]=C(h)*aim(knee-h)*C(-leg.hip)
-			motions["shin"..i]=C(a)*aim(a-knee)*C(-leg.ankle)
-			local pitch=-.28*sin(2*pi*swing)*liftFoot
-			motions["foot"..i]=C(a)*A(pitch,0,0)*C(-leg.ankle)
+			motions.head=C(0,-3*inside,10*inside)*motions.neck
+			motions.neck=C(0,inside+sit,9*inside)*pivot(V(0,9,-10),A(-.55*inside,0,0))*C(0,-sit,0)*motions.neck -- skull and neck are now fused; face moves with them
+			motions.jaw=motions.head*pivot(jaw,A(-open*.81,0,0))
+			local function blink(t)
+				return ease(t/.07)-ease((t-.11)/.13)
+			end
+			local clock=(time+seed)%12
+			local shut=math.max(blink(clock),blink(clock-3.7),blink(clock-4.05),blink(clock-9),
+				ease(wince*3),ease((yawn-.5)*2))
+			local gaze=(time+seed)/1.62
+			local n=math.floor(gaze)
+			local function scan(rate)
+				return sin(n*rate)+(sin((n+1)*rate)-sin(n*rate))*ease((gaze-n)*10)
+			end
+			local sideways,up=scan(2.34),scan(4.91)
+			for _,s in {-1,1} do
+				-- The original angular white and pupil close down over a matching
+				-- skin-coloured profile. Keep the dark socket and brow untouched.
+				local z=(.14+.15*s*sideways)*eyeScale
+				local squeeze=1-.98*shut
+				for _,key in {"eye","look"} do
+					local layer=eyes[key..s]
+					if lastShut~=shut then
+						layer.part.Size=layer.size*V(1,squeeze,1)
+						layer.part.Transparency=shut>.985 and 1 or 0
+					end
+				end
+				motions["eye"..s]=motions.head*C(0,-.21*shut*eyeScale,0)
+				motions["look"..s]=motions.head*C(0,(-.16*shut+.035*up*squeeze)*eyeScale,z)
+				motions["lid"..s]=motions.head*C(-s*(layered and .022 or 0),0,0)
+			end
+			lastShut=shut
+			for i=0,3 do
+				local p=(phase/(2*pi)+i%2*.5+math.floor(i/2)*.25)%1
+				local swing=math.max(0,(p-.68)/.32)
+				local reach=.34*2*pi*.95
+				local z=p<.68 and (p-.34)*2*pi*.95 or reach*cos(pi*swing)
+				local liftFoot=sin(pi*swing)^2*moving
+				local leg=legs[i]
+				local h=body*leg.hip
+				local a=leg.ankle+V(0,1.05*liftFoot,z*moving)
+				if fold>0 then -- hip and ankle move in under the dome
+					local side=leg.hip.X<0 and -2.4 or 2.4
+					h=h:Lerp(body*V(side,10,leg.hip.Z*.25),fold)
+					a=a:Lerp(body*V(side,8.4,leg.hip.Z*.25),fold)
+				end
+				-- Both knees bend forward. The paw plants flat during stance,
+				-- pitches on lift-off and levels out again before contact.
+				local d=a-h
+				local bend=math.sqrt(math.max(.09,4.32^2-d:Dot(d)/4))
+				local knee=(h+a)/2-V(0,d.Z,-d.Y).Unit*bend
+				motions["hip"..i]=C(h)*aim(knee-h)*C(-leg.hip)
+				motions["shin"..i]=C(a)*aim(a-knee)*C(-leg.ankle)
+				local pitch=-.28*sin(2*pi*swing)*liftFoot
+				motions["foot"..i]=C(a)*A(pitch,0,0)*C(-leg.ankle)
+			end
 		end
 		for id,t in towers do
 			local sway=moving*sin(phase-.41+t.at.Z*.054)
@@ -640,6 +697,11 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly)
 			motions[id]=base*(f.Rotation+f.Position*u)
 		end
 		for i,f in home do out[i]=motions[groups[i]]*f end
+	end
+	if beast then -- its legs are made lying at the origin: stand it up (the towers don't move)
+		local frames={}
+		rig.pose(C(),frames,0,0,0,-10)
+		for i,p in parts do p.CFrame=frames[i] end
 	end
 	return m,{},rig
 end

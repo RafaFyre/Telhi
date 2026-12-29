@@ -118,7 +118,7 @@ local function inkButton(parent: Instance, x0: number, y0: number, x1: number, y
 	return b
 end
 
--- The four fortresses side by side at their actual sizes, smallest first, walking toward the screen's right. Returns the
+-- The fortresses side by side at their actual sizes, smallest first, walking toward the screen's right. Returns the
 -- model, the middle of it, its length and height, and each one's own length.
 local function lineup(): (Model, Vector3, number, number, { number })
 	local all, x, high, lengths = Instance.new("Model"), 0, 0, {}
@@ -142,9 +142,10 @@ local function lineup(): (Model, Vector3, number, number, { number })
 	return all, Vector3.new((x - 20) / 2, high / 2, 0), x - 20, high, lengths
 end
 
-function WarbandView.open(playerGui: PlayerGui)
+-- Returns what closes it again.
+function WarbandView.open(playerGui: PlayerGui): (() -> ())?
 	if playerGui:FindFirstChild("Warband") then
-		return -- already up (the prompt still works behind it)
+		return nil -- already up (the prompt still works behind it)
 	end
 	local player = Players.LocalPlayer
 	local cmd = ReplicatedStorage:WaitForChild("WarbandCmd") :: RemoteEvent
@@ -413,12 +414,12 @@ function WarbandView.open(playerGui: PlayerGui)
 	-- Hundreds of labels: only while it's open, or opening.
 	function drawMarket()
 		clear(hireList)
-		local at, faction = player:GetAttribute("At"), player:GetAttribute("Faction")
+		local at, faction, coin = player:GetAttribute("At"), player:GetAttribute("Faction"), player:GetAttribute("Bank") or 0
 		whereabouts.Text = if at and WorldMap.byId[at] then "You're at " .. WorldMap.byId[at].name else "You're on the road"
 		local y = 0
 		for _, creep in Warband.list do
 			local id = creep.unit
-			local needs = Warband.needs(band, id, at, faction)
+			local needs = Warband.needs(band, id, at, faction, coin)
 			local height = 74 + 16 * #needs
 			local card = box(hireList, 12, y, 400, y + height - 1, CARD)
 			text(box(card, 8, 1, 380, 20), id, 20, LEFT)
@@ -431,7 +432,7 @@ function WarbandView.open(playerGui: PlayerGui)
 			end
 			if Warband.owns(band, id) then
 				text(box(card, 306, 56, 380, 84), "Hired", 18, RIGHT)
-			elseif Warband.canHire(band, id, at, faction) then
+			elseif Warband.canHire(band, id, at, faction, coin) then
 				inkButton(card, 306, 56, 380, 84, "Hire", function()
 					cmd:FireServer("hire", id)
 				end)
@@ -489,11 +490,12 @@ function WarbandView.open(playerGui: PlayerGui)
 			drawCaravan()
 		end
 	end
-	for _, name in { "Warband", "At", "Faction" } do
+	for _, name in { "Warband", "At", "Faction", "Bank" } do
 		table.insert(conns, player:GetAttributeChangedSignal(name):Connect(update))
 	end
 	gui.Parent = playerGui
 	update()
+	return close
 end
 
 return WarbandView

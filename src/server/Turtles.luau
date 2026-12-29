@@ -3,10 +3,12 @@
 -- The turtle itself is only timings here (TurtleRun): a Configuration in workspace.Turtles that each client draws from.
 -- Who the troops are for, and what they do at the stash, is Main's (the hooks).
 -- The attackers come off turtles too: dragons that stand at the opposite edge for the whole battle, ramps down (stand, pour).
+-- The Spider Conclave's are tarantulas and the rodents' are hogs, on either side (Sides.luau's beasts; standBeast).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 local TurtleRun = require(ReplicatedStorage.Shared.TurtleRun)
+local Sides = require(ReplicatedStorage.Shared.Sides)
 local Bugs = require(script.Parent.Bugs)
 local Nav = require(script.Parent.Nav)
 
@@ -74,8 +76,32 @@ function Turtles.stand(name: string, x: number): (any, Vector3, Model)
 	return { at = at, ramps = d.ramps, s = d.scale, next = 0 }, Vector3.new(campX, 0, campZ), model
 end
 
+-- A Lobby Beast (a name in Beasts.kinds) in a dragon's place, as big as an Adult Shellrazer, until the next cancel. Clients
+-- draw it. Returns it, for pour. camp: stand's second.
+local SIZE = 2 -- times a delivery's
+function Turtles.standBeast(name: string, camp: Vector3): any
+	local at, top, joint, foot = TurtleRun.camp(camp, SIZE)
+	local run = Instance.new("Configuration")
+	run.Name = "Turtle"
+	run:SetAttribute("Beast", name)
+	run:SetAttribute("Size", SIZE)
+	run:SetAttribute("Start", workspace:GetServerTimeNow())
+	run:SetAttribute("Stop", at)
+	run.Parent = folder
+	return { top = top, joint = joint, foot = foot }
+end
+
 -- The next attacker off a dragon, its ramps taking turns. land(bug) runs once it's down, unless it dies first.
 function Turtles.pour(dragon, stats, land: (any) -> ())
+	if dragon.joint then
+		local lane = Vector3.new((math.random() - 0.5) * 18, 0, 0) -- (its ramp is 24 wide)
+		local top, foot = dragon.top + lane, dragon.foot + lane
+		local x, z = Nav.free(foot.X, foot.Z)
+		local b, now = Bugs.spawn("Enemy", stats, top), os.clock()
+		b.hover, b.stun = top.Y, now + 1
+		table.insert(runners, { b = b, e = {}, from = top, joint = dragon.joint + lane, to = Vector3.new(x, 0, z), down = 2.2 * top.Y / 18, t0 = now, land = land })
+		return
+	end
 	local R, s = TurtleModel.RAMP, dragon.s
 	dragon.next = dragon.next % #dragon.ramps + 1
 	local top = dragon.at + Vector3.new(dragon.ramps[dragon.next], R.y, R.z) * s + Vector3.new((math.random() - 0.5) * R.width * 0.8, 0, 0)
@@ -87,6 +113,13 @@ function Turtles.pour(dragon, stats, land: (any) -> ())
 	table.insert(runners, { b = b, e = {}, from = top, to = Vector3.new(x, 0, z), down = 2.2 * top.Y / 18, t0 = now, land = land })
 end
 
+local sent = 0 -- turtles so far: a side's beasts take turns
+local function beast(): string?
+	local beasts = Sides.ours.beasts
+	sent += 1
+	return beasts and beasts[sent % #beasts + 1]
+end
+
 local BEHIND = 1.2 -- seconds after a player the first of their troops follows them down the ramp
 
 -- troops: who they're for, an entry each, on a Warband Turtle; nil: a delivery's, allotted once its ramp is down.
@@ -94,7 +127,8 @@ local BEHIND = 1.2 -- seconds after a player the first of their troops follows t
 function Turtles.send(stop: Vector3, troops: { any }?, lead: number?)
 	local trip=generation
 	local ahead = if lead then TurtleRun.OPEN - lead else 0 -- how far into its trip it starts
-	local load = if troops then #troops else T.load
+	local kind = beast()
+	local load = if troops then #troops elseif kind then TurtleRun.BEAST.load else T.load
 	if not troops then
 		due += load
 	end
@@ -102,6 +136,7 @@ function Turtles.send(stop: Vector3, troops: { any }?, lead: number?)
 	run.Name = "Turtle"
 	run:SetAttribute("Start", workspace:GetServerTimeNow() - ahead)
 	run:SetAttribute("Stop", stop)
+	run:SetAttribute("Beast", kind)
 	run.Parent = folder
 	task.delay(TurtleRun.TOTAL - ahead, run.Destroy, run)
 
@@ -177,7 +212,7 @@ function Turtles.run(h)
 			end
 		end
 		local trip=generation
-		local deadline=os.clock()+(if sent then T.every else 1)
+		local deadline=os.clock()+(if not sent then 1 elseif Sides.ours.beasts then TurtleRun.BEAST.every else T.every)
 		repeat
 			task.wait(math.clamp(deadline-os.clock(),0,1))
 		until trip~=generation or os.clock()>=deadline

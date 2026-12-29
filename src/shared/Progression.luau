@@ -1,4 +1,5 @@
--- What a player keeps between battles: Coin (the bank, not the match Coin the armory spends), battle experience, and
+-- What a player keeps between battles: Coin (paid by missions, spent on permanent upgrades), Prestige (it promotes you
+-- and unlocks heroes; `bxp` in code and in saves, its old name: battle experience), and
 -- for each hero its level, skills, weapon upgrades (WeaponUpgrades.luau), equipped weapons and banner. Rules and reading only; server/Progress.luau changes and saves it.
 -- Clients read the attributes Bank, Bxp and HeroProgress (JSON: hero id -> { level, skills = { [id] = true }, weapons = { [upgrade id] = level }, arsenal = { Melee, Ranged } (what's equipped in place of its own), banner }).
 -- A hero with a record there is owned; free heroes (Heroes.luau) need none until something is bought for them.
@@ -7,8 +8,50 @@ local WeaponUpgrades = require(script.Parent.WeaponUpgrades)
 
 local Progression = {}
 
-Progression.BXP_PAYOUT = 1 -- battle experience with each armory payout (Armory.COIN_EVERY seconds of battle)
+Progression.BXP_PAYOUT = 1 -- Prestige with each armory payout (Armory.PAY_EVERY seconds of battle)
 Progression.BXP_WIN = 100 -- and for a battle won
+-- Coin for a win where there are no missions to pay it (an Onslaught's are in Config.War.objective.kinds). Incursion: times its tier. A loss pays COIN_LOSS of it.
+Progression.COIN_WIN = { Clash = 1500, Carnage = 1500, Incursion = 300 }
+Progression.COIN_LOSS = 0.5
+Progression.BXP_MISSION = 25 -- for a mission done, to everyone in the battle
+Progression.KILLS_PER_BXP = 10 -- your own kills, not your creeps', to earn 1
+
+-- Player ranks: 50, ten titles of five grades each. A rank is only Prestige read off a curve, so nothing more is saved.
+Progression.titles = {
+	{ name = "Recruit", color = Color3.fromRGB(125, 130, 135) },
+	{ name = "Private", color = Color3.fromRGB(190, 125, 75) },
+	{ name = "Corporal", color = Color3.fromRGB(215, 220, 225) },
+	{ name = "Sergeant", color = Color3.fromRGB(235, 190, 100) },
+	{ name = "Warrant Officer", color = Color3.fromRGB(220, 85, 70) },
+	{ name = "Lieutenant", color = Color3.fromRGB(125, 130, 135) },
+	{ name = "Captain", color = Color3.fromRGB(190, 125, 75) },
+	{ name = "Major", color = Color3.fromRGB(215, 220, 225) },
+	{ name = "Colonel", color = Color3.fromRGB(235, 190, 100) },
+	{ name = "General", color = Color3.fromRGB(220, 85, 70) },
+}
+Progression.GRADES = 5
+Progression.MAX_RANK = #Progression.titles * Progression.GRADES
+local NUMERALS = { "I", "II", "III", "IV", "V" }
+
+-- All the Prestige it takes to reach `rank`: 50 for rank 2, then 50 more for each step than for the last.
+function Progression.rankAt(rank: number): number
+	return 25 * rank * (rank - 1)
+end
+
+function Progression.rankOf(bxp: number): number
+	local rank = 1
+	while rank < Progression.MAX_RANK and bxp >= Progression.rankAt(rank + 1) do
+		rank += 1
+	end
+	return rank
+end
+
+-- A rank's title (from Progression.titles), its number among them, its grade (1 to 5) and its full name.
+function Progression.title(rank: number): (any, number, number, string)
+	local i, grade = (rank - 1) // Progression.GRADES + 1, (rank - 1) % Progression.GRADES + 1
+	local title = Progression.titles[i]
+	return title, i, grade, title.name .. " " .. NUMERALS[grade]
+end
 -- Coin for Robux: make a developer product on the Creator Dashboard and put its id here. 0: not on sale, the + is hidden.
 Progression.COIN_PRODUCT = { id = 0, coin = 5000 }
 
@@ -160,6 +203,9 @@ do -- self-check
 	local h = Progression.with(base, rec)
 	assert(h.hp == 105 and h.ap == 2 and h.gun.ap == 2 and base.hp == 100 and base.gun.ap == 1, "skills add to a copy of the hero")
 	assert(Progression.affordable(1, 1500) == 2 and Progression.affordable(Progression.MAX_LEVEL, 1e9) == 0, "levels cost 500, then 1000")
+	assert(Progression.rankOf(0) == 1 and Progression.rankOf(49) == 1 and Progression.rankOf(50) == 2 and Progression.rankOf(1e9) == 50, "ranks 1 to 50")
+	assert(Progression.rankOf(Progression.rankAt(50) - 1) == 49 and Progression.rankOf(Progression.rankAt(50)) == 50, "each at its own Prestige")
+	assert(select(4, Progression.title(1)) == "Recruit I" and select(4, Progression.title(6)) == "Private I" and select(4, Progression.title(50)) == "General V", "ten titles of five")
 end
 
 return Progression

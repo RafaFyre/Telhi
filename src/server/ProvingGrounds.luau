@@ -61,7 +61,7 @@ for i, enemy in Config.Enemies do
 	local stats = table.clone(enemy)
 	stats.static = true
 	local x = (i - (#Config.Enemies + 1) / 2) * 14
-	table.insert(slots, { stats = stats, pos = CENTER + Vector3.new(x, 0, -25) })
+	table.insert(slots, { stats = stats, pos = CENTER + Vector3.new(x, 0, if enemy.riders then (if i % 2 == 0 then -45 else -62) else -25) }) -- (its wings would cover its neighbors)
 end
 
 local function spawnDummy(slot)

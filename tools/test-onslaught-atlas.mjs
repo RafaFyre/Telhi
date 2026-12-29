@@ -37,7 +37,7 @@ for id in atlas.kinds do assert(kinds[id],"no "..id) end
 assert(kinds.gate==7,"seven gates")
 assert(field[217]:sub(433,434)=="01","open water where Glasshollow was")
 assert(not names.Willowford and atlas.byId.glasshollow.pos.Y<-240,"Glasshollow stands in Willowford's place")
-for id,nation in {ant="Black Ant Empire",redant="Red Ant Empire",bee="Bee Kingdom",rodent="Rodent Republic"} do
+for id,nation in {ant="Black Ant Empire",redant="Red Ant Empire",bee="Bee Kingdom",rodent="Rodent Republic",spider="Spider Conclave",flea="Flea League"} do
  local n=0
  for _,l in atlas.list do
   assert((l.region==nation)==(l.faction==id),l.name.." belongs to the faction whose land it is on")

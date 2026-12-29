@@ -1,6 +1,6 @@
 -- The hero screen (laid out after BH2's): on the left every hero three wide (scroll bar on the far left) over the Upgrades
 -- button; in the middle the picked hero's level, name and stats, with Abilities, Skill Tree, Equipment, Weapons and Banners underneath; on
--- the right its model over the button that equips or buys it; battle experience and Coin at the top right.
+-- the right its model over the button that equips or buys it; Prestige and Coin at the top right.
 -- Abilities, Equipment (the weapons it carries: Equipment.luau), Weapons (their permanent upgrades) and Banners slide all that left to make room for a window.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -51,7 +51,7 @@ assert(commas(0) == "0" and commas(500) == "500" and commas(123456) == "123,456"
 function HeroSelect.faceCamera(model: Model): CFrame
 	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
 	for _, p in (model:FindFirstChild("Head", true) or model):GetDescendants() do
-		if p:IsA("BasePart") and p.Name == "Eye" then
+		if p:IsA("BasePart") and (p.Name == "Eye" or p.Name == "Main Eye" or p.Name == "Secondary Eye") then
 			low, high = low:Min(p.Position - p.Size / 2), high:Max(p.Position + p.Size / 2)
 		end
 	end
@@ -247,7 +247,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 		end
 	end)
 
-	-- Top: back, then battle experience and Coin. These stay put when the rest slides.
+	-- Top: back, then Prestige and Coin. These stay put when the rest slides.
 	local top = clear(canvas, UDim2.fromScale(1, 0.08), UDim2.new())
 	Ui.button(top, "< BACK", UDim2.fromScale(0.12, 0.8), UDim2.fromScale(0.01, 0.12), Ui.YELLOW, function()
 		if sideKind then
@@ -495,7 +495,7 @@ function HeroSelect.open(playerGui: PlayerGui, currentId: string)
 			action.AutoButtonColor = canBuy
 			priceLabel.Text = if forSale then commas(hero.price) else ""
 			caption.Text = if not forSale then "Join " .. (if faction then faction.name else "its faction")
-				elseif bxp < hero.bxp then `Needs {commas(hero.bxp)} battle experience`
+				elseif bxp < hero.bxp then `Needs {commas(hero.bxp)} Prestige`
 				elseif coin < hero.price then "Not enough Coin"
 				else "Unlock"
 		end

@@ -65,3 +65,6 @@ BB_gun_Stubby_SMG = rbxassetid://133474120139912
 BB_gun_UMP-9 = rbxassetid://119509484535409
 BB_gun_UTS_15 = rbxassetid://72495984687769
 BB_gun_Shades = rbxassetid://120036077223916
+BB_gun_Auto-Shotgun = rbxassetid://123319282882247
+BB_gun_Super_Shotgun = rbxassetid://80043581892862
+BB_gun_Super_Shotgun_Pump = rbxassetid://91963411271095

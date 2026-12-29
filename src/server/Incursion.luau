@@ -1,5 +1,5 @@
 -- A Fungal Incursion's match (Shared/Incursion.luau has its tiers and the flight in). Director starts it as a battle of
--- its own type, "Incursion", on whatever map the server has. Nests stand round the zone and keep the dead coming, each up
+-- its own type, "Incursion", on ground of its own (FungalGround.luau). Nests stand round the zone and keep the dead coming, each up
 -- to its share of the tier's crowd; destroy them all to win. Lose when time runs out, or when the lives everyone shares are
 -- spent and nobody is left standing. Heroes fight alone here: no creeps, no General, no shop.
 local HttpService = game:GetService("HttpService")

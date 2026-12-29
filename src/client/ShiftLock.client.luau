@@ -51,23 +51,27 @@ end
 
 -- Puts the camera on its arm. Roblox's own camera turns it with the mouse, stick or finger; only its place is ours.
 -- Strategic View, a leap, the arrival and the drill's scenes have the camera to themselves (Scriptable).
-local armed = false
-local function arm(char: Model?, root: BasePart?)
+local armed: Model? = nil -- the hero it's on
+local function arm(char: Model?, root: BasePart?, dt: number)
 	local cam = workspace.CurrentCamera
 	local on = char ~= nil and root ~= nil and player:GetAttribute("Mode") ~= nil and cam.CameraType == Enum.CameraType.Custom
 	player.CameraMinZoomDistance = if on then 5 else 0.5 -- the wheel can't take Roblox's camera into first person, which hides the hero
-	if on then
-		cam.CFrame = HeroArm.frame(char :: Model, root :: BasePart, if armed then cam.CFrame else nil) -- back from elsewhere: behind the hero again
+	if armed and not (on and armed == char) then
+		HeroArm.reset()
 	end
-	armed = on
+	if on then
+		cam.CFrame = HeroArm.frame(char :: Model, root :: BasePart, if armed then HeroArm.tip(dt) else nil) -- back from elsewhere: behind the hero again
+	end
+	armed = if on then char else nil
 end
+RunService:BindToRenderStep("TelhiArmBefore", Enum.RenderPriority.Input.Value - 1, HeroArm.before)
 
 -- After the camera scripts, which reset MouseBehavior every frame.
-RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value + 1, function()
+RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value + 1, function(dt: number)
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	arm(char, root)
+	arm(char, root, dt)
 	local want = hum ~= nil and root ~= nil and hum.Health > 0
 		and player:GetAttribute("Mode") ~= nil
 		and not player:GetAttribute("DrillCamera")
@@ -84,9 +88,9 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 	end
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	cross.Position = UDim2.fromScale(0.5, if Heroes.active(player).gun then Heroes.GUN_AIM_Y else 0.5)
-	local look = workspace.CurrentCamera.CFrame.LookVector
+	local look = HeroArm.turn().LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude > 1e-3 and not (char :: Model):GetAttribute("Climbing") then -- on a wall HeroClimb turns it
+	if flat.Magnitude > 1e-3 and not player:GetAttribute("Executing") and not (char :: Model):GetAttribute("Climbing") then -- on a wall HeroClimb turns it
 		local r = root :: BasePart
 		r.CFrame = CFrame.lookAt(r.Position, r.Position + flat)
 	end

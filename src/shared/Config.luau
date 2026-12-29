@@ -13,6 +13,8 @@ local Config = {
 
 	-- The walls round a map's fortress, where it has some (Models/Walls/<map>): "Towers on corners" or "Corner towers"; nil: either, at random.
 	Perimeter = nil :: string?,
+	-- Revelation's war room: "lowered" (the lobby sunk in the creeps' gallery) or "raised" (the lobby over it). /room swaps them in a match.
+	WarRoom = "lowered",
 
 	-- Studio only: draw the walkable surfaces near the camera and their links (SurfaceView.client.luau).
 	ShowSurfaces = false,
@@ -34,7 +36,10 @@ local Config = {
 	-- every `every` seconds (Main). In the Proving Grounds each hero just gets one every `every` seconds.
 	-- Each is a random unit marked ally = true below, with its own stats except speed and leash, so it keeps up with you.
 	-- follow: studs their hero may go from its place in their formation before they come after it (server Follow.luau)
-	Creep = { every = 1.5, speed = 16, leash = 45, follow = 12 },
+	-- guard: a hero's first this many creeps are always live bugs, close round it; in a full server fewer, so all the
+	-- guards together take at most guardShare of Bands.liveCap. The rest follow in blocks (server Wing.luau), numbers
+	-- when no hero is near.
+	Creep = { every = 1.5, speed = 16, leash = 45, follow = 12, guard = 100, guardShare = 0.5 },
 
 	-- A hero's creeps off a turtle form up in a platoon block of `size` by the stash, every other one ranged, then
 	-- go out to the hero together. Each platoon out shows as a card on that player's Strategic View track.
@@ -46,7 +51,6 @@ local Config = {
 	-- the stash's creeps.
 	-- most: how many times what their hero commands (Heroes.luau) a warband may number; the creeps that replace the fallen
 	-- keep it at that. load: about the most troops one Warband Turtle carries.
-	-- shortcut: a player's creeps are all simulated one by one, up to 1000 a player; lower `most` if full servers lag.
 	-- unlockAll: every player has every creep, without hiring. Not saved: turned off, they have only those they hired.
 	-- shortcut: on for testing, set it to false before release
 	Warband = { withYou = 4, most = 10, load = 1000, unlockAll = true },
@@ -66,7 +70,7 @@ local Config = {
 	-- The General deploys each to an objective or to a gap in the line. A gap: in a `lane` studs wide, the enemies within
 	-- `depth` of their foremost outnumber ours there. It's worth the blocks we're short by, an objective is worth `objective`
 	-- blocks, and the most is served first. Spare ones guard the base, `ahead` studs in front and `apart` from each other.
-	-- sizes: cost (Coin); turn: radians a second it turns; crush: half the length and width of the ground it tramples; roam:
+	-- sizes: cost (Requisition); turn: radians a second it turns; crush: half the length and width of the ground it tramples; roam:
 	-- studs round its job it runs enemies down in; range: how far it looks for targets, the longest of its guns'; guns: what
 	-- each kind on its tower fires, as a bug's shots (below), each gun every `cooldown` seconds.
 	WarTurtle = { lane = 60, depth = 60, objective = 3, ahead = 90, apart = 90, sizes = {
@@ -201,7 +205,7 @@ local Config = {
 	-- along it from the stash, and that camp's attackers pour down its ramps, which end `inset` studs inside the edge
 	-- (Turtles.stand). Clash's troops come off them too. POIs are offsets from the stash (studs). Objectives: missions (Config.Missions) during a wave, at most
 	-- `max` at once, `retrieval` of them stash retrievals and the rest of the other kinds. Every `every` seconds one more
-	-- starts if there's room; each runs for its kind's `last` seconds and pays `reward` supplies when done, and a failed
+	-- starts if there's room; each runs for its kind's `last` seconds and pays `reward` supplies, and `coin` saved Coin to everyone in the battle, when done, and a failed
 	-- one costs `penalty` supplies. A wave's missions end when it's called back. Supplies buy upgrades between waves.
 	-- Each camp's attackers march in blocks (Config.Field) under their own general (commanderHp), `campFiles` blocks
 	-- across. Kill a camp's general and that camp's attackers fall back; kill all three and the wave is called back.
@@ -220,12 +224,12 @@ local Config = {
 		objective = {
 			every = 15, max = 8, retrieval = 5,
 			kinds = {
-				stash = { last = 120, reward = 3 },
-				hold = { last = 60, reward = 4 },
-				outpost = { last = 240, reward = 8 },
-				sabotage = { last = 240, reward = 6, penalty = 4 },
-				assassinate = { last = 180, reward = 8 },
-				champion = { last = 180, reward = 8 },
+				stash = { last = 120, reward = 3, coin = 100 },
+				hold = { last = 60, reward = 4, coin = 150 },
+				outpost = { last = 240, reward = 8, coin = 300 },
+				sabotage = { last = 240, reward = 6, penalty = 4, coin = 250 },
+				assassinate = { last = 180, reward = 8, coin = 300 },
+				champion = { last = 180, reward = 8, coin = 300 },
 			},
 		},
 		supplyPerWave = 5,

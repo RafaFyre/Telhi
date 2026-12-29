@@ -53,6 +53,25 @@ function TurtleRun.at(t: number): (CFrame, number, number)
 	return CFrame.fromMatrix(pos, ahead, Vector3.yAxis), d, ramp
 end
 
+-- Beasts (Sides.luau) are bigger than a juvenile, tarantulas far wider and hogs longer: they need longer between them, and bring more.
+-- shortcut: two tarantulas that pass each other still overlap by the tips of their legs; a wider turn (T.radius) if it shows.
+TurtleRun.BEAST = { every = 34, load = math.ceil(T.load * 34 / T.every) }
+-- Where one stops, from TurtleRun.at: its ramp is further back on it. unit, rear: its rig's (Shellrazer.build).
+function TurtleRun.shift(unit: number, rear: number, size: number): CFrame
+	return CFrame.new(0, 0, ramp.rear * ramp.scale * size - rear * unit)
+end
+
+-- An attackers' beast, `size` times a delivery's, that stands with its ramp's foot at `foot`, toward the defenders (+z).
+-- Returns where it stands, and its ramp as path gives it.
+function TurtleRun.camp(foot: Vector3, size: number): (Vector3, Vector3, Vector3, Vector3)
+	local top, joint, down = TurtleRun.path(Vector3.zero, 0)
+	local at = foot + Vector3.new(down.X, 0, down.Z) * size
+	local function place(p: Vector3): Vector3
+		return at + Vector3.new(-p.X, p.Y, -p.Z) * size
+	end
+	return at, place(top), place(joint), place(down)
+end
+
 -- Who gets a turtle's `load` troops, in the order they run down, `squad` at a time to whoever has the fewest for their
 -- weight. list: { { n, weight, room } }; what's past everyone's room goes to the last. Adds what they get to n.
 function TurtleRun.allot(list, load: number, squad: number): { any }

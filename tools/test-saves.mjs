@@ -99,18 +99,18 @@ end
  local function copy(t) if type(t)~="table" then return t end local o={} for k,v in t do o[k]=copy(v) end return o end
  local store={GetAsync=function(_,k) return copy(saved[k]) end,UpdateAsync=function(_,k,f)
   coroutine.yield() if failures>0 then failures-=1 error("503") end saved[k]=copy(f(copy(saved[k]))) return copy(saved[k]) end}
- local people,close={},nil
+ local people,close,here={},nil,{}
  local on={Connect=function()end}
  local found={DataStoreService={GetDataStore=function() return store end},MarketplaceService=prompt,TextChatService={},RunService=services.RunService,
   HttpService=services.HttpService,ReplicatedStorage={Shared={Heroes="Heroes",Progression="Progression",WeaponUpgrades="WeaponUpgrades"}},
-  Players={PlayerRemoving={Connect=function(_,f) leave=f end},GetPlayers=function() return {} end,GetPlayerByUserId=function(_,id) return people[id] end}}
+  Players={PlayerRemoving={Connect=function(_,f) leave=f end},GetPlayers=function() return here end,GetPlayerByUserId=function(_,id) return people[id] end}}
  local game={GameId=1,GetService=function(_,n) return found[n] end,BindToClose=function(_,f) close=f end}
  local Instance={new=function() return {Triggered=on} end}
  local Enum={ProductPurchaseDecision={NotProcessedYet="later",PurchaseGranted="granted"}}
  local task={wait=task.wait,spawn=go}
  mods.Remote=function() return {OnServerEvent=on} end
  mods.Heroes={byId={}} mods.WeaponUpgrades={byId={}} mods.HeroBody={}
- mods.Progression={COIN_PRODUCT={id=5,coin=5000},bannerById={},skillById={}}
+ mods.Progression={KILLS_PER_BXP=10,COIN_LOSS=.5,BXP_WIN=100,COIN_PRODUCT={id=5,coin=5000},bannerById={},skillById={}}
  local Progress=(function() ${read('server/Progress')}
 end)()
  threads={} -- not the autosave, which would hide a save that's never tried again
@@ -125,6 +125,14 @@ end)()
  assert(buy(99,"r3")=="later","nobody here to pay")
  Progress.earn(p,70,3) failures=2 go(leave,p) settle()
  assert(saved.h_21.coin==10070 and saved.h_21.bxp==3,"a leaver's failed save is tried again")
+ local k=joins(23) k.GetAttribute=function(_,n) return n=="Mode" and k.mode end
+ for _=1,20 do Progress.kill(k) end assert(k.at.Bxp==0,"no experience for kills outside battle")
+ k.mode="Onslaught" for _=1,19 do Progress.kill(k) end assert(k.at.Bxp==1,"ten kills earn 1")
+ here={k} Progress.win() assert(k.at.Bxp==101 and k.at.Bank==0,"an Onslaught's win pays no Coin: its missions do")
+ Progress.win(1500) assert(k.at.Bxp==201 and k.at.Bank==1500 and Progress.spend(k,1500),"a win without missions does")
+ Progress.lose(1500) assert(k.at.Bxp==201 and k.at.Bank==750 and Progress.spend(k,750),"and a loss pays half, with no Prestige") here={}
+ assert(not Progress.spend(p,1) and not Progress.spend(k,1),"no Coin, no hire, nor for someone who left")
+ Progress.earn(k,500,0) assert(Progress.spend(k,500) and not Progress.spend(k,1) and k.at.Bank==0,"paid once") settle()
  local q=joins(22) Progress.earn(q,40,0) failures=1
  local closed go(function() close() closed=true end)
  assert(not closed) settle() assert(closed and saved.h_22.coin==40,"the server closes once it's saved")

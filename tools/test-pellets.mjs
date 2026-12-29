@@ -7,6 +7,11 @@ const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).reso
 const read=f=>fs.readFileSync(new URL('../src/'+f+'.luau',import.meta.url),'utf8').replaceAll('\r','')
 const cut=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);if(i<0||j<0)throw Error('Missing '+a);return s.slice(i,j)}
 const abilities=read('server/Abilities')
+// The Super Shotgun kills any ordinary bug with one shot (Rafa): all but the heavily armored, the Huge, dragonflies, captains, minibosses and heroes.
+const field=(row,k)=>+(row.match(new RegExp(`\\b${k} = ([\\d.]+)`))||[0,0])[1]
+const triple=read('shared/Guns').split('\n').find(l=>l.includes('["Super Shotgun"]'))
+const ordinary=read('shared/Units').split('\n\t\tname = ').slice(1).map(r=>r.replace(/--.*/g,'')).filter(r=>!/"(Heavily Armored|Huge|Gargantuan|Miniboss)"|^"[^"]*(Hero|Captain|Pack Roach)"/.test(r))
+if(ordinary.length<35)throw Error('where did the units go?')
 const state=await LuauState.createAsync()
 for(const f of ['server/Abilities','server/Field','shared/Gear'])state.loadstring(read(f),f,true) // compiles
 try{
@@ -95,6 +100,14 @@ ${cut(abilities,'	elseif a.kind == "power" then','	elseif a.kind == "hole" then'
  power(owner,sword)
  assert(#shots==16 and blow[1]==owner and blow[3].damage==66 and blow[3].ap==4 and blow[3].heft==10 and blow[3].reach==1.3 and sword.damage==22,"a blow with a blade out")
 end
-return "Passed: pellets fan out for one round, other guns are as they were, Overpower is the weapon in hand but stronger"
+do
+ local Rules=(function() ${read('shared/Rules')}
+ end)()
+ for _,u in {${ordinary.map(r=>`{${r.match(/^"[^"]+"/)[0]},${field(r,'hp')},${field(r,'light')},${field(r,'heavy')}}`)}} do
+  local dealt=${field(triple,'pellets')}*Rules.damage(${field(triple,'damage')},${field(triple,'ap')},u[3],u[4])
+  assert(u[2]>0 and dealt>=u[2],u[1].." survives the Super Shotgun: "..dealt.." of "..u[2])
+ end
+end
+return "Passed: the Super Shotgun kills ${ordinary.length} kinds of bug in one shot, pellets fan out for one round, other guns are as they were, Overpower is the weapon in hand but stronger"
 `,'pellets',true)())
 }finally{state.destroy()}

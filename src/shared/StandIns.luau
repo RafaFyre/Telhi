@@ -18,13 +18,15 @@ local function part(name: string, size: Vector3, cf: CFrame, color: Color3, pare
 end
 
 -- A mushroom standing on `at`, its cap `wide` studs across.
-local function mushroom(m: Instance, at: CFrame, wide: number, color: Color3)
-	part("Stalk", Vector3.new(wide * 0.28, wide * 0.7, wide * 0.28), at * CFrame.new(0, wide * 0.35, 0), Color3.fromRGB(205, 192, 160), m)
+local function mushroom(m: Instance, at: CFrame, wide: number, color: Color3): (BasePart, BasePart)
+	local stalk = part("Stalk", Vector3.new(wide * 0.28, wide * 0.7, wide * 0.28), at * CFrame.new(0, wide * 0.35, 0), Color3.fromRGB(205, 192, 160), m)
 	local cap = part("Cap", Vector3.new(wide, wide * 0.55, wide), at * CFrame.new(0, wide * 0.75, 0), color, m)
 	local round = Instance.new("SpecialMesh")
 	round.MeshType = Enum.MeshType.Sphere
 	round.Parent = cap
+	return stalk, cap
 end
+StandIns.mushroom = mushroom
 
 -- look: color (every part but eyes and flag), colors (by part name, over color), swap (pairs: every part of the first color takes the second), scale,
 -- wings (a color: four translucent rectangles on the back), fungus (a color: mushrooms growing out of it). The model faces -Z, standing anywhere; parts anchored.

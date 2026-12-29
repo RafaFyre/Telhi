@@ -316,7 +316,7 @@ phone, with 12 heroes, or past 20,000. Where each lives:
 
 Shortcuts taken (each has a `shortcut:` comment in the code):
 
-- Loose bugs (heroes' creeps, stash-runners, generals) aren't blocks of one: they stay live, but take a target from
+- Loose bugs (a hero's guard, its first 100 creeps at most, `Config.Creep.guard`; stash-runners; generals) aren't blocks of one: they stay live, but take a target from
   `Field.target` once a second like blocks do (nearest enemy block, loose bug or hero in aggro). No bug scans the area.
 - No bug or block meshes yet (Blender): layout members use the flipbooks and sprites; whole blocks and regiments
   are rows of soldiers facing the camera, the flipbook frames tiled along each row, with their flagbearers' team flags over them.

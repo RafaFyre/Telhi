@@ -21,7 +21,7 @@ for _,l in {title,dayLabel} do l.TextTransparency=1; l.TextStrokeTransparency=1 
 local shown,serial=0,0
 local function battleMode()
 	local mode=player:GetAttribute("Mode")
-	return mode and mode~="ProvingGrounds" and ReplicatedStorage:GetAttribute("BattleType")=="Clash"
+	return mode and mode~="ProvingGrounds" and mode~="Revelation" and ReplicatedStorage:GetAttribute("BattleType")=="Clash"
 end
 local timer=label(gui,"",UDim2.fromScale(.42,.048),UDim2.fromScale(.29,.025),Enum.Font.BuilderSansBold)
 timer.Name="DeploymentCountdown"

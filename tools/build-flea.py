@@ -19,7 +19,7 @@ BLACK, JAW = (8, 6, 10), (84, 36, 18)
 MESH_IDS = {
 	"Round": "rbxassetid://81970724207068", "Eyelid": "rbxassetid://84660014598646",  # the bees', already uploaded
 	"Jaw": "rbxassetid://93034634440407",  # the Ant Major's
-	"UpperArm": "", "Shank": "", "RightForearm": "", "LeftForearm": ""}
+	"UpperArm": "rbxassetid://87905279769834", "Shank": "", "RightForearm": "rbxassetid://135819477986293", "LeftForearm": "rbxassetid://73533318153126"}
 # shortcut: the Beetle's arms (build-beetle.py), four-fingered, on the game's Flea until his own three are uploaded
 STANDINS = dict(UpperArm="rbxassetid://128178267841075", RightForearm="rbxassetid://109201296789520", LeftForearm="rbxassetid://77059441514012")
 if SHELL:

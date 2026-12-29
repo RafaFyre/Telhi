@@ -27,7 +27,7 @@ local function mount(char: Model, hero)
 	local old = char:FindFirstChild("HeroBody")
 
 	local drawn = table.clone(hero) -- always built with the hero's own weapon; HeroBody.hold puts any other in its hands
-	drawn.weapons = Heroes.byId[hero.id].weapons
+	drawn.weapons, drawn.holds = Heroes.byId[hero.id].weapons, Heroes.byId[hero.id].holds
 	local model = Heroes.buildModel(drawn) -- standing on y = 0 at the origin, facing -Z, like the root's own frame
 	local body = model.Body :: BasePart
 	root.Size = Vector3.new(body.Size.X, 2, body.Size.Z) -- the hero's footprint: what bumps into walls and other heroes
@@ -70,7 +70,8 @@ end
 function HeroBody.hold(char: Model, hero)
 	local model = (char :: any).HeroBody
 	local own = hero.weapons == Heroes.byId[hero.id].weapons
-	model:SetAttribute("Held", if own then nil else HttpService:JSONEncode(hero.weapons))
+	model:SetAttribute("Held", if own then nil else hero.kit or HttpService:JSONEncode(hero.weapons))
+	model:SetAttribute("Resting", hero.resting) -- BugAnim: weapons he holds but isn't fighting with
 	model:SetAttribute("Weapon", hero.weapon) -- BugAnim: whose swing or kick it is
 	model:SetAttribute("Gun", hero.gun ~= nil) -- BugAnim: a ranged hero's shots get no sword sound
 end
@@ -107,6 +108,15 @@ function HeroBody.parry(char: Model)
 	local body = char:FindFirstChild("HeroBody") and char.HeroBody:FindFirstChild("Body")
 	if body then
 		body:SetAttribute("Parry", (body:GetAttribute("Parry") or 0) + 1)
+	end
+end
+
+-- Plays an execution (Executions.luau) on every client. The count makes the same one play again.
+function HeroBody.execute(char: Model, name: string)
+	local body = char:FindFirstChild("HeroBody") and char.HeroBody:FindFirstChild("Body")
+	if body then
+		local n = tonumber(string.match(body:GetAttribute("Execute") or "", "%d+")) or 0
+		body:SetAttribute("Execute", name .. " " .. n + 1)
 	end
 end
 

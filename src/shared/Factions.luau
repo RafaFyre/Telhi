@@ -10,6 +10,7 @@ Factions.SAVES = 3 -- save slots per player
 
 -- house: who rises against it in a civil struggle (Sides.luau); every faction that fields armies needs one.
 -- land: its nation on the Onslaught map (AtlasSites.luau): every Location there is its own to defend (OnslaughtAtlas.luau).
+-- peace: it's at war with its rivals only: no other nation on the map ever attacks it, nor it them (Factions.atPeace, WorldWar.luau).
 -- symbol: an emoji stand-in for the faction's emblem (shortcut: swap in ImageLabel art when it exists).
 Factions.list = {
 	{
@@ -34,25 +35,26 @@ Factions.list = {
 		rivals = { "spider", "rodent" },
 	},
 	{
-		id = "flea", name = "Flea Nomads", symbol = "🦟", color = Color3.fromRGB(150, 90, 60),
+		-- (id: from when they were the Flea Nomads; saves know it by that)
+		id = "flea", name = "Flea League", house = "House Quickbite", land = "Flea League", symbol = "🦟", color = Color3.fromRGB(150, 90, 60),
 		rule = "Democracy: an elected council",
-		members = "Fleas, gnats, flies and other small insects; all are welcome but reptiles",
-		blurb = "A mob of rodent kaiju wanders the ruins, and the fleas who live on them steer it. Beast and rider need each other, and the council speaks for both.",
-		rivals = { "rodent" },
+		members = "Fleas, roaches, mice and rats",
+		blurb = "Most insects and mammals hate each other. In the League they share a council, a harbor and a front line, and it has made its peace with the nations of both. Only the Conclave, with no use for a peace it didn't weave, still comes for it.",
+		rivals = { "spider" }, peace = true,
 	},
 	{
-		id = "spider", name = "Spider Conclave", land = "Spider Conclave", symbol = "🕷️", color = Color3.fromRGB(110, 40, 120),
+		id = "spider", name = "Spider Conclave", house = "House Palethread", land = "Spider Conclave", symbol = "🕷️", color = Color3.fromRGB(110, 40, 120),
 		rule = "A web of dictatorships",
 		members = "Spiders, and whoever they can use",
 		blurb = "Many dictators, many hands, one web. The Conclave rules by manipulation and mind control, and its threads reach the wheels of every other society.",
-		rivals = { "ant", "bee" },
+		rivals = { "ant", "bee", "flea" },
 	},
 	{
 		id = "rodent", name = "Rodent Republic", house = "House Greywhisker", land = "Rodent Republic", symbol = "🐀", color = Color3.fromRGB(120, 120, 130),
 		rule = "A republic in name only",
 		members = "Rodents; few kinds, and no flea equivalents",
 		blurb = "Smaller in number and kind than the insect powers, the Republic makes up for it with tech. Its expansion has ruffled a lot of feathers.",
-		rivals = { "ant", "bee", "flea" },
+		rivals = { "ant", "bee" },
 	},
 }
 
@@ -64,6 +66,21 @@ for _, f in Factions.list do
 	for _, r in f.rivals do
 		assert(Factions.byId[r] and r ~= f.id, "bad rival " .. r .. " of " .. f.id)
 	end
+end
+
+-- Whether two nations on the map (their names there) never fight: one keeps the peace, and the other isn't its rival.
+function Factions.atPeace(a: string, b: string): boolean
+	for _, f in Factions.list do
+		if f.peace and (f.land == a or f.land == b) then
+			for _, r in f.rivals do
+				if Factions.byId[r].land == (if f.land == a then b else a) then
+					return false
+				end
+			end
+			return true
+		end
+	end
+	return false
 end
 
 -- A fresh save slot: neutral with everyone, in no faction.
@@ -95,6 +112,8 @@ function Factions.canJoin(slot, id: string): boolean
 end
 
 do
+	assert(Factions.atPeace("Flea League", "Rodent Republic") and Factions.atPeace("Beetle Union", "Flea League"), "the League is at peace with insects and mammals")
+	assert(not Factions.atPeace("Flea League", "Spider Conclave") and not Factions.atPeace("Spider Conclave", "Flea League") and not Factions.atPeace("Bee Kingdom", "Rodent Republic"), "but not the Conclave, nor they with each other")
 	local s = Factions.newSlot()
 	Factions.aid(s, "bee", 60)
 	assert(s.standing.bee == 60 and s.standing.spider == -30 and s.standing.ant == 0, "aid raises it, lowers rivals")

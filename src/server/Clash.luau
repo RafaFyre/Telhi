@@ -12,6 +12,7 @@ local Nav = require(script.Parent.Nav)
 local WarTurtle = require(script.Parent.WarTurtle)
 local Blocks = require(script.Parent.Blocks)
 local Turtles = require(script.Parent.Turtles)
+local Wing = require(script.Parent.Wing)
 local remote = require(script.Parent.Remote)("ClashGeneral")
 local C, F, ALLY = Config.Clash, Config.Field, Config.AllyFaction
 local Clash = {}
@@ -113,7 +114,7 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 	local melee, ranged = poolOf(who,false),poolOf(who,true)
 	local banner
 	for _, unit in who.line do
-		if unit.per and unit.model:find("Banner Bearer", 1, true) then
+		if unit.per and (unit.model:find("Banner Bearer", 1, true) or table.find(unit.armor or {}, "War Banner")) then
 			banner = unit
 			break
 		end
@@ -170,8 +171,8 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 		local target = if offset == 0 then goal else open(goal.X+offset,goal.Z)
 		-- Three elders on each flank, four in the centre.
 		local elder = not m.grand or (if wingIndex==2 then i%3==1 else i%3==2)
-		local name = if elder then "Elder Shellrazer" else "Adult Shellrazer"
-		entry.shellrazers[i] = {home=home, turtle=WarTurtle.armyShellrazer(faction,home,fz,target,name)}
+		local name = if who.beasts then who.beasts[(i+wingIndex)%#who.beasts+1] elseif elder then "Elder Shellrazer" else "Adult Shellrazer"
+		entry.shellrazers[i] = {home=home, turtle=WarTurtle.armyShellrazer(faction,home,fz,target,name,elder)}
 	end
 	return entry
 end
@@ -412,7 +413,7 @@ local function run(m)
 				prompt.RequiresLineOfSight=false; prompt.Enabled=false; prompt.Parent=p
 				e.marker,e.prompt=p,prompt
 				prompt.Triggered:Connect(function(plr)
-					if match==m and m.phase=="Deployment" and e.general.hp>0 and plr:GetAttribute("Mode") and plr:GetAttribute("Mode")~="ProvingGrounds" then
+					if match==m and m.phase=="Deployment" and e.general.hp>0 and plr:GetAttribute("Mode") and plr:GetAttribute("Mode")~="ProvingGrounds" and plr:GetAttribute("Mode")~="Revelation" then
 						m.consulted[plr]=true
 						remote:FireClient(plr,names[i],e.tactic.name,e.tactic.order)
 					end
@@ -513,6 +514,7 @@ remote.OnServerEvent:Connect(function(plr,wing)
 		local p=open(at.X,at.Z)
 		root.CFrame=CFrame.new(p.X,Surfaces.ground(p.X,p.Z)+3,p.Z)
 		Turtles.reassign(plr,p)
+		Wing.move(plr,p)
 		for _,b in Bugs.list do
 			if b.owner==plr and b.hp>0 and not b.running then
 				b.x,b.z=p.X+math.random(-8,8),p.Z+math.random(-8,8)

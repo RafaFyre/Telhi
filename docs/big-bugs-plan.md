@@ -13,6 +13,7 @@ All three are approved in their low-poly versions (2026-12-19). **Next: Rafa upl
 | Stickbug 2 | [front](img/big-bugs/stickbug-2-front.webp), [side](img/big-bugs/stickbug-2-side.webp) | shape, walk and run approved 2026-12-25; meshes not uploaded (`BB_stickbug2_*` in `big-bugs-upload/`), not in the game |
 | Roach | [front](img/big-bugs/roach-front.webp), [side](img/big-bugs/roach-side.webp) | shape approved 2026-12-24; meshes not uploaded (`BB_roach_*` in `big-bugs-upload/roach-stickbug-pillbug/`); in the game since 2026-12-27 as the Roach Warrior, with eggs for a body (`tools/build-roach-game.py`) |
 | Pillbug | [naked](img/big-bugs/pillbug-naked.webp), [shell, front](img/big-bugs/pillbug-front.webp), [shell, side](img/big-bugs/pillbug-side.webp) | shape approved 2026-12-24, walk and run awaiting approval; meshes not uploaded (`BB_pillbug_*` and `BB_pillbugeyes_*` in `big-bugs-upload/roach-stickbug-pillbug/`), not in the game |
+| Dragonfly (a Monstrum) | five sketches, in chat | built 2026-12-28 by `tools/build-dragonfly.py`: regular or wide body, square or sharp wings, a three-seat saddle, about 2,600 triangles (the smoother one is in `assets/models/dragonfly/detailed/`); low-poly shape approved, painted (not yet approved), meshes and five pictures not uploaded (`big-bugs-upload/dragonfly/`), walks and flies (`src/shared/Dragonfly.luau`, filmed, not yet approved). Four units since 2026-12-28 (`Units.luau`, crews and mounts in `DragonflyCrew.luau`, flying in `server/Dogfight.luau`), eggs until the meshes are up: Gunship (wide, square), Fighter (regular, sharp), Dive Bomber (regular, square), Dropship (wide, sharp; comes with a Gunship); films `assets/models/dragonfly/fight-*.mp4`; not yet seen in Studio |
 
 ## Where things are
 
@@ -229,6 +230,24 @@ This is not the Pillbug in the game (`Models/Bugs/Pillbug.rbxmx`, the autocannon
 
 Before it goes in the game: the mesh uploads, how the shell is worn, and an entry in `Units.luau`.
 
+## Rumblebee
+
+From Rafa, 2026-12-29: "a new bee unit: The Rumblebee", based on five pictures ([1](img/big-bugs/rumblebee-1.webp), [2](img/big-bugs/rumblebee-2.webp), [3](img/big-bugs/rumblebee-3.webp),
+[4](img/big-bugs/rumblebee-4.webp), [5](img/big-bugs/rumblebee-5.webp)), bigger than the Bumblebee, with the Super Masher. Then, same day: no painted texture but the bees' own fur, eyelids that
+really cover the pupils, no shoulder braces, flags or brow, the head 30% smaller, eyes like the other bees', the antennae lower, and the lids slanted so he always looks angry. The same day: long antennae with a sharp bend, like a 7, as a real bee's (short up and back, then long forward and a little down, from Rafa's sketch). Then two versions of him:
+**Rumblebee**, the Super Masher in his big right hand and a CBJ-MS in each small one, which fire in turn as he closes in ([picture](../assets/models/rumblebee/armed.png)); and **Rumblebee Shotgunner**, the Super Shotgun in both big hands,
+and an octagon shield (his extra armor) in the small left one ([picture](../assets/models/rumblebee/armed-shotgun.png)). One of each comes with every 2000 or so bees. Look not yet approved.
+
+Built by `tools/build-rumblebee.py` as in [his sheet](../assets/models/rumblebee/sheet.png) and [armed](../assets/models/rumblebee/armed.png). About 6.6 studs to the top of his mane (the Bumblebee has 5),
+55 parts, no more triangles than the Bumblebee's 15,968 (the script stops if there are).
+
+- From the pictures: the hunch, the abdomen hanging behind short bent legs, the ragged dark mane, small lower arms, and the hammer over the
+  shoulder (`heave` in `Gear.holds`).
+- The Bumblebee's: colors, the fur on arms and legs (his own meshes, the arms' at 1.3 times the size), feet, eyes, antennae and wings.
+- His fists are parts of their own, so they turn at the wrist. He walks as the Bumblebee does.
+
+**In the game** as the units "Rumblebee" and "Rumblebee Shotgunner", in their own bodies: meshes uploaded 2026-12-29, not yet seen in Studio. Stats are first guesses.
+
 ## How they move
 
 Built 2026-12-19, not yet seen in Studio. Each has a `motion.mp4` in its folder (the ant's is in `assets/models/ant/`), rendered in Blender by a copy of the game's posing.
@@ -265,3 +284,16 @@ Built by `tools/build-kett.py` as in [its sheet](../assets/models/kett/sheet.png
 steel shoulders with gold rings, five-cornered forearm guards, steel boots; his skin is navy. Rafa, same day: "good job. Remove the banner, flag, and give him the same pants from the main armor set": then "make it armor 3 pants, so it's got steel boots. Then give him a belt": the legs are set 3's own shapes, steel where its boots are leather. The branch is as long as before, so he hits as far. The picture's cigar was left out.
 
 In the game since 2026-12-27. After a change to his shapes: run the script, upload what changed from `assets/models/big-bugs-upload/kett/`, put the new IDs in `MESH_IDS` and `COLORS`, and run it again.
+
+## Minibosses
+
+From Rafa, 2026-12-29: the Rumblebee and the Spider Lord are minibosses, and "we need 3 more. One the ants, one for the mammals, and one for the fleas." The keyword is `Miniboss`; an army fields about one to every 2000 of its
+troops (`Sides.luau`). The three new ones come from `tools/build-minibosses.py` (sheets: [Super Major](../assets/models/super-major/sheet.png), [Giant Rabbit](../assets/models/giant-rabbit/sheet.png),
+[Flea Blademaster](../assets/models/flea-blademaster/sheet.png)), on the Ant Major's and Flea1's own meshes. Looks awaiting approval.
+
+- **Super Major**: "like a regular major, but super", with a giant butcher's knife (after Zaraki's in Bleach) and an elephant gun. He changes over by how far his enemy is (`swap` in `Units.luau`, `Bugs.step`): the gun beyond 26 studs, the knife within 16.
+- **Giant Rabbit**: an animal's head, ears swept back like a headdress, "heavy metal armor, like Kett". The Jishin Kanabo is our guess.
+- **Flea Blademaster**: small and "extremely skilled ... think Yoda", with Malenia's long sword, flowing hair (`Hair` links in `BugAnim.client.luau`) and winged sallet. He steps aside from shots (`dodges`). The name is our guess. Fleas aren't fielded in ordinary battles yet, so neither is he. Under the armor he wears dark blue-black chainmail (Rafa, same day; the skirt was dropped, and the gold bands over his shoulders and back too: "the cape will fill that role"): shirt, sleeves and trousers, with a ring picture of their own that repeats, `BB_fleablademaster_Chain.png`.
+
+**In the game** in their own bodies, with their own weapons: meshes and pictures uploaded 2026-12-29, not yet seen in Studio.
+All stats are first guesses.

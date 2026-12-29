@@ -12,7 +12,7 @@ local Warband = {}
 Warband.SLOTS = 8
 
 -- The Caravan Fortress: the turtle your hub's tower rides (TurtleModel.caravan), smallest first.
-Warband.FORTRESSES = { "Baby War Turtle", "Juvenile Shellrazer", "Adult Shellrazer", "Elder Shellrazer", "Dragon War Turtle", "Great Dragon War Turtle" }
+Warband.FORTRESSES = { "Baby War Turtle", "Juvenile Shellrazer", "Adult Shellrazer", "Tarantula Morning", "Tarantula Night", "War Boar", "Warthog", "Black Cargo Pig", "Saddleback Cargo Pig", "Elder Shellrazer", "Dragon War Turtle", "Great Dragon War Turtle" }
 
 -- How "How to hire" counts each kind of mission (Config.Missions).
 Warband.missionNames = {
@@ -24,27 +24,27 @@ Warband.missionNames = {
 	champion = "Slay champions",
 }
 
--- unit: its name and stats (Config.Enemies). count: how many creeps it brings.
+-- unit: its name and stats (Config.Enemies). count: how many creeps it brings. cost: Coin to hire it, once, for good.
 -- hire, any mix of: at (a WorldMap Location the turtle must be at), mission and times (missions of that kind won in battle),
 -- faction (a Factions id to be a member of).
--- shortcut: counts and requirements are first guesses; tune them once people play it.
+-- shortcut: counts, costs and requirements are first guesses; tune them once people play it.
 Warband.list = {
-	{ unit = "Flea", count = 200, hire = { at = "glasshollow" } },
-	{ unit = "Rifle Flea", count = 120, hire = { at = "signalhill" } },
-	{ unit = "Sword Flea", count = 160, hire = { at = "drownedmall" } },
-	{ unit = "Flea Shielder", count = 120, hire = { at = "drownedmall" } },
-	{ unit = "Ant Warrior", count = 140, hire = { at = "kesh" } },
-	{ unit = "Bee Swordsman", count = 140, hire = { at = "amberdeep" } },
-	{ unit = "Flea Gunner", count = 140, hire = { mission = "stash", times = 3 } },
-	{ unit = "Flea Mortar", count = 60, hire = { mission = "outpost", times = 3 } },
-	{ unit = "War Snail", count = 40, hire = { mission = "champion", times = 3 } },
-	{ unit = "Ant Gunner", count = 120, hire = { at = "kesh", mission = "sabotage", times = 2 } },
-	{ unit = "Gnat Swarmer", count = 300, hire = { faction = "flea" } },
-	{ unit = "Thrall", count = 200, hire = { at = "cinderveil", faction = "spider" } },
-	{ unit = "Rat Trooper", count = 120, hire = { at = "rustspires", faction = "rodent" } },
-	{ unit = "Queensguard", count = 120, hire = { at = "kesh", faction = "ant" } },
-	{ unit = "Bee Guard", count = 60, hire = { at = "amberdeep", mission = "champion", times = 2, faction = "bee" } },
-	{ unit = "Ant Major", count = 50, hire = { at = "kesh", mission = "assassinate", times = 3, faction = "ant" } },
+	{ unit = "Flea", count = 200, cost = 500, hire = { at = "glasshollow" } },
+	{ unit = "Rifle Flea", count = 120, cost = 1000, hire = { at = "signalhill" } },
+	{ unit = "Sword Flea", count = 160, cost = 750, hire = { at = "drownedmall" } },
+	{ unit = "Flea Shielder", count = 120, cost = 750, hire = { at = "drownedmall" } },
+	{ unit = "Ant Warrior", count = 140, cost = 1000, hire = { at = "kesh" } },
+	{ unit = "Hired Bee Swordsman", count = 140, cost = 1000, hire = { at = "amberdeep" } },
+	{ unit = "Flea Gunner", count = 140, cost = 1500, hire = { mission = "stash", times = 3 } },
+	{ unit = "Flea Mortar", count = 60, cost = 1500, hire = { mission = "outpost", times = 3 } },
+	{ unit = "War Snail", count = 40, cost = 2000, hire = { mission = "champion", times = 3 } },
+	{ unit = "Ant Gunner", count = 120, cost = 1500, hire = { at = "kesh", mission = "sabotage", times = 2 } },
+	{ unit = "Gnat Swarmer", count = 300, cost = 1500, hire = { faction = "flea" } },
+	{ unit = "Thrall", count = 200, cost = 1500, hire = { at = "cinderveil", faction = "spider" } },
+	{ unit = "Rat Trooper", count = 120, cost = 1500, hire = { at = "rustspires", faction = "rodent" } },
+	{ unit = "Queensguard", count = 120, cost = 2000, hire = { at = "kesh", faction = "ant" } },
+	{ unit = "Bee Guard", count = 60, cost = 2500, hire = { at = "amberdeep", mission = "champion", times = 2, faction = "bee" } },
+	{ unit = "Ant Major", count = 50, cost = 3000, hire = { at = "kesh", mission = "assassinate", times = 3, faction = "ant" } },
 }
 
 local units = {}
@@ -96,7 +96,7 @@ function Warband.new()
 	return { weapons = {}, fortress = "Juvenile Shellrazer", owned = {}, equipped = table.create(Warband.SLOTS, ""), missions = {} }
 end
 
-local RENAMED = { ["Hive Drone"] = "Bee Swordsman" } -- old name in a save -> the creep it is now
+local RENAMED = { ["Hive Drone"] = "Hired Bee Swordsman", ["Bee Swordsman"] = "Hired Bee Swordsman" } -- old name in a save -> the creep it is now
 
 -- A saved warband, checked field by field; anything missing or wrong is dropped.
 function Warband.clean(saved: any)
@@ -136,10 +136,10 @@ function Warband.clean(saved: any)
 	return w
 end
 
--- What it takes to hire a creep: a { text, ok } per requirement. at: the Location you're at; faction: yours.
-function Warband.needs(w, id: string, at: string?, faction: string?): { { text: string, ok: boolean } }
-	local h = Warband.byId[id].hire
-	local out = {}
+-- What it takes to hire a creep: a { text, ok } per requirement. at: the Location you're at; faction and coin: yours.
+function Warband.needs(w, id: string, at: string?, faction: string?, coin: number): { { text: string, ok: boolean } }
+	local h, cost = Warband.byId[id].hire, Warband.byId[id].cost
+	local out = { { text = cost .. " Coin", ok = coin >= cost } }
 	if h.at then
 		table.insert(out, { text = "Be at " .. WorldMap.byId[h.at].name, ok = at == h.at })
 	end
@@ -153,11 +153,11 @@ function Warband.needs(w, id: string, at: string?, faction: string?): { { text: 
 	return out
 end
 
-function Warband.canHire(w, id: string, at: string?, faction: string?): boolean
+function Warband.canHire(w, id: string, at: string?, faction: string?, coin: number): boolean
 	if not Warband.byId[id] or Warband.owns(w, id) then
 		return false
 	end
-	for _, need in Warband.needs(w, id, at, faction) do
+	for _, need in Warband.needs(w, id, at, faction, coin) do
 		if not need.ok then
 			return false
 		end
@@ -233,14 +233,15 @@ end
 function Warband.selfTest()
 	unlockAll = false -- the rules as they are without it
 	local w = Warband.new()
-	assert(Warband.canHire(w, "Flea", "glasshollow") and not Warband.canHire(w, "Flea", "kesh"), "hired where it lives")
-	assert(not Warband.canHire(w, "Flea") and not Warband.canHire(w, "Nobody", "kesh"), "not on the road; not an unknown one")
+	assert(Warband.canHire(w, "Flea", "glasshollow", nil, 500) and not Warband.canHire(w, "Flea", "kesh", nil, 500), "hired where it lives")
+	assert(not Warband.canHire(w, "Flea", "glasshollow", nil, 499), "and paid for")
+	assert(not Warband.canHire(w, "Flea", nil, nil, 500) and not Warband.canHire(w, "Nobody", "kesh", nil, 9000), "not on the road; not an unknown one")
 	w.missions.assassinate = 3
-	assert(Warband.canHire(w, "Ant Major", "kesh", "ant"), "place, missions and faction together")
-	assert(not Warband.canHire(w, "Ant Major", "kesh", "bee") and not Warband.canHire(w, "Ant Major", nil, "ant"), "every one is needed")
+	assert(Warband.canHire(w, "Ant Major", "kesh", "ant", 3000), "place, missions and faction together")
+	assert(not Warband.canHire(w, "Ant Major", "kesh", "bee", 3000) and not Warband.canHire(w, "Ant Major", nil, "ant", 3000), "every one is needed")
 	assert(not Warband.equip(w, "Flea"), "can't equip what you don't own")
 	w.owned["Flea"], w.owned["Ant Major"] = true, true
-	assert(not Warband.canHire(w, "Flea", "glasshollow"), "hired once")
+	assert(not Warband.canHire(w, "Flea", "glasshollow", nil, 500), "hired once")
 	assert(Warband.equip(w, "Flea") and Warband.equip(w, "Ant Major") and w.equipped[2] == "Ant Major", "first empty slot")
 	assert(Warband.equip(w, "Flea", 2) and w.equipped[1] == "Ant Major" and w.equipped[2] == "Flea", "swaps")
 	assert(not Warband.equip(w, "Flea", 9) and not Warband.equip(w, "Flea", 1.5), "no such slot")
@@ -253,8 +254,9 @@ function Warband.selfTest()
 	local c = Warband.clean({ owned = { Flea = true, Nobody = true }, equipped = { "Nobody", "Flea", "Flea" }, missions = { stash = 2, hold = "x" } })
 	assert(c.owned.Flea and not c.owned.Nobody and c.equipped[1] == "" and c.equipped[2] == "Flea" and c.equipped[3] == "", "junk dropped")
 	local old = Warband.clean({ owned = { ["Hive Drone"] = true }, equipped = { "Hive Drone" } })
-	assert(old.owned["Bee Swordsman"] and old.equipped[1] == "Bee Swordsman", "a renamed creep is kept")
+	assert(old.owned["Hired Bee Swordsman"] and old.equipped[1] == "Hired Bee Swordsman", "a renamed creep is kept")
 	assert(c.missions.stash == 2 and not c.missions.hold and #c.equipped == Warband.SLOTS, "junk counts dropped")
+	assert(Warband.clean({ fortress = "Tarantula Night" }).fortress == "Tarantula Night", "a Lobby Beast is kept")
 	assert(c.fortress == "Juvenile Shellrazer" and Warband.clean({ fortress = "Baby War Turtle" }).fortress == "Baby War Turtle" and Warband.clean({ fortress = 3 }).fortress == "Juvenile Shellrazer", "a real fortress, or the War Turtle")
 	assert(Warband.unequip(w, "Flea") and w.equipped[2] == "" and not Warband.unequip(w, "Flea") and not Warband.unequip(w, ""), "unequips once")
 	unlockAll = true

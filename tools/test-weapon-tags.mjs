@@ -7,16 +7,18 @@ const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).reso
 const read=f=>fs.readFileSync(new URL('../src/shared/'+f+'.luau',import.meta.url),'utf8').replaceAll('\r','')
 const heroes=read('Heroes').split('-- The back banner')[0]+'\nreturn Heroes'
 const guns=[...fs.readFileSync(new URL('../src/shared/Models/Bugs/Guns.rbxmx',import.meta.url),'utf8').matchAll(/<string name="Name">([^<]+)<\/string><\/Properties><Item class="MeshPart">.*?<url>(rbxassetid:\/\/\d+)<\/url>/g)]
-if(new Set(guns.map(g=>g[2])).size!==66)throw Error('every gun needs a mesh of its own')
+if(new Set(guns.map(g=>g[2])).size!==68)throw Error('every gun needs a mesh of its own')
 const models=guns.map(g=>`["${g[1]}"]=true`).join(',')
 const places=JSON.parse(fs.readFileSync(new URL('../assets/models/big-bugs-upload/weapons/places.json',import.meta.url),'utf8'))
 // the melee ones: each piece as big, and as far ahead of the hand, as it was exported, with a mesh of its own
 const nums=(p,tag)=>[...p.match(new RegExp(`name="${tag}">(.*?)</(?:Vector3|CoordinateFrame)>`))[1].matchAll(/<[XYZ]>([^<]+)/g)].map(m=>+m[1])
 const melee=[...fs.readFileSync(new URL('../src/shared/Models/Bugs/Weapons.rbxmx',import.meta.url),'utf8').matchAll(/<Item class="Model"><Properties><string name="Name">([^<]+)<\/string><\/Properties>(<Item class="MeshPart">.*)<\/Item>/g)]
+places.Minigun=places['Heavy MG'] // (build-weapons.py's GAME_NAMES: for the Dragonfly Gunship; the Elephant Gun is the other gun among them)
 const pieces=melee.flatMap(([,n,x])=>x.split('<Item class="MeshPart">').slice(1).map((p,i)=>[n+(i?' Glow':''),p]))
 for(const[n,p]of pieces)if(''+nums(p,'CFrame')!==''+places[n].middle||''+nums(p,'size')!==''+places[n].size)throw Error(n+' is not where or as big as it was exported')
-if(new Set(pieces.map(([,p])=>p.match(/rbxassetid:\/\/\d+/)[0])).size!==15||melee.length!==14)throw Error('every melee weapon needs a mesh of its own')
-const drawn=melee.map(([,n])=>`"${n}"`).join(',')
+if(new Set(pieces.map(([,p])=>p.match(/rbxassetid:\/\/\d+/)[0])).size!==20||melee.length!==19)throw Error('every melee weapon needs a mesh of its own')
+const drawn=melee.filter(([,n])=>!['Minigun','Scythe','Butcher Knife','Long Sword','Elephant Gun'].includes(n)) // (the last three are the minibosses': no hero's, so without stats of their own)
+ .map(([,n])=>`"${n}"`).join(',')
 const state=await LuauState.createAsync()
 try{
  console.log(await state.loadstring(`
@@ -30,7 +32,9 @@ end)()
 local function require() return Guns end
 local Gear=(function() ${read('Gear')}
 end)()
-local mods={Gear=Gear,Config=any,Keywords=any,Progression=any,Units=any,Factions=any}
+local SpiderLord=(function() local function require() return Gear end ${read('SpiderLord')}
+end)()
+local mods={Gear=Gear,SpiderLord=SpiderLord,Config=any,Keywords=any,Progression=any,Units=any,Factions=any}
 local function require(k) return mods[k] end
 local Heroes=(function() ${heroes}
 end)()
@@ -38,14 +42,24 @@ local n=0
 for name,g in Guns.list do -- the modelled guns: each has a mesh of its own, and stands as a weapon
  local s=Gear.stats[name]
  n+=1
- assert(models[name],name.." has no model in Guns.rbxmx")
- assert(Gear.weapons[name].from[2]==name and Gear.tags[name].weight==g.class and s.damage==g.damage and s.gun.rate==g.rate and s.gun.range and s.gun.clip and s.gun.reload and s.gun.shellSpeed and s.gun.shell and s.gun.kick,name)
+ assert(models[g.looks or name],name.." has no model in Guns.rbxmx")
+ assert(not (g.looks and models[name]),name.." has its own model now: take its looks out of Guns.luau")
+ assert(Gear.weapons[name].from[2]==(g.looks or name) and Gear.tags[name].weight==g.class and s.damage==g.damage and s.gun.rate==g.rate and s.gun.range and s.gun.clip and s.gun.reload and s.gun.shellSpeed and s.gun.shell and s.gun.kick,name)
 end
-assert(n==66,n)
+assert(n==68,n)
 for _,name in {${drawn}} do
  local from=Gear.weapons[name].from
  assert(from[1]=="Weapons" and from[2]==name,name)
  assert(Gear.stats[name] and Gear.tags[name].category=="Melee",name)
+end
+do -- Zil's sets of weapons (Adaptable Peons): each its own two to fight with, which his arms hold
+ local z=Heroes.byId.zil
+ for _,name in SpiderLord.order do
+  local k,l=z.kits[name],SpiderLord.loadouts[name]
+  assert(k.kit==name and k.id=="zil" and k.weapons==l.weapons and k.secondary.weapons==l.weapons and k.secondary.holds==l.holds,name)
+  assert(k.weapon==l.uses[1] and k.secondary.weapon==l.uses[2] and k.resting==l.uses[2] and k.secondary.resting==l.uses[1],name.." uses")
+  for _,x in {k,k.secondary} do local w=Gear.stats[x.weapon] assert(x.damage==w.damage and (x.gun~=nil)==(w.gun~=nil),name.." "..x.weapon) end
+ end
 end
 local out={}
 for _,h in Heroes.list do
@@ -72,7 +86,7 @@ do -- the equipment screen: what each may be given, and the hero with it
  local cap,kett=Heroes.byId.captain,Heroes.byId.kett
  assert(table.concat(Heroes.choices(cap,"Melee"),",")=="Hammer,Kanabo,Masher,Sledge Hammer,Storm Axe","Fists and a unit's Great Axe can't be handed to him")
  local r=Heroes.choices(cap,"Ranged")
- assert(#r>20 and table.find(r,"Shotgun") and table.find(r,"Pistol") and not table.find(r,"Fireball") and Gear.tags[r[1]].weight=="Light" and Gear.tags[r[#r]].weight=="Medium","his guns, lightest first")
+ assert(#r>20 and table.find(r,"Shotgun") and table.find(r,"Pistol") and not table.find(r,"Fireball") and Gear.tags[r[1]].weight=="Light" and r[#r]=="Super Shotgun","his guns, lightest first")
  assert(table.concat(Heroes.choices(kett,"Melee"),",")=="Hammer,Kanabo,Masher,Sledge Hammer,Storm Axe,Branch,Great Kanabo,Jishin Kanabo,Super Masher" and #Heroes.choices(kett,"Ranged")==20,"his own Branch, and any Heavy")
  assert(table.concat(Heroes.choices(Heroes.byId.zell,"Ranged"),","):find("Piercing Gun") and table.concat(Heroes.choices(Heroes.byId.mereum,"Melee"),",")=="Scepter" and table.concat(Heroes.choices(Heroes.byId.kaido,"Melee"),",")=="Fork,Knife,Light Fists,Razor Dagger","its own always counts")
  local e=Heroes.equip(cap,{Melee="Hammer",Ranged="Hand Cannon"})
@@ -90,7 +104,7 @@ for _,h in Heroes.list do -- a second weapon each, of the other category
  local s=h.secondary
  assert(Heroes.canSwitch(h) and s and h.wields,h.id)
  if s then
-  assert((h.gun~=nil)~=(s.gun~=nil) and Gear.ranged(s.weapons)==(s.gun~=nil) and Heroes.canSwitch(s),h.id.." second weapon")
+  assert((h.gun~=nil)~=(s.gun~=nil) and (h.build and s.weapons==h.weapons or not h.build and Gear.ranged(s.weapons)==(s.gun~=nil)) and Heroes.canSwitch(s),h.id.." second weapon")
   assert(if s.gun then not s.poses and not s.mace else s.heft and not s.heavyGun,h.id.." fights the second weapon's way")
  end
 end

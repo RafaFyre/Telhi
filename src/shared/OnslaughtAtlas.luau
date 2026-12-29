@@ -36,7 +36,7 @@ for _, row in require(script.Parent.AtlasSites) do
 	location.ground = kindOf.ground
 	location.pos = Vector2.new(x,z)
 	location.region = region
-	location.faction = landOf[region] or location.faction -- whose land it is: they defend it (Sides.draw)
+	location.faction = landOf[region] -- whose land it is, whoever has it in the campaign: they defend it (Sides.draw)
 	location.ruin = ruin -- out past the mountain wall, under the fog
 	location.tint = tint
 	assert(not Atlas.byId[id], "Duplicate atlas site " .. id)

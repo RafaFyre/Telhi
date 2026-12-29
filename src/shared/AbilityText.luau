@@ -2,6 +2,8 @@
 -- a tuning change there shows here by itself.
 -- Each has its own art (AbilityArt) on a background in its type's color; the emoji stands in until the art is uploaded.
 local AbilityArt = require(script.Parent.AbilityArt)
+local Web = require(script.Parent.Web)
+local SpiderLord = require(script.Parent.SpiderLord)
 local AbilityText = {}
 
 local TYPES = {
@@ -76,6 +78,21 @@ local KINDS: { [string]: { icon: string, type: string, text: (any) -> string } }
 	will = { type = "support", icon = "👑", text = function(a)
 		return f("Stun everyone within %d studs who isn't a Bee or Royalty: enemies for %d seconds, allies for %d.", a.radius, a.enemy, a.ally)
 	end },
+	web = { type = "support", icon = "🕸️", text = function(a)
+		return f("Shoot a web up to %d studs: enemies within %d studs of where it lands are stuck for %.1f seconds. %d shots, one for each arm; an arm takes %d seconds to recharge.", a.range, a.radius, Web.STUN, a.shots, a.recharge)
+	end },
+	bite = { type = "offense", icon = "🦷", text = function(a)
+		return f("Grab an enemy within %d studs and bite it for %d damage. You heal %d%% of the damage dealt.", a.reach, a.damage, pct(a.heal))
+	end },
+	grapple = { type = "mobility", icon = "🪝", text = function(a)
+		return f("Shoot a web at a wall, roof or the ground up to %d studs away and pull yourself there.", a.range)
+	end },
+	trap = { type = "support", icon = "🕷️", text = function(a)
+		return f("Spin a web on the ground. When an enemy steps on it, everyone within %d studs is stuck for %.1f seconds. Up to %d at once, for %d seconds.", a.radius, Web.STUN, a.max, a.life)
+	end },
+	kit = { type = "support", icon = "🔄", text = function()
+		return "Six peons dig up, take your weapons and hand you the next set: " .. table.concat(SpiderLord.order, ", ") .. "."
+	end },
 	grab = { type = "offense", icon = "✊", text = function(a)
 		return f("Seize an enemy within %d studs, hit it %d times in the air, then crash down for %d damage within %d studs.", a.reach, a.hits, a.finish, a.radius)
 	end },
@@ -100,7 +117,7 @@ local KINDS: { [string]: { icon: string, type: string, text: (any) -> string } }
 -- An ability's icon and description.
 function AbilityText.ability(a): (Icon, string)
 	local k = KINDS[a.kind]
-	return iconOf(a, k.icon, k.type), k.text(a) .. (if a.levels then "" else f(" %d second cooldown.", a.cooldown))
+	return iconOf(a, k.icon, k.type), k.text(a) .. (if a.levels or a.shots then "" else f(" %d second cooldown.", a.cooldown))
 end
 
 -- A passive's icon and description. A passive has one or more of these fields.

@@ -1,5 +1,5 @@
--- Saves and changes what players keep between battles (rules in Shared/Progression.luau): Coin in the bank, battle
--- experience, and each hero's level, skills, weapon upgrades, equipped weapons and banner. DataStore "Heroes".
+-- Saves and changes what players keep between battles (rules in Shared/Progression.luau): Coin in the bank, Prestige
+-- (bxp in the save and in code, its old name: battle experience), and each hero's level, skills, weapon upgrades, equipped weapons and banner. DataStore "Heroes".
 -- Every save adds what changed to what's stored instead of writing over it, so a city server and the lobby saving the
 -- same player around a teleport can't lose each other's Coin.
 local Players = game:GetService("Players")
@@ -149,7 +149,7 @@ function Progress.load(plr: Player): boolean
 	return ok
 end
 
--- Adds Coin (negative: spends it) and battle experience. Saved by the autosave, or the next purchase.
+-- Adds Coin (negative: spends it) and Prestige. Saved by the autosave, or the next purchase.
 local function add(plr: Player, coin: number, bxp: number)
 	local p = profiles[plr]
 	if p then
@@ -163,11 +163,42 @@ local function add(plr: Player, coin: number, bxp: number)
 end
 Progress.earn = add
 
--- A battle won on this server (Standing.win).
-function Progress.win()
+-- Takes `cost` Coin and saves; false, taking nothing, if plr hasn't got it.
+function Progress.spend(plr: Player, cost: number): boolean
+	local p = profiles[plr]
+	if not p or p.coin < cost then
+		return false
+	end
+	add(plr, -cost, 0)
+	task.spawn(save, plr, p)
+	return true
+end
+
+-- A battle won on this server (Standing.win). coin (optional): what it pays, in a mode without missions (Progression.COIN_WIN).
+function Progress.win(coin: number?)
 	for _, plr in Players:GetPlayers() do
 		if BATTLE[plr:GetAttribute("Mode")] then
-			add(plr, 0, Progression.BXP_WIN)
+			add(plr, coin or 0, Progression.BXP_WIN)
+		end
+	end
+end
+
+-- A battle lost in a mode without missions: the Coin a win would have paid, cut to its share.
+function Progress.lose(coin: number)
+	for _, plr in Players:GetPlayers() do
+		if BATTLE[plr:GetAttribute("Mode")] then
+			add(plr, math.floor(coin * Progression.COIN_LOSS), 0)
+		end
+	end
+end
+
+-- plr killed an enemy itself (Defense.mark).
+function Progress.kill(plr: Player)
+	local p = profiles[plr]
+	if p and BATTLE[plr:GetAttribute("Mode")] then
+		p.kills = (p.kills or 0) + 1
+		if p.kills % Progression.KILLS_PER_BXP == 0 then
+			add(plr, 0, 1)
 		end
 	end
 end
@@ -293,7 +324,7 @@ game:BindToClose(function()
 	end
 end)
 
--- "/bank 5000 200" gives you 5,000 saved Coin and 200 battle experience (Studio, or the game's creator live, like /coin).
+-- "/bank 5000 200" gives you 5,000 saved Coin and 200 Prestige (Studio, or the game's creator live, like /req).
 local chat = Instance.new("TextChatCommand")
 chat.Name = "BankCommand"
 chat.PrimaryAlias = "/bank"

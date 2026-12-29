@@ -232,25 +232,13 @@ function Nav.path(ax: number, az: number, bx: number, bz: number, checkpoint: ((
 	local generation, gBuf, metadata = stamp*32, gBuf, metadata
 	local heap, keys, size = heap, keys, 1
 	heap[1], keys[1] = start, 0
-	local function h(gx, gz)
-		local dx, dz = math.abs(gx - tx), math.abs(gz - tz)
-		return (math.max(dx, dz) + 0.4142 * math.min(dx, dz)) * 1.001 -- octile; a hair over, so ties go toward the goal
-	end
-	local function push(i, key)
-		size += 1
-		local n = size
-		while n > 1 do
-			local p = n // 2
-			if keys[p] <= key then
-				break
-			end
-			heap[n], keys[n] = heap[p], keys[p]
-			n = p
-		end
-		heap[n], keys[n] = i, key
-	end
-	local function pop(): number
-		local top, last, key = heap[1], heap[size], keys[size]
+	buffer.writef32(gBuf, start * 4, 0)
+	buffer.writeu32(metadata, start * 4, generation)
+	local found = false
+	local remaining = BUDGET
+	while size > 0 do
+		-- Keep heap size in a local throughout expansion. Equal keys retain their original order.
+		local cur, last, key = heap[1], heap[size], keys[size]
 		size -= 1
 		local i = 1
 		while true do
@@ -268,14 +256,6 @@ function Nav.path(ax: number, az: number, bx: number, bz: number, checkpoint: ((
 			i = m
 		end
 		heap[i], keys[i] = last, key
-		return top
-	end
-	buffer.writef32(gBuf, start * 4, 0)
-	buffer.writeu32(metadata, start * 4, generation)
-	local found = false
-	local remaining = BUDGET
-	while size > 0 do
-		local cur = pop()
 		if cur == goal then
 			found = true
 			break
@@ -306,7 +286,19 @@ function Nav.path(ax: number, az: number, bx: number, bz: number, checkpoint: ((
 					if fresh or ng < buffer.readf32(gBuf, n * 4) then
 						buffer.writeu32(metadata,n*4,generation+j+(if fresh then 0 else bit32.band(old,16)))
 						buffer.writef32(gBuf, n * 4, ng)
-						push(n, ng + h(nx, nz))
+						local hx, hz = math.abs(nx - tx), math.abs(nz - tz)
+						local key = ng + (math.max(hx, hz) + 0.4142 * math.min(hx, hz)) * 1.001
+						size += 1
+						local slot = size
+						while slot > 1 do
+							local p = slot // 2
+							if keys[p] <= key then
+								break
+							end
+							heap[slot], keys[slot] = heap[p], keys[p]
+							slot = p
+						end
+						heap[slot], keys[slot] = n, key
 					end
 				end
 			end

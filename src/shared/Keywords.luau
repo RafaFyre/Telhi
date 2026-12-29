@@ -20,11 +20,13 @@ Keywords.ROLES = {
 	"Flyer", -- can fly, when its general has it fly (Traits); it never climbs
 	"Flanker", -- goes round the enemy's line to what's behind it
 	"Bomber", -- flies high over the enemy and drops its shells
+	"Miniboss", -- its faction's champion: one for every 2000 or so of its troops (Sides.luau), never by weight
 	-- Kin and rank (the bee and ant heroes, Heroes.luau): Royal Will spares Bee and Royalty; Royal Presence and Royal
 	-- Claim work on Ant.
 	"Bee",
 	"Ant",
 	"Royalty",
+	"Monstrum", -- a wild animal, without the human mind and ways of the Telhi: the Dragonfly
 	-- Vulnerable: shooters reach it from 3 times as far. A unit has it while it's in the air (Bugs.aloft, Traits.exposed),
 	-- not in its list.
 	"Vulnerable", -- and worn out: a hero has it only for a while (Kingswrath's third charge, Abilities)

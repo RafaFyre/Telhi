@@ -1,5 +1,5 @@
 # The rest of the guns on Rafa's Battlefield 4 chart: all but the eight that tools/build-guns.py already covers. Its style: chunky, black,
-# double-thick barrels with no muzzles, longer bodies, and barrels twice as long on snipers and LMGs. Looks only, not in the game yet.
+# double-thick barrels with no muzzles, longer bodies, and barrels twice as long on snipers and LMGs. tools/export-guns.py puts them in the game.
 # Usage: "C:/Program Files/Blender Foundation/Blender 5.1/blender.exe" -b --factory-startup --python-exit-code 1 -P tools/build-gun-chart.py -- rifles|smgs|lmgs|snipers|dmrs|shotguns|pistols
 # Writes that class's .blend and picture to assets/models/gun-chart/. Sizes: see gunparts.py.
 import math
@@ -567,6 +567,104 @@ def _():
 	for i in range(4):
 		box(16 + 3.4 * i, 17.6 + 3.4 * i, -5, 0, 6.4, "dark", 0.1)
 	box(-34, -22, 2, 6, 6.7, "dark", 0)
+
+
+def drum(x0, x1, z, r=9.5):
+	"""A drum magazine from x0 to x1 on the finished gun, and the neck it hangs by. Its round faces look ahead and back: the shells in it lie along the barrel."""
+	cuts, gunparts.cuts = gunparts.cuts, ()  # a longer body mustn't stretch it
+	x0, x1 = x0 / gunparts.LONG, x1 / gunparts.LONG
+	long = x1 - x0
+	box(x0 + 2, x1 - 2, z + r - 3, 0, 5.8, "steel", 0.4)
+	rod((x0, 0, z), (x1, 0, z), r, "steel", 20, 0.5)
+	for a, b in ((0.14, 0.26), (0.74, 0.86)):
+		rod((x0 + long * a, 0, z), (x0 + long * b, 0, z), r + 0.5, "dark", 20, 0)
+	for face, out in ((x0, -1), (x1, 1)):
+		rod((face - out, 0, z), (face + out * 0.9, 0, z), 2.9, "bare", 6, 0.3)  # the key that winds it
+	gunparts.cuts = cuts
+
+
+def auto_body():  # the Auto-Shotgun behind its barrel, but for its stock: receiver, grip and drum
+	plate([(-13, 5.4), (-11, -0.6), (-8, -2), (19, -2), (20, -1), (20, 9), (18, 10.4), (-7, 10.4), (-13, 8)], 6.6, "steel", 0.9); grip("dark"); trigger(-0.6, 8, -1.8); drum(8.5, 21.5, -8.5)
+	box(-7.5, 17, 10, 11.8, 4.2, "slate", 0.4); rail(-2, 16, 11.8); post(-5, 11.6, 3.6)
+	# the receiver's sides
+	box(1.5, 12, 5.4, 8.4, 6.7, "dark", 0); box(7, 12.4, 5.8, 8, 6.9, "bare", 0.2)  # port, and the bolt in it
+	rod((9, -3.2, 7), (9, -5, 7), 1.1, "dark", 8, 0.2)  # its handle
+	plate([(-9, 0), (-1, 0), (0, 1.2), (0, 7), (-1.4, 8.2), (-9, 7)], 7.1, "slate", 0.4)
+	box(13, 18.6, -0.8, 3.6, 7.2, "slate", 0.4)
+	for x, z in ((-7.6, 1.6), (-7.6, 5.6), (-2.2, 5.6), (17.4, 1.4), (17.4, 8)):  # bolts
+		rod((x, -3.8, z), (x, 3.8, z), 0.75, "bare", 6, 0)
+	for i in range(3):  # spare shells, on the left
+		rod((1.6 + 3.6 * i, 3.9, -0.4), (1.6 + 3.6 * i, 3.9, 4.4), 1.2, "lens", 8, 0); rod((1.6 + 3.6 * i, 3.9, -1), (1.6 + 3.6 * i, 3.9, 0.8), 1.35, "brass", 8, 0)
+
+
+@gun("shotguns", "Auto-Shotgun", (12.5, 9), (-8.5, 5))
+def _():  # the M1014, the longest of them, a third thicker, with a drum and a lot bolted on
+	auto_body()
+	# stock
+	plate([(-10, 7.8), (-38, 8.4), (-40, 7.4), (-40, -6.6), (-37, -7.4), (-15, 1), (-10, 1)], 5.2, "olive", 0.8); box(-42, -39.4, -7, 8, 5.6, "dark", 0.5)
+	box(-34, -18, 7.6, 10, 4.2, "dark", 0.6); plate([(-36, 1.6), (-24, 1.6), (-36, -3.8)], 5.3, "dark", 0)
+	for x in (-31, -21):
+		rod((x, -2.75, 5), (x, 2.75, 5), 0.9, "bare", 6, 0)
+	post(62, 9, 4.6); barrel(20, 66, 6.4, 3.4); rod((19, 0, -0.4), (57, 0, -0.4), 2.5, "steel", 14); rod((56, 0, -0.4), (60, 0, -0.4), 2.9, "dark", 14); box(53, 56.4, -2.4, 10.4, 4.2, "steel", 0.5)
+	plate([(19, 3), (48, 3), (50, 4.4), (50, 9), (48, 10.6), (19, 10.6)], 5.8, "slate", 0.7)  # heat shield
+	for i in range(5):
+		x = 23 + 5 * i
+		plate([(x, 5.4), (x + 2.6, 5.4), (x + 3.8, 8.8), (x + 1.2, 8.8)], 5.9, "dark", 0)
+		box(x, x + 2.6, 10, 10.7, 2.6, "dark", 0)
+	guard(45, -3, 3.6, "ribs", 19, 6.6); foregrip(38, -2.6, 11)
+	for s in (-1, 1):  # gas pipes
+		rod((17, 3.6 * s, 2.4), (50, 3.1 * s, 2.4), 0.9, "bare", 8, 0)
+	rod((37, -4.3, 5.6), (49, -4.3, 5.6), 1.7, "dark", 10, 0.3); rod((48.8, -4.3, 5.6), (49.2, -4.3, 5.6), 1.2, "amber", 10, 0); box(40, 45, 4.4, 6.8, 2.4, "steel", 0.2, y=-3.4)  # lamp
+
+
+# The Super Shotgun: Rafa, 2026-12-29, "a scaled up auto-shotgun model, but with 3 barrels, and triangle shaped with sharp cut corners for a military look (so it technically has 6 faces). Make it pump action"; no stock (the same day).
+AXIS = 4.2  # how high the middle of its three barrels is
+BORE, APART = 2.9, 3.5  # a barrel's radius, and how far its middle is from theirs
+FACE, CORNER = 5.35, 7.1  # how far out its three long faces are, and its three cut corners
+
+
+def wedge(x0, x1, more, color, bevel=0.3, top=None):
+	"""A length of a triangle with cut corners, flat side up, `more` thicker than the shroud; top: how high above the middle it stops, if not at its flat side."""
+	corners = []
+	for i in range(6):  # where each face meets the next, counted round from the top one
+		a, near, far = math.radians(90 - 60 * i), *((FACE, CORNER) if i % 2 == 0 else (CORNER, FACE))
+		along = (far + more - (near + more) / 2) / math.sin(math.radians(60))
+		corners.append(((near + more) * math.cos(a) + along * math.sin(a), (near + more) * math.sin(a) - along * math.cos(a)))
+	if top is not None:  # cut off level
+		cut = []
+		for (y, z), (y2, z2) in zip(corners, corners[1:] + corners[:1]):
+			if z <= top:
+				cut.append((y, z))
+			if (z <= top) != (z2 <= top):
+				k = (top - z) / (z2 - z)
+				cut.append((y + (y2 - y) * k, top))
+		corners = cut
+	n = len(corners)
+	me = bpy.data.meshes.new("wedge")
+	me.from_pydata([(gunparts.at(x), y, AXIS + z) for x in (x0, x1) for y, z in corners], [], [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))] + [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)])
+	ob = bpy.data.objects.new("wedge", me)
+	bpy.context.collection.objects.link(ob)
+	return gunparts.finish(ob, color, bevel)
+
+
+@gun("shotguns", "Super Shotgun", (12.5, 9), (-8.5, 5))
+def _():
+	auto_body()
+	for a in (30, 150, 270):  # two over one
+		y, z = APART * math.cos(math.radians(a)) / gunparts.WIDE, AXIS + APART * math.sin(math.radians(a))
+		rod((20, y, z), (67, y, z), BORE, "bare", 18); rod((66.6, y, z), (67.05, y, z), BORE * 0.68, "dark", 18, 0)
+	wedge(19, 62, 0, "slate"); wedge(16.5, 23, 1.1, "steel", 0.5); wedge(55, 59, 0.8, "steel", 0.4)
+	rail(25, 53, AXIS + FACE); post(60, AXIS + FACE, 4)
+	for i in range(2):  # vents along the shroud's upper corners
+		wedge(51.4 + 1.8 * i, 52.2 + 1.8 * i, 0.08, "dark", 0)
+	old = set(bpy.data.objects)
+	wedge(32, 50, 1.5, "olive", 0.6, top=3.4)
+	for i in range(5):
+		wedge(34 + 3.2 * i, 35.4 + 3.2 * i, 1.9, "dark", 0.15, top=2.9)
+	for s in (-1, 1):  # its two bars, which run back into the receiver
+		rod((12, 3.1 * s, 1.6), (33, 3.1 * s, 1.6), 0.9, "bare", 8, 0)
+	for ob in set(bpy.data.objects) - old:
+		ob["pump"] = True  # slides, so export-guns.py makes it a mesh of its own
 
 
 # Pistols --------------------------------------------------------------------------------------------------------------------------

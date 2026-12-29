@@ -1,5 +1,5 @@
 # What the characters' and their weapons' parts are made of, so they don't shine: SmoothPlastic and Metal reflect the sky. The builders of src/shared/Models/Bugs and Heroes use it.
-WET = {"Eye", "Pupil", "Mouth", "Dark", "Gums", "Teeth", "Tongue"}  # these keep SmoothPlastic: wet
+WET = {"Eye", "Main Eye", "Secondary Eye", "Pupil", "Main Pupil", "Secondary Pupil", "Mouth", "Dark", "Gums", "Teeth", "Tongue"}  # these keep SmoothPlastic: wet
 CLOTH = {"Fur", "Stripe", "Mane", "Banner", "Cloak", "Wing"}
 FUR = {(240, 200, 40), (58, 40, 24), (220, 175, 36), (172, 173, 178), (238, 230, 215), (170, 118, 72), (107, 107, 115)}  # the bees' yellow and brown, the Axe Mouse's, the Axe Rat's, the three rabbits'
 ROUGH = "rbxassetid://9466554186"  # Roblox's own roughness map of Concrete

@@ -155,6 +155,7 @@ do
   coroutine.yield()
  end
  local function buildDistrict(m,id) m:SetAttribute("DistrictId",id) end
+ local Fungal={has=function(id) return id=="fungal" end,hills=function() return "2048 2 2 ####" end}
  ground.Transparency,ground.CanCollide,ground.CanQuery=0,true,true
  local ReplicatedStorage={Shared={Models={FindFirstChild=function() return nil end}}}
  local World={}
@@ -197,11 +198,25 @@ do
   assert(map:GetAttribute("BattleWidth")== (if enabled then 10240 else 2048))
   for _,o in {stash,tower,fort} do assert((o.Parent==map)==not enabled) end
  end
+ -- A Fungal Incursion's own ground: the fortress, towers and stash go, whatever was there before, and come back after.
+ for _,before in {false,true} do
+  World.setClashWidth(before)
+  painted=false
+  local go=coroutine.create(function() World.setClashWidth(false,false,"fungal") end)
+  while coroutine.status(go)~="dead" do assert(coroutine.resume(go)) end
+  assert(originalFloor and originalFloor.generated.Value=="2048 2 2 ####" and ground.Transparency==1)
+  assert(not map:FindFirstChild("ClashGround"))
+  for _,o in {stash,tower,fort} do assert(o.Parent==nil) end
+  assert(ground.Parent==map and pad.Parent==map)
+  World.setClashWidth(false)
+  assert(not originalFloor and ground.Transparency==0)
+  for _,o in {stash,tower,fort} do assert(o.Parent==map) end
+ end
 end
 local melee={ranged=false,traits={line='melee'}}
 local ranged={ranged=true,traits={line='ranged'}}
 local banner={model="Ant Banner Bearer",per=cfg.Field.big}
-local who={name='Faction',general={},line={melee,ranged,banner}}
+local who={name='Faction',general={},line={melee,ranged,banner},beasts=BEASTS and {'Tarantula Morning','Tarantula Night'} or nil}
 local bugs={blocks={},regiments={}}
 local spawned=0
 function bugs.spawn(f,s,p) return {faction=f,stats=s,pos=p,x=p.X,z=p.Z,hp=3000} end
@@ -234,7 +249,7 @@ function field.army(f,g,fx,fz,plan)
 end
 function field.file(a,w,k) table.insert(a.files[1].queue,k) end
 local elders={}
-local modules={Config=cfg,Sides={ours=who,theirs=who,pick=function(_,p) return p[1] end},Traits={mark=function(k,line) k.ranged=line=='ranged' end},Surfaces={ground=function() return 0 end},Bugs=bugs,Field=field,Nav={free=function(x,z) return x,z end},WarTurtle={armyShellrazer=function(f,p,_,_,name) p.name=name; p.b=bugs.spawn(f,{},p);table.insert(elders,p) return p end},Blocks={pauseCombat=function() end,strength=function(k) return #k.members end},Remote=function() return {OnServerEvent=event(),FireClient=function() end} end}
+local modules={Config=cfg,Sides={ours=who,theirs=who,pick=function(_,p) return p[1] end},Traits={mark=function(k,line) k.ranged=line=='ranged' end},Surfaces={ground=function() return 0 end},Bugs=bugs,Field=field,Nav={free=function(x,z) return x,z end},WarTurtle={armyShellrazer=function(f,p,_,_,name,elder) p.name=name; p.elder=elder; p.b=bugs.spawn(f,{},p);table.insert(elders,p) return p end},Blocks={pauseCombat=function() end,strength=function(k) return #k.members end},Remote=function() return {OnServerEvent=event(),FireClient=function() end} end}
 local attrs=obj('replicated');attrs.Shared=modules
 local game={CreatorId=1,GetService=function(_,n) if n=='ReplicatedStorage' then return attrs elseif n=='Players' then return {GetPlayers=function() return {} end,GetPlayerByUserId=function(_,id) return {UserId=id} end} elseif n=="RunService" then return {IsStudio=function() return false end} else return {} end end}
 local script={Parent=modules}
@@ -256,7 +271,11 @@ if GRAND then
   local adults=0
   for i=1,10 do
    local name=elders[(wing-1)*10+i].name
-   if name=="Adult Shellrazer" then adults+=1 else assert(name=="Elder Shellrazer") end
+   local e=elders[(wing-1)*10+i]
+   if BEASTS then
+    assert(name==({"Tarantula Morning","Tarantula Night"})[(i+(wing-1)%3+1)%2+1],"the two take turns")
+    if not e.elder then adults+=1 end
+   elseif name=="Adult Shellrazer" then adults+=1 assert(not e.elder) else assert(name=="Elder Shellrazer" and e.elder) end
   end
   assert(adults==(if wing%3==2 then 6 else 7))
  end
@@ -383,5 +402,5 @@ assert(result==true and not Clash.running() and spawned==300000,'no hidden troop
 return 'Clash: 300000 deployed, 150000 physical reserves, no respawns, elders, day cycle and victory passed'
 `.replace('__WIDTH__',()=>read('src/server/World.luau').split('local siegeScenery = {}')[1].split('return World')[0].replace(/^/,'local siegeScenery = {}\n')).replace('__SPAWN__',()=>read('src/server/Bugs.luau').split('local nextBlockId')[0].split('function Bugs.spawnNumber').map((v,i)=>i?'function Bugs.spawnNumber'+v:'').join('')).replace('__CONFIG__',cfg).replace('__CLASH__',()=>script);
 const state=await LuauState.createAsync();
-try{for(const early of [false,true]) console.log(early?'Early engagement':'Default',...await state.loadstring('local EARLY='+early+'\n'+test,'Clash battle flow',true)());console.log(...await state.loadstring('local GRAND=true\n'+test,'Cinderveil',true)());}finally{state.destroy()}
+try{for(const early of [false,true]) console.log(early?'Early engagement':'Default',...await state.loadstring('local EARLY='+early+'\n'+test,'Clash battle flow',true)());console.log(...await state.loadstring('local GRAND=true\n'+test,'Cinderveil',true)());console.log('Conclave:',...await state.loadstring('local GRAND,BEASTS=true,true\n'+test,'Conclave at Cinderveil',true)());}finally{state.destroy()}
 

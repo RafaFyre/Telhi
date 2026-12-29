@@ -17,6 +17,8 @@ for tier, name in {"Juvenile Shellrazer","Adult Shellrazer","Elder Shellrazer"} 
 	end
 end
 
+for name in require(script.Parent.Beasts).kinds do Rooms.slots[name]=Rooms.slots["Adult Shellrazer"] end -- they carry the adult's towers
+
 Rooms.defaultName="Juvenile Shellrazer"
 function Rooms.defaultLayout(name)
 	local layout={}

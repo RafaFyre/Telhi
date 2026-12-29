@@ -11,6 +11,8 @@ local HttpService = game:GetService("HttpService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Tarantula = require(ReplicatedStorage.Shared.Tarantula)
+local Beasts = require(ReplicatedStorage.Shared.Beasts)
 local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 local Warband = require(ReplicatedStorage.Shared.Warband)
 local FRAMES = require(script.Parent.BugFrames)
@@ -144,10 +146,11 @@ end
 type Room = { side: number, grow: number, clear: number? }
 local GREAT = { grow = 2, clear = 1100 }
 local function buildCaravan(parent: Model, name: string, rooms)
-	if name == "Juvenile Shellrazer" or name == "Adult Shellrazer" or name == "Elder Shellrazer" then
+	local beast = Beasts.kinds[name] ~= nil
+	if beast or name == "Juvenile Shellrazer" or name == "Adult Shellrazer" or name == "Elder Shellrazer" then
 		local elder = name == "Elder Shellrazer"
-		local adult = elder or name == "Adult Shellrazer"
-		local m, _, rig = require(game:GetService("ReplicatedStorage").Shared.Shellrazer).build(adult, nil, true, elder)
+		local adult = beast or elder or name == "Adult Shellrazer"
+		local m, _, rig = require(game:GetService("ReplicatedStorage").Shared.Shellrazer).build(adult, nil, true, elder, nil, nil, if beast then name else nil)
 		rooms.weapons=Weapons.mount(rig.floors)
 		local installed=ShellrazerRooms.install(rig,name)
 		for id,room in installed do rooms[id]=room end
@@ -185,7 +188,7 @@ local function buildCaravan(parent: Model, name: string, rooms)
 			p.CanQuery = p.CanCollide
 		end
 		m.Parent = parent
-		return base.Position, {side = elder and 100 or adult and 65 or 25, grow = 1}, animate
+		return base.Position, {side = Tarantula.kinds[name] and 170 or beast and 75 or elder and 100 or adult and 65 or 25, grow = 1}, animate
 	end
 	local centres=buildLegacyTower(parent)
 	for i,room in ROOMS do rooms[room.id]={center=centres[i],targets={}} end
@@ -265,7 +268,7 @@ end
 
 -- Returns a function that rebuilds it when the equipped warbands change, and its walk cycle.
 local function buildConvoy(parent: Model, G: Vector3, room: Room): (({ string }) -> (), (number) -> ())
-	local cardSize, cardY = 3.4, 1.66 -- the Flea's, as BugView's CARDS
+	local cardSize, cardY = 3.38, 1.27 -- the Flea's, as BugView's CARDS (its Body's height and lift)
 	-- Each: { model, spot, parts, offsets (from its middle, facing +x), head } and, by part: legs (as TurtleModel.base gives
 	-- them), bob (which front-rank troop it's part of), cards ({ decal, k (its number), frame }).
 	local groups = {}

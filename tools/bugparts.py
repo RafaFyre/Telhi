@@ -14,7 +14,9 @@ root = {"name": "Bug", "kind": "model", "kids": []}
 parts = []  # a part's "clear", if it has one, is its Transparency
 molds = {}  # name -> (verts about their middle, faces, middle, size)
 soft = {}  # name -> the way each of its verts is lit from, for a mold shaded softer than its shape (build-rodents.py's fur)
-painted = {}  # name -> (its picture: rows from the bottom up of (r, g, b, a) 0..1, where on it a point of the mold goes: (u, v) 0..1, its uploaded TextureID or ""). Clear where the part's Color shows
+painted = {}  # name -> (its picture: rows from the bottom up of (r, g, b, a) 0..1, where on it a point of the mold goes: (u, v) 0..1, its uploaded TextureID or ""). Clear where the part's Color shows. No picture (None): the builder saves and shows it itself, and gives every face corner's (u, v), in order (which may go with a picture too)
+tiled = set()  # painted pieces whose picture repeats: where on it goes past 1
+crisp = set()  # pieces whose corners stay sharp from a smaller angle: plates
 even = {"Body"}  # the pieces the game needn't turn back (see xml): they look the same after half a turn about Y, or their .obj is saved turned, as the Body's is: BugAnim reads its axes
 JOINTED = {"Arm", "WeaponArm", "Forearm", "WeaponForearm", "Right Eyelid", "Left Eyelid"}  # molded parts that turn where their mold's own origin is: it gets an Attachment, Joint, for BugAnim and BugFace
 SHARED_IDS = {"Ball": "rbxassetid://91696357732872", "Rod": "rbxassetid://120943357475213"}  # the MeshIds of the two meshes every bug uses: upload them once
@@ -210,6 +212,13 @@ def straighten(elbow, wrist, palm, fingers, thumb):  # the open hand a bug runs 
 		at = lay(it, at, (d + up * (0.6 - 0.35 * i)).normalized())
 
 
+def dip(verts, ahead, side):  # how far a brow's inner end dips as modeled (radians), seen along ahead; side: 1 on his right, -1 on his left. Its Roll, for BugFace
+	right = ahead.cross(V((0, 1, 0))).normalized()
+	flat = np.array([(v.dot(right), v.dot(right.cross(ahead))) for v in verts])
+	x, y = np.linalg.eigh(np.cov(flat.T))[1][:, 1]  # the way it runs
+	return math.atan2(y * math.copysign(1, x), abs(x)) * side
+
+
 def hang(a, b):  # the frame at a whose -Y points at b, its X as near the world's as can be
 	y = (V(a) - V(b)).normalized()
 	x = (V((1, 0, 0)) - y * y.x).normalized()
@@ -236,6 +245,8 @@ def xml(it, ids):
 			f'<Vector3 name="size">{size}</Vector3></Properties>')
 		if it["piece"] in painted:
 			e = e.replace("</Properties>", f'<Content name="TextureID"><url>{painted[it["piece"]][2]}</url></Content></Properties>{matte.paint(painted[it["piece"]][2])}')
+		if it.get("both"):  # its inside is drawn too
+			e = e.replace("</Properties>", '<bool name="DoubleSided">true</bool></Properties>', 1)
 		if "clear" in it:
 			e = e.replace("</Properties>", f'<float name="Transparency">{it["clear"]}</float></Properties>', 1)
 		if "joint" in it:  # in the part's own space, which is turned back too
@@ -291,16 +302,17 @@ def save(name, counts, tall, ids, walk, gear=()):
 		if piece in soft:
 			me.normals_split_custom_set_from_vertices(soft[piece])
 		else:
-			me.set_sharp_from_angle(angle=0.9)
+			me.set_sharp_from_angle(angle=0.5 if piece in crisp else 0.9)
 		if piece in painted:
 			picture, where, _ = painted[piece]
 			uv = me.uv_layers.new(name="UVMap")
 			for l in me.loops:
-				uv.data[l.index].uv = where(me.vertices[l.vertex_index].co + molds[piece][2])
-			img = bpy.data.images.new(piece, picture.shape[1], picture.shape[0], alpha=True)
-			img.pixels = picture.astype(np.float32).ravel()
-			img.filepath_raw, img.file_format = os.path.join(out, "meshes", piece + ".png"), "PNG"
-			img.save()
+				uv.data[l.index].uv = where[l.index] if not callable(where) else where(me.vertices[l.vertex_index].co + molds[piece][2])
+			if picture is not None:
+				img = bpy.data.images.new(piece, picture.shape[1], picture.shape[0], alpha=True)
+				img.pixels = picture.astype(np.float32).ravel()
+				img.filepath_raw, img.file_format = os.path.join(out, "meshes", piece + ".png"), "PNG"
+				img.save()
 		ob = bpy.data.objects.new(piece, me)
 		scene.collection.objects.link(ob)
 		ob.matrix_world = to_blender @ Matrix.Rotation(math.pi if piece == "Body" else 0, 4, "Y")
@@ -323,7 +335,7 @@ def save(name, counts, tall, ids, walk, gear=()):
 		ob.active_material = bpy.data.materials.get(str(tuple(ob.color))) or bpy.data.materials.new(str(tuple(ob.color)))
 		ob.active_material.diffuse_color = ob.color
 	for p in parts:
-		if p["piece"] in painted:  # over its color, as the game lays it on
+		if p["piece"] in painted and painted[p["piece"]][0] is not None:  # over its color, as the game lays it on
 			picture = painted[p["piece"]][0]
 			img = bpy.data.images.new(p["name"] + " colored", picture.shape[1], picture.shape[0])
 			img.pixels = np.dstack([picture[..., :3] * picture[..., 3:] + np.array(p["color"]) / 255 * (1 - picture[..., 3:]), np.ones(picture.shape[:2])]).astype(np.float32).ravel()
@@ -331,7 +343,7 @@ def save(name, counts, tall, ids, walk, gear=()):
 			mat = bpy.data.materials.new(p["name"])
 			mat.use_nodes = True
 			node = mat.node_tree.nodes.new("ShaderNodeTexImage")
-			node.image, node.extension = img, "EXTEND"
+			node.image, node.extension = img, "REPEAT" if p["piece"] in tiled else "EXTEND"
 			mat.node_tree.links.new(node.outputs[0], next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs[0])
 			mat.node_tree.nodes.active = node
 			for ob in scene.objects:

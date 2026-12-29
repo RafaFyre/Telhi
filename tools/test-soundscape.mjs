@@ -48,6 +48,8 @@ do
  end)()
  mods.Gear=(function() ${read('shared/Gear')}
  end)()
+ mods.SpiderLord=(function() ${read('shared/SpiderLord')}
+ end)()
  mods.Heroes=(function() ${heroes}
  end)()
 end
@@ -73,6 +75,7 @@ for d,name in {[10]="NextTo",[60]="Near",[200]="Far",[700]="ReallyFar"} do
 end
 clock+=1
 assert(heard("sniper",1200)==nil and heard("melee",60)=="Near" and heard("melee",200)==nil and heard("slam",200)==nil and heard("quake",700)=="ReallyFar","reach")
+assert(heard("web",60)=="Near" and heard("web",200)==nil,"a web shot")
 S.cast("charge",vec(5,0,0))
 local kinds=mods.BugNet.kinds
 assert(S.shotOf(kinds[2])=="rifle" and S.shotOf(kinds[3])=="melee" and S.shotOf(kinds[4])==nil and S.shotOf({ranged=true,weapons={right="Heavy MG"}})=="lmg","unit shots")

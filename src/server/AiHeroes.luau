@@ -338,7 +338,7 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		return n
 	end
 	-- Each ability when it would pay off; Abilities.use keeps every slot's cooldown, so a slot still cooling is a no-op.
-	-- shortcut: AI never uses hunker (a toggle it would have to undo).
+	-- shortcut: AI never uses hunker (a toggle it would have to undo), grapple (it has nowhere to be but at its enemy) or kit.
 	ai.waits = ai.waits or {} -- per slot: don't try before this (its cooldown, or a short retry after a dud)
 	for i, a in ai.hero.abilities do
 		local k = a.kind
@@ -350,6 +350,9 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 			or (k == "charge" and dist > 8 and dist <= a.distance)
 			or (k == "wrath" and around(a.levels[1].radius) >= 8) -- shortcut: never charges it; hold for a bigger blow if it should
 			or ((k == "bomb" or k == "wall" or k == "hole") and dist <= a.range)
+			or (k == "web" and dist <= a.range and now >= (best.stun or 0))
+			or (k == "bite" and dist <= a.reach)
+			or (k == "trap" and dist <= a.range)
 			or (k == "smash" and dist <= a.distance)
 			or (k == "power" and dist <= (if gun then gun.range else Swings.reach(ai.hero, root)))
 			or (k == "grab" and dist <= a.reach)
@@ -390,6 +393,13 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		if now - ai.lastStrike >= (if gun then gun.rate else Config.Hero.cooldown) then
 			ai.lastStrike = now
 			strike(ai, root, ai.hero, Bugs.aimOf(best))
+			if gun and gun.rate <= 0.15 then -- faster than this brain thinks (every 0.3 s): a second shot between
+				task.delay(0.15, function()
+					if root.Parent and hum.Health > 0 and best.hp > 0 and not Bugs.combatPaused then
+						strike(ai, root, ai.hero, Bugs.aimOf(best))
+					end
+				end)
+			end
 		end
 	end
 end

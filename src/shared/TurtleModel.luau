@@ -8,6 +8,7 @@
 -- `caravan` is any of the four without its tower, for the hub's to stand on (Warband.FORTRESSES).
 local TurtleModel = {}
 local Shellrazer = require(script.Parent.Shellrazer)
+local Beasts = require(script.Parent.Beasts)
 
 local SHELL = Color3.fromRGB(95, 120, 60)
 local SKIN = Color3.fromRGB(130, 170, 80)
@@ -401,6 +402,9 @@ end
 -- The model of a War Turtle creep (a name in `sizes`), standing on y = 0 facing -Z, and its legs as `base` gives them,
 -- for the walk cycle.
 function TurtleModel.fortress(name: string, cosmetics: any?)
+	if Beasts.kinds[name] then
+		return Shellrazer.build(true, cosmetics, false, false, nil, nil, name)
+	end
 	if name == "War Turtle" or name == "Juvenile Shellrazer" or name == "Adult Shellrazer" or name == "Elder Shellrazer" then
 		local model, legs, rig = Shellrazer.build(name ~= "Juvenile Shellrazer" and name ~= "War Turtle", cosmetics, false, name == "Elder Shellrazer")
 		model.Name = name -- preserve the server's template key for legacy War Turtle units

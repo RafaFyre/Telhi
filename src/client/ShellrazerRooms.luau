@@ -15,6 +15,7 @@ local layouts = {
 		Armory="Keep_Floor1", Mail="Keep_Floor2",
 	},
 }
+for name in require(game:GetService("ReplicatedStorage").Shared.Beasts).kinds do layouts[name]=layouts["Adult Shellrazer"] end -- they carry the adult's towers
 local V,C,rgb=Vector3.new,CFrame.new,Color3.fromRGB
 local plank,beam,iron=rgb(167,99,49),rgb(92,52,30),rgb(55,62,67)
 local paper,brass,red=rgb(247,218,153),rgb(232,166,62),rgb(161,49,35)

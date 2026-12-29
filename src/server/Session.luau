@@ -6,7 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 Players.CharacterAutoLoads = false
 
 local RESPAWN_DELAY = 5
-local MODES = { QuickMatch = true, Tutorial = true, ProvingGrounds = true, Incursion = true } -- Onslaught goes through the world map to a city server (Cities.luau)
+local MODES = { QuickMatch = true, Tutorial = true, ProvingGrounds = true, Incursion = true, Revelation = true } -- Onslaught goes through the world map to a city server (Cities.luau)
 
 -- Studio only reaches DataStores with "Enable Studio Access to API Services" on; without it progress lasts one session.
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Progress")
@@ -28,6 +28,7 @@ local HeroBody = require(script.Parent.HeroBody)
 local Standing = require(script.Parent.Standing)
 local Progress = require(script.Parent.Progress)
 local Incursion = require(script.Parent.Incursion)
+local Revelation = require(script.Parent.Revelation)
 local Zone = require(ReplicatedStorage.Shared.Incursion)
 local joinResult = remote("JoinResult")
 
@@ -58,8 +59,12 @@ end
 -- Every hero spawns through here, never LoadCharacter (that would load the Roblox avatar). Respawns after death.
 local function spawn(plr: Player)
 	local mode = plr:GetAttribute("Mode")
-	local at = if mode == "ProvingGrounds" then ProvingGrounds.spawnCFrame(plr) elseif mode == "Incursion" then Incursion.spawnCFrame() else padCFrame()
+	local at = if mode == "ProvingGrounds" then ProvingGrounds.spawnCFrame(plr) elseif mode == "Incursion" then Incursion.spawnCFrame()
+		elseif mode == "Revelation" then Revelation.spawnCFrame(plr) else padCFrame()
 	local char, hum = HeroBody.spawn(plr, require(script.Parent.Armory).hero(plr), at)
+	if mode == "Revelation" then
+		require(script.Parent.MegaMap).hold(plr)
+	end
 	hum.Died:Connect(function()
 		task.delay(RESPAWN_DELAY, function()
 			-- Skip if they left the mode meanwhile (Leave clears Character) or already respawned.
@@ -72,7 +77,7 @@ local function spawn(plr: Player)
 		end)
 	end)
 end
-Incursion.spawn = spawn
+Incursion.spawn, Revelation.spawn = spawn, spawn
 
 -- A Fungal Incursion of a tier and kind ("push" or "drop"): a server everyone who picks it shares, or in Studio, which
 -- can't teleport, this one.
@@ -151,7 +156,7 @@ for _, plr in Players:GetPlayers() do
 end
 
 play.OnServerEvent:Connect(function(plr, mode, tier, kind)
-	if typeof(mode) ~= "string" or not MODES[mode] or plr:GetAttribute("PendingMode") or plr:GetAttribute("Mode") or plr:GetAttribute("Campaign") then
+	if typeof(mode) ~= "string" or not MODES[mode] or plr:GetAttribute("PendingMode") or plr:GetAttribute("Mode") or plr:GetAttribute("Campaign") or plr:GetAttribute("Revelation") then
 		return
 	end
 	if plr.Character and not (mode == "QuickMatch" and plr:GetAttribute("InHub")) then
@@ -166,6 +171,9 @@ play.OnServerEvent:Connect(function(plr, mode, tier, kind)
 		return
 	elseif mode == "Incursion" then
 		joinIncursion(plr, tier, kind)
+		return
+	elseif mode == "Revelation" then
+		Revelation.join(plr)
 		return
 	end
 	plr:SetAttribute("Mode", mode)
@@ -186,7 +194,7 @@ hub.OnServerEvent:Connect(function(plr, on)
 		-- takes over; it arrives 2 studs up for that. Build the floors on the server too if heroes sink in.
 		local at = CFrame.new(Config.Hub.spawn + Vector3.new(0, HeroBody.ROOT_Y + 2, 0))
 		HeroBody.spawn(plr, require(script.Parent.Armory).hero(plr), at)
-	elseif on == false and plr:GetAttribute("InHub") then
+	elseif on == false and plr:GetAttribute("InHub") and not plr:GetAttribute("Revelation") then
 		plr:SetAttribute("InHub", nil)
 		if plr.Character then
 			plr.Character:Destroy()
@@ -242,6 +250,7 @@ Session.RESPAWN_DELAY = RESPAWN_DELAY
 function Session.endMode(plr: Player)
 	Drill.stop(plr)
 	plr:SetAttribute("Secondary",nil)
+	plr:SetAttribute("Kit",nil)
 	plr:SetAttribute("PendingMode", nil)
 	plr:SetAttribute("TravelTo", nil)
 	plr:SetAttribute("Mode", nil)
@@ -251,11 +260,17 @@ function Session.endMode(plr: Player)
 		plr.Character:Destroy()
 		plr.Character = nil
 	end
+	if plr:GetAttribute("Revelation") then
+		plr:SetAttribute("InHub", nil) -- from its war room
+		plr:SetAttribute("Revelation", nil) -- after Mode: the menu comes back on this one (Menu.client.luau)
+		Revelation.left(plr)
+	end
 end
+Revelation.endMode = Session.endMode
 
 -- Back to the main menu from a lobby mode. City servers have no menu, so leaving there isn't offered.
 leave.OnServerEvent:Connect(function(plr)
-	if Cities.kind() == "lobby" and plr:GetAttribute("Mode") and not plr:GetAttribute("Campaign") then
+	if Cities.kind() == "lobby" and (plr:GetAttribute("Mode") or plr:GetAttribute("Revelation")) and not plr:GetAttribute("Campaign") then
 		Session.endMode(plr)
 	end
 end)

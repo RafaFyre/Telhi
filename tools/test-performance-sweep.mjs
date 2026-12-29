@@ -17,6 +17,23 @@ const anim=read("client/BugAnim.client");
 state.loadstring(anim,"BugAnim",true);
 const code=`
 do
+local CREEP_HIT,now,staged=1,10,true
+local position=setmetatable({},{__sub=function() return {Magnitude=.2} end})
+local a={breath=0,last=position,swingAt=0}
+local function pose(d,posePhase)
+    for i=1,1 do
+        local dt=.016
+        ${part(anim,"if staged and not a.root and not a.stand then","if a.root and d > FAR")}
+        return dt
+    end
+    return 0
+end
+assert(pose(30,1)==.016 and pose(30,1)==0 and pose(30,0)==.032)
+assert(pose(8,1)==.016)
+a.swingAt=now
+assert(pose(30,1)==.016)
+end
+do
 local BugView,anims,parked={},{},{}
 local removed
 local folder={ChildAdded={Connect=function()end},ChildRemoved={Connect=function(_,f)removed=f end}}

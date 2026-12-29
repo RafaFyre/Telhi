@@ -2,7 +2,8 @@
 -- hero's place in it (the middle of its front line, of the whole, or of its back line) and is drawn after the hero past
 -- that, so turning on the spot moves no one. Its front wheels toward where it's drawn, a little a stud, so a few
 -- steps back from a fight don't turn it round.
-local SP = require(game:GetService("ReplicatedStorage").Shared.Config).Platoon.spacing
+local Config = require(game:GetService("ReplicatedStorage").Shared.Config)
+local SP = Config.Platoon.spacing
 local Follow = {}
 
 Follow.places = { front = 0, middle = 0.5, back = 1 } -- how far back in it the hero stands (Strategic View picks)
@@ -49,6 +50,14 @@ function Follow.step(owner, x: number, z: number, lx: number, lz: number, range:
 	g.files = if files > 0 then files elseif #list > 100 then 40 else 10
 	g.front = (Follow.places[place or "front"] or 0) * math.max(0, math.ceil(#list / g.files) - 1) * SP
 	return g
+end
+
+-- The formation of owner's creeps, drawn on to where its hero (root) is now, as a player set it in Strategic View. AI heroes
+-- lead from the front.
+function Follow.lead(owner, root): Formation
+	local plr = if typeof(owner) == "Instance" then owner else nil
+	local p, look = root.Position, root.CFrame.LookVector
+	return Follow.step(owner, p.X, p.Z, look.X, look.Z, Config.Creep.follow, plr and plr:GetAttribute("FollowPlace"), plr and plr:GetAttribute("FollowFiles") or 0)
 end
 
 -- Where b stands in it: x, z. A spot within `room` of the hero (hx, hz) is moved out to that, so no one shoves the hero.

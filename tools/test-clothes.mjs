@@ -27,7 +27,8 @@ const lua=t=>`node(${JSON.stringify(t.name)},${t.part},v(${t.at??'0,0,0'}),{${t.
 const BUGS=[['Ant','Ant Clothes',14,4,2],['Ant Banner Bearer','Ant Clothes',14,4,2],['Ant Major','Ant Armor 3',12,4,2],['Ant','Ant Armor 3',12,4,2],
 	...[1,2,3].flatMap(n=>[['Bee',`Bug Armor ${n}`,14,2,2],['Bee Banner Bearer',`Bug Armor ${n}`,14,2,2],['Beetle',`Bug Armor ${n}`,14,8,4],['Flea',`Bug Armor ${n}`,14,4,2]])]
 const other=n=>`${process.argv[2]}/${n}.rbxmx`
-const suits=[...new Set(BUGS.map(b=>b[1]))].map(n=>`["${n}"]=${lua(tree(read(process.argv[2]&&fs.existsSync(other(n))?other(n):at(`Models/Bugs/${n}.rbxmx`))))}`)
+const FUR=['Bee Armor 1','Bee Armor 2'] // plates over a bee's own fur: no clothes, no boots
+const suits=[...new Set(BUGS.map(b=>b[1]).concat(FUR))].map(n=>`["${n}"]=${lua(tree(read(process.argv[2]&&fs.existsSync(other(n))?other(n):at(`Models/Bugs/${n}.rbxmx`))))}`)
 // The team's arm bands: one on a sleeve each side, on every ant, by the name the game colors them by
 for(const [who,suit] of BUGS.filter(b=>b[0].startsWith('Ant'))){
 	const wears=tree(read(at(`Models/Bugs/${suit}.rbxmx`))).kids.find(k=>k.name===who).kids,on=wears.filter(k=>k.kids.some(b=>b.name==='TeamBand'))
@@ -82,6 +83,18 @@ for _,of in {${BUGS.map(([n,suit,worn,feet,boots])=>`{name=${JSON.stringify(n)},
    end
    assert(bare==(if of.suit=="Ant Armor 3" then 2 else 0))
   end
+ end
+end
+for _,of in {${FUR.flatMap(suit=>tree(read(at(`Models/Bugs/${suit}.rbxmx`))).kids.map(k=>`{suit="${suit}",name="${k.name}",build=function() return ${lua(tree(read(at(`Models/Bugs/${k.name}.rbxmx`))))} end}`))}} do
+ for _,hat in {false,true} do
+  local m=of.build() m.Name=of.name
+  local function count(k) local n=0 for _,p in m:GetDescendants() do if p.Name==k then n+=1 end end return n end
+  local fur,feet=count("Mane")+count("Fur")+count("Stripe"),count("Foot")
+  local pieces=#suits[of.suit]:FindFirstChild(of.name).kids
+  dress(m,{of.suit},hat,nil,true)
+  local helmet=0 for _,p in suits[of.suit]:FindFirstChild(of.name).kids do if p.Name=="Head" then helmet+=1 end end -- (and its mohawk)
+  assert(count("Armor")==pieces-(if hat then helmet else 0),of.name..": every plate of "..of.suit)
+  assert(fur>0 and count("Mane")+count("Fur")+count("Stripe")==fur and count("Foot")==feet and m:FindFirstChild("Body").Transparency==nil,of.name..": keeps its fur and feet under "..of.suit)
  end
 end
 return "Passed: "..(if total>0 then "every bug is dressed, "..total/2 .." pieces, "..bare_suits.." suits waiting for their upload" else "nothing to wear yet: no piece is uploaded, and the ants stay as they were")

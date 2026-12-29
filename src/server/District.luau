@@ -1,6 +1,7 @@
 -- Only solid, navigable terrain goes here. The skyline and dressing are local.
 local V, rgb = Vector3.new, Color3.fromRGB
 local M = Enum.Material
+local Fungal = require(script.Parent.FungalGround)
 
 return function(map, id, width, depth)
 	local ground = map.Ground
@@ -16,6 +17,11 @@ return function(map, id, width, depth)
 	district.Name = "District"
 	district:SetAttribute("OriginalColor",ground.Color)
 	district:SetAttribute("OriginalMaterial",ground.Material.Name)
+	if Fungal.has(id) then
+		Fungal.build(district,map,id)
+		district.Parent = map
+		return
+	end
 	local function box(name, at, size, color, material)
 		local p = Instance.new("Part")
 		p.Name, p.Anchored, p.Size, p.Position = name,true,size,at

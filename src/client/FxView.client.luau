@@ -2,9 +2,12 @@
 -- the server, every bolt and shell replicated its every move to every player). Cleaned up by Debris.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Moves = require(ReplicatedStorage.Shared.Moves)
+local Web = require(ReplicatedStorage.Shared.Web)
 local muzzleFlash = require(script.Parent.MuzzleFlash)
 local Soundscape = require(script.Parent.Soundscape)
 local BugView = require(script.Parent.BugView)
+local Peons = require(script.Parent.Peons)
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -73,15 +76,20 @@ trail.Parent = bullet
 local freeBullets: { Part } = {}
 
 -- Where a shot is drawn from: the tip of the gun as `by` (a hero's character, or a bug's id) holds it here, or `from` if that's not drawn as a model.
-local function gunTip(from: Vector3, by: (Model | number)?): Vector3
+-- by: the bug whose gun it is, or minus its id for its second one (a dragonfly's rear gun). at: what it's shot at, which a mounted gun turns to.
+local function gunTip(from: Vector3, by: (Model | number)?, at: Vector3?): Vector3
 	local model
+	local tail = type(by) == "number" and by < 0
 	if type(by) == "number" then
-		local v = BugView.bugs[by]
+		local v = BugView.bugs[math.abs(by)]
 		model = v and v.model
+		if v and at then
+			BugView.aim(v, at, tail)
+		end
 	elseif by then
 		model = by:FindFirstChild("HeroBody")
 	end
-	return model and BugView.muzzle and BugView.muzzle(model) or from
+	return model and BugView.muzzle and BugView.muzzle(model, tail) or from
 end
 
 local flights={}
@@ -95,12 +103,12 @@ end
 
 -- flash: how wide its muzzle flash is, 0 for none (a gun in the hand has BugAnim's, and its sound from there or BugView).
 function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number, id, flash: number, by: (Model | number)?)
+	local time = (to - from).Magnitude / speed -- the server's, wherever it's drawn from
+	from = gunTip(from, by, to)
 	if flash > 0 then
 		muzzleFlash(from, to - from, flash)
 		Soundscape.play(if flash >= 3 then "cannon" else "turret", from)
 	end
-	local time = (to - from).Magnitude / speed -- the server's, wherever it's drawn from
-	from = gunTip(from, by)
 	if (to - from).Magnitude < 0.1 then
 		return
 	end
@@ -121,6 +129,59 @@ function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number, id,
 		end)
 	end)
 	tw:Play()
+end
+
+-- BugAnim swings the arm and shoots the web, at the Body's WebAt: kept on the victim till the web leaves.
+local webs = 0
+function Fx.web(_: Vector3, to: Vector3, by: Model | number, move: string, victim: (Model | number)?, hold: number?)
+	local v = if type(by) == "number" then BugView.bugs[by] else nil
+	local worn = if typeof(by) == "Instance" then by:FindFirstChild("HeroBody") else nil
+	local body = if worn then worn:FindFirstChild("Body") else v and v.body
+	if not body then
+		return
+	end
+	webs += 1
+	body:SetAttribute("WebAt", to)
+	body:SetAttribute("WebHold", hold)
+	body:SetAttribute("Move", move .. " " .. webs)
+	local leaves = os.clock() + Moves.WEB
+	local follow
+	follow = RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		if now > leaves or not body.Parent then
+			follow:Disconnect()
+			return
+		end
+		local at
+		if type(victim) == "number" then
+			local o = BugView.bugs[victim]
+			at = o and BugView.position(o, now)
+		elseif victim and victim.PrimaryPart then
+			at = victim.PrimaryPart.Position
+		end
+		body:SetAttribute("WebAt", at or to)
+	end)
+end
+
+-- A net round whoever a web shot from `from` hit at `at`: the end of the Spider Lord's web, with no more than a stub of its thread. BugAnim steps it.
+local WEB_DETAIL = 250 -- studs from the camera within which nets and webs on the ground are drawn: each is dozens of parts
+function Fx.net(from: Vector3, at: Vector3)
+	if (from - at).Magnitude < 0.1 or (workspace.CurrentCamera.CFrame.Position - at).Magnitude > WEB_DETAIL then
+		return
+	end
+	local p = fxPart(Vector3.one * 0.1, CFrame.new(at + (from - at).Unit), Color3.new(1, 1, 1))
+	p.Transparency = 1
+	Debris:AddItem(p, Web.STUN + 1)
+	Web.shoot(p, at, os.clock())
+	Soundscape.play("web", at)
+end
+
+-- Adaptable Peons (Peons.luau): `char`'s weapons change from one set to the next.
+function Fx.peons(_: Vector3, char: Model, old: string, new: string)
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	if root then
+		Peons.come(root :: BasePart, old, new)
+	end
 end
 
 -- A lobbed shell or a light explosive (flak, HE) going off: a flash (a glowing ball and a light), a burst of fire, smoke that hangs and rises, and a bang.
@@ -207,18 +268,19 @@ shellTrail.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120)) -- the defau
 local lobs = {}
 local lobParts,lobFrames={},{}
 local freeLobs: { Part } = {} -- landed shells, reused as tracers are
-function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?)
+function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?, drop: boolean?, snare: number?)
 	from = gunTip(from, by)
-	local apex = math.max(6, (to - from).Magnitude * 0.4)
+	local apex = if drop then 0 else math.max(6, (to - from).Magnitude * 0.4)
 	if flash > 0 then
 		muzzleFlash(from, to - from + Vector3.new(0, 4 * apex, 0), flash) -- the way the shell sets off
 		Soundscape.play("cannon", from)
 	end
 	Fx.mark(to, splash, time) -- where it'll land, so it can be dodged
 	local p = table.remove(freeLobs) or shell:Clone()
-	p.Position, p.Color, p.Transparency = from, color, 0
+	p.Position, p.Color, p.Transparency = from, color, 0;
+	(p:FindFirstChildOfClass("Trail") :: Trail).Color = if snare then ColorSequence.new(color) else shellTrail.Color
 	p.Parent = folder
-	table.insert(lobs, { p = p, from = from, to = to, splash = splash, t0 = os.clock(), time = time, apex = apex })
+	table.insert(lobs, { p = p, from = from, to = to, splash = splash, t0 = os.clock(), time = time, apex = apex, snare = snare })
 end
 RunService.Heartbeat:Connect(function()
 	if #lobs==0 then return end
@@ -230,7 +292,14 @@ RunService.Heartbeat:Connect(function()
 		local a = (now - l.t0) / l.time
 		if a >= 1 then
 			l.p.Position, l.p.Transparency = l.to, 1
-			Fx.explode(l.to, l.splash)
+			if not l.snare then
+				Fx.explode(l.to, l.splash)
+			elseif (workspace.CurrentCamera.CFrame.Position - l.to).Magnitude <= WEB_DETAIL then
+				local web = Web.trap(l.to, l.splash)
+				web.Parent = folder
+				Debris:AddItem(web, l.snare)
+				Soundscape.play("web", l.to)
+			end
 			task.delay(shellTrail.Lifetime, function() -- let the trail fade out
 				l.p.Parent = nil
 				table.insert(freeLobs, l.p)

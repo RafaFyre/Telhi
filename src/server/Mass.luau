@@ -271,9 +271,9 @@ function Mass.place(u, at: Vector3, fx: number, fz: number)
 	end
 end
 
--- Units side by side on a front centred on `at`, facing (fx, fz), up to ten blocks' width to a row. Blocks of shooters on
+-- Units side by side on a front centred on `at`, facing (fx, fz), up to `wide` blocks to a row (ten blocks' width by default). Blocks of shooters on
 -- the wing take no room in it: they go over the others, those that fight hand to hand if there are any.
-function Mass.line(list, at: Vector3, fx: number, fz: number)
+function Mass.line(list, at: Vector3, fx: number, fz: number, wide: number?)
 	local air, ground, melee = {}, {}, {}
 	for _, u in list do
 		local k = u.blocks[1]
@@ -286,10 +286,11 @@ function Mass.line(list, at: Vector3, fx: number, fz: number)
 		air, ground = {}, list
 	end
 	list = ground
+	local most = if wide then wide * (COL + F.gap) else 10 * COL
 	local i, back = 1, 0
 	while i <= #list do
 		local j, width, depth = i, 0, 0
-		while list[j] and (j == i or width + Mass.width(list[j]) <= 10 * COL) do
+		while list[j] and (j == i or width + Mass.width(list[j]) <= most) do
 			width += Mass.width(list[j]) + F.gap
 			depth = math.max(depth, Mass.depth(list[j]))
 			j += 1

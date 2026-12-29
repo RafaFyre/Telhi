@@ -11,7 +11,7 @@ from bugparts import Matrix, V, ball, cut, group, line, molded, save, stick
 
 SKIN, LID = (104, 56, 32), (74, 39, 23)
 BLACK = (8, 6, 10)
-MESH_IDS = {"Body": "", "Antennae": "",
+MESH_IDS = {"Body": "rbxassetid://115596983636055", "Antennae": "rbxassetid://78799837904222",
 	# the bees' own, already uploaded (build-bumblebee.py)
 	"Round": "rbxassetid://81970724207068", "Eyelid": "rbxassetid://84660014598646"}
 SIDE, FRONT = 200, 228  # each sketch's pixels to a stud: the top of its head at 4.35 studs, to the ant's 3.61

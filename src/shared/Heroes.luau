@@ -4,6 +4,7 @@ local Keywords = require(script.Parent.Keywords)
 local Progression = require(script.Parent.Progression)
 local Gear = require(script.Parent.Gear)
 local Units = require(script.Parent.Units)
+local SpiderLord = require(script.Parent.SpiderLord)
 
 local Heroes = {}
 
@@ -39,7 +40,7 @@ function Heroes.idleDelay(r: number): number
 end
 assert(Heroes.idleDelay(0) == 5 and math.abs(Heroes.idleDelay(4 / 9) - 9) < 1e-9 and Heroes.idleDelay(0.999999) < 14)
 
--- tier: "free" (from first launch) or "grind": bought for `price` Coin (Progression.luau) once the player has `bxp` battle experience.
+-- tier: "free" (from first launch) or "grind": bought for `price` Coin (Progression.luau) once the player has `bxp` Prestige.
 	-- legendary: may leap off the bird into a tier 9 Fungal Incursion (Incursion.luau).
 -- A hero has no damage: it brings skills, health, armor and walking speed (by its size, Heroes.SPEED, or its own `speed`), and its weapons hit for their own (Gear.stats).
 -- arsenal: what it fights with, by category (names in Gear.classes), where its `weapons` don't say: a weapon that's part of
@@ -264,6 +265,23 @@ Heroes.list = {
 			{ name = "Leap", leap = { kind = "leap", name = "Leap", cooldown = 12, range = 400, height = 180, crouch = 0.5, time = 2.5, land = 0.5, move = "leap", radius = 12, damage = 50, ap = 3, heft = 20 } },
 		},
 	},
+	-- The Conclave's miniboss (Units.luau) as a hero: six weapons out at once, one of SpiderLord's loadouts (`kit`, the one he starts with). Q
+	-- switches which two kinds of them he fights with (its `uses`), and his peons bring him the next set (Heroes.byId's `kits`).
+	-- shortcut: numbers are first guesses.
+	{
+		id = "zil", name = "Zil", title = "Spider Lord", tier = "free", legendary = true,
+		keywords = { "Insect", "Huge", "Gunner" },
+		arsenal = { Melee = "Knife", Ranged = "M240B" },
+		wields = { Melee = {}, Ranged = {} },
+		hp = 320, lightArmor = 5, heavyArmor = 4, mass = 14, speed = 14,
+		reach = 1.5, -- his arms are long
+		model = "Spider Lord", kit = "Loud", weapons = SpiderLord.loadouts.Loud.weapons, holds = SpiderLord.loadouts.Loud.holds, build = SpiderLord.build,
+		color = Color3.fromRGB(110, 25, 40),
+		sway = { twist = 0.024, roll = 0.008 },
+		passives = {
+			{ name = "Leap", leap = { kind = "leap", name = "Leap", cooldown = 10, range = 120, height = 45, crouch = 0.5, time = 1.2, land = 0.5, move = "leap", radius = 10, damage = 40, ap = 3, heft = 18 } },
+		},
+	},
 	-- Faction heroes (Factions.luau): only members of `faction` may pick them. Each summons its faction's unit.
 	-- shortcut: all borrow the Ant model and a gun kit; give each its own model and kit with the faction art.
 	{
@@ -415,6 +433,11 @@ local ABILITIES = {
 	-- (Wing.luau). hole: an ant hole for `life` seconds
 	-- sending `per` of `unit` every `every` seconds, `max` standing per hero. claim: enemy
 	-- Ant blocks within `radius` (Majors and captains aside) join you.
+	-- web: a web out of one wrist after another at the enemy pointed at, or that spot, out to `range`: each enemy within `radius` of where it
+	-- lands is stuck for Web.STUN seconds. `shots` of them, each back `recharge` seconds after it went. bite: seize the nearest enemy within
+	-- `reach` ahead and bite it, healing yourself by `heal` (a fraction) of the damage done. grapple: a web to the wall, roof or ground pointed at,
+	-- out to `range`, that pulls you there at `speed` studs a second. trap: a web on the ground for `life` seconds, up to `max` (one more takes
+	-- the oldest's place): once an enemy comes within `trigger`, each within `radius` is stuck as by a web. kit: your next set of weapons.
 	-- wrath: a blow all round you, stronger the longer its key is held: `charge` seconds for each of `levels` past the
 	-- first. A level: `radius`, `damage`, `heft` against creeps and `heroHeft` against enemy heroes (none: they stand),
 	-- its own `cooldown`, what he roars (`lines`), and what it costs him: for `tired` seconds his light and heavy armor
@@ -438,6 +461,13 @@ local ABILITIES = {
 		{ kind = "smash", name = "Slam", cooldown = 14, distance = 300, width = 12, speed = 75, damage = 100, ap = 3, heft = 15, bursts = 12 },
 		{ kind = "charge", name = "Royal Lariat", cooldown = 12, distance = 30, speed = 60, push = true, damage = 50, ap = 3, heft = 60 },
 		{ kind = "grab", name = "Flying Thunder God", cooldown = 40, reach = 10, hits = 8, damage = 25, ap = 5, slam = 80, radius = 16, finish = 120, heft = 30 },
+	},
+	zil = {
+		{ kind = "web", name = "Webshooters", cooldown = 0.4, range = 60, radius = 3, shots = 6, recharge = 60 },
+		{ kind = "bite", name = "Bite", cooldown = 14, reach = 9, damage = 150, ap = 6, heal = 0.5, move = "bite" },
+		{ kind = "grapple", name = "Grapple", cooldown = 8, range = 120, speed = 120 },
+		{ kind = "trap", name = "Webspinner", cooldown = 12, range = 25, trigger = 5, radius = 9, life = 120, max = 3 },
+		{ kind = "kit", name = "Adaptable Peons", cooldown = 6 },
 	},
 	-- torrent: his slash is a travelling wedge of green spikes, whose widest part stands this many seconds at the end
 	-- while the rest catches up to it (Fx.torrent).
@@ -526,7 +556,8 @@ end
 local function holding(h, name: string)
 	local other = table.clone(h)
 	wield(other, name)
-	other.weapons = { right = name, left = h.shield }
+	other.weapons = if h.build then h.weapons else { right = name, left = h.shield } -- (six hands hold both already)
+	other.resting = if h.build then h.weapon else nil -- the kind he has out but isn't fighting with (BugAnim)
 	other.heavyGun, other.poses, other.mace, other.secondary = nil, nil, nil, nil -- (they go with its own weapon)
 	return other
 end
@@ -595,7 +626,7 @@ for _, h in Heroes.list do
 	assert(h.tier == "free" or h.price and h.bxp, "a hero that isn't free needs a price and bxp: " .. h.id)
 	assert(h.mass, "hero needs mass: " .. h.id)
 	for _, ab in h.abilities do
-		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "power", "hole", "claim", "wrath" }, ab.kind)
+		local hits = not table.find({ "summon", "barrage", "flag", "rush", "clip", "roll", "hunker", "bomb", "wall", "counter", "will", "power", "hole", "claim", "wrath", "web", "bite", "grapple", "trap", "kit" }, ab.kind)
 		assert(ab.heft or not hits, "hero ability needs a heft: " .. h.id .. " " .. ab.name)
 		assert(not ab.burrow or h.army, "a burrowing summon joins a royal army: " .. h.id)
 		assert(not ab.levels or ab ~= h.ability, "slot 1's key can't be held to charge (Hero.client): " .. h.id)
@@ -620,6 +651,23 @@ Heroes.default = "kett"
 -- Every hero's second weapon, switched to with Q: melee for one who shoots, a gun for one who doesn't.
 for _,h in Heroes.list do
 	h.secondary=holding(h,if h.gun then h.arsenal.Melee else h.arsenal.Ranged)
+	if h.kit then -- one hero for each set of weapons he can have
+		h.resting,h.kits=h.secondary.weapon,{[h.kit]=h}
+		for name,l in SpiderLord.loadouts do
+			if name~=h.kit then
+				local k=table.clone(h)
+				k.kit,k.weapons,k.holds,k.resting=name,l.weapons,l.holds,l.uses[2]
+				k.arsenal,k.weaponTags=table.clone(h.arsenal),table.clone(h.weaponTags)
+				for i=2,1,-1 do -- (its upgrades go by the first of a category)
+					local tag=Gear.tags[l.uses[i]]
+					k.arsenal[tag.category],k.weaponTags[tag.category]=l.uses[i],tag.weight
+				end
+				wield(k,l.uses[1])
+				k.secondary=holding(k,l.uses[2])
+				h.kits[name]=k
+			end
+		end
+	end
 end
 
 -- The weapons a hero can be given in a category ("Melee" or "Ranged"), lightest first.
@@ -727,6 +775,7 @@ function Heroes.active(plr: Player)
 	if plr:GetAttribute("Mode") ~= "ProvingGrounds" then
 		h = Heroes.equipped(plr, h) -- (the Proving Grounds try every hero as it comes)
 	end
+	h = h.kits and h.kits[plr:GetAttribute("Kit")] or h
 	if h.secondary and plr:GetAttribute("Secondary") then return h.secondary end
 	return h
 end

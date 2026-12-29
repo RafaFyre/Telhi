@@ -48,7 +48,7 @@ the pink noses.
 2. Upload the 66 meshes and 3 pictures in `assets/models/big-bugs-upload/rodents/` (each mesh once), fill `MESH_IDS`, `Limb` in `SHARED`, and the picture's ID in `painted` in tools/build-rodents.py.
    The soft light is in the files' normals: check in Studio that the import keeps them, or the fur will look sharper than in the sheets.
 3. Copy each `<Name>.rbxmx` to `src/shared/Models/Bugs/`, and roll their eyelids further in `BLINK.roll` (above).
-4. Entries in `Units.luau`. Since 2026-12-27 the Republic fights in battles (`Sides.luau`) with the Axe Mouse, the three rabbits, and the Rat Trooper, who is the Axe Mouse with a rifle for now.
+4. Entries in `Units.luau`. Since 2026-12-27 the Republic fights in battles (`Sides.luau`) with the Axe Mouse, the three rabbits, and since 2026-12-28 the Rabbit Gunner in place of the Rat Trooper (who is still hired and summoned).
 5. Rafa's word on the sketched weapons (the Guard's ladybug axe, the Ranger's big sword): not in `Gear.luau` yet.
 6. For far-view frames, `mesh_files()` in tools/walkrig.py must be told the rodents' folders: it takes a build script's name for its folder.
 
@@ -67,11 +67,11 @@ From [a picture Rafa sent](img/rodents/mouse-axeman.png), 2026-12-26: "make a ne
 - **Fur** (Rafa, 2026-12-26: "now add fur"): about 10,000 short soft locks on the sculpt, combed back from his nose and thinning out toward his face (`grow()`). They are only in the light mesh's maps, so cost no triangles; about 125 real tufts of 9 triangles (`tufts()`: cheeks, crown, nape, elbows) break his outline. Locks must face out, or they bake black. Bare: the fronts of his ears, hands, tail, nose, eyelids.
 - **Hands** (Rafa, 2026-12-26: "smaller", "actual bent fingers", "3 fingers and a thumb"): three fingers of three straight bones with a knuckle at each bend, and a thumb, made one by one (`fist()`), narrower than his bracers. Close up: `hands.png`.
 - My guesses, as the picture shows one side: the back, the cloak's length, the left hand's grip, the tail's path.
-- **In the game: Axe Rat.** `sculpt-mouse-axeman.py -- parts [closed]` cuts him into 17 meshes where he bends (15,800 triangles fat, 15,885 fit), the axe laid back over his shoulder so a chop clears his head. `tools/axe-rat.py -- upload|model|film [fat]` does the rest; `parts/moves.mp4` in each of his folders is his walk, run and chop as the game poses them.
+- **In the game: Axe Rat.** `sculpt-mouse-axeman.py -- parts [closed]` cuts him into 17 meshes where he bends (15,800 triangles fat, 15,885 fit), and `axe-rat.py -- face fat`, once after it, takes his eyes and brows off his head and adds eyelids: 25 (15,960), the axe laid back over his shoulder so a chop clears his head. `tools/axe-rat.py -- upload|model|film [fat]` does the rest; `parts/moves.mp4` in each of his folders is his walk, run and chop as the game poses them.
   - He is the fat, closed-mouthed one: my reading of Rafa's words. For the fit one, run `parts`, then `upload model` without `fat`, and put the Shield row it prints in `Gear.luau`. A unit has one model.
-  - **Until he is uploaded he is plain eggs.** Upload the 17 meshes and 12 pictures in `assets/models/big-bugs-upload/axe-rat/`, write `ids.txt` there (a line each: `Axe_Rat_Weapon = rbxassetid://123`), then `axe-rat.py -- model fat`.
+  - **Until he is uploaded he is plain eggs.** Upload the 25 meshes and 12 pictures in `assets/models/big-bugs-upload/axe-rat/`, write `ids.txt` there (a line each: `Axe_Rat_Weapon = rbxassetid://123`), then `axe-rat.py -- model fat`.
   - Unit "Axe Rat" in `Units.luau`, with `Great Axe` and `Quartered Shield` (holds `lug` and `targe`, strike `cleave`). Stats are placeholders; no army fields him, so he's in the Proving Grounds. He walks with `Walk.gaits.mouse`.
-  - Not done: blinking, far-view frames (a dot from afar), a cloak and tail that swing, Studio.
+  - Not done: far-view frames (a dot from afar), a cloak and tail that swing, Studio.
 
 ## The Mouse Warrior, cut from a one-piece model
 
@@ -122,6 +122,56 @@ From Rafa's three `.stl` files, 2026-12-27 ("do the same thing we did to the Axe
 - **Uploaded**, all 112 meshes: `assets/models/big-bugs-upload/rabbit-berserker/` (37 meshes), `rabbit-swordsman/` (38), `rabbit-mauler/` (37). Their IDs are in the same `ids.txt`.
 - Added where the sculpts had nothing, behind an arm or in a fist: the chests of the Swordsman and Mauler, some elbows and a wrist, and the middle of the mace's handle.
 - The Mauler lets go with his left hand to swing: his right arm chops, the left stays at his belly. It has a hold with no weapon, `Rabbit Grip`.
-- The Berserker's mouth stays open, as sculpted.
+- **The Mauler's muzzle, nose and teeth are on the Swordsman and the Berserker too** (Rafa, 2026-12-28), in place of their own mouths: `MUZZLE` in `build-rabbits.py`, his uploaded meshes resized, so `ids.txt` gives them his IDs. The skin under it was closed, so both need a new `Head`. The Berserker's movable jaw (made the same day by `tools/cut-rabbits.py`) is left out: its five meshes are in `assets/models/rabbit-berserker/jaw-unused/`, not to be uploaded.
+- **Three more ways to wear his ears, for the Mauler** (Rafa, 2026-12-28): straight, slanted the other way, and taller (22%) and wider apart. `-- mauler-straight|mauler-mirrored|mauler-tall build` makes each in `assets/models/rabbit-mauler/ears-<which>/`; `ears.png` beside them shows his own first, then these. They share five new meshes in `big-bugs-upload/rabbit-mauler-ears/`. Not in the game: Rafa hasn't said who wears which.
+- **Her arms hang at her sides** (Rafa, 2026-12-28), axes pointing ahead: the hold `sides` in `Gear.luau`, in place of the two that held them high as sculpted. She brings them up to strike.
+- **Her muzzle is lowered by 0.3 of its height** (Rafa, 2026-12-28), nose and teeth with it. That bared the groove of her old nose, so `shut` in `build-rabbits.py` fills it with rounded skin.
+- **The straight-eared Mauler also stands straight** (Rafa, 2026-12-28): his head level, both arms the same length and down at his sides, his fists alike. Places and sizes only, no mesh changes; the other three Maulers are as they were. With the mace he still holds it across him.
+- **A Mauler without his clothes** (Rafa, 2026-12-28): `build-rabbits.py -- mauler-bare`, in `assets/models/rabbit-mauler/bare/`. The straight-eared one in plain fur; there was no body under the clothes, so `undress` makes one: even on both sides, with its own joints, fists and feet, a tail, and the underside of his head rounded. His legs are 0.3 longer than first built (`LONGER`). Only a model to look at: 14 new meshes (head, body, arms, hands, legs, feet) to upload if he goes in the game.
+- **His gear refitted to that new body** (Rafa, 2026-12-28): `build-rabbits.py -- mauler-refit`, in `assets/models/rabbit-mauler/refit/`. Shirt, trousers, bracers and boots are his body dyed; the hood, cape and belt are new, the hood and cape made by `drape` (Rafa, 2026-12-28: the old ones were cut to his hunched back); the rest is the sculpted gear, moved by `fit`. 15,200 triangles. His emblem is pinned on the hood; the skirt hangs from the belt, its left half the right one mirrored. Only a model yet. To put him in the game: upload 24 new meshes (besides the ears and brows already waiting), and put `HOLDS` (both fists square on the mace, elbows flared, worked out by `reach`; printed as he is built) in `Gear.luau` as `across` and `rest`.
+- **New animations for him** (Rafa, 2026-12-28): `tools/mauler_anims.py`, run by `build-rabbits.py -- mauler-refit anims idle walk run combo block hit death`; films in `refit/anims/` (`all.mp4` has every one). Both fists stay on the mace by inverse kinematics; ears and cape trail on springs. Approved, and **he's the rodents' standard rabbit** (Rafa, 2026-12-28): from wave 1, the commonest rabbit in `Sides.luau` (the weight, 6, is a guess). In the game's code: `-- mauler-refit anims bake` writes `src/shared/Poses/RabbitMauler.luau`, and `Clips.luau` plays it over BugAnim's pose while he holds the mace (gait `mauler`): idle, walk, run, the three blows by turns, block. Being hit and dying aren't baked: the game plays neither. **Still to do:** upload him (see "Waiting for upload" below) and build. Then put the `HOLDS` it prints in `Gear.luau`'s `across` and `rest`.
+- **Her eyes are a tenth of their height lower, and her muzzle 0.15 of its own height up from where it was last lowered** (Rafa, 2026-12-28): in `build-rabbits.py`; the skin of her `Head` goes with the eyes.
+- **Her head is set back a quarter of a stud and tipped down 15 degrees** (Rafa, 2026-12-28), by moving its parts in `build-rabbits.py`, so no mesh changed. A ball in her scarf's red (`Neck`) fills the collar behind it.
+- **Her legs** (Rafa, 2026-12-28): half the gap between her feet, and thighs and shins a fifth longer from the ankle up, by part sizes and places in `build-rabbits.py`; her feet keep their shape and no mesh changed.
+- **No holes** (Rafa, 2026-12-28): every mesh of hers but the plain balls is double-sided (`mouse.BOTH` in `build-rabbits.py`), so the insides of her sleeves, collar, ears and lips are drawn.
+- **No holes about the eyes, ears and neck, on all three** (Rafa, 2026-12-28): `build-rabbits.py` lays a smooth rim round each eye (`rims`; black on the Berserker, part of her lashes), skin under the cracks round the Swordsman's ears (`bed`), and a tidy edge on the muzzle (`hem`). Sleeves, collars and hoods are drawn from both sides on all three now.
+- **Painted** (Rafa, 2026-12-28: "give them textures"): `tools/rabbit_paint.py`, run by every build. One 1024 picture each (fur, cloth, leather, steel, gold, wood, and soft dark where things meet), `meshes/Colors.png`. Only the refitted Mauler, the Berserker and the Swordsman; his other versions stay plain. Pieces that move together are one mesh now (`Clothes`, `Face`, `LeftSleeve`).
+- **Edges tidied** (Rafa, 2026-12-28): the cuts between ears, muzzle and shield left a thin turned-in strip that stuck out as teeth; `tidy` takes it off. The three are 14,458 to 15,393 triangles now.
+- **The Swordsman's green mantle lies over his shirt** (Rafa, 2026-12-28): its front was sunk in the shirt with only strips showing; `yoke` lays a new front from his neck over chest and strap, torn at the hem like the back. The roll round his neck, cream before, is green too, so the collar goes all the way round. He is 14,727 triangles.
+- **What the paint costs:** one picture per kind of rabbit, shared by all of that kind, at most about 5 MB of graphics memory each uncompressed. No more parts or triangles than before, and at most 30 bugs are full models at once (`BugView.luau`). Not measured in Studio yet.
+- **Waiting for upload, in place of every earlier rabbit list:** all of `big-bugs-upload/mauler/` (29 meshes, 1 picture), `berserker/` (28 and 1) and `swordsman/` (28 and 1). IDs go in `ids.txt` by file name, the picture's too (`BB_mauler_Colors = rbxassetid://123`; the Image's ID, not the Decal's). Then `build-rabbits.py -- mauler-refit|berserker|swordsman build` puts each in the game; until then its last model stays. The eyes and pupils keep the IDs they have.
 - Ears are pink in front and furry behind, and they blink with hidden lids, as the Axe Mouse does.
 - Not done: far-view frames (a dot from afar), Studio.
+
+## The Hare
+
+Rafa, 2026-12-28: "a large bunny unit, like the major is an ant", from two pictures and with the mace rabbit as the base. Twice as tall, more of him trunk, ears thicker and taller.
+
+- `tools/build-rabbits.py -- mauler-hare build`, into `assets/models/hare/` (`stand.png`; `beside-bunny.png` is him and the standard rabbit at one scale). `hare()` dresses the bare Mauler and grows him; the numbers are `HARE_TRUNK`, `HARE_LEGS`, `HARE_WIDER` (shoulders), `HARE_EAR`, `HARE_SPREAD`, `HARE_EYE` and `HARE_MOUTH`. Rafa's changes the same day: eyes a tenth smaller, muzzle a tenth bigger, shoulders further out, legs 0.4 bigger beside the rest of him (at twice the Mauler's height still, so all else shrank by a tenth). Then: all of him a tenth smaller (`HARE_GROWN`), his legs 0.15 smaller again, his muzzle 0.17 wider (`HARE_MUZZLE`), and in place of the mace a Masher sized up 1.8 times (chosen by Rafa over it as it is and a Sledge Hammer). 6 studs to the top of his head, the Mauler 3.5.
+- From the pictures: the quilted straw-yellow vest and shoulder pads, green scarf, sash and cuffs, wrapped shins, bare feet. From the Mauler: his grey fur and face. He holds the game's own Masher, sized up, in both hands (`HARE_WEAPON`); in the game it needs a two-handed hold of its own in `Gear.luau`, from the `HOLDS` the build prints.
+- Painted by `tools/rabbit_paint.py`, under the name `hare`.
+- **In the game** since 2026-12-29 as the unit "Hare", from wave 5 as the Ant Major is for the ants, not yet seen in Studio. His animations are `src/shared/Poses/Hare.luau` (`-- mauler-hare anims bake`). Stats are first guesses. No far-view frames: a dot from afar.
+
+His animations (2026-12-28, not yet approved): idle, walk, run and three blows with the Masher (around, back, overhead into the ground), in `tools/hare_anims.py`, filmed into `assets/models/hare/anims/`. In the game by "anims bake", with a held block and his second blow drawn back further, so it lands ahead of him.
+
+## Faces: brows and eyelids that move
+
+Rafa, 2026-12-28: "functioning eyebrows and eyelids so they can properly emote". For the five in the game: Axe Mouse, the three rabbits, Axe Rat.
+
+- The faces are `FACES` in `src/client/BugFace.luau`: neutral, smile, smirk, frown, scowl, glare, squint. They play by themselves (scowl in a fight, squint when hurt, neutral, smirk and smile when idle); a `Face` attribute on the Body holds one. Blinks go on top.
+- Each brow is a part named `Brow` that slides over the skin about the middle of the head (its `Joint`); its `Roll` is how far its inner end dips as sculpted. Lids come part of the way down, and their edges tilt with the brows.
+- Pictures of every face, in that order: `faces.png` in each one's folder (`-- film <folder> faces`; rabbits `-- <name> <folder> faces`; Axe Rat `-- faces fat`).
+- New pieces: the brows, `BrowSkin` (skin over the holes the sculpts have under them), and what else was in the old `Dark` mesh (`Nose`, `Lash`). The Swordsman had no brows: his are new, in a dark brown, my guess.
+- **Waiting for upload:** the 14 meshes in `assets/models/big-bugs-upload/rodent-brows/` (12 for the brows, and two new heads; the Berserker needs no `BrowSkin`, her new head is closed under her brows). Put their IDs in `big-bugs-upload/ids.txt` and build the four again. Until all of one's are in, the game keeps his old mesh: only his lids move. The Axe Rat's come with the rest of him.
+- Mouths don't move. The Guard, Ranger, Scout and the two older rats aren't in the game and have no moving faces.
+- Check: `node tools/film-hero.mjs "" rodents`. Not seen in Studio.
+
+## The Rabbit Gunner
+
+Rafa, 2026-12-28: "we'll have the rodent republic use more medieval style armor while the ants go modern. Now do a bunny gunner unit."
+
+- `tools/build-rabbits.py -- mauler-gunner build` (or `x stand|faces|blink|walk|run|swing`), into `assets/models/rabbit-gunner/`: the standard rabbit's body, about 14,500 triangles, one picture.
+- My choices, not Rafa's yet: sandy fur; a steel kettle hat his ears come through; a quilted green coat, mail collar, ridged breastplate and shoulder plates; a strap of wooden powder flasks; the Lever Gun, as the oldest-looking of the 66.
+- Both hands are on the gun: the hold `cradle` in `Gear.luau`, made for the rabbits' reach. His left hand is an open grip round the fore-end, palm under it and fingers up its far side, not a fist (Rafa, 2026-12-28); the stock is tucked under his right arm. The gun points about 30 degrees to his left, as far as short arms need.
+- In the game: the unit "Rabbit Gunner" (`Units.luau`), with the Rat Trooper's numbers and his place in the Republic's armies. Until his 25 meshes and 1 picture in `assets/models/big-bugs-upload/gunner/` are uploaded he wears the Mauler's body.
+  Then: IDs in `ids.txt` (`BB_gunner_...`; the picture's Image ID, not the Decal's), build again, and `model = "Rabbit Gunner"` in `Units.luau`.

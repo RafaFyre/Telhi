@@ -799,7 +799,13 @@ function Blocks.assignBands(slice)
 			cands[#cands + 1] = k
 		end
 	end
+	-- A hero's own blocks with nobody to fight come last, so they don't take the cap from the enemies in front of it.
+	local function idle(k): boolean
+		return k.hasOwner == true and not k.owned and not (k.target or k.foe or k.heroT or k.fighting)
+	end
 	table.sort(cands, function(a, b)
+		local ia, ib = idle(a), idle(b)
+		if ia ~= ib then return ib end
 		if spatial and a.heroD == b.heroD then return a.gridSerial < b.gridSerial end
 		return a.heroD < b.heroD
 	end)

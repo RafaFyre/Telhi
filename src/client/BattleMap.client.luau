@@ -283,7 +283,7 @@ local function drawHeroes()
 	end
 	for _, plr in Players:GetPlayers() do
 		local mode = plr:GetAttribute("Mode")
-		if plr ~= player and mode and mode ~= "ProvingGrounds" then
+		if plr ~= player and mode and mode ~= "ProvingGrounds" and mode ~= "Revelation" then
 			dot(rootOf(plr.Character))
 		end
 	end
@@ -336,7 +336,7 @@ end
 local drawnAt = 0
 local function setOpen(value: boolean)
 	local mode = player:GetAttribute("Mode")
-	value = value and mode ~= nil and mode ~= "ProvingGrounds" -- the arena has no battle to show
+	value = value and mode ~= nil and mode ~= "ProvingGrounds" and mode ~= "Revelation" -- the arena has no battle to show, and Revelation has a map of its own
 	if gui.Enabled == value then
 		return
 	end

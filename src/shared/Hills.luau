@@ -25,17 +25,22 @@ function Hills.cinderveil(width: number, depth: number): string
 	local cell = 32
 	local nx, nz = width / cell + 1, depth / cell + 1
 	assert(nx%1 == 0 and nz%1 == 0)
+	return Hills.write(cell,nx,nz,function(x,z)
+		local broad = math.noise(x/510,z/510,4.7)
+		local rolls = math.noise(x/172,z/172,13.3)
+		local detail = math.noise(x/85,z/85,8.2)
+		local ridge = math.max(0,1-math.abs(math.abs(x)-width/5+90*broad)/360)
+		local edge = math.clamp(math.min(width/2-math.abs(x),depth/2-math.abs(z))/320,0,1)
+		return (19+22*broad+12*rolls+3*detail+13*ridge*ridge)*edge
+	end)
+end
+
+-- The value for `height(x, z)`, studs over the Ground's top at (x, z) from its middle: 0 to 45.
+function Hills.write(cell: number, nx: number, nz: number, height: (number, number) -> number): string
 	local data = buffer.create(nx*nz)
 	for j=0,nz-1 do
-		local z = j*cell-depth/2
 		for i=0,nx-1 do
-			local x = i*cell-width/2
-			local broad = math.noise(x/510,z/510,4.7)
-			local rolls = math.noise(x/172,z/172,13.3)
-			local detail = math.noise(x/85,z/85,8.2)
-			local ridge = math.max(0,1-math.abs(math.abs(x)-width/5+90*broad)/360)
-			local edge = math.clamp(math.min(width/2-math.abs(x),depth/2-math.abs(z))/320,0,1)
-			local y = (19+22*broad+12*rolls+3*detail+13*ridge*ridge)*edge
+			local y = height((i-(nx-1)/2)*cell,(j-(nz-1)/2)*cell)
 			buffer.writeu8(data,j*nx+i,BYTE+math.clamp(math.round(y*2),0,90))
 		end
 	end

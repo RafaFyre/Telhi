@@ -63,6 +63,9 @@ local KINDS = {
 	turret = { ids = { MG }, volume = 0.5, speed = 0.85 },
 	cannon = { ids = { GRUB }, volume = 0.8, speed = 0.55 },
 	boom = { ids = { BANG }, volume = 0.6 },
+	-- the Spider Lord's web shot
+	-- shortcut: a fast swing until Sounds/web_shot.ogg is uploaded; then ids = { its ID }, and no speed.
+	web = { ids = Heroes.SWING_SOUNDS, volume = 0.5, speed = 1.8, bands = 2 },
 	-- hand to hand
 	melee = { ids = Heroes.SWING_SOUNDS, volume = 0.4, bands = 2 },
 	-- abilities
@@ -83,6 +86,8 @@ local CASTS = {
 	barrage = "set", clip = "set", hunker = "set", counter = "set", hole = "set",
 	bomb = "toss", wall = "toss",
 	power = "dash",
+	web = false, grapple = false, trap = false, -- (heard as it leaves his wrist: BugAnim)
+	bite = "dash", kit = "call",
 }
 
 -- The band `d` studs away is in, nil past the last.
@@ -189,7 +194,7 @@ do
 		end
 	end
 	for kind, name in CASTS :: { [string]: any } do
-		assert(KINDS[name], kind .. " casts a sound that isn't in Soundscape")
+		assert(not name or KINDS[name], kind .. " casts a sound that isn't in Soundscape")
 	end
 end
 

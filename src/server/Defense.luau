@@ -1,6 +1,9 @@
 local Players = game:GetService("Players")
 local remote = require(script.Parent.Remote)("Defense")
 local HeroBody = require(script.Parent.HeroBody)
+local execute = require(script.Parent.Remote)("Execute")
+local Rules = require(game:GetService("ReplicatedStorage").Shared.Rules)
+local Progress = require(script.Parent.Progress)
 local Defense = {}
 local states = setmetatable({}, {__mode="k"})
 local function state(h)
@@ -39,6 +42,22 @@ function Defense.warn(h,at)
 	remote:FireClient(p,"Incoming",workspace:GetServerTimeNow()+1)
 end
 
+-- Staggers `b`, open to an execution (Execute.luau) for OPEN seconds. For the first GRACE of them nothing hurts it, so the
+-- rest of the blow, or of a burst, doesn't kill it before anyone can.
+Defense.TOUGH = 60 -- full health from which an enemy is a tough one
+local OPEN, GRACE, WORN = 4, 0.6, 1/3 -- WORN: the share of its health a player has to wear it down to
+function Defense.open(b)
+	local now=os.clock()
+	b.open,b.spared,b.stun=now+OPEN,now+GRACE,math.max(b.stun or 0,now+OPEN)
+	execute:FireAllClients("Open",b.id,OPEN)
+end
+
+-- Puts a hero's guard down.
+function Defense.lower(h)
+	state(h).guard=false
+	h:SetAttribute("Guarding",false)
+end
+
 remote.OnServerEvent:Connect(function(p,key,dir)
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
@@ -46,8 +65,7 @@ remote.OnServerEvent:Connect(function(p,key,dir)
 	if not h or not root or h.Health <= 0 then return end
 	local s = state(h)
 	if key=="Release" then
-		s.guard=false
-		h:SetAttribute("Guarding",false)
+		Defense.lower(h)
 		return
 	end
 	if not p:GetAttribute("Mode") or Defense.stunned(p) then return end
@@ -83,7 +101,14 @@ remote.OnServerEvent:Connect(function(p,key,dir)
 	end
 end)
 
-function Defense.absorb(h,damage,stagger)
+-- How much of a shot's posture damage, and of its stun on a bug (Bugs, impact), counts: a tenth for a bullet, unless it's a Heavy Bullet; all of it for shells, bombs and lightning.
+function Defense.bullet(s)
+	return if s.heavyBullet or s.lob or s.bolt or (s.splash or 0)>0 then 1 else 0.1
+end
+
+-- Whether it took the hit, and whether that was a parry.
+-- posture (optional): the share of the usual posture damage a blocked hit does (Defense.bullet).
+function Defense.absorb(h,damage,stagger,posture)
 	local s=states[h]
 	local now=os.clock()
 	if not s or now<s.broken or damage<=0 then return false end
@@ -94,13 +119,14 @@ function Defense.absorb(h,damage,stagger)
 		poise(h,s,s.poise-25)
 		HeroBody.parry(h.Parent)
 		remote:FireClient(p,"PARRY")
+		return true,true
 	elseif now<=s.dodge then
 		s.dodge=0
 		if s.spent then stacks(h,s,math.min(5,s.stacks+1)) end
 		poise(h,s,s.poise-25)
 		remote:FireClient(p,"PERFECT DODGE")
 	elseif s.guard then
-		poise(h,s,s.poise+math.max(20,100*damage/h.MaxHealth))
+		poise(h,s,s.poise+math.max(20,100*damage/h.MaxHealth)*(posture or 1))
 		if s.poise>=100 then
 			s.broken=now+2
 			s.guard=false
@@ -133,12 +159,17 @@ end)
 
 function Defense.strike(hit,p,b,damage,ap,from,heft)
 	if p and not b.training and b.hp>0 then
-		if not b.stats.static and b.hp<=b.stats.hp*0.2 then
-			damage,ap=b.hp,math.huge
-			remote:FireClient(p,"EXECUTION")
-		elseif math.random()<0.1 then
+		if math.random()<0.1 then
 			damage*=2
 			remote:FireClient(p,"CRITICAL")
+		end
+		-- Worn down, it staggers, once. A tough one does even if the blow would have killed it.
+		local dealt=Rules.damage(damage,ap,b.stats.light,b.stats.heavy)
+		if b.live and not b.worn and not b.stats.girth and os.clock()>=(b.spared or 0) and b.hp-dealt<=b.stats.hp*WORN and (b.hp>dealt or b.stats.hp>=Defense.TOUGH) then
+			b.worn,b.hp=true,math.max(b.hp,dealt+1)
+			dealt=Defense.mark(p,b,hit(b,damage,ap,from,heft))
+			if b.hp>0 and dealt>0 then Defense.open(b) end
+			return dealt
 		end
 	end
 	return Defense.mark(p,b,hit(b,damage,ap,from,heft))
@@ -148,6 +179,7 @@ end
 local marks = {}
 function Defense.mark(p,b,dealt)
 	if p and dealt>0 then
+		if b.hp<=0 and b.hp+dealt>0 then Progress.kill(p) end -- not a hit on one already dead this tick
 		if not marks[p] then
 			task.defer(function()
 				local kind=marks[p]

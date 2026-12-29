@@ -1,8 +1,9 @@
 -- Your hero on surfaces (docs/mobility-plan.md section 9): a hero that climbs (Keywords.climbs, as its bugs) and walks
 -- into a wall goes up it, and walks walls, undersides and wires the way its bugs do, by the same surfaces and the
--- same stepping (Climb.step): pushing toward the wall goes up it, away from it down, so the controls turn with it.
+-- same stepping (Climb.step), at its own full speed. The camera tips over with it (HeroArm.up), so a wall is a floor:
+-- forward into it goes up it, back goes down, and the hero faces where the camera looks, as on the ground.
 -- While it's on one the Humanoid stands aside (PlatformStand) and two aligns hold the root on the surface, its up the
--- surface's normal; the camera rolls part of the way with it. Back on the ground, or up onto a roof, the Humanoid
+-- surface's normal. Back on the ground, or up onto a roof, the Humanoid
 -- walks it again, upright. Jump to leap off. The server hears which surface it's on (HeroSurface: no fall damage).
 -- Why aligns and not a ControllerManager (the plan's first idea): its ground controller still falls under world
 -- gravity on a wall, so it would need this hold anyway, and stepping it like a bug keeps hero and bugs in agreement.
@@ -15,6 +16,7 @@ local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Climb = require(ReplicatedStorage.Shared.Climb)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local HeroArm = require(script.Parent.HeroArm)
 
 local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("HeroSurface") :: RemoteEvent
@@ -22,11 +24,10 @@ local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("Play
 
 local ROOT_Y = 3 -- HeroBody.ROOT_Y: the root's centre above the feet
 local AHEAD = 8 -- studs ahead the step aims
-local ROLL = 0.35 -- share of the way the camera rolls toward the surface's up
-local ROLL_TIME = 0.3 -- seconds it takes to roll
+local EASE = 0.06 -- seconds, about: how fast the body turns over onto a new surface
 local LEAP = 30 -- studs/s off the surface when you jump
 
-local st = nil -- on a surface: { s, u, v, x, z, radius, char, att, ap, ao, look, sent }
+local st = nil -- on a surface: { s, u, v, x, z, radius, char, att, ap, ao, look, sent, at, off, on }: at is where the root was last put, off what's left of its turn onto surface `on`
 
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
@@ -57,7 +58,7 @@ local function frameOn(s: number, u: number, v: number, look: Vector3): CFrame
 end
 
 local function enter(char: Model, root: BasePart, hum: Humanoid, t, p: Vector3)
-	local b = { s = 0, x = 0, z = 0, radius = 0.5, char = char, look = root.CFrame.LookVector }
+	local b = { s = 0, x = 0, z = 0, radius = 0.5, char = char, look = root.CFrame.LookVector, at = root.CFrame, off = CFrame.identity, on = 0 }
 	Climb.put(b, t, p)
 	if b.s == 0 then
 		return
@@ -83,8 +84,13 @@ local function enter(char: Model, root: BasePart, hum: Humanoid, t, p: Vector3)
 	char:SetAttribute("Climbing", true) -- ShiftLock and BugView leave the root alone
 end
 
--- Off the surface: the Humanoid walks it again, its root at `cf` (upright), thrown with `push` if given.
-local function leave(root: BasePart?, hum: Humanoid?, cf: CFrame?, push: Vector3?)
+-- The camera's up for surface s: its normal, but a wire's sides are no floor, so on one it stays upright.
+local function tip(s)
+	HeroArm.up(if s.kind == Surfaces.WIRE then Vector3.yAxis else s.cf.UpVector)
+end
+
+-- Off the surface: the Humanoid walks it again, its root at `pos` (upright), thrown with `push` if given.
+local function leave(root: BasePart?, hum: Humanoid?, pos: Vector3?, push: Vector3?)
 	local b = st
 	st = nil
 	if not b then
@@ -97,21 +103,24 @@ local function leave(root: BasePart?, hum: Humanoid?, cf: CFrame?, push: Vector3
 		b.char:SetAttribute("Climbing", nil)
 	end
 	if root and hum then
+		HeroArm.up(Vector3.yAxis)
 		hum.PlatformStand = false
 		root.CanCollide = true
-		if cf then
-			root.CFrame = cf
-		end
+		local at = pos or root.Position
+		root.CFrame = CFrame.lookAt(at, at + flat(HeroArm.turn().LookVector))
 		root.AssemblyLinearVelocity = push or Vector3.zero
-		if push then
-			hum:ChangeState(Enum.HumanoidStateType.Freefall)
+		root.AssemblyAngularVelocity = Vector3.zero
+		if pos then
+			hum:ChangeState(if push then Enum.HumanoidStateType.Freefall else Enum.HumanoidStateType.Running)
 		end
+	else
+		HeroArm.reset()
 	end
 	remote:FireServer(0)
 end
 
 -- Onto a surface, if the hero walks into a wall, or onto a wire's end (from a roof, or a pole's foot) it steps at.
-local function tryEnter(char: Model, root: BasePart, hum: Humanoid, dir: Vector3)
+local function tryEnter(char: Model, root: BasePart, hum: Humanoid, dir: Vector3, forward: boolean)
 	local ahead = Vector3.new(dir.X, 0, dir.Z)
 	if ahead.Magnitude > 0.1 then
 		local hit = workspace:Raycast(root.Position, ahead.Unit * (root.Size.Z / 2 + 1), rays())
@@ -143,8 +152,9 @@ local function tryEnter(char: Model, root: BasePart, hum: Humanoid, dir: Vector3
 			local p = Surfaces.point(t, c[3], c[4])
 			local into = w.cf:PointToWorldSpace(Vector3.new(w.w / 2, 0, w.d / 2)) - p
 			local level = Vector3.new(into.X, 0, into.Z)
-			-- along the wire's way (a pole goes straight up: any step at its foot gets on)
-			if level.Magnitude < 0.3 * into.Magnitude or ahead.Magnitude < 0.1 or level.Unit:Dot(ahead.Unit) > 0.5 then
+			-- along the wire's way (a pole goes straight up: a step forward at its foot gets on)
+			local steep = level.Magnitude < 0.3 * into.Magnitude
+			if if steep then forward else ahead.Magnitude < 0.1 or level.Unit:Dot(ahead.Unit) > 0.5 then
 				enter(char, root, hum, w, p)
 				return
 			end
@@ -162,19 +172,25 @@ RunService.Stepped:Connect(function(_, dt: number)
 	if not (char and hum and root) or hum.Health <= 0 or #Surfaces.list == 0 then
 		return
 	end
-	if not Keywords.climbs(Heroes.active(player)) or player:GetAttribute("Strategic") or hum:GetAttribute("Aloft") then -- Aloft: flying (HeroFlight)
+	if not Keywords.climbs(Heroes.active(player)) or not player:GetAttribute("Mode") or player:GetAttribute("Strategic") or hum:GetAttribute("Aloft") then -- Aloft: flying (HeroFlight)
 		if st then
 			leave(root, hum)
 		end
 		return
 	end
-	local cam = workspace.CurrentCamera.CFrame
 	local mv = controls:GetMoveVector()
-	-- Toward where the camera looks: into a wall is up it, away from it down (Climb.step).
-	local dir = cam.RightVector * mv.X - cam.LookVector * mv.Z
+	-- Where the move keys point along what it stands on, the camera being tipped onto that too.
+	local function way(): Vector3
+		local turn = HeroArm.turn()
+		local look = turn.LookVector
+		local n = if st and Surfaces.list[st.s].kind ~= Surfaces.WIRE then Surfaces.list[st.s].cf.UpVector else Vector3.yAxis
+		look -= n * look:Dot(n)
+		return turn.RightVector * mv.X - (if look.Magnitude > 1e-3 then look.Unit else Vector3.zero) * mv.Z
+	end
 	if not st then
+		local dir = way()
 		if dir.Magnitude > 0.1 and hum.WalkSpeed > 0 then
-			tryEnter(char, root, hum, dir)
+			tryEnter(char, root, hum, dir, mv.Z < -0.1)
 		end
 		if not st then
 			return
@@ -182,53 +198,53 @@ RunService.Stepped:Connect(function(_, dt: number)
 		remote:FireServer(st.s)
 		st.sent = st.s
 	end
-	local n = Surfaces.list[st.s].cf.UpVector
+	local was = Surfaces.list[st.s]
+	local n = was.cf.UpVector
+	tip(was)
 	if hum.Jump then
 		hum.Jump = false
-		leave(root, hum, CFrame.lookAt(root.Position, root.Position + flat(cam.LookVector)), n * LEAP + Vector3.yAxis * 10)
+		leave(root, hum, root.Position, n * LEAP + Vector3.yAxis * 10)
 		return
+	end
+	local dir = way()
+	if was.kind == Surfaces.WIRE and math.abs(was.cf.RightVector.Y) > 0.7 then
+		dir = Vector3.yAxis * -mv.Z -- a pole: forward is up it, back down
 	end
 	Climb.tick() -- (wire single file: only your hero here)
 	if dir.Magnitude > 0.1 then
 		local here = Surfaces.frame(st.s, st.u, st.v, 0).Position
-		local u0, v0, s0 = st.u, st.v, st.s
-		Climb.step(st, here + dir.Unit * AHEAD, hum.WalkSpeed * dt)
-		if st.s == s0 and st.u and (st.u ~= u0 or st.v ~= v0) then
-			st.look = Surfaces.list[st.s].cf:VectorToWorldSpace(Vector3.new(st.u - u0, 0, st.v - v0))
+		local u0, v0 = st.u, st.v
+		Climb.step(st, here + dir.Unit * AHEAD, hum.WalkSpeed * dt / Climb.SPEED[was.kind]) -- bugs slow down on walls, heroes don't
+		if st.s == was.id and (st.u ~= u0 or st.v ~= v0) then
+			st.look = was.cf:VectorToWorldSpace(Vector3.new(st.u - u0, 0, st.v - v0))
 		end
 	end
-	if st.s == 0 or Surfaces.list[st.s].kind == Surfaces.ROOF then
-		-- Down on the ground or up on a roof: the Humanoid walks it from here, upright.
+	local s = Surfaces.list[st.s]
+	if st.s == 0 or s.kind == Surfaces.ROOF then
+		-- Down on the ground or up on a roof: the Humanoid walks it from here, upright, its whole body clear of the
+		-- wall it came down, or over the one it came up.
 		local pos = if st.s == 0 then Surfaces.frame(0, st.x, st.z, ROOT_Y).Position else Surfaces.frame(st.s, st.u, st.v, ROOT_Y).Position
-		leave(root, hum, CFrame.lookAt(pos, pos + flat(if dir.Magnitude > 0.1 then dir else cam.LookVector)))
+		if was.kind == Surfaces.WALL then
+			local up = pos.Y > was.cf:PointToWorldSpace(Vector3.new(was.w / 2, 0, was.d / 2)).Y + ROOT_Y
+			pos += flat(n) * (root.Size.Z / 2 + 0.1) * (if up then -1 else 1)
+		end
+		leave(root, hum, pos)
 		return
 	end
+	tip(s)
+	if s.kind ~= Surfaces.WIRE and not hum.AutoRotate then -- (ShiftLock has it face where the camera looks)
+		st.look = HeroArm.turn().LookVector
+	end
 	local cf = frameOn(st.s, st.u, st.v, st.look)
-	st.ap.Position = cf.Position
-	st.ao.CFrame = cf
+	if st.on ~= st.s then
+		st.on, st.off = st.s, cf:Inverse() * st.at
+	end
+	st.off = st.off:Lerp(CFrame.identity, 1 - math.exp(-dt / EASE))
+	st.at = cf * st.off
+	st.ap.Position = st.at.Position
+	st.ao.CFrame = st.at
 	if st.s ~= st.sent then
 		remote:FireServer(st.s)
 		st.sent = st.s
-	end
-end)
-
--- The camera rolls ROLL of the way toward the surface's up while on one, after the camera scripts (and ShiftLock).
-local roll = 0
-RunService:BindToRenderStep("TelhiClimbCamera", Enum.RenderPriority.Camera.Value + 2, function(dt: number)
-	local cam = workspace.CurrentCamera
-	local cf = cam.CFrame
-	local target = 0
-	local s = st and Surfaces.list[st.s]
-	if s then
-		local n = s.cf.UpVector
-		local np = n - cf.LookVector * n:Dot(cf.LookVector) -- its up, as seen on screen
-		if np.Magnitude > 0.1 then
-			np = np.Unit
-			target = math.atan2(cf.UpVector:Cross(np):Dot(cf.LookVector), cf.UpVector:Dot(np)) * ROLL
-		end
-	end
-	roll += (target - roll) * math.min(1, dt / ROLL_TIME)
-	if math.abs(roll) > 1e-3 then
-		cam.CFrame = cf * CFrame.Angles(0, 0, -roll)
 	end
 end)

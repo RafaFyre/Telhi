@@ -27,8 +27,8 @@ Armory.statNames = {
 }
 Armory.statOrder = { "lightArmor", "heavyArmor", "damage", "ap", "hp" }
 
-Armory.START_COIN = 10000 -- what everyone starts a match with. shortcut: for testing, set it back to 0 before release
-Armory.COIN_EVERY = 5 -- seconds between payouts; each pays COIN_EVERY x the wave number
+Armory.START_REQUISITION = 10000 -- what everyone starts a match with. shortcut: for testing, set it back to 0 before release
+Armory.PAY_EVERY = 5 -- seconds between payouts; each pays PAY_EVERY x the wave number
 Armory.NEAR_BASE = 30 -- studs from the food stash or an outpost within which the armory opens during a wave
 
 -- The armory opens between waves (the Director's UpgradeOpen), or during one for a hero near the base or an outpost

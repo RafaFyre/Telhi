@@ -9,10 +9,10 @@ const fs=require("fs"),{pathToFileURL}=require("url"),path=require("path")
   vm.loadstring(read('Shellrazer'),'Shellrazer',true)
  for(const f of ['WeaponRooms','Armory','../server/Armory','../server/Director','../server/WarTurtle','../server/ShellrazerBattery','../client/WarTurtles.client','../client/Armory.client','../client/ShellrazerCrew','../client/WeaponRoomView'])vm.loadstring(read(f),f,true)
  for (const f of ['../client/Hub','../client/Menu.client','../client/Turtles.client','../server/Turtles','../server/Main.server','../server/AiHeroes','../server/Campaign','../server/Bugs','../server/Arrival','../client/Arrival.client','Warband','TurtleModel','TurtleRun','Arrival'])vm.loadstring(read(f),f,true)
- const prefix='local all = {}\n'+['ShellrazerSpec','ShellrazerJuvenileGeometry','ShellrazerAdultGeometry','ShellrazerBounds'].map(k=>'all.'+k+' = (function()\n'+read(k)+'\nend)()\n').join('')
+ const prefix='local all = {}\n'+['ShellrazerSpec','ShellrazerJuvenileGeometry','ShellrazerAdultGeometry','ShellrazerBounds','TarantulaBounds','TarantulaMorningGeometry','TarantulaNightGeometry','HogBounds','HogWarBoarGeometry','HogWarthogGeometry','HogBlackPigGeometry','HogSaddlebackGeometry'].map(k=>'all.'+k+' = (function()\n'+read(k)+'\nend)()\n').join('')
   const stub=`
 local script={Parent=setmetatable({WaitForChild=function(_,k)return k end},{__index=function(_,k)return k end})}
-local require=function(k)return assert(all[k],k)end
+local require=function(k)return (assert(all[k],k))end
 local Vector3={new=vector.create}
 local Color3={new=vector.create,fromRGB=vector.create}
 local Content={fromObject=function(m)return m end}
@@ -72,14 +72,20 @@ function assets:CreateMeshPartAsync(m,opts)
 end
 local game={GetService=function(_,n)return assert(({AssetService=assets,RunService=run,ReplicatedStorage=storage})[n],n)end}
 local warn=function(...)error(table.concat({...}," "))end
+all.Beasts={bounds=table.clone(all.TarantulaBounds)} -- the real one, below, needs CFrames
+for key,set in all.HogBounds do all.Beasts.bounds[key]=set end
 local function loadBank()
 `+read('ShellrazerMeshes')+`
 end
 local models=loadBank()
 local function count(t)local c=0 for _ in t do c+=1 end return c end
 assert(count(models.Juvenile)==27 and count(models.Adult)==34)
-assert(total==61 and faces>20840 and peak==1 and live==0)
+assert(count(models.TarantulaMorning)==8 and count(models.TarantulaNight)==8)
+for key in all.HogBounds do assert(count(models[key])==12) end
+assert(total==125 and faces>20840 and peak==1 and live==0)
 for key,set in models do
+ if all.HogBounds[key] then assert(set.body.attributes.WalkSurface and set.head.attributes.WalkSurface and not set.howdah.attributes.WalkSurface) continue end
+ if all.TarantulaBounds[key] then assert(set.body.attributes.WalkSurface and set.tail.attributes.WalkSurface and not set.howdah.attributes.WalkSurface) continue end
  assert(set.body.attributes.WalkSurface and set.neck.attributes.WalkSurface and not set.Rear.attributes.WalkSurface)
  assert(set.shin0.attributes.WalkSurface and set.foot0.attributes.WalkSurface)
  if key=="Juvenile" then assert(set.RearFive.attributes.SectionSize.Y>28) else assert(not set.RearFive) end
@@ -94,7 +100,7 @@ for key,parts in models do
  assert(count(received[key])==count(parts))
  for name,p in parts do assert(received[key][name]==p) end
 end
-assert(total==61 and live==0)
+assert(total==125 and live==0)
 
 local V=vector.create
 local sin,cos,pi=math.sin,math.cos,math.pi
@@ -134,10 +140,10 @@ function mt.__index(a,k)
   return b+(-(b*a.pos))
  end end
 end
-local CFrame={new=C,Angles=A,lookAt=function(a,b)
+local CFrame={new=C,Angles=A,lookAt=function(a,b,up)
  local t=C(a)
  t.z=vector.normalize(a-b)
- t.x=vector.normalize(vector.cross(V(0,1,0),t.z))
+ t.x=vector.normalize(vector.cross(up or V(0,1,0),t.z))
  t.y=vector.cross(t.z,t.x)
  return t
 end}
@@ -168,6 +174,17 @@ for _,parts in received do
 end
 all.ShellrazerMeshes=received
 function storage:FindFirstChild()return nil end
+storage.Shared=script.Parent
+all.Tarantula=(function()
+`+read('Tarantula')+`
+end)()
+all.Hog=(function()
+`+read('Hog')+`
+end)()
+all.HogLengths={`+[...read('Hog').matchAll(/\t(Hog\w+) = \{ \{([^{}]*)\}, \{([^{}]*)\} \}/g)].flatMap(m=>[['arm','cane','hoof'],['ham','shank','trotter']].flatMap((ids,i)=>ids.map((id,k)=>`{"${m[1]}","${id}",${m[2+i].split(',')[5+k]}}`))).join()+`}
+all.Beasts=(function()
+`+read('Beasts')+`
+end)()
 local R=(function()
 `+read('Shellrazer').replaceAll('v.Magnitude','vector.magnitude(v)').replaceAll('(b-a).Magnitude','vector.magnitude(b-a)').replace('(to-from).Magnitude','vector.magnitude(to-from)').replace('V(delta.X,0,delta.Z).Unit','vector.normalize(V(delta.X,0,delta.Z))').replace('d:Dot(d)','vector.dot(d,d)').replace('V(0,d.Z,-d.Y).Unit','vector.normalize(V(0,d.Z,-d.Y))')+`
 end)()
@@ -220,7 +237,7 @@ do
   local open=true
   Catalog.canShop=function()return open end
   local store=(function()
-`+read('../server/Armory').split('-- "/coin 500')[0]+`
+`+read('../server/Armory').split('-- "/req 500')[0]+`
    return Armory
   end)()
   local id=item.id
@@ -228,9 +245,9 @@ do
   assert(not store.personal(a))
   hooks.ArmoryBuy(a,{id})
   local personal=store.personal(a)
-  assert(a.Coin==Catalog.START_COIN-1000 and personal.layout.Front_Floor1=="Shotgun")
+  assert(a.Requisition==Catalog.START_REQUISITION-1000 and personal.layout.Front_Floor1=="Shotgun")
   hooks.ArmoryBuy(a,{id})
-  assert(a.Coin==Catalog.START_COIN-1000 and not store.personal(b))
+  assert(a.Requisition==Catalog.START_REQUISITION-1000 and not store.personal(b))
   hooks.ShellrazerEquip(b,personal.name,"Front_Floor1","War Horn")
   hooks.ShellrazerEquip(a,"Elder Shellrazer","Front_Floor1","War Horn")
   assert(personal.layout.Front_Floor1=="Shotgun")
@@ -244,7 +261,7 @@ do
   hooks.ShellrazerEquip(a,personal.name,"Front_Floor1","")
   assert(not next(personal.layout))
   store.reset()
-  assert(not store.personal(a) and a.Coin==Catalog.START_COIN)
+  assert(not store.personal(a) and a.Requisition==Catalog.START_REQUISITION)
   print("Purchase, refitting, ownership isolation and reset passed")
  end
  local clear,shots,events=true,0,0
@@ -261,10 +278,10 @@ do
  local Battery=(function()
 `+read('../server/ShellrazerBattery').replaceAll('delta.Magnitude','vector.magnitude(delta)').replace('delta.Unit','vector.normalize(delta)').replace('Vector2.new(delta.X,delta.Z).Magnitude','vector.magnitude(V(delta.X,0,delta.Z))')+`
  end)()
- for i,name in {"Juvenile Shellrazer","Adult Shellrazer","Elder Shellrazer"} do
-  local _,_,rig=R.build(i>1,nil,false,i==3)
+ for i,name in {"Juvenile Shellrazer","Adult Shellrazer","Elder Shellrazer","Tarantula Morning","Tarantula Night","War Boar","Warthog","Black Cargo Pig","Saddleback Cargo Pig"} do
+  local _,_,rig=R.build(i>1,nil,false,i==3,nil,nil,i>3 and name or nil)
   local slots=Rules.slots[name]
-  assert(#slots==({3,7,16})[i])
+  assert(#slots==(({3,7,16})[i] or 7))
   if i==1 then assert(count(rig.floors)==5 and rig.floors.Front_Floor3 and rig.floors.Rear_Floor2) end
   local layout=Rules.defaultLayout(name)
   local saved={[name]=layout}
@@ -283,6 +300,28 @@ do
    end
   end
   assert(math.abs(tip)<.03,"bridge misses ground")
+  if i>3 then -- the bridge comes down between the legs, not through one
+   local clear=math.huge
+   for k,p in rig.parts do
+    if p.Name~="BoardingBridge" and p.Name~="Landing" then continue end
+    for a=-1,1,.1 do for c=-1,1,.5 do
+     local at=frames[k]*V(0,p.Size.Y*a/2,p.Size.Z*c/2)/10
+     if p.Name=="Landing" then
+      if p.Size.X<50 then continue end
+      at=frames[k]*V(p.Size.X*a/2,0,p.Size.Z*c/2)/10
+     end
+     for j,q in rig.parts do
+      local r=({hip=1.4,shin=1.2,foot=.9,arm=2.1,cane=.9,hoof=.9,ham=2.9,shank=.9,trotter=.9})[q.Name]
+      if not r then continue end
+      local d=at-frames[j].pos/10
+      local along=math.clamp(vector.dot(d,frames[j].x),-q.Size.X/20,q.Size.X/20) -- the mesh runs along its x
+      clear=math.min(clear,vector.magnitude(d-frames[j].x*along)-r)
+     end
+    end end
+   end
+   print(name,"bridge clears the legs by",clear*10,"studs")
+   assert(clear>0,"bridge through a leg")
+  end
   local t={b={id=1,x=0,z=0,faction="Telhi"},fx=0,fz=-1}
   Battery.fit(t,name,layout)
   assert(#t.code==#slots and t.rate>1)
@@ -470,7 +509,167 @@ do
   assert(math.abs(p.Y-height)<.001,"troop left ramp")
  end
  print("Delivery",start,joint,foot)
+ -- The Conclave's: a tarantula's ramp is where the troops come down, for a delivery (1) and at an attackers' camp (2).
+ for name in all.Beasts.kinds do
+  for size=1,2 do
+   local model,_,rig=R.build(true,nil,false,false,size,nil,name)
+   local stop=Run.at(Run.OPEN)
+   local base,from,joint,foot=stop*A(0,-math.pi/2,0)*Run.shift(rig.unit,rig.ramp.rear,size),Run.path(Vector3.zero,0)
+   if size==2 then
+    local at
+    at,from,joint,foot=Run.camp(V(300,0,-900),2)
+    assert(vector.magnitude(foot-V(300,0,-900))<.001,"the ramp ends at its camp")
+    assert(joint.Z<foot.Z and joint.Y>150,"it comes down toward the defenders")
+    base=C(at)*(stop*A(0,math.pi,0))*(stop:Inverse()*base)
+   end
+   local clear=math.huge
+   for step=0,20 do
+    rig.pose(base,frames,step/4,0,0,-10,step/20)
+    local tip,leaves=joint,0
+    for i,p in rig.parts do
+     if p.Name~="BoardingBridge" then continue end
+     leaves+=1
+     if step==20 then
+      local a=frames[i]*V(-p.Size.X/2,-p.Size.Y/2,0)
+      tip=frames[i]*V(-p.Size.X/2,p.Size.Y/2,0)
+      if leaves==1 then assert(vector.magnitude(a-joint)<.1,"ramp hinge out of place "..tostring(a).." "..tostring(joint).." size "..size) end
+      assert(p.Size.Z>18*size/2+2,"wide enough for the troops")
+     end
+     if step==0 then continue end
+     for a=-1,1,.1 do for c=-1,1,.5 do
+      local at=frames[i]*V(0,p.Size.Y*a/2,p.Size.Z*c/2)
+      for j,q in rig.parts do
+       local r=({hip=1.4,shin=1.2,foot=.9,arm=2.1,cane=.9,hoof=.9,ham=2.9,shank=.9,trotter=.9})[q.Name]
+       if not r then continue end
+       local d=at-frames[j].pos
+       local along=math.clamp(vector.dot(d,frames[j].x),-q.Size.X/2,q.Size.X/2)
+       clear=math.min(clear,vector.magnitude(d-frames[j].x*along)-r*rig.unit)
+      end
+     end end
+    end
+    if step==20 then assert(leaves==6 and vector.magnitude(tip-foot)<.1,"ramp misses ground") end
+   end
+   print(name,"size",size,"ramp clears the legs by",clear,"studs")
+   assert(clear>0,"ramp through a leg")
+  end
+ end
 end
+-- The Conclave's Lobby Beasts: the adult's floors in the adult's places, joints that hold through a walk, planted feet.
+local function extent(rig,frames)
+ local low,high=math.huge,-math.huge
+ for i,p in rig.parts do
+  if p.class~="MeshPart" then continue end
+  local f,s=frames[i],p.Size
+  if p.Name=="hip" or p.Name=="shin" or p.Name=="foot" then s=V(s.X,0,0) end -- a slanted leg's box is longer than the leg
+  local half=(math.abs(f.x.Z)*s.X+math.abs(f.y.Z)*s.Y+math.abs(f.z.Z)*s.Z)/2
+  low,high=math.min(low,f.pos.Z-half),math.max(high,f.pos.Z+half)
+ end
+ return high-low
+end
+for _,bare in {false,true} do
+ for name,key in all.Tarantula.kinds do
+  local skin=received[key]
+  if bare then received[key]=nil end
+  local _,_,adult=R.build(true,nil,true)
+  local model,_,rig=R.build(true,nil,true,false,nil,nil,name)
+  received[key]=skin
+  assert(model.Name==name)
+  local rooms=Rooms.install(rig,name)
+  assert(count(rooms)==5)
+  for id,f in adult.floors do
+   assert(vector.magnitude(rig.floors[id].part.CFrame.pos-f.part.CFrame.pos)<.001,"a floor moved")
+  end
+  local T=all.Tarantula
+  local frames,old={},nil
+  rig.pose(C(),frames,0,0,0,-10)
+  assert(#frames==#rig.parts)
+  if not bare then
+   local own,theirs=extent(rig,frames),{}
+   adult.pose(C(),theirs,0,0,0,-10)
+   local size=extent(adult,theirs)
+   assert(math.abs(own/size-1)<.08,"as long as the adult")
+   print(name,"length",own,"adult",size)
+  end
+  for j=0,300 do
+   local walked=j/300*100 -- studs: two strides
+   local motions={}
+   T.pose(motions,C(0,.05*sin(j),0)*A(.018,0,.029),walked/10,j/20,1)
+   local down=0
+   local toes={}
+   for i=1,5 do
+    local k=T.pieces["hipL"..i].scale.Z
+    for _,s in {"L","R"} do
+     local hip,shin,foot=motions["hip"..s..i],motions["shin"..s..i],motions["foot"..s..i]
+     assert(vector.magnitude(hip*V(0,0,-8*k)-shin.pos)<.01,"knee apart")
+     assert(vector.magnitude(shin*V(0,0,-9.6*k)-foot.pos)<.01,"ankle apart")
+     local toe=foot*V(0,0,-8.206*k)
+     assert(toe.Y>.2,"foot under the road")
+     if i<5 then
+      toes[s..i]=toe
+      local before=old and old[s..i]
+      if toe.Y<.3*k+.02 then
+       down+=1
+       if before and before.Y<.3*k+.02 then assert(math.abs(toe.Z-before.Z-1/30)<.01,"foot slid") end
+      end
+     end
+    end
+   end
+   old=toes
+   assert(down>=4,"four feet down")
+   rig.pose(C(),frames,j/20,walked,1,-10)
+   assert(#frames==#rig.parts)
+   for _,f in frames do assert(vector.magnitude(f.pos)<1000) end
+  end
+ end
+end
+for _,bare in {false,true} do
+ for name,key in all.Hog.kinds do
+  local skin=received[key]
+  if bare then received[key]=nil end
+  local _,_,adult=R.build(true,nil,true)
+  local model,_,rig=R.build(true,nil,true,false,nil,nil,name)
+  received[key]=skin
+  assert(model.Name==name and count(Rooms.install(rig,name))==5)
+  for id,f in adult.floors do assert(vector.magnitude(rig.floors[id].part.CFrame.pos-f.part.CFrame.pos)<.001,"a floor moved") end
+  local frames,theirs={},{}
+  rig.pose(C(),frames,0,0,0,-10)
+  adult.pose(C(),theirs,0,0,0,-10)
+  if not bare then
+   local size=extent(rig,frames)/extent(adult,theirs)
+   assert(size>.9 and size<1.12,"about as long as the adult: "..size)
+   print(name,"length",extent(rig,frames))
+  end
+  local old={}
+  for j=0,300 do
+   local walked,motions=j/300*10,{} -- units: two strides
+   all.Hog.pose(motions,C(0,.17*sin(j),0)*A(.018,0,.029),walked,j/20,1,0,-1,name)
+   local down=0
+   for _,leg in {{"arm","cane","hoof"},{"ham","shank","trotter"}} do
+    for _,s in {"L","R"} do
+     local upper,lower,foot=motions[leg[1]..s],motions[leg[2]..s],motions[leg[3]..s]
+     local function long(id) for _,p in all.HogLengths do if p[1]==key and p[2]==id then return p[3] end end end
+     assert(vector.magnitude(upper*V(0,0,-long(leg[1]))-lower.pos)<.01,"knee apart")
+     assert(vector.magnitude(lower*V(0,0,-long(leg[2]))-foot.pos)<.02,name.." cannot reach its hoof: "..leg[2])
+     local toe=foot*V(0,0,-long(leg[3]))
+     assert(toe.Y>-.05,"hoof under the road")
+     local before=old[leg[3]..s]
+     old[leg[3]..s]=toe
+     if toe.Y<.001 then
+      down+=1
+      if before and before.Y<.001 then assert(math.abs(toe.Z-before.Z-1/30)<.01,"hoof slid") end
+     end
+    end
+   end
+   assert(down>=2,"it would fall over")
+   rig.pose(C(),frames,j/20,walked*10,1,-10)
+   assert(#frames==#rig.parts)
+  end
+ end
+end
+local picker=`+read('Warband').match(/FORTRESSES = (\{[^}]+\})/)[1]+`
+for name in all.Beasts.kinds do assert(table.find(picker,name),name.." can't be picked") end
+print("Hogs: floors, joints and footing passed, with meshes and without")
+print("Tarantulas: floors, joints and footing passed, with meshes and without")
 for _,fallback in {false,true} do
  for _,adult in {false,true} do
   local key=adult and "Adult" or "Juvenile"

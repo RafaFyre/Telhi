@@ -28,7 +28,7 @@ assert.equal(visited.size,327)
 let seed=16431
 function random(){seed=seed*16807%2147483647;return seed/2147483647}
 const legacy={0:'glasshollow',1:'rustspires',2:'cinderveil',3:'amberdeep',4:'drownedmall',5:'kesh',10:'signalhill'}
-const nations=['Black Ant Empire','Rodent Republic','Spider Conclave','Mouse Imperium','Bee Kingdom','Red Ant Empire','Moth League','Hornet Crown','Beetle Union','Termite Council','Briarhold','Waxford','Reedwatch','Siltbank','Ashport']
+const nations=['Black Ant Empire','Rodent Republic','Spider Conclave','Mouse Imperium','Bee Kingdom','Red Ant Empire','Moth League','Hornet Crown','Beetle Union','Termite Council','Briarhold','Waxford','Reedwatch','Siltbank','Flea League']
 const colors=['ef9b78','cbb3ff','ffcf57','86d6ec','f1a7c7','ee647e','b0dc73','61dac0','efa44a','849cf8','e5dcaf','e67ddb','72beef','c5e980','baa0ed']
 const worlds=['Rimefell','Briarwake','Flint Reach','Saltmere','Thornwild','Ashfen','Lowmarsh','Red Vale','Mossfall','Duskwood','Ironroot','Pale Heath']
 const titles='Ash Reed Brass Bramble Amber Crow Dew Fern Flint Frost Gilt Hazel Iron Jade Moss Night Oak Pearl Quartz Rain Salt Silk Slate Thorn Wax Willow'.split(' ').flatMap(a=>'watch mere ford gate vale stead haven wall fall wood reach rock field hill bank'.split(' ').map(b=>a+b))
@@ -170,6 +170,7 @@ const fronts=[],load={},met=new Set()
 const steps=links.filter(l=>l.every(n=>nodes[n-1].owner!=='ruin'&&!legacy[n-1]&&kinds[n-1]!=='floating')&&nodes[l[0]-1].owner!==nodes[l[1]-1].owner)
  .map(l=>{const [p,q]=l.map(n=>nodes[n-1].p),d=Math.hypot(q[0]-p[0],q[1]-p[1]);let k=0;while(k<1&&own([p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k])===own(p))k+=.02
   return {l,d,k,at:[p[0]+(q[0]-p[0])*k,p[1]+(q[1]-p[1])*k],u:[(q[0]-p[0])/d,(q[1]-p[1])/d]}})
+ .filter(({l})=>!l.some(n=>nodes[n-1].owner==='O')) // the Flea League, at peace with all but the Conclave: its one front is added below
  .filter(({at:[x,z],u,k,d})=>Math.min(k,1-k)*d>13&&[-12,-6,0,6,12].every(r=>surface[Math.floor((z+u[1]*r+H)/4)*N+Math.floor((x+u[0]*r+H)/4)]!==3))
  .sort((a,b)=>b.d-a.d)
 for(const all of [false,true])for(const s of steps){ // a first front for every nation, then the rest
@@ -178,6 +179,7 @@ for(const all of [false,true])for(const s of steps){ // a first front for every 
  met.add(pair);load[a]=(load[a]||0)+1;load[b]=(load[b]||0)+1
  fronts.push('{'+s.l.map(n=>'"'+(legacy[n-1]||'atlas'+n)+'"').join(',')+','+s.at.map(v=>v.toFixed(1)).join(',')+'}')
 }
+fronts.push('{"atlas126","atlas25",114.4,101.0}') // their border
 fs.writeFileSync(new URL('src/shared/AtlasFronts.luau',root),header+'return {\n'+fronts.join(',\n')+'\n}\n')
 console.log(kinds.reduce((t,k)=>({...t,[k]:(t[k]||0)+1}),{}),fronts.length,'fronts',load)
 console.log(visited.size,'sites',links.length,'roads',mounts.length,'ranges',wet.length,'water contours')

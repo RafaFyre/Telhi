@@ -670,6 +670,95 @@ def razor_sword():
 	strip([on(s, w - 1) for s, w in slot], [on(s, -w - 1) for s, w in slot], 2.8, "dark", 0)
 
 
+def scythe():
+	"""The Spider Lord's: a long haft, held below its middle, and a blade swept out and back like a mandible."""
+	start("Scythe", chunk=REAL)
+	rod((-52, 0, 0), (64, 0, 0), 2.5, "dark", 8, 0)
+	rod((-60, 0, 0), (-51, 0, 0), 0.5, "bare", 8, 0, tip=3.8)  # its spiked foot
+	for i in range(n := pick(5, 3, 1)):  # the wraps his fist goes on
+		x = -11 + 22 / n * i
+		rod((x, 0, 0), (x + 22 / n - 1.4, 0, 0), 3.1, "steel", 8, 0)
+	for x in (22, 48):
+		rod((x, 0, 0), (x + 3, 0, 0), 3.4, "bare", 8, 0)
+	plate([(55, -5), (70, -5), (74, 0), (71, 6), (64, 12), (60, 5), (55, 4)], 7, "steel", 0.9)  # the head, a short spur behind
+
+	def on(t, w):  # t: 0 at the haft to 1 at the point; w: how far out from the blade's back
+		a = -0.03 + 1.43 * t
+		return 20 + (47 - w) * math.cos(a), -(4 + (72 - w) * math.sin(a))
+
+	line = thin([(i / 10, 15.5 * (1 - (i / 10) ** 2.2) + 0.3) for i in range(11)], pick(1, 2, 3))
+	strip([on(t, -0.6) for t, _ in line], [on(t, w * 0.62) for t, w in line], 3.6, "steel", 0.6)
+	strip([on(t, w * 0.5) for t, w in line], [on(t, w) for t, w in line], 1.2, "brass", 0.25)  # its edge, inside the curve
+	bar([on(t, 3.4 - 2.4 * t) for t in (0.12, 0.3, 0.48, 0.66)], 1.5, 3.9, "dark", 0)  # a groove along its back
+
+
+def belly_at(line, x):  # how high a line of points, right to left, is there
+	return next(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]) for a, b in zip(line, line[1:]) if b[0] <= x <= a[0])
+
+
+def butcher_knife():
+	"""The Super Major's: a butcher's knife as long as he is tall, after Zaraki's Nozarashi (Bleach): a wrapped haft and one great slab of a blade."""
+	start("Butcher Knife", chunk=REAL)
+	rod((-36, 0, 0), (24, 0, 0), 2.7, "dark", 8, 0)
+	for i in range(n := pick(9, 5, 2)):  # rags wound round it, loose toward the end
+		x = -33 + 50 / n * i
+		rod((x, 0, 0), (x + 50 / n - 1.2, 0, 0), 3.5 - 0.25 * (i % 2), "steel", 8, 0)
+	rod((-42, 0, 0), (-35.4, 0, 0), 4.6, "bare", 8, 0.6, tip=3.6)
+	plate([(17, -5), (28, -7.4), (28, 6.6), (17, 4.6)], 7.4, "steel", 0.8)  # the bolster
+	back = [(26, 6), (60, 8.4), (94, 9.4), (113, 8.4), (121, 3.6)]
+	belly = [(122, -7), (118, -18), (106, -26.4), (88, -30), (66, -30), (46, -28), (31, -25)]
+	plate([*back, *belly, (28.6, -20), (26.6, -9)], 4.2, "bare", 0.9)
+	nicks = ((57, 1.8), (79, 3.2), (99, 2.2))  # hacked out of its edge: he never sharpens it
+	line = sorted([(x, z, 0) for x, z in belly] + [(x + d, belly_at(belly, x + d), n if d == 0 else 0) for x, n in nicks for d in (-1.6, 0, 1.6)])
+	strip([(x + (72 - x) * 0.03, z + 5) for x, z, _ in line], [(x + (x - 72) * 0.03, z - 2.4 + n) for x, z, n in line], 1.5, "brass", 0)  # ground along the belly
+	rod((110, -2.3, -1.4), (110, 2.3, -1.4), 3.4, "dark", 10, 0)  # the hole it hangs by
+	bar([(34, 2), (64, 4.2), (94, 5)], 1.1, 4.4, "dark", 0)
+
+
+def long_sword():
+	"""The old flea's: a slender blade twice his height, after the Hand of Malenia (Elden Ring)."""
+	start("Long Sword", chunk=REAL)
+	rod((-26, 0, 0), (8, 0, 0), 1.7, "dark", 8, 0)
+	for i in range(n := pick(10, 6, 3)):
+		x = -25 + 32 / n * i
+		rod((x, 0, 0), (x + 32 / n - 1, 0, 0), 2, "steel", 8, 0)
+	rod((-31, 0, 0), (-25.6, 0, 0), 1, "bare", 8, 0, tip=2.7)
+	for s in (1, -1):  # the guard: two wings swept forward, one longer
+		plate([(6, 0), (7.6, s * 4), (13, s * 7.6), (21, s * (9.4 if s < 0 else 7.6)), (14, s * 4.4), (11, 0)], 3, "bare", 0.4)
+
+	def on(t, w):  # t: 0 at the guard to 1 at the point; w: across, + to the back. It sweeps up a little, as a katana does
+		return 9 + 156 * t, 9 * t * t + w
+
+	line = [0, 0.1, 0.22, 0.34, 0.46, 0.58, 0.7, 0.82, 0.91, 0.96, 1]
+	wide = lambda t: 3.3 * (1 - 0.35 * t) * min(1, ((1 - t) / 0.09) ** 0.6) + 0.12
+	strip([on(t, wide(t)) for t in line], [on(t, -wide(t) * 0.45) for t in line], 1.9, "bare", 0.35)
+	strip([on(t, -wide(t) * 0.3) for t in line], [on(t, -wide(t)) for t in line], 0.8, "brass", 0.15)
+	bar([on(t, 1.1) for t in (0.02, 0.25, 0.5, 0.72)], 0.6, 2.1, "dark", 0)
+
+
+def elephant_gun():
+	"""The Super Major's other: two barrels side by side, thick as drainpipes, to go through a War Turtle."""
+	start("Elephant Gun", chunk=REAL)
+	plate([(-13, 0), (-9, -2.4), (17, -2.4), (22, 0.4), (22, 10.6), (-6, 10.6), (-13, 7)], 11.6, "steel", 1)
+	_plate([(-7, 1), (0, 1), (-1, -4), (-3.6, -12), (-10.6, -11), (-7.8, -3.5)], 5.6, "dark", 0.9)
+	bar([(-1, -2), (0, -6), (7, -6), (8, -2)], 1.2, 1.9, "steel", 0)
+	plate([(-11.6, 6.6), (-19, 4.4), (-46, 4.6), (-47, 3.6), (-47, -13), (-43, -13.6), (-30, -5.6), (-17, -2.6), (-11.6, 0.4)], 6.6, "slate", 1.2)  # stock
+	box(-51, -46.4, -13.8, 5.2, 7.6, "dark", 0.8)
+	for s in (1, -1):
+		rod((20, s * 4.1, 6), (92, s * 4.1, 6), 4, "bare", 10, 0)
+		rod((88, s * 4.1, 6), (96, s * 4.1, 6), 5, "steel", 10, 0)
+		rod((95.6, s * 4.1, 6), (96.15, s * 4.1, 6), 3.4, "dark", 10, 0)
+		rod((-13, s * 4.4, 11), (-7.6, s * 3.6, 9), 1.4, "bare", 6, 0)  # hammers
+	box(22, 92, 9.2, 11, 2.6, "steel", 0)
+	plate([(22, 2.6), (54, 2.6), (57, 1), (52, -3), (24, -4), (22, -2)], 13, "slate", 0)  # fore-end
+	for x in (62, 78):
+		plate([(x - 1.6, 0.8), (x + 1.6, 0.8), (x + 1.6, 11.2), (x - 1.6, 11.2)], 18.4, "steel", 0)
+	plate([(-3, 10), (3, 10), (2, 15.6), (-1, 15.6)], 6, "dark", 0)  # sights
+	plate([(84, 10.6), (89, 10.6), (88, 15)], 1.8, "dark", 0)
+	for i, x in enumerate((-41, -36, -31)):  # spare rounds in the stock's cuff
+		rod((x, 4.2, -5 + i), (x, 4.2, 2.4 + i / 2), 1.7, "brass", 8, 0)
+
+
 def razor_dagger():
 	gunparts.BEVELLED = gunparts.DETAIL == 500
 	start("Razor Dagger", chunk=REAL)  # goes with the Razor Sword, in the spider's other hand
@@ -850,7 +939,7 @@ PLACES = {  # where each stands: across, up
 	carbine: (0, 52), bullpup: (0, 6), smg: (0, -40), shotgun: (96, 52), lever_gun: (96, 6), hand_cannon: (96, -40),
 	long_rifle: (194, 52), lmg: (194, 6), launcher: (194, -40),
 } if SET == "guns" else {
-	sword: (0, 60), club: (0, 20), hammer: (0, -30), shield: (110, 40), bomb: (110, -20), spear: (220, 60), heavy_mg: (0, -290), screw_sniper: (200, -30), kanabo: (0, -75), great_kanabo: (110, -75), fork: (0, -110), knife: (110, -110), jishin_kanabo: (220, -75), masher: (220, -115), super_masher: (0, -150), claw_hammer: (110, -150), straight_hammer: (220, -160), sledge_hammer: (0, -200), storm_axe: (150, -205), razor: (0, -240), razor_dagger: (240, -205), razor_sword: (130, -250),
+	sword: (0, 60), club: (0, 20), hammer: (0, -30), shield: (110, 40), bomb: (110, -20), spear: (220, 60), heavy_mg: (0, -290), screw_sniper: (200, -30), kanabo: (0, -75), great_kanabo: (110, -75), fork: (0, -110), knife: (110, -110), jishin_kanabo: (220, -75), masher: (220, -115), super_masher: (0, -150), claw_hammer: (110, -150), straight_hammer: (220, -160), sledge_hammer: (0, -200), storm_axe: (150, -205), razor: (0, -240), razor_dagger: (240, -205), razor_sword: (130, -250), scythe: (0, -330), butcher_knife: (0, -420), elephant_gun: (200, -420), long_sword: (0, -480),
 }
 if gunparts.DETAIL < 1000:
 	PLACES = {make: at_ for make, at_ in PLACES.items() if make not in (sword, club, hammer, shield, bomb, spear, screw_sniper)}

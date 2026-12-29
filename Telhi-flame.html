@@ -1,0 +1,76 @@
+<!doctype html><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telhi · Server flame graph</title>
+<style>
+body{background:#10151c;color:#f4eee3;font:16px/1.5 system-ui;margin:6vw auto;width:90%;max-width:1200px}
+header,footer,small{color:#a8bbcc}header{letter-spacing:3px;color:#ffb16c;font-weight:bold}
+h1{font-size:clamp(26px,4vw,52px);margin:12px 0}button,select{background:#203044;color:inherit;border:1px solid #49617a;padding:9px;border-radius:5px;cursor:pointer}
+#plot{position:relative;height:184px;margin:8px 38px 70px;background:#18212b}
+#plot button{position:absolute;height:54px;white-space:pre;line-height:19px;overflow:hidden;color:#221713;font-weight:bold;border:1px solid #10151c;padding:0;border-radius:4px}
+#plot button:hover,#plot button:focus{box-shadow:inset 0 0 0 3px white}
+#info{min-height:60px;color:#ffd799}footer{border-top:1px solid #34404e;padding-top:18px;margin-top:28px;font-size:14px}
+[aria-pressed=true]{background:#fff2cc;color:#18212b}select{max-width:100%}button,select{margin-bottom:4px}#plot button{margin:0}body{margin:3vw auto}</style>
+<header>TELHI / SERVER PERFORMANCE</header>
+<h1>Server flame graph</h1>
+<p>300,000 troops · 6 simulated seconds + 8 drain frames · Luau Web</p>
+<button id="time" onclick="change(this.id)">Time · ms</button> <button id="heap" onclick="change(this.id)">Memory · KiB</button> <button id="reset">Reset zoom</button> <select id="pick" aria-label="Zoom to stack"></select>
+<p><small>↑ Call depth · instrumented functions</small></p><div id="plot"></div><div id="info"></div>
+<small>Hover for inclusive and self values. Click to zoom. Use the menu for narrow frames.</small>
+<footer>Each layer shows calls made by the layer below. Width includes measured children. Gaps show self cost, including uninstrumented helpers. Resumed tasks count only while running. Memory sums positive Luau heap changes between measurements. Collection can mask allocations. This excludes retained-size analysis and native memory.<p>Integrated benchmark · Fixed scheduling · Packet checksum disabled · Simulated network writes. Includes instrumentation overhead. Excludes setup, Studio and client rendering.</p>
+passes 6 contact 1500 survivors 246989 records 47801 bytes 759398</footer>
+<script>
+const root={"key":"Server frame","time":166.77690000000018,"heap":9804,"count":368,"children":[{"key":"Server frame/Bugs.send","time":61.094300000000324,"heap":5833,"count":64,"children":[{"key":"Server frame/Bugs.send/deliver","time":60.369500000001935,"heap":5832,"count":732,"children":[{"key":"Server frame/Bugs.send/deliver/BugNet.pack","time":10.400299999999916,"heap":285,"count":633,"children":[],"self":{"time":10.400299999999916,"heap":285},"depth":1},{"key":"Server frame/Bugs.send/deliver/BugNet.empty","time":0.8053000000003974,"heap":0,"count":732,"children":[],"self":{"time":0.8053000000003974,"heap":0},"depth":1}],"self":{"time":49.16390000000162,"heap":5547},"depth":2}],"self":{"time":0.7247999999983878,"heap":1},"depth":3},{"key":"Server frame/advanceMovement","time":41.886100000000056,"heap":616,"count":61,"children":[{"key":"Server frame/advanceMovement/Bugs.capture","time":26.49130000000011,"heap":463,"count":61,"children":[],"self":{"time":26.49130000000011,"heap":463},"depth":1},{"key":"Server frame/advanceMovement/resumeMovement","time":14.903200000000579,"heap":143,"count":61,"children":[{"key":"Server frame/advanceMovement/resumeMovement/move [resume]","time":14.794600000000315,"heap":143,"count":61,"children":[{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.open","time":0.2593999999999652,"heap":0,"count":130,"children":[],"self":{"time":0.2593999999999652,"heap":0},"depth":1},{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.blocked","time":0.08910000000000862,"heap":0,"count":102,"children":[],"self":{"time":0.08910000000000862,"heap":0},"depth":1},{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.along","time":0.07679999999990472,"heap":3,"count":34,"children":[{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.along/Nav.clear","time":0.01299999999995749,"heap":0,"count":6,"children":[],"self":{"time":0.01299999999995749,"heap":0},"depth":1}],"self":{"time":0.06379999999994723,"heap":3},"depth":2},{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.tick","time":0.05399999999991523,"heap":0,"count":61,"children":[],"self":{"time":0.05399999999991523,"heap":0},"depth":1},{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.shortObstacles","time":0.049699999999874844,"heap":2,"count":61,"children":[],"self":{"time":0.049699999999874844,"heap":2},"depth":1},{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.revision","time":0.029599999999851967,"heap":0,"count":61,"children":[],"self":{"time":0.029599999999851967,"heap":0},"depth":1},{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.free","time":0.008599999999969743,"heap":0,"count":1,"children":[{"key":"Server frame/advanceMovement/resumeMovement/move [resume]/Nav.free/Nav.blocked","time":0.0008999999999981245,"heap":0,"count":1,"children":[],"self":{"time":0.0008999999999981245,"heap":0},"depth":1}],"self":{"time":0.0076999999999716184,"heap":0},"depth":2}],"self":{"time":14.227400000000825,"heap":138},"depth":3}],"self":{"time":0.10860000000026404,"heap":0},"depth":4}],"self":{"time":0.4915999999993703,"heap":10},"depth":5},{"key":"Server frame/Blocks.advance","time":26.17279999999937,"heap":1164,"count":368,"children":[{"key":"Server frame/Blocks.advance/Blocks.think","time":19.802200000000113,"heap":1052,"count":12,"children":[{"key":"Server frame/Blocks.advance/Blocks.think/fight","time":19.762200000000046,"heap":1050,"count":12,"children":[{"key":"Server frame/Blocks.advance/Blocks.think/fight/Flight.volley","time":1.9108999999993825,"heap":177,"count":1284,"children":[],"self":{"time":1.9108999999993825,"heap":177},"depth":1}],"self":{"time":17.851300000000663,"heap":873},"depth":2}],"self":{"time":0.04000000000006776,"heap":2},"depth":3},{"key":"Server frame/Blocks.advance/runBands","time":5.8279000000000805,"heap":95,"count":15,"children":[{"key":"Server frame/Blocks.advance/runBands/Field.grid","time":0.14310000000003487,"heap":22,"count":24,"children":[],"self":{"time":0.14310000000003487,"heap":22},"depth":1},{"key":"Server frame/Blocks.advance/runBands/Field.heroes","time":0.016599999999894477,"heap":10,"count":12,"children":[],"self":{"time":0.016599999999894477,"heap":10},"depth":1}],"self":{"time":5.668200000000151,"heap":63},"depth":2}],"self":{"time":0.5426999999991744,"heap":17},"depth":4},{"key":"Server frame/resumeAI","time":25.43169999999992,"heap":716,"count":42,"children":[{"key":"Server frame/resumeAI/Field.target [resume]","time":25.345900000000203,"heap":715,"count":42,"children":[{"key":"Server frame/resumeAI/Field.target [resume]/Field.heroes","time":1.9792999999999894,"heap":0,"count":6,"children":[],"self":{"time":1.9792999999999894,"heap":0},"depth":1},{"key":"Server frame/resumeAI/Field.target [resume]/Field.grid","time":0.054100000000029125,"heap":8,"count":18,"children":[],"self":{"time":0.054100000000029125,"heap":8},"depth":1}],"self":{"time":23.312500000000185,"heap":707},"depth":2}],"self":{"time":0.08579999999971943,"heap":1},"depth":3},{"key":"Server frame/Flight.step","time":9.883200000000617,"heap":1366,"count":368,"children":[{"key":"Server frame/Flight.step/Flight.clear","time":0.003500000000017378,"heap":0,"count":2,"children":[],"self":{"time":0.003500000000017378,"heap":0},"depth":1}],"self":{"time":9.8797000000006,"heap":1366},"depth":2},{"key":"Server frame/Nav.processPending","time":0.18119999999952063,"heap":0,"count":307,"children":[],"self":{"time":0.18119999999952063,"heap":0},"depth":1}],"self":{"time":2.127600000000396,"heap":109},"depth":6}, all=[]
+const plot=document.querySelector('#plot'),pick=document.querySelector('#pick'),info=document.querySelector('#info')
+function index(n){
+ all.push(n)
+ pick.add(new Option(n.key+' · '+(100*n.time/root.time).toFixed(1)+'%',n.key))
+ n.children.forEach(index)
+}
+index(root)
+let metric='time',focusNode=root
+const fmt=v=>metric==='time'?v.toFixed(3)+' ms':v.toLocaleString()+' KiB'
+function describe(n){
+ info.textContent=n.key.replaceAll('/',' › ')+'  ·  '+fmt(n[metric])+' inclusive  ·  '+fmt(n.self[metric])+' self  ·  '+(100*n[metric]/root[metric]).toFixed(2)+'% of total  ·  '+n.count+' calls'
+}
+function zoom(top){
+ focusNode=top
+ plot.replaceChildren()
+ pick.value=top.key
+ describe(top)
+ const base=top.key.split('/').length
+ plot.style.height=top.depth*54+'px'
+ function label(t,x,y){
+  const a=document.createElement('small')
+  a.textContent=t
+  a.style.cssText='position:absolute;white-space:nowrap;left:'+x+';bottom:'+y+'px;transform:translateX(-50%)'
+  plot.append(a)
+ }
+ for(let d=0;d<top.depth;d++)label(base+d,'-20px',54*d+17)
+ for(let i=0;i<=4;i++)label(fmt(i*top[metric]/4).replace(/.000 /,' '),i*25+'%',-28)
+ label(metric==='time'?'Elapsed time (ms) →':'Observed heap growth (KiB) →','50%',-55)
+ function draw(n,x,d,i){
+ if(!n[metric])return
+ const b=document.createElement('button'),w=100*n[metric]/top[metric],name=n.key.split('/').pop()
+ const colors=metric==='time'?['#ee795c','#ffad62','#ffd37a','#ef9671','#f6bd82']:['#49b6b7','#80dece','#aed7ff','#75bfed','#a4ebce']
+ b.style.cssText='bottom:'+54*d+'px;left:'+x+'%;width:'+w+'%;background:'+colors[(d+i)%5]
+ b.textContent=name+'\n'+fmt(n[metric])
+ b.title=b.textContent
+ b.onfocus=b.onmouseenter=()=>describe(n)
+ b.onclick=()=>zoom(n)
+ plot.append(b)
+ n.children.forEach((c,j)=>{draw(c,x,d+1,j);x+=100*c[metric]/top[metric]})
+ }
+ draw(top,0,0,0)
+}
+function change(m){
+ metric=m
+ for(const k of ['time','heap'])document.getElementById(k).setAttribute('aria-pressed',m===k)
+ all.forEach((n,i)=>{
+  pick.options[i].text=n.key+' · '+fmt(n[m])
+  pick.options[i].disabled=!n[m]
+ })
+ zoom(focusNode[m]?focusNode:root)
+}
+pick.onchange=()=>zoom(all[pick.selectedIndex])
+document.querySelector('#reset').onclick=()=>zoom(root)
+change('time')</script>

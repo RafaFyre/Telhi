@@ -225,7 +225,11 @@ local function entered()
 		resetAir = function()
 			air.Color, air.Decay, air.Density = color, decay, density
 		end
-		air.Color, air.Decay, air.Density = Color3.fromRGB(176, 178, 122), Color3.fromRGB(96, 92, 50), 0.42
+		if Zone.ground(ReplicatedStorage:GetAttribute("IncursionTier") or 1) == "fungalheart" then
+			air.Color, air.Decay, air.Density = Color3.fromRGB(190, 140, 168), Color3.fromRGB(96, 52, 84), 0.42
+		else
+			air.Color, air.Decay, air.Density = Color3.fromRGB(176, 178, 122), Color3.fromRGB(96, 92, 50), 0.42
+		end
 	end
 	if ReplicatedStorage:GetAttribute("IncursionKind") == "drop" then
 		black.BackgroundTransparency = 0 -- until the flight begins; if none comes, up again

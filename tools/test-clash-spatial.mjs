@@ -132,7 +132,7 @@ local Surfaces={ground=function() return 0 end}
 local Field,Bugs={},{list={},blocks={},regiments={}}
 local F={size=20,big=200,spacing=5,files=10,lineGap=12}
 local Fx={puff=function() end}
-local Defense={strike=function(hit,_,...) return hit(...) end}
+local Defense={strike=function(hit,_,...) return hit(...) end,bullet=function() return 1 end}
 local Rules={stagger=function() return 0 end}
 local BugNet={bears={[2]=true}}
 local ALLY="A"
@@ -302,6 +302,28 @@ do
  resume=Bugs.step(.1,1.2,true)
  Bugs.spatial=Index.new({})
  assert(resume and not resume() and captures==2,"old tick escaped into new battle")
+end
+do
+ local clock, moves, captures = 0,0,0
+ local os={clock=function() return clock end}
+ local Bugs={list=table.create(600,true)}
+ local stepCount=0
+ local function tick() end
+ local Nav,Routes,Climb={tick=tick},{tick=tick},{tick=tick}
+ local function moveFormations(dt) moves+=1 clock+=0.006 end
+ local function finishStep(dt,now,started)
+  assert(dt==0.1 and now==42 and math.abs(clock-started-0.006)<0.00001)
+  captures+=1
+ end
+ ${slice(bugs,"function Bugs.step(", "-- Shots (Config.Enemies")}
+ local resume=Bugs.step(.1,42,true)
+ assert(resume and captures==0 and moves==1)
+ clock+=.02
+ assert(resume() and captures==1 and moves==1)
+ assert(not Bugs.step(.1,42,false) and captures==2)
+ resume=Bugs.step(.1,42,true)
+ Bugs.spatial={}
+ assert(not resume() and captures==2)
 end
 return "Passed motion batching, cancellation, parking, order wake, terrain, cleanup, index movement, hero teleport, idle, removal, precise blasts, both facings and HP/identity through split"
 `;

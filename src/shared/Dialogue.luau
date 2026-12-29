@@ -20,7 +20,7 @@ Dialogue.generals = {
 	ant = { short = "Black Empire", name = "General Morrak", brag = "The Black Empire was holding lines before anyone else had legs to stand on one." },
 	redant = { short = "Red Empire", name = "General Pyrax", brag = "The Red Empire has never asked for a truce, and never been offered one twice." },
 	bee = { short = "Hive", name = "General Aurelle", brag = "Every wing in the Hive would die for this comb, and not one expects to." },
-	flea = { short = "Nomad horde", name = "General Skitch", brag = "We Nomads ride monsters to breakfast. This is a light morning." },
+	flea = { short = "League", name = "General Skitch", brag = "Fleas, roaches, mice and rats in one line. If we can stand each other, we can stand this." },
 	spider = { short = "Conclave", name = "General Vesper", brag = "The Conclave had this battle won before the enemy heard of it." },
 	rodent = { short = "Republic", name = "General Brannock", brag = "The Republic builds the best guns in the ruins, and we brought all of them." },
 }

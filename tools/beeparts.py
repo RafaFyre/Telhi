@@ -27,25 +27,29 @@ def eye_molds():
 	sphere("Round", 12, 8)  # a rounder ball than the joints', for what is looked at: head, eyes, wings
 
 
-def eyes(middle, apart, lid, parent=root, size=1, arch=0):  # apart: how far each is from the middle; size: 1 is the bees'; arch: how far the lids tip back (radians), so their edge curves up from the front
+def eyes(middle, apart, lid, parent=root, size=1, arch=0, roomy=1, slant=0):  # apart: how far each is from the middle; size: 1 is the bees'; arch: how far the lids tip back (radians), so their edge curves up from the front; roomy: how many times bigger the lids are, to clear a pupil they come down over; slant: how far they tip down to the middle (radians), for an angry look
 	for s, side in ((1, "Right"), (-1, "Left")):
 		eye = middle + V((s * apart, 0, 0))
 		ball("Eye", eye, EYE * size, WHITE, parent, piece="Round")
 		ball("Pupil", eye + V((s * -0.025, 0, -0.24)) * size, V((0.19, 0.19, 0.1)) * size, BLACK, parent, piece="Round")
-		molded(side + " Eyelid", "Eyelid", lid, parent, Matrix.Translation(eye) @ Matrix.Rotation(arch, 4, "X"), (size,) * 3)
+		molded(side + " Eyelid", "Eyelid", lid, parent, Matrix.Translation(eye) @ Matrix.Rotation(s * slant, 4, "Z") @ Matrix.Rotation(arch, 4, "X"), (size * roomy,) * 3)
 
 
-def bee_head(HEAD):  # a dark face, its round eyes out at the sides
-	eye_molds()
-	head = ball("Head", HEAD, (1.15, 0.88, 0.95), DARK, piece="Round")
-	eyes(HEAD + V((0, 0, -0.22)), 0.52, LID, head)
+def antennae(HEAD, head, size=1):
 	# Antennae: the ant's, pointed and bent forward, both in one mesh; thinner and further apart than its own. Thinning flattens
 	# their bend, so they lean forward to make up for it
 	APART = 0.11  # how far each is moved out from where thinning leaves it
 	verts, faces = load("mereum/meshes/Antennae.obj", (0, 10.5, -0.35))  # between their two roots
 	assert min(abs(v.x) for v in verts) > 0.1, "two antennae, one each side"
 	cut("Antennae", [V((v.x * 0.45 + math.copysign(APART, v.x), v.y * 0.32, v.z * 0.45)) for v in verts], faces, 160)
-	molded("Antenna", "Antennae", DARK, head, Matrix.Translation(HEAD + V((0, 0.35, -0.1))) @ Matrix.Rotation(-0.28, 4, "X"))
+	molded("Antenna", "Antennae", DARK, head, Matrix.Translation(HEAD + V((0, 0.35, -0.1)) * size) @ Matrix.Rotation(-0.28, 4, "X"), (size,) * 3)
+
+
+def bee_head(HEAD):  # a dark face, its round eyes out at the sides
+	eye_molds()
+	head = ball("Head", HEAD, (1.15, 0.88, 0.95), DARK, piece="Round")
+	eyes(HEAD + V((0, 0, -0.22)), 0.52, LID, head)
+	antennae(HEAD, head)
 	ball("Mouth", HEAD + V((0, -0.23, -0.4)), (0.34, 0.06, 0.1), BLACK, head)
 	return head
 

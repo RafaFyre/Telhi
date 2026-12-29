@@ -9,6 +9,7 @@ local Rules = require(ReplicatedStorage.Shared.Warband)
 local Travel = require(ReplicatedStorage.Shared.Travel)
 local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Standing = require(script.Parent.Standing)
+local Progress = require(script.Parent.Progress)
 local remote = require(script.Parent.Remote)
 
 Rules.selfTest()
@@ -60,7 +61,7 @@ remote("WarbandCmd").OnServerEvent:Connect(function(plr, action, id, slot, fortr
 		return
 	end
 	local w = s.warband
-	if action == "hire" and Rules.canHire(w, id, Travel.at(s.trip), s.faction) then
+	if action == "hire" and Rules.canHire(w, id, Travel.at(s.trip), s.faction, plr:GetAttribute("Bank") or 0) and Progress.spend(plr, Rules.byId[id].cost) then
 		w.owned[id] = true
 		Rules.equip(w, id) -- straight into an empty slot, if there is one
 		Standing.commit(plr)

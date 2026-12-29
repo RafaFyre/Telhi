@@ -74,9 +74,10 @@ function Fx.stopTracer(point,id)
 end
 
 -- Lobbed shell: a ball arcing from `from` to `to` over `time` seconds, peaking higher the further it goes,
--- then exploding `splash` studs wide each way. A faint red disc marks where, so it can be dodged. by: as Fx.tracer's.
-function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?)
-	send("lob", from, to, time, color, splash, flash, by)
+-- then exploding `splash` studs wide each way. A faint red disc marks where, so it can be dodged. by: as Fx.tracer's. drop: it falls, with no arc.
+-- snare: a ball of web, which leaves a web as wide as its splash there for so many seconds in place of the blast.
+function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?, drop: boolean?, snare: number?)
+	send("lob", from, to, time, color, splash, flash, by, drop or false, snare)
 end
 
 -- A light explosive going off: flash, fire, smoke, a bang and a ring of `color`, `radius` its splash. (A lobbed shell does it by itself.)
@@ -109,6 +110,21 @@ end
 -- black core in place of the white one (FxView).
 function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
 	send("bolt", from, to, color, style or "") -- never nil: send() can't carry nil
+end
+
+-- A web out of one of the wrists of `by` (a bug's id or a hero's character): `move` is that hand's (Moves.webs), `to` and `victim` (a hero's character or a bug's id; 0: only that spot) what it's for, `hold` how many seconds longer than usual he keeps the thread (Web.luau).
+function Fx.web(from: Vector3, to: Vector3, by: Model | number, move: string, victim: Model | number, hold: number?)
+	send("web", from, to, by, move, victim, hold)
+end
+
+-- A net round whoever a web shot from `from` has just hit at `at` (Web.luau).
+function Fx.net(from: Vector3, at: Vector3)
+	send("net", from, at)
+end
+
+-- Adaptable Peons: `char`, at `at`, is brought the weapons of the loadout `new` for those of `old` (Peons.luau).
+function Fx.peons(at: Vector3, char: Model, old: string, new: string)
+	send("peons", at, char, old, new)
 end
 
 -- Torrent (the Ant King's Sovereign Gale): a wedge of green spikes, its front running from `from`, a point, to `to`,

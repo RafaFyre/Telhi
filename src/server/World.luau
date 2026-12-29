@@ -260,6 +260,7 @@ function World.refresh(map, stash, stagger)
 end
 
 local buildDistrict = require(script.Parent.District)
+local Fungal = require(script.Parent.FungalGround)
 local siegeScenery = {}
 local displaced = {}
 local originalFloor
@@ -290,9 +291,10 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 		originalFloor = nil
 	end
 	local stash = map:FindFirstChild("FoodStash")
-	if enabled then
+	local fungal = Fungal.has(district) -- a Fungal Incursion's own ground: nothing of the map's stays but its size
+	if enabled or fungal then
 		for _, obj in map:GetChildren() do
-			if district and (obj.Name:match("^Clump_") or obj.Name=="Ruin") then
+			if if fungal then obj ~= ground and obj.Name ~= "HeroSpawn" and obj.Name ~= "Hills" else district and (obj.Name:match("^Clump_") or obj.Name=="Ruin") then
 				table.insert(displaced,obj)
 				obj.Parent=nil
 			elseif obj == stash or obj.Name:match("^Fortress") or obj.Name:match("^Tower") or obj.Name:match("^Perimeter") or obj.Name:match("^Turret") then
@@ -304,14 +306,16 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 		for _, obj in siegeScenery do obj.Parent=map end
 		table.clear(siegeScenery)
 	end
-	if grand then
-		-- Marker for the extended navigation surface. No physical extension tiles.
-		extension = Instance.new("Folder")
-		extension.Name = "ClashGround"
-		extension.Parent = map
+	if grand or fungal then
+		if grand then
+			-- Marker for the extended navigation surface. No physical extension tiles.
+			extension = Instance.new("Folder")
+			extension.Name = "ClashGround"
+			extension.Parent = map
+		end
 		local generated = Instance.new("StringValue")
 		generated.Name = "Hills"
-		generated.Value = Hills.cinderveil(width,depth)
+		generated.Value = if fungal then Fungal.hills(district :: string,ground.Size) else Hills.cinderveil(width,depth)
 		local old = map:FindFirstChild("Hills")
 		originalFloor = {hills=old,generated=generated,alpha=ground.Transparency,solid=ground.CanCollide,
 			query=ground.CanQuery,basalt=workspace.Terrain:GetMaterialColor(Enum.Material.Basalt)}
@@ -372,8 +376,8 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 	map:SetAttribute("BattleDepth", depth)
 	map:SetAttribute("BattleWidth", width)
 	if district then buildDistrict(map,district,width,depth) end
-	if grand then
-		Hills.paint(map,true)
+	if grand or fungal then
+		Hills.paint(map,grand)
 		local pad = map:FindFirstChild("HeroSpawn", true)
 		if pad and pad:IsA("BasePart") then
 			originalFloor.pad, originalFloor.padFrame = pad, pad.CFrame
@@ -393,13 +397,14 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 	end
 	-- The stash is detached for Clash. There is no stash destination to
 	-- flood across the enlarged battlefield until siege play resumes.
-	World.refresh(map, stash or map:FindFirstChild("FoodStash"),enabled)
+	World.refresh(map, stash or map:FindFirstChild("FoodStash"),enabled or fungal)
 end
 
 -- A hero swap can restart the round while painting or building navigation.
 -- Finish publishing the field once so the returning round can reuse it.
 local preparing = false
 local request = 0
+-- district: a look for the field (District.luau); "fungal" and "fungalheart" are a Fungal Incursion's, not a Clash's.
 function World.setClashWidth(enabled: boolean, grand: boolean?, district: string?)
 	request += 1
 	local ticket = request

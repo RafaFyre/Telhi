@@ -10,6 +10,7 @@ local CampaignParty = require(script.Parent.CampaignParty)
 local IncursionPanel = require(script.Parent.IncursionPanel)
 local Hub = require(script.Parent.Hub)
 local MenuRig = require(script.Parent.MenuRig)
+local Rank = require(script.Parent.Rank)
 local Config = require(ReplicatedStorage.Shared.Config)
 
 local player = Players.LocalPlayer
@@ -60,7 +61,7 @@ gui.DisplayOrder = 10
 MenuRig.build(gui)
 
 -- One line for Quick Match progress and errors.
-local message = Ui.text(gui, "", UDim2.fromScale(0.32, 0.05), UDim2.fromScale(0.65, 0.82), Ui.WHITE, Enum.Font.BuilderSansBold)
+local message = Ui.text(gui, "", UDim2.fromScale(0.32, 0.05), UDim2.fromScale(0.65, 0.74), Ui.WHITE, Enum.Font.BuilderSansBold)
 message.ZIndex = 4 -- over the black the claw leaves
 message.TextXAlignment = Enum.TextXAlignment.Right
 
@@ -80,7 +81,7 @@ local firstEnabled: GuiObject? = nil -- first usable button, for gamepad focus
 
 -- Back to the menu, unless a campaign has taken over (its map runs the screen then).
 local function showMenu()
-	if player:GetAttribute("Campaign") then
+	if player:GetAttribute("Campaign") or player:GetAttribute("Revelation") then
 		return
 	end
 	menuCamera()
@@ -173,6 +174,7 @@ local function buildButtons()
 	button("Quick Match", tutorialDone, "QuickMatch")
 	button("Campaign", tutorialDone, "Campaigns")
 	button("Fungal Incursion", tutorialDone, "Incursion")
+	button("Revelation", tutorialDone, "Revelation")
 	button("Proving Grounds", tutorialDone, "ProvingGrounds")
 	button("Tutorial", not tour, "Tutorial", not tutorialDone and not tour)
 end
@@ -180,12 +182,17 @@ buildButtons()
 player:GetAttributeChangedSignal("Tour"):Connect(buildButtons)
 player:GetAttributeChangedSignal("TutorialDone"):Connect(buildButtons)
 
-local function smallButton(text: string, right: number, onClick: () -> ())
-	local b = MenuRig.small(text, right, onClick)
+local function afterTutorial(b: GuiObject)
 	local function unlock() b.Visible=player:GetAttribute("TutorialDone")==true end
 	unlock()
 	player:GetAttributeChangedSignal("TutorialDone"):Connect(unlock)
 end
+local function smallButton(text: string, right: number, onClick: () -> ())
+	afterTutorial(MenuRig.small(text, right, onClick))
+end
+local rankPanel = MenuRig.panel()
+Rank.fill(rankPanel)
+afterTutorial(rankPanel)
 smallButton("SETTINGS", 354, function()
 	(playerGui:WaitForChild("TelhiSettings"):WaitForChild("Open") :: BindableEvent):Fire()
 end)
@@ -217,8 +224,17 @@ local function back()
 		showMenu()
 	end
 end
+local revelation = false -- in one, Mode comes and goes with each assault; the attribute's end is what brings the menu back
+player:GetAttributeChangedSignal("Revelation"):Connect(function()
+	revelation = player:GetAttribute("Revelation") ~= nil
+	if revelation then
+		gui.Enabled = false
+	else
+		back()
+	end
+end)
 player:GetAttributeChangedSignal("Mode"):Connect(function()
-	if player:GetAttribute("Mode") == nil and not player:GetAttribute("Campaign") then
+	if player:GetAttribute("Mode") == nil and not player:GetAttribute("Campaign") and not revelation then
 		back()
 	end
 end)

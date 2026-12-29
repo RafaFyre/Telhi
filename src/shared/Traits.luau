@@ -17,11 +17,12 @@
 -- fly: it can fly, its swarm's middle this many studs up (Traits.drift). It marches like anyone else but for (Bugs.step, k.flies):
 -- bombers, always up; every other block of shooters, over its own front line (k.air); and flankers going wide round the
 -- enemy, down again Tactics.LAND studs from them at least (k.leap). On its own, only with a hero who's flying.
+-- soars: it's in the air by itself (a live bug), whatever its block does: whoever has riders, the dragonflies.
 -- bomber: it flies over its enemy, and drops what it shoots.
 -- Whoever is in the air is Vulnerable (Keywords.luau): shot at from Traits.VULNERABLE times as far (Traits.exposed).
 local Traits = {}
 
-export type Traits = { line: string?, charge: number?, focus: boolean?, loyal: boolean?, fly: number?, bomber: boolean? }
+export type Traits = { line: string?, charge: number?, focus: boolean?, loyal: boolean?, fly: number?, soars: boolean?, bomber: boolean? }
 
 Traits.LOW = 1.5 -- studs a flyer's feet are off the ground (or over its enemy's) in a fight: a blow from the ground still reaches it
 Traits.VULNERABLE = 3 -- times a shooter's range and sight at which it can shoot a flyer in the air
@@ -56,12 +57,14 @@ Traits.keywords = {
 Traits.names = {
 	["Ant Major"] = { loyal = true }, -- the king's own guard
 	["Red Ant Major"] = { loyal = true },
+	["Super Major"] = { loyal = true }, ["Super Major Gunner"] = { loyal = true }, -- the same bug, with either weapon
+	["Red Super Major"] = { loyal = true }, ["Red Super Major Gunner"] = { loyal = true },
 	["War Snail"] = { line = "heavy" },
 } :: { [string]: Traits }
 
 -- A unit's traits. Its keywords and weapons (unit.ranged) must be set.
 function Traits.of(unit): Traits
-	local out: { [string]: any } = { line = if unit.ranged then "ranged" else "melee" }
+	local out: { [string]: any } = { line = if unit.ranged then "ranged" else "melee", soars = if unit.riders then true else nil }
 	for _, row in Traits.keywords do
 		if table.find(unit.keywords, row[1]) then
 			for k, v in row[2] do

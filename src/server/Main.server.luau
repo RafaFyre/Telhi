@@ -42,6 +42,7 @@ local TurtleRun = require(ReplicatedStorage.Shared.TurtleRun)
 TurtleRun.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
+require(script.Parent.MegaMap)
 local BattleSound = require(script.Parent.BattleSound)
 local Blocks = require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
 if Cities.isReserved then
@@ -72,6 +73,7 @@ end
 -- use it too.
 local REACH_UP = 3 -- studs above or below a hero's weapon (or past its root's height) a bug can still be struck
 local Defense=require(script.Parent.Defense)
+require(script.Parent.Execute)
 
 -- Splash (Kleet's Brawler, the Wide Swing upgrade): every enemy struck (enemy -> where it stood) also hits those near it.
 -- Returns how many more.
@@ -213,7 +215,8 @@ strike.OnServerEvent:Connect(function(plr, aim)
 	if now - (lastStrike[plr] or 0) < cooldown then
 		return
 	end
-	lastStrike[plr] = now
+	-- A gun's shots are timed from when the last was due, up to 0.1 s back: one the network brings late doesn't cost the next its turn.
+	lastStrike[plr] = if hero.gun then math.max((lastStrike[plr] or 0) + cooldown, now - 0.1) else now
 	Armory.swinging[plr] = if hero.gun then nil else now + cooldown
 	local root = rootAndHum(plr)
 	if root then
@@ -236,12 +239,15 @@ end
 
 -- Creep orders: "rally" sends your creeps to a spot to hold it, "follow" brings them back to you, and "flag"
 -- (Strategic View's G) plants the rally flag that new platoons head to, leaving the creeps already out where they are.
--- A rally point shows as a flag, the banner bearers'.
+-- A rally point shows as a flag, the banner bearers', on whatever was pointed at: a wall, a roof, a ceiling (`normal` is that
+-- surface's; none: the ground there).
+-- shortcut: the creeps still gather on the ground under it; give b.rally its height once formations fit on roofs.
 -- "formation" (Strategic View's plate) sets how they follow you: pos is your place in them (Follow.places), files how many
 -- stand across (0: as many as suits their number).
 local rallyOf: { [Player]: Vector3? } = {}
 local flagOf: { [Player]: Model } = {}
 order.OnServerEvent:Connect(function(plr, kind, pos, files)
+	local spot, normal = nil :: Vector3?, nil :: Vector3?
 	if kind == "formation" then
 		if typeof(pos) == "string" and Follow.places[pos] and typeof(files) == "number" and files >= 0 and files <= 100 then -- (NaN fails too)
 			plr:SetAttribute("FollowPlace", pos)
@@ -256,6 +262,9 @@ order.OnServerEvent:Connect(function(plr, kind, pos, files)
 			return
 		end
 		rallyOf[plr] = Vector3.new(pos.X, 0, pos.Z)
+		if typeof(files) == "Vector3" and math.abs(files.Magnitude - 1) < 0.01 then -- (NaN fails too)
+			spot, normal = pos, files
+		end
 	else
 		return
 	end
@@ -265,8 +274,9 @@ order.OnServerEvent:Connect(function(plr, kind, pos, files)
 	end
 	local at = rallyOf[plr]
 	if at then
-		flagOf[plr] = Abilities.plantFlag(at, 0)
+		flagOf[plr] = Abilities.plantFlag(spot or Vector3.new(at.X, Surfaces.ground(at.X, at.Z), at.Z), 0, normal)
 	end
+	Wing.flag(plr, at)
 	if kind ~= "flag" then
 		Bugs.order(plr, at)
 		local root = rootAndHum(plr)
@@ -284,7 +294,7 @@ order.OnServerEvent:Connect(function(plr, kind, pos, files)
 			end
 			BattleSound.marchOff(troops, to, true)
 		end
-		Wing.order(plr, at) -- a royal army (the Ant King's): Rally overrides its general, Follow hands it back
+		Wing.order(plr, at) -- a royal army (the Ant King's): Rally overrides its general, Follow hands it back; an escort goes there, or back to its hero
 	elseif forming[plr] then
 		for _, m in forming[plr].members do
 			m.rally, m.exact = at, false -- the platoon mustering now goes there too
@@ -296,7 +306,7 @@ end)
 -- on pos, facing (fx, fz), the ranks behind it (the same slots Strategic.client previews). kind: "move" (default),
 -- "hold" (stand there, never chase), "patrol" (walk between there and where each is now), or "attack" (go for the
 -- enemy block or bug `target`). They keep the order until the next one, rally or follow.
--- unit: instead of creeps by id, one of a king's blocks, big or huge (its card's Unit, Wing.luau), `files` blocks across.
+-- unit: instead of creeps by id, one of the player's blocks, or a king's big or huge one (its card's Unit, Wing.luau), `files` blocks across.
 local SPACING = Config.Platoon.spacing
 local bears = require(ReplicatedStorage.Shared.BugNet).bears
 command.OnServerEvent:Connect(function(plr, ids, pos, opts)
@@ -404,7 +414,10 @@ local function creepPools()
 		p = { all = {}, melee = {}, ranged = {}, baby = {} }
 		for _, e in Sides.ours.line do
 			local s = table.clone(e)
-			s.minWave, s.speed, s.leash = 1, Config.Creep.speed, Config.Creep.leash
+			s.minWave = 1
+			if not s.flight then -- (a dragonfly flies its own way)
+				s.speed, s.leash = Config.Creep.speed, Config.Creep.leash
+			end
 			table.insert(p.all, s)
 			table.insert(p.baby, s)
 			if s.per then -- either half may be the one that's asked when it's due (Sides.pick)
@@ -434,11 +447,7 @@ Players.PlayerAdded:Connect(platoonFolder)
 for _, plr in Players:GetPlayers() do
 	platoonFolder(plr)
 end
-local function musterBlock(owner)
-	local k = forming[owner]
-	if k and not k.gone then
-		return k
-	end
+local function musterSpot(): (Vector3, Vector3) -- the spot, and which way out from the stash it is
 	local s, f, at = Bugs.stash.pos, nil, nil
 	for _ = 1, 8 do -- any side of the stash but through a wall (the fortress's)
 		local a = rng:NextNumber(0, 2 * math.pi)
@@ -448,6 +457,14 @@ local function musterBlock(owner)
 			break
 		end
 	end
+	return at, f
+end
+local function musterBlock(owner)
+	local k = forming[owner]
+	if k and not k.gone then
+		return k
+	end
+	local at, f = musterSpot()
 	k = Bugs.newBlock(Config.AllyFaction, at, f.X, f.Z, true)
 	forming[owner] = k
 	return k
@@ -613,7 +630,8 @@ local function takers()
 	local counts = Bugs.countOwned()
 	local list = {}
 	local function add(owner, cap: number, weight: number)
-		local n = counts[owner] or 0
+		local army = Wing.armies[owner]
+		local n = (counts[owner] or 0) + (army and counts[army] or 0) -- its guard and its blocks
 		table.insert(list, { owner = owner, n = n, weight = weight, room = math.max(0, cap - n) })
 	end
 	for _, h in Bugs.heroes() do
@@ -672,7 +690,7 @@ task.spawn(Turtles.run, {
 		local owner = e.owner
 		if e.clash then
 			if not Director.isClash() or not inBattle(owner) then return nil end
-			return Bugs.spawn(Config.AllyFaction,Sides.pick(creepPools(),creepPools().all,1,rng:NextNumber()),at,owner,freeSlot(owner))
+			return Wing.creep(owner,Sides.pick(creepPools(),creepPools().all,1,rng:NextNumber()),at,freeSlot(owner))
 		end
 		if e.band then -- a warband's, off its turtle or the player's: the player's own, so not out of the defenders' pool
 			local plr = e.band.plr
@@ -680,7 +698,7 @@ task.spawn(Turtles.run, {
 			if not stats then
 				return nil
 			end
-			local b = Bugs.spawn(Config.AllyFaction, stats, at, owner, freeSlot(owner), rallyOf[owner])
+			local b = Wing.creep(owner, stats, at, freeSlot(owner), rallyOf[owner])
 			Warband.add(plr, b)
 			return b
 		end
@@ -703,13 +721,29 @@ task.spawn(Turtles.run, {
 		local band = typeof(owner) == "Instance" and Warband.next(owner, Warband.cap(owner, Heroes.active(owner).command))
 		local pools = creepPools()
 		local pool = if i % 2 == 0 and #pools.ranged > 0 then pools.ranged else pools.melee -- half melee, half ranged
-		local b = Bugs.spawn(Config.AllyFaction, band or Sides.pick(pools, pool, 1, rng:NextNumber()), at, owner, freeSlot(owner), rallyOf[owner])
+		local b = Wing.creep(owner, band or Sides.pick(pools, pool, 1, rng:NextNumber()), at, freeSlot(owner), rallyOf[owner])
 		if band then
 			Warband.add(owner, b)
 		end
 		return b
 	end,
 	arrive = function(e, b, more: boolean)
+		local army = Wing.armies[e.owner]
+		if army and b.owner == army then -- past its hero's guard: into its army's blocks
+			if e.destination then
+				Wing.muster(army, b, e.destination, 0, -1)
+			else
+				if not army.spot then
+					army.spot, army.face = musterSpot()
+				end
+				Wing.muster(army, b, army.spot, army.face.X, army.face.Z)
+			end
+			Wing.flag(e.owner, rallyOf[e.owner])
+			if not more and forming[e.owner] then
+				deploy(e.owner, forming[e.owner]) -- the last of the load: its guard's platoon is complete too
+			end
+			return
+		end
 		if e.destination then
 			b.rally,b.exact=nil,false
 			return

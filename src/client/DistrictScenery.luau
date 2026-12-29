@@ -54,6 +54,17 @@ return function(root,id,w,d)
 				end
 			end
 		end
+	elseif id=="fungalheart" then
+		-- Mushrooms as tall as hills, all round past the edge.
+		local mushroom=require(game.ReplicatedStorage.Shared.StandIns).mushroom
+		local caps={rgb(120,48,66),rgb(92,54,104),rgb(158,90,60)}
+		local rng=Random.new(9)
+		for i=0,27 do
+			local a=i*math.pi/14
+			local wide=rng:NextNumber(260,620)
+			local out=math.max(w,d)*.72+rng:NextNumber(0,500)+wide/2
+			mushroom(root,CF(math.sin(a)*out,-20,math.cos(a)*out),wide,caps[i%3+1])
+		end
 	elseif id=="cinderveil" then
 		local silk,ash=rgb(169,153,146),rgb(40,34,41)
 		for _,s in {-1,1} do

@@ -18,6 +18,9 @@ with open(os.path.join(UPLOAD, "weapons", "places.json"), encoding="utf8") as f:
 picture = ids.get("BB_weapon_Colors")
 
 
+GAME_NAMES = {"Heavy MG": "Minigun"}  # (the Pillbug's Heavy MG is still the autocannon he was drawn with; this one is on the Dragonfly Gunship)
+
+
 def mesh_part(name):  # named Weapon: BugAnim carries it with the arm
 	xyz = lambda v: "".join(f"<{t}>{a:.5f}</{t}>" for t, a in zip("XYZ", v))
 	turn = "".join(f"<R{i}{j}>{int(i == j)}</R{i}{j}>" for i in range(3) for j in range(3))
@@ -32,8 +35,8 @@ def mesh_part(name):  # named Weapon: BugAnim carries it with the arm
 		+ f'<Vector3 name="InitialSize">{size}</Vector3><Vector3 name="size">{size}</Vector3></Properties>{matte.paint(picture) if painted else ""}</Item>')
 
 
-names = [n for n in places if n != "Heavy MG" and not n.endswith(" Glow")]  # (the Pillbug still has the autocannon he was drawn with)
+names = [n for n in places if not n.endswith(" Glow") and "BB_weapon_" + n.replace(" ", "_") in ids]  # (the Scythe waits for its upload)
 with open(os.path.join(ROOT, "src", "shared", "Models", "Bugs", "Weapons.rbxmx"), "w", encoding="utf8", newline="\n") as f:
 	f.write('<roblox version="4">\n<Item class="Model"><Properties><string name="Name">Weapons</string></Properties>\n' + "".join(
-		f'<Item class="Model"><Properties><string name="Name">{n}</string></Properties>{"".join(mesh_part(m) for m in (n, n + " Glow") if m in places)}</Item>\n' for n in names) + "</Item>\n</roblox>\n")
+		f'<Item class="Model"><Properties><string name="Name">{GAME_NAMES.get(n, n)}</string></Properties>{"".join(mesh_part(m) for m in (n, n + " Glow") if m in places)}</Item>\n' for n in names) + "</Item>\n</roblox>\n")
 print("WEAPONS in the game's file:", len(names), "" if picture else "- all plain iron till BB_weapon_Colors, the picture's Image ID, is in ids.txt")

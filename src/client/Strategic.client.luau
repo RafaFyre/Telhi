@@ -894,10 +894,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	elseif not on or player:GetAttribute("MapOpen") then
 		return -- the battle map (M) is over the field
 	elseif input.KeyCode == Enum.KeyCode.G then
-		local pos = not processed and ground(UserInputService:GetMouseLocation())
+		if processed then
+			return
+		end
+		local pos, normal = ground(UserInputService:GetMouseLocation())
 		if pos then
-			order:FireServer("flag", pos)
-			marker(pos, Vector3.yAxis)
+			order:FireServer("flag", pos, normal)
+			marker(pos, normal)
 		end
 	elseif input.UserInputType == Enum.UserInputType.MouseButton3 then
 		spinning = UserInputService:GetMouseLocation()

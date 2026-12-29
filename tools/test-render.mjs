@@ -29,9 +29,10 @@ assert(not keyed({missing},part) and not keyed({leg,missing},part))
 assert(not keyed({},part) and not keyed({leg},{IsA=function() return false end}))
 assert(keyed({leg},nil)) -- the Stickbug has no Head
 
-local workspace = {CurrentCamera={CFrame={Position={X=0,Z=0}}}}
+local workspace = {CurrentCamera={CFrame={Position={X=0,Y=0,Z=0}}}}
 local BugView = {blocks={},regiments={}}
 local STALE_BLOCK, MESH_NEAR, meshCap = 35,330,0
+local RIGS, FLIPS, detailScale, focalPixels = 30,800,1,800
 local F={files=10,spacing=5}
 ${section(view,"local distantIds, farSlot","local function dropBlock")}
 local liveBySlot = {}
@@ -97,6 +98,20 @@ meshCap=40
 liveBySlot[1]=table.create(20,true)
 layoutBlocks(21)
 assert(#closeIds==0 and BugView.blocks[1].members and BugView.blocks[2].members)
+-- At overview scale only the nearest formation gets individual cards.
+RIGS,FLIPS,focalPixels=0,20,80
+layoutBlocks(21.1)
+assert(#closeIds==1 and closeIds[1]==1 and BugView.blocks[2].members)
+RIGS,FLIPS,focalPixels=30,800,800
+layoutBlocks(21.2)
+assert(#closeIds==0 and BugView.blocks[1].members)
+workspace.CurrentCamera.CFrame.Position.Y=600
+RIGS,FLIPS=0,20
+layoutBlocks(21.3)
+assert(#closeIds==1 and closeIds[1]==1 and BugView.blocks[2].members)
+workspace.CurrentCamera.CFrame.Position.Y=0
+RIGS,FLIPS=30,800
+layoutBlocks(21.4)
 camCF={PointToObjectSpace=function(_,p) return p end}
 farTanX,farTanY=1,1
 local sample={at=22,id=30001,alive=20,members=false,rows={},flags={},point={X=0,Y=0,Z=500}}

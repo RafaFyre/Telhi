@@ -21,6 +21,9 @@ local Progression={of=function() return {} end}
 local Gear={} function Gear.ranged(w) for _,n in w or {} do if Gear.tags[n] and Gear.tags[n].category=="Ranged" then return true end end return false end
 Gear.classes = {${gear}
 ${guns}
+Gear.HANDS={}
+local SpiderLord=(function() local CFrame,Vector3={},{new=function() end} local function require() return Gear end ${read('shared/SpiderLord')}
+end)()
 local Heroes={}
 ${heroes}
 local Vector3={new=vector.create,yAxis=vector.create(0,1,0),zero=vector.create(0,0,0)}

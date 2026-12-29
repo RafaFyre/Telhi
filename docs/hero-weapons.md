@@ -36,6 +36,7 @@ In the game since 2026-12-26: `wields` and `arsenal` in `src/shared/Heroes.luau`
 
 | Hero | Title | Melee: may carry | Melee: starts with | Ranged: may carry | Ranged: starts with | Why |
 |---|---|---|---|---|---|---|
+| Zil | Spider Lord | none | Knife | none | M240B | His Loud set, all six weapons out at once: Q changes which he fights with. His peons (key 5) bring the others in turn: Assassin (Scythe, Silenced Hand Cannon), Bloody (Knife, Auto-Shotgun), Denial (SRR-61, Auto-Shotgun). Added 2026-12-29; which two he fights with is my guess |
 | Gnar | Army Ant Ranger | Light, Medium | Sword | Marksman, Sniper | **Long Rifle** | A ranger picks off targets |
 | Ace | Ant Gunner | Light, Medium | Sword | Rifle, LMG | **Carbine** | The plain rifleman |
 | Maus | Ant Bombardier | Medium | Sword | Launcher | Mortar | Keeps his Mortar |
@@ -50,7 +51,7 @@ In the game since 2026-12-26: `wields` and `arsenal` in `src/shared/Heroes.luau`
 
 ## What the new gun defaults do to damage
 
-Damage a second while firing, before armor and without reloads. A shotgun's number assumes every pellet hits.
+Damage a second while firing, before armor and without reloads. A shotgun's number assumes every pellet hits. Every gun fires twice as fast since 2026-12-28, so double every number here.
 
 | Hero | Before | Now |
 |---|---|---|

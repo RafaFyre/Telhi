@@ -12,10 +12,16 @@ local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 
 local Weapons=require(script.Parent.WeaponRoomView)
 local Rules=require(ReplicatedStorage.Shared.WeaponRooms)
+local Beasts=require(ReplicatedStorage.Shared.Beasts)
 local LATE = 0.2 -- seconds behind the server it's drawn: two of its ticks
 local ROOT_Y = 3 -- HeroBody.ROOT_Y: the root's centre above the feet
 local JUMP = 40 -- studs over the deck a rider stays carried, so jumping on it lands where it left
 local player = Players.LocalPlayer
+
+-- Drawn as a baked standing copy far off. A player's own Adult or beast is always the full rig.
+local function isLarge(name, owner)
+	return name=="Elder Shellrazer" or ((name=="Adult Shellrazer" or Beasts.kinds[name]~=nil) and not owner)
+end
 
 local turtles = {} -- id -> { model, parts, offsets, legs, places = { { t, at, yaw } }, base, walked, born, seen, bar, fill }
 local riding = nil -- the one your hero is on
@@ -35,7 +41,7 @@ local function add(id: number, name: string, ally: boolean?, owner)
 	local model, legs, rig = TurtleModel.fortress(name)
 	local k = if rig then rig.unit/5 else TurtleModel.sizes[name].scale / 2 -- its size, the War Turtle's 1
 	local t = { rig = rig, hurt = -10, moving = 0, deployed = 0, k = k, model = model, parts = {}, offsets = {}, legs = {}, places = {}, base = nil, walked = 0, born = os.clock(), seen = -1, cframes = {} }
-	t.largeRig=name=="Elder Shellrazer" or (name=="Adult Shellrazer" and not owner)
+	t.largeRig=isLarge(name,owner)
 	t.phase=(id*.618033989)%1
 	if rig and not t.largeRig then t.weapons=Weapons.mount(rig.floors,rig) end
 	for _, p in (if rig then rig.parts else model:GetDescendants()) do
@@ -182,7 +188,7 @@ end
 		local id=r[1]
 		here[id]=true
 		local t=turtles[id]
-		if not t and (r[2]=="Elder Shellrazer" or (r[2]=="Adult Shellrazer" and not r[10])) and r[10]~=player.UserId then
+		if not t and isLarge(r[2],r[10]) and r[10]~=player.UserId then
 			pending[id]={row=r,time=time}
 			continue
 		end

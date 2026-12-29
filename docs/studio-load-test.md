@@ -1,12 +1,35 @@
 # Studio load test at 300,000 troops
 
+## Visible battle comparison
+
+For a ground-level run use `$env:TELHI_STUDIO_OUTPUT='TelhiBattleRigProfile.rbxl'; node tools/studio-load.mjs --close`. This includes the battle settings below and positions the camera six studs above ground near a front file. In the generated copy only, a point in the detail grid wakes troops near the camera as it would near a hero. It adds no combat target. RIGVIEW counts staged soldiers actually posed on the sampled frame, those whose body centers project into the viewport, and total animated parts submitted. AnimSubmit is included in BugAnim. The sampled rig count may differ from the pose count when an update is deferred or a rig leaves view.
+
+Play Solo shares resources between the server and the client. Compare full frame intervals, especially after the live count reaches about 2,450. When the server splits a tick, Bugs.step covers only the initial call. Bugs.active and the frame intervals still include work on the next heartbeat. Do not interpret the decrease in Bugs.step alone as a reduction in total work.
+
+Run `$env:TELHI_STUDIO_OUTPUT='TelhiBattleProfile.rbxl'; node tools/studio-load.mjs --battle` in PowerShell. Open the generated local test place and press F5. Keep only one Studio process running. The stress scene places 150,000 troops per side six studs apart, seeds unit selection, and delays regiment merging until after the test. Only the generated test copy uses these overrides. The camera looks at the front near the stash and the main menu hides until cleanup. Stop after TELHILOAD complete.
+
+Check BATTLEVIEW alongside TELHILOAD client and server. The viewport count projects row centers and does not test occlusion. A row may depict multiple soldiers. Rig counts can be zero in this overview. Use CPROF for frame intervals and script cost. Compare deployment separately from the following twelve five-second reports. Match viewport size, Studio focus and machine load. Real-time scheduling changes casualty counts between runs.
+
+## Check Studio render throttling before comparing client FPS
+
+Keep the playtest viewport in the foreground. After a run, use PowerShell from the project root.
+
+```powershell
+$log = Get-ChildItem "$env:LOCALAPPDATA\Roblox\logs" -Filter '*Studio*log' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+node tools/profile-client.mjs $log.FullName
+```
+
+Confirm the selected log belongs to the intended playtest. The tool intersects consecutive CPROF reports with Studio's render throttle counts. Exclude rows marked `throttled` from foreground comparisons, even when Studio resumed before the report. The first report has no known start. Compare startup separately, and match camera, visible rigs, flips and population before drawing performance conclusions. The current CPROF uses actual elapsed seconds. PreRender intervals include waits between frames.
+
+On December 29 the 06:13:04 UTC sample (14 FPS, 83.49 ms p95) overlapped 4.766 seconds of throttling in 5.088 seconds. A foreground load test at 06:40:46 UTC reached 60 FPS and 18.55 ms p95 with zero visible rigs and flips. This does not establish dense battlefield performance. The latter run also had a startup TierChanges peak of 386.9 ms.
+
 Rebuild from the repository root with Node and Rojo using `node tools/studio-load.mjs`. Add `--contact` to reduce the initial line separation from 300 to 6 studs in the generated copy. Open TelhiStudioLoad2.rbxl locally in Roblox Studio, press F5 and wait for TELHILOAD complete, then stop with Shift+F5. Keep other Studio instances closed for future measurements. The test uses the normal Stress command and requests cleanup after 65 seconds. It leaves the default project unchanged.
 
 [Samples](studio-load-samples.txt) start with run number and UTC time. These are local Play Solo runs with one client sharing a machine with the server. The requested population is split across two armies. The troop counter sums block membership and regiment counts, including ordinary formations. Live is a separate active list that overlaps the population. Fighting counts blocks flagged at sample time.
 
 TELHILOAD reports actual elapsed rates for server Heartbeat and client PreRender. KBps measures BugView snapshot buffers in KiB/s and excludes other traffic. The first run's extra client monitor failed during startup because Client had not replicated. The built-in CPROF still logged frames and timings. The monitor now waits for Client and BugView.
 
-CPROF divides by a nominal five seconds even during stalls. Use ratios within a window for attribution. Layout, tiers, meshes and bulk are included in BugView. Server timings can also nest. Engine work, GPU time, paging and network latency are not isolated here. Setup, cleanup and steady play should be evaluated separately.
+The historical CPROF used for these samples divided by a nominal five seconds even during stalls. Use ratios within a window for attribution. Layout, tiers, meshes and bulk are included in BugView. Server timings can also nest. Engine work, GPU time, paging and network latency are not isolated here. Setup, cleanup and steady play should be evaluated separately.
 
 ## Findings
 

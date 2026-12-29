@@ -8,11 +8,16 @@
 -- His Rally overrides it (Wing.order): every block goes to the rally point until Follow hands them back. With its
 -- king dead the wing holds by the stash. The army table owns its creeps, as General.owner owns the General's: no
 -- Character and not a hero's, so its blocks can sleep as numbers away from heroes (docs/band-plan.md).
+-- Every other hero's creeps past its guard (Config.Creep) are such an army too, an escort (Wing.creep): no general runs it. It
+-- follows its hero behind the guard, meets what comes at him, and takes Rally, Follow, the rally flag and Strategic
+-- View's orders as a king's does. It goes when its hero leaves (Bugs.removeOwner).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Traits = require(ReplicatedStorage.Shared.Traits)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
+local Follow = require(script.Parent.Follow)
 local Mass = require(script.Parent.Mass)
 local BattleSound = require(script.Parent.BattleSound)
 
@@ -24,10 +29,11 @@ local GUARD_MIN = 2
 local GUARD_R = 60 -- studs: enemy groups this near him are the guard's to meet
 local CLUSTER = 30 -- studs per cell when grouping enemies
 local BEAT = 15 -- studs from the end of its beat a patrolling unit turns back
+local ABREAST = 2 -- blocks across an escort marches, unless its player set how many stand across
 local STALE = 30 -- seconds an empty muster point stays (an ant hole that's gone)
 
 local Wing = {}
-Wing.armies = {} :: { [any]: any } -- by king: { Name, king, count, at, musters, blocks, cards }
+Wing.armies = {} :: { [any]: any } -- by king: { Name, king, count, at, flag, escort, musters, blocks, cards }
 
 function Wing.armyOf(king)
 	local a = Wing.armies[king]
@@ -36,6 +42,66 @@ function Wing.armyOf(king)
 		Wing.armies[king] = a
 	end
 	return a
+end
+
+-- How many creeps each hero keeps live round it.
+function Wing.guard(): number
+	local heroes = math.max(1, #Players:GetPlayers() + #Bugs.aiHeroes)
+	return math.clamp(Config.Bands.liveCap * Config.Creep.guardShare // heroes, 10, Config.Creep.guard)
+end
+
+-- A new creep for a hero without a royal army, at `at`: in its guard while `slot` (its lowest free one) is within that, else its
+-- army's (its owner is the army table): hand that one to Wing.muster once it's where it falls in.
+function Wing.creep(owner, stats, at: Vector3, slot: number, rally: Vector3?): any
+	if slot <= Wing.guard() then
+		return Bugs.spawn(ALLY, stats, at, owner, slot, rally)
+	end
+	if not Wing.armies[owner] then
+		Wing.armyOf(owner).escort = true -- (a king's in Clash, where his come by turtle, joins his army)
+	end
+	local a = Wing.armyOf(owner)
+	a.count += 1 -- (recounted each think)
+	return Bugs.spawn(ALLY, stats, at, a)
+end
+
+-- How many creeps are in owner's blocks, or on their way to them.
+function Wing.count(owner): number
+	local a = Wing.armies[owner]
+	return if a then a.count else 0
+end
+
+-- Where an escort's new blocks head once formed, until a Rally or Follow: its player's rally flag.
+function Wing.flag(king, at: Vector3?)
+	local a = Wing.armies[king]
+	if a then
+		a.flag = at
+	end
+end
+
+-- Sets an army down at `at`, all of it (Clash's deployment).
+function Wing.move(king, at: Vector3)
+	local a = Wing.armies[king]
+	if not a then
+		return
+	end
+	local function set(k)
+		k.cx, k.cz, k.tx, k.tz, k.nav = at.X, at.Z, at.X, at.Z, nil
+		for _, m in k.members do
+			if m.live and not m.running then
+				m.x, m.z, m.s = at.X + math.random(-8, 8), at.Z + math.random(-8, 8), 0
+			end
+		end
+		if Bugs.spatial then
+			Bugs.spatial.wake(k)
+			Bugs.spatial.update(k)
+		end
+	end
+	for _, k in a.blocks do
+		if not k.gone then set(k) end
+	end
+	for _, k in a.musters do
+		if not k.gone then set(k) end
+	end
 end
 
 -- The king's order: every block of his to `at`, or with none back to his general.
@@ -205,7 +271,45 @@ local function showCards(king, a, units)
 	a.cards = cards
 end
 
-local function place(a, king: Vector3?, clusters, units)
+-- An escort's units with no order of their own: enough of them on the enemies near its hero (or its rally point), the rest
+-- behind its guard, or ahead of it with the hero at the back. With its hero dead they stand where they are.
+local function attend(a, root: BasePart?, threats, free)
+	local h = a.at or (root and Vector3.new(root.Position.X, 0, root.Position.Z))
+	if not h then
+		return
+	end
+	local near = {}
+	for _, c in threats do
+		if (c.pos - h).Magnitude <= GUARD_R then
+			table.insert(near, c)
+		end
+	end
+	table.sort(near, function(x, y)
+		return x.weight > y.weight
+	end)
+	staff(free, near, h)
+	table.sort(free, function(x, y) -- shooters behind; and units keep their places
+		local rx, ry = x.blocks[1].ranged == true, y.blocks[1].ranged == true
+		return if rx ~= ry then ry else x.id < y.id
+	end)
+	if #free == 0 then
+		return
+	elseif a.at then
+		line(free, a.at, if root then root.Position else Bugs.stash.pos)
+		return
+	end
+	local g = Follow.lead(a.king, root)
+	local set = if typeof(a.king) == "Instance" then a.king:GetAttribute("FollowFiles") or 0 else 0
+	local wide = if set > 0 then math.max(1, math.round(set / F.files)) else ABREAST
+	local ahead = g.front - math.ceil(#g.list / g.files) * Config.Platoon.spacing - F.gap
+	if typeof(a.king) == "Instance" and a.king:GetAttribute("FollowPlace") == "back" then
+		ahead = g.front + F.gap + math.ceil(#free / wide) * (Mass.depth(free[1]) + F.lineGap)
+	end
+	Mass.line(free, Vector3.new(g.x + g.fx * ahead, 0, g.z + g.fz * ahead), g.fx, g.fz, wide)
+end
+
+local function place(a, root: BasePart?, clusters, threats, units)
+	local king = root and root.Position
 	local free = {}
 	for _, u in units do
 		if u.order then
@@ -213,6 +317,10 @@ local function place(a, king: Vector3?, clusters, units)
 		else
 			table.insert(free, u)
 		end
+	end
+	if a.escort then
+		attend(a, root, threats, free)
+		return
 	end
 	local home = king or (Bugs.stash and Bugs.stash.pos)
 	if #free == 0 or not home then
@@ -304,14 +412,19 @@ function Wing.think()
 	end
 	local roots, heroes = {}, {} -- heroes: those who cover a threat; not the kings, whom their wings are there to guard
 	for _, h in Bugs.heroes() do
-		roots[h.owner] = h.root.Position
+		roots[h.owner] = h.root
+		local a = Wing.armies[h.owner]
+		if a then
+			a.escort = not h.hero.army
+		end
 		if not h.hero.army then
 			table.insert(heroes, h)
 		end
 	end
-	local clusters = {}
+	local clusters, threats = {}, {} -- threats: all of them, for escorts, who fight beside their hero
 	for _, c in cells do
 		local pos = Vector3.new(c.x / c.n, 0, c.z / c.n)
+		table.insert(threats, { pos = pos, weight = c.weight })
 		local weight = c.weight - Field.heroCover(heroes, pos)
 		if weight > 0 then -- else the heroes there have it in hand
 			table.insert(clusters, { pos = pos, weight = weight })
@@ -321,13 +434,25 @@ function Wing.think()
 		if typeof(king) == "Instance" and not king.Parent then
 			Wing.order(king, nil) -- its king left: the wing's general keeps it for good
 		end
-		a.count = 0 -- every creep of his joins a block when raised, so his blocks hold them all (the dead drop next tick)
+		-- Every creep of his joins a block when raised, so his blocks hold them all (the dead drop next tick); an escort's
+		-- run to theirs first.
+		a.count = 0
+		for _, b in if a.escort then Bugs.list else {} do
+			if b.owner == a and not b.block and b.hp > 0 then
+				a.count += 1
+			end
+		end
+		local sent = {} -- new blocks off to the rally flag
 		for id, k in a.musters do
 			if #k.members >= F.size or (#k.members > 0 and now - k.since > F.formTime) then
 				k.forming, k.started = nil, #k.members
 				Traits.mark(k, k.kind)
-				table.insert(a.blocks, k)
-				if k.started < F.size then a.filling[id] = k end
+				if a.escort and a.flag and not a.at then
+					table.insert(sent, k)
+				else
+					table.insert(a.blocks, k)
+				end
+				if k.started < F.size and not a.escort then a.filling[id] = k end
 				a.musters[id] = nil
 			elseif #k.members == 0 and now - k.since > STALE then
 				k.forming = nil -- empty and not forming: Bugs.step drops it
@@ -337,6 +462,7 @@ function Wing.think()
 			end
 		end
 		Mass.fill(a.blocks)
+		table.move(sent, 1, #sent, #a.blocks + 1, a.blocks)
 		local live = {}
 		for _, k in a.blocks do
 			if not k.gone and #k.members > 0 then
@@ -346,8 +472,15 @@ function Wing.think()
 		end
 		a.blocks = live
 		local units = Mass.units(live, true)
+		for _, k in sent do
+			local f = flatUnit(a.flag - Vector3.new(k.cx, 0, k.cz))
+			k.unit.order = { pos = a.flag, fx = f.X, fz = f.Z }
+		end
 		showCards(king, a, units)
-		place(a, roots[king], clusters, units) -- (place sorts clusters and stamps each with its distance: fine to share)
+		place(a, roots[king], clusters, threats, units) -- (place sorts clusters and stamps each with its distance: fine to share)
+		if a.escort and a.count == 0 and not next(a.musters) then
+			Wing.armies[king] = nil
+		end
 	end
 end
 

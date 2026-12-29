@@ -9,6 +9,7 @@ local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local AbilityText = require(ReplicatedStorage.Shared.AbilityText)
 local Soundscape = require(script.Parent.Soundscape)
 local Ui = require(script.Parent.Ui)
+local Execution = require(script.Parent.Execution)
 
 local player = Players.LocalPlayer
 local abilityRemote = ReplicatedStorage:WaitForChild("Ability") :: RemoteEvent
@@ -120,7 +121,7 @@ for i, u in require(ReplicatedStorage.Shared.Config).War.upgrades do
 end
 local function updateUpgrades()
 	local mode = player:GetAttribute("Mode")
-	upgradePanel.Visible = ReplicatedStorage:GetAttribute("UpgradeOpen") == true and mode ~= nil and mode ~= "ProvingGrounds"
+	upgradePanel.Visible = ReplicatedStorage:GetAttribute("UpgradeOpen") == true and mode ~= nil and mode ~= "ProvingGrounds" and mode ~= "Revelation"
 	suppliesLabel.Text = string.format("SUPPLIES: %d", ReplicatedStorage:GetAttribute("Supplies") or 0)
 end
 ReplicatedStorage:GetAttributeChangedSignal("UpgradeOpen"):Connect(updateUpgrades)
@@ -230,10 +231,17 @@ task.spawn(function()
 		end
 	end
 end)
+local spent: { number } = {} -- when each of an ability's `shots` (Webshooters) still recharging went, oldest first; the server keeps its own
+local function shotsLeft(a): number
+	while spent[1] and os.clock() >= spent[1] + a.recharge do
+		table.remove(spent, 1)
+	end
+	return a.shots - #spent
+end
 local lastSwing = 0
 local strikeQueued = false
 local function useAbility(i: number, level: number?)
-	if player:GetAttribute("DrillCamera") or player:GetAttribute("Mode")=="Tutorial" and (player:GetAttribute("DrillStage")~="duel" or player:GetAttribute("DrillHits")~=3) then return end
+	if player:GetAttribute("Executing") or player:GetAttribute("DrillCamera") or player:GetAttribute("Mode")=="Tutorial" and (player:GetAttribute("DrillStage")~="duel" or player:GetAttribute("DrillHits")~=3) then return end
 	local a = Heroes.active(player).abilities[i]
 	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) or (Heroes.GUN_ONLY[a.kind] and not Heroes.active(player).gun) then
 		return
@@ -243,9 +251,15 @@ local function useAbility(i: number, level: number?)
 	if level and (not hum or hum.Health <= 0 or hum:GetAttribute("Flying")) then
 		return -- the server won't: dead, or in mid leap
 	end
+	if a.shots then
+		if shotsLeft(a) <= 0 then
+			return
+		end
+		table.insert(spent, os.clock())
+	end
 	waitOf[i] = if level then a.levels[level].cooldown else a.cooldown
 	readyAt[i] = os.clock() + waitOf[i]
-	local shot = root and a.kind == "power" and Heroes.active(player).gun ~= nil -- Overpower with a gun out
+	local shot = root and (a.kind == "web" or a.kind == "grapple" or a.kind == "power" and Heroes.active(player).gun ~= nil) -- a web, or Overpower with a gun out
 	abilityRemote:FireServer(i, if shot then gunAim(root) else mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
 end
 -- A charged ability (a.levels: Kingswrath) builds up while its key or slot is held and goes when it's let go.
@@ -296,9 +310,15 @@ task.spawn(function()
 					end
 				end
 				local left = if a then (readyAt[i] or 0) - os.clock() else 0
+				local shots = if a and a.shots then shotsLeft(a) else nil
+				local wait = if a then waitOf[i] or a.cooldown else 1
+				if shots == 0 then
+					left, wait = spent[1] + a.recharge - os.clock(), a.recharge
+				end
 				local shade = s.Shade :: TextLabel
-				shade.Size = UDim2.fromScale(1, if a then math.clamp(left / (waitOf[i] or a.cooldown), 0, 1) else 0)
+				shade.Size = UDim2.fromScale(1, if a then math.clamp(left / wait, 0, 1) else 0)
 				shade.Text = if charging and charging.i == i then string.rep("I", Heroes.chargeLevel(charging.a, os.clock() - charging.at))
+					elseif shots and shots > 0 then tostring(shots)
 					elseif left > 0 then string.format("%.1f", left)
 					else ""
 			end
@@ -352,7 +372,7 @@ local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInp
 end
 
 local function strikeNow()
-	if player:GetAttribute("DrillCamera") or player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
+	if player:GetAttribute("Executing") or player:GetAttribute("DrillCamera") or player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
 		return -- clicks select units in Strategic View; you can't act yet while you arrive
 	end
 	local hero = Heroes.active(player)
@@ -366,7 +386,7 @@ local function strikeNow()
 			strikeQueued = true
 			task.delay(cooldownLeft + 0.05, function()
 				strikeQueued = false
-				if Heroes.active(player) == hero and os.clock() - lastSwing >= strikeEvery() and not player:GetAttribute("Strategic") then
+				if Heroes.active(player) == hero and os.clock() - lastSwing >= strikeEvery() and not player:GetAttribute("Strategic") and not player:GetAttribute("Executing") then
 					lastSwing = os.clock()
 					strike:FireServer()
 					swingFx()
@@ -375,7 +395,8 @@ local function strikeNow()
 		end
 		return
 	end
-	lastSwing = os.clock()
+	-- A gun's shots keep its rate whatever the frame rate: timed from when the last was due (as Main.server).
+	lastSwing = if gun then math.max(lastSwing + strikeEvery(), os.clock() - 0.03) else os.clock()
 	if gun then
 		shotFx(gun)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
@@ -391,7 +412,7 @@ task.spawn(function()
 	while true do
 		task.wait()
 		if held.Strike and not strikeQueued then
-			if os.clock() - lastSwing >= strikeEvery() + 0.05 then -- as the queued strike: clear of the server check
+			if os.clock() - lastSwing >= strikeEvery() + (if Heroes.mine(player).gun then 0 else 0.05) then -- as the queued strike: clear of the server check (which allows a gun some slack)
 				strikeNow()
 			end
 		end
@@ -405,6 +426,19 @@ local function starterAction(action)
 		controls:FireServer(action)
 	else return false end
 	return true
+end
+-- Your creep flag, where the mouse points: on the map itself, past any bug or hero in the way, and which way that faces.
+local function rally()
+	local map = RaycastParams.new()
+	map.FilterType = Enum.RaycastFilterType.Include
+	map.FilterDescendantsInstances = { workspace:FindFirstChild("Map") or workspace.Terrain, workspace.Terrain }
+	local ray = mouse.UnitRay
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * 5000, map)
+	if hit and hit.Instance.Transparency < 1 then
+		order:FireServer("rally", hit.Position, hit.Normal)
+	else -- an unseen part (the map's edge, a road's guide), or none: the ground there
+		order:FireServer("rally", mouse.Hit.Position)
+	end
 end
 -- Sprint: double-tap W, or tap Ctrl (again to stop). It lasts until you stand still.
 local TAP = 0.3 -- seconds: between the two taps of W, and the longest a tap of Ctrl is (held, it dives or is Ctrl+Q)
@@ -434,7 +468,7 @@ UserInputService.InputBegan:Connect(function(input,processed)
 	elseif input.KeyCode==Enum.KeyCode.LeftControl then ctrlAt=os.clock()
 	elseif input.KeyCode==Enum.KeyCode.Q then ctrlAt=-math.huge end
 	if processed or player:GetAttribute("Mode")=="Tutorial" then return end
-	if input.KeyCode==Enum.KeyCode.G then order:FireServer("rally",mouse.Hit.Position) end
+	if input.KeyCode==Enum.KeyCode.G then rally() end
 	if input.KeyCode==Enum.KeyCode.Q and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then order:FireServer("follow") end
 end)
 UserInputService.InputEnded:Connect(function(input)
@@ -445,6 +479,7 @@ local function bindAll()
 	bind("Strike", strikeNow, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
 
 	bind("Ability", function()
+		if not UserInputService:IsKeyDown(Enum.KeyCode.One) and Execution.try() then return end -- E finishes a staggered enemy beside you; 1 is always the ability
 		useAbility(1)
 	end, Enum.KeyCode.E, Enum.KeyCode.One, Enum.KeyCode.ButtonX)
 	ContextActionService:SetTitle("Ability", Heroes.active(player).ability.name)
@@ -465,7 +500,7 @@ local function bindAll()
 	-- shortcut: rallies where the mouse points (on touch: the last tap, on gamepad: screen centre); add a proper tap-to-place mode for mobile.
 	bind("Rally", function()
 		if starterAction("reload") then return end
-		order:FireServer("rally", mouse.Hit.Position)
+		rally()
 	end, Enum.KeyCode.R, Enum.KeyCode.ButtonL2)
 
 	bind("Follow", function()

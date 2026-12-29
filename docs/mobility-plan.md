@@ -103,8 +103,9 @@ Step 9 is in (2026-12-17), with one change to section 9: no ControllerManager. I
 under world gravity on a wall, so it needs a hold of its own anyway. Instead a climbing hero that walks into a wall
 (a ray ahead hitting a wall surface, `Surfaces.find`) or steps onto a wire's end is held on the surface by an
 AlignPosition and an AlignOrientation (the Humanoid standing aside), stepped by the same `Climb.step` as bugs (now in
-`src/shared`), its up the surface's normal (`src/client/HeroClimb.client.luau`). Pushing toward the wall goes up,
-away goes down, sideways along it; the camera rolls a third of the way toward the surface's up. Up on a roof or back
+`src/shared`), its up the surface's normal (`src/client/HeroClimb.client.luau`). Since
+2026-12-28 the camera tips all the way over with the surface (`HeroArm.up`), so a wall works like a floor: forward goes
+up, back goes down, at full walking speed. Up on a roof or back
 on the ground the Humanoid walks it again; jump to leap off. Heroes take fall damage (`HeroBody.falls`, a ray down at
 10 Hz; the client tells the server when it's on a surface). AI heroes path round clumps on Nav's grid instead of
 straight MoveTo lines. Shortcuts: AI heroes don't climb; a hero on a surface bumps no bugs. Tried in Studio (2026-12-17): Kett walks
@@ -164,7 +165,7 @@ exactly one type, one size, and any roles:
 - **Types:** Insect, Mammal, Robot, Reptile, Mollusk.
 - **Sizes:** Small, Medium, Large, Huge, Gargantuan, Kaiju.
 - **Roles:** Armored, Heavily Armored, Sieger, Gunner (medium-ranged), Runner (pulls away to recharge after attacking; a
-  Gunner Runner repositions instead), Sniper, Artillery, Cavalry, Shocktroop, Mortar.
+  Gunner Runner repositions instead), Sniper, Artillery, Cavalry, Shocktroop, Mortar, Monstrum (a wild animal, without the human mind of the Telhi).
 
 **Insect, Reptile and Mollusk units climb every surface:** walls, roofs, undersides and wires (`Keywords.climbs`). Mammals and
 Robots stay on the ground and on roofs they can step onto (a step of up to 1 stud), so a clump is a wall for them and a

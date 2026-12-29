@@ -48,9 +48,10 @@ def load_obj(path):  # verts in a box 1 stud each way, as the part's size scales
 def gait(name):  # Walk.gaits[name]'s run: its rows and numbers; its walk's are in "walk", its punch, if any, in "punch"
 	src = read("src", "shared", "Walk.luau")
 	copy = re.search(rf"Walk\.gaits\.{name} = table\.clone\(Walk\.gaits\.(\w+)\)", src)
-	if copy:  # another's, but rocking
+	if copy:  # another's, but rocking (or with baked animations over it, the Mauler's)
 		g = gait(copy[1])
-		g["walk"]["rock"], g["rock"] = map(float, re.search(rf"gaits\.{name}\.run\.rock = ([\d.]+), ([\d.]+)", src).groups())
+		if rock := re.search(rf"gaits\.{name}\.run\.rock = ([\d.]+), ([\d.]+)", src):
+			g["walk"]["rock"], g["rock"] = map(float, rock.groups())
 		return g
 	small = re.search(rf"Walk\.gaits\.{name} = small\((\{{.*?\}}), (\{{.*?\}}), ([\d.]+)\)", src)
 	if small:  # a rodent's: the Mouse's, with numbers of its own
@@ -119,6 +120,20 @@ def across(a, b, c, d):  # BugAnim's swap: the turn that takes a to c, and b as 
 	return (frame(c, d) @ frame(a, b).transposed()).to_4x4()
 
 
+def hold(held):  # Gear.luau's, by name
+	src = read("src", "shared", "Gear.luau")
+	three = lambda t, k: Vector([float(x) for x in re.search(k + r" = (?:v|Vector3\.new)\(([^)]*)\)", t)[1].split(",")])
+	hold = re.search(rf"\n\t{held} = \{{(.*?)\}},\n(?:\t\w+ = \{{|\}}|\t--)", src, re.S)[1]
+	out = {k: three(hold, k) for k in ("upper", "fore")} | {"aim": Vector((0, 0, -1)) if "aim = -Vector3.zAxis" in hold else three(hold, "aim")}
+	out["top"], out["sway"] = three(hold, "top") if "top = Vector3.new" in hold else Vector((0, 1, 0) if "top = Vector3.yAxis" in hold else (0, 0, 1)), float(re.search(r"sway = ([\d.]+)", hold)[1])
+	out["attack"] = (re.search(r'attack = "(\w+)"', hold) or [0, None])[1]
+	if "ready = {" in hold:
+		out["ready"] = {k: three(hold.split("ready = {")[1], k) for k in ("upper", "fore", "aim")}
+	if "support = {" in hold:
+		out["support"] = {k: three(hold.split("support = {")[1], k) for k in ("at", "elbow", "shoulder")}
+	return out
+
+
 def weapon(name):  # Gear.luau's: how it's held, and its parts
 	src = read("src", "shared", "Gear.luau")
 	names, values = re.search(r"local (WOOD, .*?) = (Color3.*)", src).groups()
@@ -129,18 +144,19 @@ def weapon(name):  # Gear.luau's: how it's held, and its parts
 	held, block = ((model or empty)[1], "") if model or empty else re.search(rf'\n\t{name} = \{{ hold = "(\w+)", parts = \{{(.*?)\n\t\}} \}}', src, re.S).groups()
 	rows = [l for l in block.split("\n") if "size =" in l]
 	assert model or empty or rows and "shape" not in block, (name, "has round parts")
-	hold = re.search(rf"\n\t{held} = \{{(.*?)\}},\n(?:\t\w+ = \{{|\}}|\t--)", src, re.S)[1]
-	out = {k: three(hold, k) for k in ("upper", "fore")} | {"aim": Vector((0, 0, -1)) if "aim = -Vector3.zAxis" in hold else three(hold, "aim")}
-	out["top"], out["sway"] = three(hold, "top") if "top = Vector3.new" in hold else Vector((0, 1, 0) if "top = Vector3.yAxis" in hold else (0, 0, 1)), float(re.search(r"sway = ([\d.]+)", hold)[1])
-	out["attack"] = (re.search(r'attack = "(\w+)"', hold) or [0, None])[1]
-	if "ready = {" in hold:
-		out["ready"] = {k: three(hold.split("ready = {")[1], k) for k in ("upper", "fore", "aim")}
+	out = hold(held)
 	if model:  # a group of a model's (Gear.weapons' from), its parts as they lie there
 		out["from"], out["scale"], out["parts"] = model.groups()[1:3], float(model[4]), []
 		return out
 	out["parts"] = [{"size": three(l, "size"), "cf": Matrix.Translation(three(l, "at")) @ rx(float((re.search(r"tilt = ([\d.]+)", l) or [0, 0])[1])),
 		"color": tuple(int(x) for x in re.findall(r"\d+", (re.search(r"color = Color3\.fromRGB(\([\d, ]+\))", l) or [0, colors.get(re.search(r"color = (\w+)", l)[1], "")])[1]))} for l in rows]
 	return out
+
+
+def bend(hand, l1, l2, pole):  # Mace.elbow
+	d, u = min(max(hand.length, abs(l1 - l2) + 0.01), l1 + l2 - 0.01), hand.normalized()
+	along = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+	return u * along + (pole - u * pole.dot(u)).normalized() * math.sqrt(max(0, l1 * l1 - along * along)), u * d
 
 
 class Rig:
@@ -188,6 +204,22 @@ class Rig:
 		upper["name"], lower["name"] = "WeaponArm", "WeaponForearm"
 		if w["attack"]:
 			self.held = w
+		if "support" in w:  # his other hand goes to it, that shoulder slid round his chest
+			size, mine_ = max(1, (long + short) / 1.3), lambda names: next(p for p in self.parts if p["name"] in names and p["cf"].translation.x * side < 0)
+			upper, lower = mine_(("Arm",)), mine_(("Forearm",))
+			flip = lambda v: Vector((v.x * side, v.y, v.z))
+			palm_ = next(p for p in self.parts if p["name"] == "Hand" and p["up"] is lower)
+			was, elbow, palm = upper["cf"] @ upper["joint"], lower["cf"] @ lower["joint"], palm_["cf"].translation
+			shoulder = was + flip(w["support"]["shoulder"]) * size
+			bent, tip = bend(at_ @ (w["support"]["at"] * size * w.get("scale", 1)) - shoulder, (elbow - was).length, (palm - elbow).length, flip(w["support"]["elbow"]))
+			for top, by in ((upper, Matrix.Translation(shoulder - was) @ turn(was, turned(elbow - was, bent))), (lower, Matrix.Translation(shoulder + bent - elbow) @ turn(elbow, turned(palm - elbow, tip - bent)))):
+				for p in self.parts:
+					on = p
+					while on["up"]:
+						on = on["up"]
+					if on is top:
+						p["cf"] = by @ p["cf"]
+			upper["helps"] = palm_
 
 	def blows(self, t):  # ATTACKS: how far the armed arm swings and its elbow folds, t seconds into the blow, and how far it's out of its walk
 		if t is None or not 0 <= t <= self.hit + self.recover:
@@ -391,6 +423,14 @@ class Rig:
 				u = u @ turn(c["pivot"], part_way((c["elbow"] - c["pivot"]).rotation_difference(ready["upper"]).to_matrix().to_4x4()))
 				l = Matrix.Translation(u @ c["elbow"]) @ body.to_3x3().to_4x4() @ rx(s + b) @ part_way(across(c["tip"] - c["elbow"], held["aim"], ready["fore"], ready["aim"])) @ Matrix.Translation(-c["elbow"])
 			c["upper_cf"], c["lower_cf"], c["end_cf"] = u, l, l
+		for c in self.limbs:  # his hand on another's weapon goes where it goes (BugAnim's support)
+			if c["kind"] != "leg" and "helps" in c["upper"]:
+				armed = next(a for a in self.limbs if a["upper"].get("held") is self.held)
+				palm, a, b = c["upper"]["helps"]["rest"].translation, c["pivot"], c["elbow"]
+				bent, tip = bend(body.inverted() @ armed["lower_cf"] @ palm - a, (b - a).length, (palm - b).length, b - a)
+				turned = lambda v, to: v.rotation_difference(to).to_matrix().to_4x4()
+				c["upper_cf"] = body @ turn(a, turned(b - a, bent))
+				c["lower_cf"] = c["end_cf"] = body @ Matrix.Translation(a + bent - b) @ turn(b, turned(palm - b, tip - bent))
 		wag = {k: float(v) for k, v in re.findall(r"(\w+) = ([\d.]+)", re.search(r"local TAIL = \{(.*)\}", read("src", "client", "BugAnim.client.luau"))[1])}
 		linked = any(p["name"] == "Tail2" for p in self.parts)
 		for p in self.parts:

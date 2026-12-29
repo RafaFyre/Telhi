@@ -5,6 +5,7 @@
 -- shortcut: winning a battle doesn't move a front or a border yet; that needs a saved world state shared by all servers.
 local Atlas = require(script.Parent.OnslaughtAtlas)
 local fronts = require(script.Parent.AtlasFronts)
+local Factions = require(script.Parent.Factions)
 
 local WorldWar = {}
 
@@ -40,13 +41,13 @@ for _, l in Atlas.list do
 	end
 end
 
--- The nearest Location of another nation.
+-- The nearest Location of another nation, one it isn't at peace with.
 local function nearest(to)
 	if neighbors[to] then return neighbors[to] end
 	local best, far = nil, math.huge
 	for _, l in Atlas.list do
 		local d = (l.pos - to.pos).Magnitude
-		if l.region ~= to.region and l.ruin == to.ruin and d < far then
+		if l.region ~= to.region and l.ruin == to.ruin and d < far and not Factions.atPeace(l.region, to.region) then
 			best, far = l, d
 		end
 	end
@@ -155,6 +156,7 @@ function WorldWar.selfTest()
 			assert(WorldWar.types[b.type] and not at[b.location.id], "one battle of a known type to a server")
 			assert(not b.location.fixed or b.type == b.location.battles[1], "a Location with battles of its own keeps them")
 			at[b.location.id], seen[b.type] = true, true
+			assert(not Factions.atPeace(b.attacker.region, b.location.region), "the peace holds")
 			assert(b.attacker.region ~= b.location.region and WorldWar.attacker(b.location, t) == b.attacker, "another nation attacks")
 			if b.type ~= "Onslaught" and not b.location.fixed then -- a front
 				fighting[b.location.region], fighting[b.attacker.region] = true, true

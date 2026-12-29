@@ -40,7 +40,8 @@ local sky = {
 local function update()
 	local mode = player:GetAttribute("Mode")
 	local district = map:GetAttribute("DistrictId")
-	local want = if mode and mode ~= "ProvingGrounds" and mode ~= "Tutorial" then district or landmark() else nil
+	local scene = if district == "fungal" then nil else district -- the mouldy village keeps the usual horizon
+	local want = if mode and mode ~= "ProvingGrounds" and mode ~= "Revelation" and mode ~= "Tutorial" then scene or landmark() else nil
 	local width=map:GetAttribute("BattleWidth")
 	if want == shown and shownWidth == width and shownDistrict == district then
 		return
@@ -69,10 +70,10 @@ local function update()
 		far.Material, far.MaterialVariant = ground.Material, ground.MaterialVariant
 	end
 	local half = if ground then ground.Size / 2 else Vector3.one * 1200
-	if district then
-		buildDistrict(m,district,width or half.X*2,map:GetAttribute("BattleDepth") or half.Z*2)
+	if scene then
+		buildDistrict(m,scene,width or half.X*2,map:GetAttribute("BattleDepth") or half.Z*2)
 		local air = game:GetService("Lighting"):FindFirstChildOfClass("Atmosphere")
-		local palette = sky[district]
+		local palette = sky[scene] -- (the fungal forest's is Incursion.client.luau's)
 		if air and palette then
 			local color,decay,density = air.Color,air.Decay,air.Density
 			resetSky = function() air.Color,air.Decay,air.Density = color,decay,density end

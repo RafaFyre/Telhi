@@ -20,6 +20,8 @@ local Instance={new=function(kind)
  if kind=="Part" then table.insert(parts,t) end
  return t
 end}
+local script={Parent={FungalGround={has=function() return false end}}}
+local function require(m) return m end
 local build=(function()
 ${read('server/District')}
 end)()

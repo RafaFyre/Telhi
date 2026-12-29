@@ -1,4 +1,4 @@
--- The armory (B, or click your Coin at the top right) and the Coin readout, in battle. It opens between waves, or
+-- The armory (B, or click your Requisition at the top right) and the Requisition readout, in battle. It opens between waves, or
 -- near the base or an outpost (Armory.canShop). Laid out pixel for pixel from
 -- the armory mockup: every position below is the mockup's pixel, measured on its 1008x658 screen.
 local Players = game:GetService("Players")
@@ -181,7 +181,7 @@ local function draw()
 				end)
 			else
 				text(box(card,15,3,298,32),item.name,26,Enum.TextXAlignment.Left)
-				text(box(card,0,3,288,32),if have[item.id] then "Owned" else item.cost.." Coin",26,Enum.TextXAlignment.Right)
+				text(box(card,0,3,288,32),if have[item.id] then "Owned" else item.cost.." Req",26,Enum.TextXAlignment.Right)
 				if item.blurb then text(box(card,16,33,290,62),item.blurb,19,Enum.TextXAlignment.Left) end
 			end
 			box(card,6,32,292,33,INK)
@@ -236,16 +236,16 @@ end
 player:GetAttributeChangedSignal("ArmoryOwned"):Connect(draw)
 ReplicatedStorage:GetAttributeChangedSignal("BattleType"):Connect(draw)
 
--- Coin, top right. Clicking it opens the armory too.
-local coin = Ui.button(gui, "", UDim2.fromOffset(160, 40), UDim2.new(1, -10, 0, 10), Ui.YELLOW)
-coin.AnchorPoint = Vector2.new(1, 0)
-coin.Visible = false
+-- Requisition, top right. Clicking it opens the armory too.
+local requisition = Ui.button(gui, "", UDim2.fromOffset(240, 40), UDim2.new(1, -10, 0, 10), Ui.YELLOW)
+requisition.AnchorPoint = Vector2.new(1, 0)
+requisition.Visible = false
 
 local open = false
 local function refresh()
 	local inBattle = BATTLE[player:GetAttribute("Mode")] == true
-	coin.Visible = inBattle
-	coin.Label.Text = "Coin: " .. (player:GetAttribute("Coin") or 0)
+	requisition.Visible = inBattle
+	requisition.Label.Text = "Requisition: " .. (player:GetAttribute("Requisition") or 0)
 	screen.Visible = inBattle and open
 	if not screen.Visible and gui:FindFirstChild("WeaponRooms") then gui.WeaponRooms:Destroy() end
 	player:SetAttribute("ArmoryOpen", screen.Visible) -- local only; ShiftLock frees the mouse while it's set
@@ -261,13 +261,13 @@ RunService.Heartbeat:Connect(function()
 		refresh()
 	end
 end)
-coin.Activated:Connect(toggle)
+requisition.Activated:Connect(toggle)
 UserInputService.InputBegan:Connect(function(input, processed)
 	if not processed and input.KeyCode == Enum.KeyCode.B then
 		toggle()
 	end
 end)
-player:GetAttributeChangedSignal("Coin"):Connect(refresh)
+player:GetAttributeChangedSignal("Requisition"):Connect(refresh)
 player:GetAttributeChangedSignal("Mode"):Connect(refresh)
 draw()
 refresh()

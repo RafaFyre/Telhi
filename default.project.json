@@ -8,6 +8,9 @@
         "ClumpGenerator": { "$path": "plugins/ClumpTool/Generator.luau" }
       }
     },
+    "ServerStorage": {
+      "Fortress": { "$path": "assets/models/fortress/Fortress.rbxmx" }
+    },
     "ServerScriptService": {
       "Server": { "$path": "src/server" }
     },

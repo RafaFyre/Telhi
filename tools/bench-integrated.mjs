@@ -215,7 +215,40 @@ try {
         test = test.replace("local function checkpoint()", "local checks=0\nlocal function checkpoint()\nchecks+=1")
             .replace("elapsed >= SLICE and pause", "checks % 16 == 0 and pause");
     }
+    if (process.env.TELHI_WHATIF) {
+        if (!process.env.TELHI_NO_CHECKSUM || process.env.TELHI_FLAME)
+            throw Error("Use TELHI_NO_CHECKSUM=1 without TELHI_FLAME for cost estimates");
+        // Adjust individual frames before sorting. The slowest frames can change.
+        test = test.replace("local frames, phases", "local costs={}\nlocal frames, phases")
+            .replace("current[name]=ms", "current[name]=(current[name] or 0)+ms")
+            .replace("frames[frame]=ms", "frames[frame]=ms\n costs[frame]=current")
+            .replace("table.sort(frames)", `
+local estimates={}
+for label,names in {
+    baseline={}, send={"send","forced"}, replication={"send","forced","capture"},
+    targeting={"target"}, movement={"move"}, battle={"bands","combat","resolve"},
+    flight={"flight"}, combined={"send","forced","capture","target","move","bands","combat","resolve","flight","nav"}
+} do
+    local adjusted,total,saved={},0,0
+    for i,elapsed in frames do
+        local part=0
+        for _,name in names do part+=costs[i][name] or 0 end
+        assert(part<=elapsed+0.001,"overlapping timings")
+        total+=elapsed
+        saved+=part*0.9
+        adjusted[i]=elapsed-part*0.9
+    end
+    table.sort(adjusted)
+    table.insert(estimates,string.format("whatif %s share %.1f speedup %.2f p95 %.3f peak %.3f",label,
+        100*saved/(0.9*total),total/(total-saved),adjusted[math.ceil(#frames*0.95)],adjusted[#frames]))
+end
+table.sort(frames)`)
+            .replace("for name,p in phases do", "for _,line in estimates do table.insert(lines,line) end\nfor name,p in phases do");
+    }
+    const flame = process.env.TELHI_FLAME ? await import("./flame.mjs") : null;
+    if (flame) test = flame.instrument(test);
     const result = await state.loadstring(test, "integrated", true)();
+    if (flame) flame.render(result.pop(), result[0]);
     console.log(...result);
     if (process.env.TELHI_ROAM && population && seconds===6 && process.env.TELHI_FIXED &&
         !["NO_CHECKSUM","FRONT","SPREAD","ALIGNED","MARCH","DENSE_HEROES","NO_BANNERS"].some(k=>process.env["TELHI_"+k])) {

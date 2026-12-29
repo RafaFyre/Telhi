@@ -569,7 +569,7 @@ function Structures.assault(army, target, dt)
 	for _,k in Bugs.blocks do
 		if k.army==army and not k.gone and not k.retreat and (k.cx-target.at.X)^2+(k.cz-target.at.Z)^2<(radius+(if target.model:IsA("BasePart") then math.max(target.model.Size.X,target.model.Size.Z)/2 else target.reach or 0))^2 then
 			local lead=k.members[1]
-			if lead then hits+=math.min(#k.members,Config.Field.files)*lead.stats.damage/math.max(1,lead.stats.attackCooldown) end
+			if lead then hits+=math.min(#k.members,Config.Field.files)*lead.stats.damage/math.max(if lead.stats.ranged then .5 else 1,lead.stats.attackCooldown) end
 		end
 	end
 	if hits>0 then

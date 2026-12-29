@@ -13,6 +13,7 @@ local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Warband = require(ReplicatedStorage.Shared.Warband)
 local Progress = require(script.Parent.Progress)
+local Progression = require(ReplicatedStorage.Shared.Progression)
 local Travel = require(ReplicatedStorage.Shared.Travel)
 
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Factions")
@@ -173,10 +174,13 @@ task.spawn(function()
 	end
 end)
 
--- A mission of this kind (Config.Missions) done on this server: it counts toward hiring for everyone in the battle.
+-- A mission of this kind (Config.Missions) done on this server: it counts toward hiring, and pays Coin and Prestige, for everyone in the battle.
 local BATTLE = { Onslaught = true, QuickMatch = true }
-function Standing.mission(kind: string)
+function Standing.mission(kind: string, coin: number)
 	for _, plr in Players:GetPlayers() do
+		if BATTLE[plr:GetAttribute("Mode")] then
+			Progress.earn(plr, coin, Progression.BXP_MISSION)
+		end
 		local slot = current(plr)
 		if slot and BATTLE[plr:GetAttribute("Mode")] then
 			slot.warband.missions[kind] = (slot.warband.missions[kind] or 0) + 1
@@ -190,9 +194,9 @@ function Standing.canEnter(_plr: Player, location): boolean
 	return not location.ruin
 end
 
--- A battle won on this server: it counts as battle experience (Progress), and everyone fighting it aids the faction whose land this city is on, if any.
-function Standing.win()
-	Progress.win()
+-- A battle won on this server: it pays Prestige, and `coin` if given (Progress), and everyone fighting it aids the faction whose land this city is on, if any.
+function Standing.win(coin: number?)
+	Progress.win(coin)
 	local location = WorldMap.byId[ReplicatedStorage:GetAttribute("CityId") or ""]
 	if not location or not location.faction then
 		return
@@ -251,7 +255,7 @@ game:BindToClose(function()
 	end
 end)
 
--- "/standing ant 60" sets your standing with a faction (Studio, or the game's creator live, like /coin): city servers,
+-- "/standing ant 60" sets your standing with a faction (Studio, or the game's creator live, like /req): city servers,
 -- where battles aid factions, can't be reached from Studio.
 local chat = Instance.new("TextChatCommand")
 chat.Name = "StandingCommand"

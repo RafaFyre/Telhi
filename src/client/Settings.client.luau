@@ -139,11 +139,12 @@ gear.Activated:Connect(toggle)
 -- Touch has no Tab, so in a mode it keeps the gear.
 local function showGear()
 	local mode = player:GetAttribute("Mode")
-	local onMenu = mode == nil and not player:GetAttribute("Campaign") and ReplicatedStorage:GetAttribute("ServerKind") == "lobby"
+	local onMenu = mode == nil and not player:GetAttribute("Campaign") and not player:GetAttribute("Revelation") and ReplicatedStorage:GetAttribute("ServerKind") == "lobby"
 	local inBattle = mode ~= nil and not player:GetAttribute("Strategic")
 	gear.Visible = not onMenu and (not inBattle or UserInputService.TouchEnabled)
 end
 player:GetAttributeChangedSignal("Campaign"):Connect(showGear)
+player:GetAttributeChangedSignal("Revelation"):Connect(showGear)
 player:GetAttributeChangedSignal("Mode"):Connect(showGear)
 player:GetAttributeChangedSignal("Strategic"):Connect(showGear)
 showGear()

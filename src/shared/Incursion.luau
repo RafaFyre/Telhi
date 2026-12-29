@@ -1,4 +1,4 @@
--- Fungal Incursion: players against the fungal dead, on any battle map. Nine tiers, each played one of two ways: "push"
+-- Fungal Incursion: players against the fungal dead, on ground of its own (server/FungalGround.luau). Nine tiers, each played one of two ways: "push"
 -- (you walk in from outside the zone) or "drop" (you're set down in the middle of it from the air). Destroy every nest
 -- before time or the shared lives run out. This is what the server (server/Incursion.luau) and clients
 -- (client/Incursion.client.luau) must agree on; everything here is plain sums, so tools/test-incursion.mjs can run it.
@@ -36,6 +36,11 @@ Incursion.ZOMBIES = {
 
 function Incursion.valid(tier: any, kind: any): boolean
 	return type(tier) == "number" and Incursion.TIERS[tier] ~= nil and (kind == "push" or kind == "drop")
+end
+
+-- What it's fought on (server/FungalGround.luau): a village gone mouldy, and on the last tier the fungus's own forest.
+function Incursion.ground(tier: number): string
+	return if tier == #Incursion.TIERS then "fungalheart" else "fungal"
 end
 
 -- The drop from the bird is for legendary heroes (Heroes.luau `legendary`).
@@ -123,6 +128,7 @@ end
 function Incursion.selfTest()
 	assert(#Incursion.TIERS == 9 and not Incursion.valid(10, "push") and not Incursion.valid(1.5, "drop") and not Incursion.valid(1, "swim") and Incursion.valid(9, "drop"), "nine tiers, two kinds")
 	assert(Incursion.needsLegend(9, "drop") and not Incursion.needsLegend(9, "push") and not Incursion.needsLegend(8, "drop"), "only the bird wants a legend")
+	assert(Incursion.ground(1) == "fungal" and Incursion.ground(8) == "fungal" and Incursion.ground(9) == "fungalheart", "only the last tier is all fungus")
 	for tier, t in Incursion.TIERS do
 		assert(Incursion.FLIGHTS[t.by], "a way in for tier " .. tier)
 		assert(tier == 1 or Incursion.alive(tier, 1) > Incursion.alive(tier - 1, 1), "harder every tier")

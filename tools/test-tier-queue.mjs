@@ -34,6 +34,18 @@ transitions.drain()
 assert(not a.model and not c.flip and not BugView.bugs[3].flip)
 transitions.drain()
 assert(transitions.last==0)
+os.clock=function() return 0 end
+for id=4,53 do
+    local v={id=id,kind=1}
+    BugView.bugs[id]=v
+    setTier(v,"flip")
+end
+transitions.drain()
+assert(BugView.bugs[27].flip and not BugView.bugs[28].flip)
+transitions.drain()
+assert(BugView.bugs[51].flip and not BugView.bugs[52].flip)
+transitions.drain()
+assert(BugView.bugs[53].flip and transitions.last==0)
 return "tier budget, retargeting, removal and ID reuse passed"
 `,"tiers",true)();
     console.log(result);
