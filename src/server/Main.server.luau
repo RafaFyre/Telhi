@@ -33,6 +33,7 @@ local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Mace = require(ReplicatedStorage.Shared.Mace)
 local Swings = require(ReplicatedStorage.Shared.Swings)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local MoundFloor = require(ReplicatedStorage.Shared.MoundFloor)
 
 Rules.selfTest()
 CampaignRules.selfTest()
@@ -898,7 +899,17 @@ local function finishTick(step)
 		end
 	end
 	WarTurtle.tick(step, os.clock())
-	HeroBody.falls(Bugs.heroes()) -- fall damage (mobility plan section 9)
+	local heroes, walkers = Bugs.heroes(), {}
+	HeroBody.falls(heroes) -- fall damage (mobility plan section 9)
+	for _, team in { Bugs.aiHeroes, Bugs.foeHeroes } do -- (a player's own client makes his)
+		for _, ai in team do
+			local root = ai.Character and ai.Character.PrimaryPart
+			if root then
+				table.insert(walkers, root.Position)
+			end
+		end
+	end
+	MoundFloor.step(walkers, 6)
 	Director.tick()
 end
 

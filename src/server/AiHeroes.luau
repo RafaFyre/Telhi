@@ -182,14 +182,15 @@ local function land(ai)
 			-- (a wall between it and the open ground: it comes down where it is)
 			if flat(p - Vector3.new(x, 0, z)).Magnitude < 2 or os.clock() - began > 3 then
 				local floor = workspace:Raycast(p, Vector3.new(0, -500, 0), f.rays)
-				if not floor or floor.Distance <= LAND then
+				local foot = floor and (Surfaces.pileOn(p, floor.Position) or floor.Position)
+				if not foot or p.Y - foot.Y <= LAND then
 					endFlight(ai)
 					if crash then
 						Abilities.crash(f.hum, root, crash)
 					end
 					return
 				end
-				f.ap.Position = floor.Position + Vector3.new(0, HeroBody.ROOT_Y, 0)
+				f.ap.Position = foot + Vector3.new(0, HeroBody.ROOT_Y, 0)
 			else
 				f.ap.Position = Vector3.new(x, from.Y, z)
 			end

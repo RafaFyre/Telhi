@@ -218,6 +218,11 @@ HeroBody.aboard = function(_at: Vector3): boolean
 	return false
 end
 
+local function floorOf(root: BasePart): Vector3? -- what's under his feet: a part, or a pile of the dead (a player's has parts only on his own client)
+	local down = Vector3.new(0, -(HeroBody.ROOT_Y + 0.6), 0)
+	local hit = workspace:Raycast(root.Position, down, floorRays)
+	return if hit then hit.Position else (Surfaces.pileOn(root.Position, root.Position + down))
+end
 local filtered = {} -- the roots the filter was last set for: all a ray can hit of a hero (mount), and far cheaper to set than whole characters
 -- Once a tick (Main): heroes as Bugs.heroes() gives them.
 function HeroBody.falls(heroes)
@@ -239,7 +244,7 @@ function HeroBody.falls(heroes)
 		local held = on ~= nil and s ~= 0 and math.abs(on.cf:PointToObjectSpace(root.Position).Y) < HeroBody.ROOT_Y + 3
 		if h.hum:GetAttribute("Flying") or h.hum:GetAttribute("Arriving") or HeroBody.aboard(root.Position) then
 			tops[root] = nil -- flying or gliding down: it lands softly
-		elseif held or workspace:Raycast(root.Position, Vector3.new(0, -(HeroBody.ROOT_Y + 0.6), 0), floorRays) then
+		elseif held or floorOf(root) then
 			local top = tops[root]
 			if top and top - y >= FALL and h.hum.Health > 0 then
 				h.hum:TakeDamage((top - y) // FALL * h.hero.toughness)

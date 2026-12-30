@@ -11,6 +11,7 @@ local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 local player = Players.LocalPlayer
 local mouse = player:GetMouse()
@@ -161,7 +162,7 @@ local function pointed(cam: Camera, from: Vector3, range: number): Vector3
 	local m = UserInputService:GetMouseLocation()
 	local ray = cam:ViewportPointToRay(m.X, m.Y)
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, rays)
-	local p = if hit then hit.Position
+	local p = if hit then Surfaces.pileOn(ray.Origin, hit.Position) or hit.Position
 		elseif ray.Direction.Y < -1e-3 then ray.Origin - ray.Direction * (ray.Origin.Y / ray.Direction.Y)
 		else from
 	local d = Vector3.new(p.X - from.X, 0, p.Z - from.Z)
@@ -170,7 +171,7 @@ local function pointed(cam: Camera, from: Vector3, range: number): Vector3
 	end
 	local edge = from + d.Unit * range
 	local down = workspace:Raycast(edge + Vector3.new(0, 300, 0), Vector3.new(0, -600, 0), rays)
-	return if down then down.Position else Vector3.new(edge.X, 0, edge.Z)
+	return if down then Surfaces.pileOn(edge + Vector3.new(0, 300, 0), down.Position) or down.Position else Vector3.new(edge.X, 0, edge.Z)
 end
 
 -- After the camera scripts and ShiftLock, so nothing takes the camera or the mouse back.

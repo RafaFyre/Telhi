@@ -530,7 +530,8 @@ ground = function(screen: Vector2): (Vector3?, Vector3)
 	end
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 5000, hitParams)
 	if hit then
-		return hit.Position, hit.Normal
+		local pile, slope = Surfaces.pileOn(ray.Origin, hit.Position)
+		return pile or hit.Position, slope or hit.Normal
 	end
 	if ray.Direction.Y >= -1e-3 then
 		return nil, Vector3.yAxis

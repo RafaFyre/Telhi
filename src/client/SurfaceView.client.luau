@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local MoundFloor = require(ReplicatedStorage.Shared.MoundFloor)
 local Blueprints = require(ReplicatedStorage.Shared.Blueprints)
 
 local RANGE = 250 -- studs from the camera to draw
@@ -93,6 +94,45 @@ local function structures()
 end
 map:GetAttributeChangedSignal("Built"):Connect(structures)
 structures()
+-- The mounds of the dead (server Mounds.luau), a tile each: those that change in a frame are raised together.
+local turned = {} :: { [number]: boolean }
+local function mounds()
+	local texts = {}
+	for tile in turned do
+		local text = map:GetAttribute(`Mound_{tile}`)
+		if text and text ~= "" then
+			table.insert(texts, text)
+		end
+	end
+	Surfaces.raise(table.concat(texts, ";"), turned)
+	turned = {}
+end
+local function turn(name: string): boolean
+	local tile = tonumber(name:match("^Mound_(%d+)$"))
+	if not tile then
+		return false
+	end
+	local first = not next(turned)
+	turned[tile] = true
+	return first
+end
+Surfaces.raise("")
+for name in map:GetAttributes() do
+	turn(name)
+end
+mounds()
+map.AttributeChanged:Connect(function(name)
+	if turn(name) then
+		task.defer(mounds)
+	end
+end)
+
+-- What your own hero stands on where they lie.
+local player = game:GetService("Players").LocalPlayer
+RunService.PreSimulation:Connect(function()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	MoundFloor.step(if root then { root.Position } else {}, 36)
+end)
 
 if not (Config.ShowSurfaces and RunService:IsStudio()) then
 	return

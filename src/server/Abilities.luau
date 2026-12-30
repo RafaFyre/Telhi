@@ -735,8 +735,9 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	if a.kind == "charge" then
 		-- Stop short of walls and ruins.
 		local wall = workspace:Raycast(root.Position, look * a.distance, ground)
-		local dist = if wall then math.max(0, wall.Distance - 2) else a.distance
 		local from = root.Position
+		local pile = Surfaces.pileOn(from, from + look * (if wall then wall.Distance else a.distance))
+		local dist = if pile then math.max(0, (pile - from).Magnitude - 2) elseif wall then math.max(0, wall.Distance - 2) else a.distance
 		local to = from + look * dist
 		if hero.bolts then
 			streak(from, to, "dash") -- at body height: he rides the beam
@@ -827,7 +828,9 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		below.FilterDescendantsInstances = { workspace:FindFirstChild("Map") or workspace.Terrain, workspace.Terrain }
 		below.RespectCanCollide = true
 		local foot = workspace:Raycast(at, -root.CFrame.UpVector * 50, below)
-		table.insert(flags, { pos = at, radius = a.radius, untilT = now + a.life, damage = a.damage, range = a.range, model = plantFlag(if foot then foot.Position else onGround(at), yaw, foot and foot.Normal) })
+		local spot, up = if foot then foot.Position else onGround(at), foot and foot.Normal
+		local pile, slope = Surfaces.pileOn(at, spot)
+		table.insert(flags, { pos = at, radius = a.radius, untilT = now + a.life, damage = a.damage, range = a.range, model = plantFlag(pile or spot, yaw, slope or up) })
 		Fx.ring(at, a.radius, color)
 	elseif a.kind == "rush" then
 		-- One timeline for the hero and every creep caught in it; a newer Charge takes over the hero's.
@@ -981,6 +984,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			travel(root, root.Position + Vector3.new(0, a.height, 0), 0.4, 0)
 			local down = workspace:Raycast(root.Position, Vector3.new(0, -500, 0), ground)
 			local floor = if down then down.Position else Vector3.new(root.Position.X, 0, root.Position.Z)
+			floor = Surfaces.pileOn(root.Position, floor) or floor
 			travel(root, floor + Vector3.new(0, HeroBody.ROOT_Y, 0), 0.25, 0)
 			Fx.ring(floor, a.radius, FIRE)
 			Fx.sound(floor, "slam")
@@ -1213,7 +1217,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			local p = here:Lerp(at, k / 10)
 			local down = workspace:Raycast(Vector3.new(p.X, 300, p.Z), Vector3.new(0, -400, 0), ground)
 			if down then
-				at = down.Position -- onto a roof, not into the building under it
+				at = Surfaces.pileOn(Vector3.new(p.X, 300, p.Z), down.Position) or down.Position -- onto a roof, not into the building under it
 				break
 			end
 		end

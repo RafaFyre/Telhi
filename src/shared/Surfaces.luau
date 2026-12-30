@@ -110,6 +110,107 @@ local function groundUV(s, x: number, z: number): (number, number)
 	return l.X, l.Z
 end
 
+-- Mounds of the dead (server Mounds.luau) lie on top of the ground: a height at some corners of a MOUND-stud grid in world x, z,
+-- each square of it two flat triangles, cut from its first corner to its last. Where a hill bulges through them, the hill's the ground. Never part of the ground the surfaces are built
+-- on (Surfaces.height), so a server and client with different mounds still make the same surfaces.
+Surfaces.MOUND = 6
+Surfaces.moundTurn = 0 -- goes up when they change
+Surfaces.moundChanged = {} :: { [number]: boolean } -- the corners that did, the last time
+Surfaces.moundBox = { 0, 0, 0, 0 } -- where the last change was: x0, z0, x1, z1. Heights read outside it still hold.
+local MOUND = Surfaces.MOUND
+local mounds, mounded = {} :: { [number]: number }, false
+local x0, z0, x1, z1 = 0, 0, 0, 0 -- the box round them all: most of the field is outside it
+
+local function corner(i: number, j: number): number
+	return (i + 4096) * 8192 + j + 4096
+end
+Surfaces.corner = corner
+
+local function boxOf(corners: { [number]: any }): (number, number, number, number) -- with the squares beside them
+	local i0, j0, i1, j1 = math.huge, math.huge, -math.huge, -math.huge
+	for k in corners do
+		local i, j = k // 8192 - 4096, k % 8192 - 4096
+		i0, j0, i1, j1 = math.min(i0, i), math.min(j0, j), math.max(i1, i), math.max(j1, j)
+	end
+	return (i0 - 1) * MOUND, (j0 - 1) * MOUND, (i1 + 1) * MOUND, (j1 + 1) * MOUND
+end
+
+-- The raised corners now, each by its number (Surfaces.corner): studs up. Not to be changed.
+function Surfaces.heaps(): { [number]: number }
+	return mounds
+end
+
+-- Every mound at once: "i j hhh" for each run of raised corners (i, j), (i, j + 1) and on, a hex digit each in half studs, with ;
+-- between runs (Surfaces.mounds writes it). only: just those of these tiles (Surfaces.tile), the rest staying as they are.
+function Surfaces.raise(text: string, only: { [number]: boolean }?)
+	local was, changed = mounds, {}
+	mounds = {}
+	for i, j, run in text:gmatch("(%-?%d+) (%-?%d+) (%x+)") do
+		local k = corner(tonumber(i) :: number, tonumber(j) :: number)
+		for n = 1, #run do
+			mounds[k + n - 1] = tonumber(run:sub(n, n), 16) / 2
+		end
+	end
+	if only then
+		local new = mounds
+		mounds = was
+		for tile in only do
+			for k in Surfaces.tileCorners(tile) do
+				if mounds[k] ~= new[k] then
+					mounds[k], changed[k] = new[k], true
+				end
+			end
+		end
+	else
+		for k, h in mounds do
+			if was[k] ~= h then
+				changed[k] = true
+			end
+		end
+		for k in was do
+			if not mounds[k] then
+				changed[k] = true
+			end
+		end
+	end
+	mounded = next(mounds) ~= nil
+	x0, z0, x1, z1 = boxOf(mounds)
+	Surfaces.moundBox = { boxOf(changed) }
+	Surfaces.moundChanged = changed
+	Surfaces.moundTurn += 1
+end
+
+-- The mounds go to the clients in tiles, TILE corners each way, so that a pile that grows sends only its own. The tile corner k is in, and all in one.
+local TILE = 16
+function Surfaces.tile(k: number): number
+	return corner((k // 8192 - 4096) // TILE, (k % 8192 - 4096) // TILE)
+end
+function Surfaces.tileCorners(tile: number): { [number]: boolean }
+	local all, i, j = {}, (tile // 8192 - 4096) * TILE, (tile % 8192 - 4096) * TILE
+	for a = i, i + TILE - 1 do
+		for b = j, j + TILE - 1 do
+			all[corner(a, b)] = true
+		end
+	end
+	return all
+end
+
+-- What Surfaces.raise reads, from each raised corner's number (Surfaces.corner) and its half studs, 1 to 15.
+function Surfaces.mounds(heights: { [number]: number }): string
+	local keys, out = {}, {}
+	for k in heights do
+		table.insert(keys, k)
+	end
+	table.sort(keys)
+	for n, k in keys do
+		if keys[n - 1] ~= k - 1 then
+			table.insert(out, `{if n > 1 then ";" else ""}{k // 8192 - 4096} {k % 8192 - 4096} `)
+		end
+		table.insert(out, string.format("%x", heights[k]))
+	end
+	return table.concat(out)
+end
+
 -- The elevated range has a flat field and a four-stud firing line with ten-stud slopes.
 local function rangeHeight(x,z)
 	local o=Surfaces.drillOrigin
@@ -118,8 +219,8 @@ local function rangeHeight(x,z)
 	return o.Y+rise
 end
 
--- The ground's world height at world (x, z): y = 0 with no surfaces made yet.
-function Surfaces.ground(x: number, z: number): number
+-- The ground's world height at world (x, z), without the mounds on it: y = 0 with no surfaces made yet.
+local function bare(x: number, z: number): number
 	if Surfaces.drillOrigin then
 		local y=rangeHeight(x,z)
 		if y then return y end
@@ -132,6 +233,106 @@ function Surfaces.ground(x: number, z: number): number
 	end
 	local u, v = groundUV(s, x, z)
 	return s.cf.Y + Surfaces.height(s, u, v)
+end
+
+-- The bare ground at a corner of the mounds' grid, as the server has it: a client's finer heights (SurfaceView's) would put
+-- the mounds' sides elsewhere than the wedges are.
+local bases, basesOf = {} :: { [number]: number }, nil
+local function base(i: number, j: number, k: number): number
+	if basesOf ~= Surfaces.list then
+		bases, basesOf = {}, Surfaces.list
+	end
+	local y = bases[k]
+	if not y then
+		local g = Surfaces.list[1]
+		local detail = g and g.detail
+		if detail then
+			g.detail = nil
+		end
+		y = bare(i * MOUND, j * MOUND)
+		if detail then
+			g.detail = detail
+		end
+		bases[k] = y
+	end
+	return y
+end
+
+-- The mound at world (x, z), where the bare ground is at y: how far over that it is, and how much it rises for each stud of x and of z.
+local function mound(x: number, z: number, y: number): (number, number, number)
+	if x <= x0 or x >= x1 or z <= z0 or z >= z1 then
+		return 0, 0, 0
+	end
+	local i, j = x // MOUND, z // MOUND
+	local k = corner(i, j)
+	local a, d = mounds[k] or 0, mounds[k + 8193] or 0
+	local b, c = mounds[k + 8192] or 0, mounds[k + 1] or 0
+	if a + b + c + d == 0 then
+		return 0, 0, 0
+	end
+	local u, v = x / MOUND - i, z / MOUND - j
+	a, d = a + base(i, j, k), d + base(i + 1, j + 1, k + 8193)
+	local top, sx, sz
+	if u >= v then
+		b += base(i + 1, j, k + 8192)
+		top, sx, sz = a + (b - a) * u + (d - b) * v, (b - a) / MOUND, (d - b) / MOUND
+	else
+		c += base(i, j + 1, k + 1)
+		top, sx, sz = a + (c - a) * v + (d - c) * u, (d - c) / MOUND, (c - a) / MOUND
+	end
+	if top <= y then
+		return 0, 0, 0
+	end
+	return top - y, sx, sz
+end
+
+-- How high the mound at world (x, z) is, in studs.
+function Surfaces.rise(x: number, z: number): number
+	return (mound(x, z, bare(x, z)))
+end
+
+-- The ground's world height at world (x, z), mounds and all.
+function Surfaces.ground(x: number, z: number): number
+	local y = bare(x, z)
+	return if mounded and x > x0 and x < x1 and z > z0 and z < z1 then y + mound(x, z, y) else y
+end
+
+-- The first pile on the way from `from` to `to`, whose sides have parts only near heroes (MoundFloor.luau), so that a ray that hit the ground at `to` may
+-- have gone through one: where, and which way that faces. nil if there's none. Only the last LAST studs are looked at: rays that hit the ground come down on it.
+local LAST, EVERY = 60, 1.5
+function Surfaces.pileOn(from: Vector3, to: Vector3): (Vector3?, Vector3?)
+	local d = to - from
+	local long = d.Magnitude
+	if not mounded or long < 0.1 then
+		return nil, nil
+	end
+	local function into(t: number): boolean
+		local p = from + d * t
+		local y = bare(p.X, p.Z)
+		local rise = mound(p.X, p.Z, y)
+		return rise > 0 and p.Y < y + rise - 0.02 and p.Y > y - 1
+	end
+	local step, out = EVERY / long, math.max(0, 1 - LAST / long)
+	if into(out) then
+		return nil, nil -- (it starts in one)
+	end
+	while out < 1 do
+		local t = math.min(1, out + step)
+		if into(t) then
+			for _ = 1, 8 do
+				local half = (out + t) / 2
+				if into(half) then
+					t = half
+				else
+					out = half
+				end
+			end
+			local p = from + d * t
+			return p, Surfaces.frame(0, p.X, p.Z, 0).UpVector
+		end
+		out = t
+	end
+	return nil, nil
 end
 
 -- World point p, as high over its own ground as `from` is over the ground there: a spot in a formation spread from a
@@ -169,13 +370,21 @@ function Surfaces.frame(id: number, x: number, z: number, h: number): CFrame
 		return CFrame.new(x, h, z)
 	elseif s.kind ~= Surfaces.GROUND then
 		return s.cf * CFrame.new(x, h, z)
-	elseif not s.heights then
+	end
+	local rise, sx, sz = 0, 0, 0
+	if mounded then
+		rise, sx, sz = mound(x, z, bare(x, z))
+	end
+	if not s.heights and rise == 0 then
 		return CFrame.new(x, s.cf.Y + h, z)
 	end
 	local u, v = groundUV(s, x, z)
 	local n = Surfaces.normal(s, u, v)
+	if rise > 0 then
+		n = Vector3.new(-sx, 1, -sz).Unit
+	end
 	local along = (Vector3.xAxis - n * n.X).Unit
-	return CFrame.fromMatrix(Vector3.new(x, s.cf.Y + Surfaces.height(s, u, v), z) + n * h, along, n)
+	return CFrame.fromMatrix(Vector3.new(x, s.cf.Y + Surfaces.height(s, u, v) + rise, z) + n * h, along, n)
 end
 
 -- Surfaces.frame's Position, without working out which way it's turned.
@@ -185,6 +394,8 @@ function Surfaces.stand(id: number, x: number, z: number, h: number): Vector3
 		return Vector3.new(x, h, z)
 	elseif s.kind ~= Surfaces.GROUND then
 		return s.cf:PointToWorldSpace(Vector3.new(x, h, z))
+	elseif mounded and x > x0 and x < x1 and z > z0 and z < z1 and Surfaces.rise(x, z) > 0 then
+		return Surfaces.frame(id, x, z, h).Position
 	elseif not s.heights then
 		return Vector3.new(x, s.cf.Y + h, z)
 	end
@@ -687,12 +898,14 @@ end
 
 -- Whether bugs take a part for solid: what heroes do, but for the fortress's hollow (tools/build-fortress.py), where heroes
 -- meet its FortRoom parts and bugs its unseen FortMass, which fills it: no bug gets in, shoots in or stands about inside.
+-- Nor for the mounds of the dead: they're ground (Surfaces.raise).
 function Surfaces.solid(p: BasePart): boolean
-	return p.Name == "FortMass" or (p.CanCollide and p.Name ~= "FortRoom")
+	return p.Name == "FortMass" or (p.CanCollide and p.Name ~= "FortRoom" and p.Name ~= "Mound")
 end
 
 -- A clear line from a to b: no solid part on it, sampled every stud (docs/mobility-plan.md section 6, shots).
 -- The ends themselves don't count (a shooter stands on its roof). Not the Ground part (it's the floor, not in the way).
+local HIDES = 3 -- studs of a pile of bodies that count: the lowest guns fire over the rest
 function Surfaces.clear(a: Vector3, b: Vector3): boolean
 	local d = b - a
 	local len = d.Magnitude
@@ -702,8 +915,13 @@ function Surfaces.clear(a: Vector3, b: Vector3): boolean
 	local solids = solidsOf[Surfaces.list]
 	for t = 0.5, len - 0.5, 1 do
 		local p = a + d * (t / len)
-		if p.Y > floor and solidIn(solids, p) or hills and p.Y < Surfaces.ground(p.X, p.Z) - 1 then
-			return false -- (a stud of a hill doesn't count: two bugs either side of a rise still see each other)
+		if p.Y > floor and solidIn(solids, p) then
+			return false
+		elseif hills or mounded then
+			local y = bare(p.X, p.Z)
+			if p.Y < y + math.min((mound(p.X, p.Z, y)), HIDES) - 1 then
+				return false -- (a stud of a hill, or of a pile of bodies, doesn't count: two bugs either side of a rise still see each other)
+			end
 		end
 	end
 	return true
@@ -1136,6 +1354,19 @@ do
 		assert(math.abs(Surfaces.ground(5, 1) - 1.6) < 0.01, "the slope's height")
 		assert((Surfaces.stand(0, 5, 1, 2) - Surfaces.frame(0, 5, 1, 2).Position).Magnitude < 1e-3, "stand: where frame stands")
 	end
+	-- A mound on level ground: its corner's height, half way down its side, level with the ground a square off; and it changes no surface.
+	Surfaces.build({}, g, true)
+	local sum = Surfaces.sum()
+	assert(Surfaces.mounds({ [Surfaces.corner(1, -1)] = 4, [Surfaces.corner(1, 0)] = 2, [Surfaces.corner(-3, 5)] = 1 }) == "-3 5 1;1 -1 42", "mounds: in runs")
+	Surfaces.raise("1 -1 2")
+	assert(Surfaces.ground(6, -6) == 1 and Surfaces.ground(3, -6) == 0.5 and Surfaces.ground(0, -6) == 0 and Surfaces.ground(6, -12) == 0, "raise: a mound's heights")
+	local up = Surfaces.frame(0, 3, -6, 2)
+	assert(math.abs(up.UpVector.X + 0.1622) < 1e-3 and (Surfaces.stand(0, 3, -6, 2) - up.Position).Magnitude < 1e-3, "raise: bugs lean as its side does")
+	assert(Surfaces.sum() == sum and Surfaces.clear(Vector3.new(0, 1, -6), Vector3.new(19, 1, -6)), "raise: no surface changes, and a low one hides nobody")
+	Surfaces.raise("1 -1 6")
+	assert(not Surfaces.clear(Vector3.new(0, 1, -6), Vector3.new(24, 1, -6)) and Surfaces.clear(Vector3.new(0, 4, -6), Vector3.new(24, 4, -6)), "raise: a high one stops a shot, not one over it")
+	Surfaces.raise("")
+	assert(Surfaces.ground(6, -6) == 0, "raise: and gone again")
 	Surfaces.list = {}
 	assert(Surfaces.frame(0, 1, 2, 3) == CFrame.new(1, 3, 2), "no surfaces: the flat world")
 end

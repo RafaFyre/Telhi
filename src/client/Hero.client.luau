@@ -6,6 +6,7 @@ local Debris = game:GetService("Debris")
 local UserInputService = game:GetService("UserInputService")
 
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local AbilityText = require(ReplicatedStorage.Shared.AbilityText)
 local Soundscape = require(script.Parent.Soundscape)
 local Ui = require(script.Parent.Ui)
@@ -213,7 +214,7 @@ local function gunAim(root: BasePart): Vector3
 	local from = ray.Origin + way * math.max(0, (root.Position - ray.Origin):Dot(way)) -- not at what's between the camera and your hero
 	aimRays.FilterDescendantsInstances = { root } -- all a ray can hit of the hero, and cheaper to set than its whole model
 	local hit = workspace:Raycast(from, way * AIM_REACH, aimRays)
-	local reach = if hit then hit.Distance else AIM_REACH
+	local reach = if hit then ((Surfaces.pileOn(from, hit.Position) or hit.Position) - from).Magnitude else AIM_REACH
 	return from + way * (require(script.Parent.BugView).pointed(from, way, reach) or reach)
 end
 -- Your own gun follows the cursor between shots too (BugAnim tilts it by Aim; the server sets it as you fire, for everyone).
@@ -435,7 +436,8 @@ local function rally()
 	local ray = mouse.UnitRay
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 5000, map)
 	if hit and hit.Instance.Transparency < 1 then
-		order:FireServer("rally", hit.Position, hit.Normal)
+		local pile, slope = Surfaces.pileOn(ray.Origin, hit.Position)
+		order:FireServer("rally", pile or hit.Position, slope or hit.Normal)
 	else -- an unseen part (the map's edge, a road's guide), or none: the ground there
 		order:FireServer("rally", mouse.Hit.Position)
 	end
