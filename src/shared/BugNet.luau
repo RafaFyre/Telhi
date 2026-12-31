@@ -15,6 +15,8 @@
 --   goneR     u16 ids: regiments gone (split back into blocks, routed off the field)
 --   onto      ONTO bytes each: the surface (Surfaces.luau) of a live bug in this packet that isn't on the ground
 --   ontoB     ONTO bytes each: the same for a block in this packet (blocks or moved)
+--   middle    MIDDLE bytes, none or one: where the player looks, on a map wider than 8,192 studs either way (the mega map). Every x and z in the packet has
+--             lost whole turns of 16,384 studs then, and is the one nearest to this. Only what's within FAR studs of it is sent.
 -- A bug or block with no onto record is on the ground, where its x, z are world x, z; on any other surface they're
 -- its u, v there (docs/mobility-plan.md section 7).
 local Config = require(script.Parent.Config)
@@ -22,6 +24,8 @@ local Config = require(script.Parent.Config)
 local BugNet = {}
 
 BugNet.LIVE, BugNet.BLOCK, BugNet.SHORT, BugNet.VOLLEY, BugNet.REGIMENT, BugNet.ONTO = 14, 16, 10, 6, 18, 4
+BugNet.FAR = 6000
+local MIDDLE, TURN = 4, 16384
 
 -- Bug kinds by index, the same list on server and client.
 BugNet.kinds = { Config.General, Config.Generals.ant, Config.Generals.bee, Config.Generals.rodent, Config.Generals.redant, table.unpack(Config.Enemies) }
@@ -33,11 +37,20 @@ for i, s in BugNet.kinds do
 end
 assert(#BugNet.kinds <= 255, "a record's kind is one byte")
 
+-- A miniboss and his two flagbearers are a block of their own (Bugs.retinue): three abreast, him in the middle, or first once one of them is dead.
+BugNet.RETINUE = 3
+BugNet.leads = {} :: { [number]: boolean } -- the kinds that have one
+for i, s in BugNet.kinds do
+	BugNet.leads[i] = s.flank ~= nil
+end
+
 -- Block states (u8).
 BugNet.STATE = { forming = 0, marching = 1, fighting = 2, routed = 3, holding = 4 }
 
+local wraps = false -- the packet being made has a `middle`
 local function quarter(v: number): number
-	return math.clamp(math.round(v * 4), -32768, 32767) -- quarter studs, +-8192 studs
+	local q = math.round(v * 4)
+	return if wraps then (q + 32768) % 65536 - 32768 else math.clamp(q, -32768, 32767) -- quarter studs, +-8192 studs
 end
 local function speed(v: number): number
 	return math.clamp(math.round(v * 4), -128, 127) -- quarter studs a second, +-32
@@ -55,6 +68,7 @@ end
 -- live: { id, kind, owner (BugOwner index, 0 none), ally, x, z, hp (share of max), attacks, h (height), block (id, 0
 -- none), slot (rank in its block) }. Layout: u16 id, u8 kind, u8 owner + 128 if allied, i16 x, i16 z, u8 hp (1-255
 -- while alive), u8 attacks (wraps), u8 height (packHeight), u16 block, u8 slot.
+local HIGH = 255
 local function writeLive(buf: buffer, at: number, r)
 	buffer.writeu16(buf, at, r.id)
 	buffer.writeu8(buf, at + 2, r.kind)
@@ -64,17 +78,23 @@ local function writeLive(buf: buffer, at: number, r)
 	buffer.writeu8(buf, at + 8, math.clamp(math.ceil(r.hp * 255), 1, 255))
 	buffer.writeu8(buf, at + 9, r.attacks % 256)
 	buffer.writeu8(buf, at + 10, packHeight(r.h))
+	if r.block == 0 and r.h > 400 then -- in the air battle over the mega map: slot HIGH, and quarter studs in place of the block
+		buffer.writeu16(buf, at + 11, math.min(math.round(r.h * 4), 65535))
+		buffer.writeu8(buf, at + 13, HIGH)
+		return
+	end
 	buffer.writeu16(buf, at + 11, r.block)
-	buffer.writeu8(buf, at + 13, math.clamp(r.slot, 0, 255))
+	buffer.writeu8(buf, at + 13, math.clamp(r.slot, 0, HIGH - 1))
 end
 local function readLive(buf: buffer, at: number)
 	local o = buffer.readu8(buf, at + 3)
+	local high = buffer.readu8(buf, at + 13) == HIGH
 	return {
 		id = buffer.readu16(buf, at), kind = buffer.readu8(buf, at + 2), owner = o % 128, ally = o >= 128,
 		x = buffer.readi16(buf, at + 4) / 4, z = buffer.readi16(buf, at + 6) / 4, hp = buffer.readu8(buf, at + 8) / 255,
-		attacks = buffer.readu8(buf, at + 9), h = unpackHeight(buffer.readu8(buf, at + 10)),
+		attacks = buffer.readu8(buf, at + 9), h = if high then buffer.readu16(buf, at + 11) / 4 else unpackHeight(buffer.readu8(buf, at + 10)),
 	
-		block = buffer.readu16(buf, at + 11), slot = buffer.readu8(buf, at + 13),
+		block = if high then 0 else buffer.readu16(buf, at + 11), slot = if high then 0 else buffer.readu8(buf, at + 13),
 	}
 end
 
@@ -172,12 +192,22 @@ local function readOnto(buf: buffer, at: number)
 	return { id = buffer.readu16(buf, at), s = buffer.readu16(buf, at + 2) }
 end
 
+-- middle: { x, z }, in whole studs, +-32,767.
+local function writeMiddle(buf: buffer, at: number, r)
+	buffer.writei16(buf, at, math.round(r.x))
+	buffer.writei16(buf, at + 2, math.round(r.z))
+end
+local function readMiddle(buf: buffer, at: number)
+	return { x = buffer.readi16(buf, at), z = buffer.readi16(buf, at + 2) }
+end
+
 local SECTIONS = {
 	{ "dead", 2 }, { "live", BugNet.LIVE, writeLive, readLive }, { "blocks", BugNet.BLOCK, writeBlock, readBlock },
 	{ "moved", BugNet.SHORT, writeShort, readShort },
 	{ "goneB", 2 }, { "volleys", BugNet.VOLLEY, writeVolley, readVolley },
 	{ "regiments", BugNet.REGIMENT, writeRegiment, readRegiment }, { "goneR", 2 },
 	{ "onto", BugNet.ONTO, writeOnto, readOnto }, { "ontoB", BugNet.ONTO, writeOnto, readOnto },
+	{ "middle", MIDDLE, writeMiddle, readMiddle },
 }
 
 -- p: { time, dead, live, blocks, goneB, volleys, regiments, goneR } (lists; missing ones are empty).
@@ -195,6 +225,7 @@ end
 
 function BugNet.pack(p, captureCache: any?): buffer
 	local size = 8
+	wraps = p.middle ~= nil and #p.middle > 0
 	for _, s in SECTIONS do
 		size += 2 + #(p[s[1]] or {}) * s[2]
 	end
@@ -250,6 +281,17 @@ function BugNet.unpack(buf: buffer)
 		end
 		p[s[1]] = list
 	end
+	local m = p.middle[1]
+	for _, list in if m then { p.live, p.blocks, p.moved, p.regiments } else {} do
+		for _, r in list do
+			for _, k in if r.x1 then { "x1", "x2" } else { "x" } do
+				r[k] += TURN * math.round((m.x - r[k]) / TURN)
+			end
+			for _, k in if r.x1 then { "z1", "z2" } else { "z" } do
+				r[k] += TURN * math.round((m.z - r[k]) / TURN)
+			end
+		end
+	end
 	return p
 end
 
@@ -268,7 +310,7 @@ function BugNet.selfTest()
 		goneR = { 5 },
 		onto = { { id = 65000, s = 9887 } },
 	})
-	assert(buffer.len(buf) == 8 + 2 * 10 + 2 * 2 + 14 + 16 + 10 + 6 + 18 + 2 + 4, "packet size")
+	assert(buffer.len(buf) == 8 + 2 * 11 + 2 * 2 + 14 + 16 + 10 + 6 + 18 + 2 + 4, "packet size")
 	local o = BugNet.unpack(buf)
 	assert(o.onto[1].id == 65000 and o.onto[1].s == 9887 and #o.ontoB == 0, "onto")
 	local s = BugNet.unpack(buf).moved[1]
@@ -285,6 +327,10 @@ function BugNet.selfTest()
 	assert(p.volleys[1].from == 9 and p.volleys[1].at == 12 and p.volleys[1].shells == 6, "volley")
 	local r = p.regiments[1]
 	assert(r.count == 100008 and r.ally and r.x2 == 300 and r.vz == 2, "regiment")
+	local wide = BugNet.unpack(BugNet.pack({ middle = { { x = -20000.4, z = 19000 } }, moved = { { id = 9, alive = 13, x = -25999.25, z = 14000.5, vx = 0, vz = 0 } },
+		regiments = { { id = 3, ally = true, count = 9, x1 = -20000, z1 = 24000, x2 = -14100, z2 = 18000, vx = 0, vz = 0, state = 1 } } }))
+	assert(wide.moved[1].x == -25999.25 and wide.moved[1].z == 14000.5 and wide.regiments[1].x2 == -14100 and wide.regiments[1].z1 == 24000, "far out on the mega map")
+	assert(BugNet.unpack(BugNet.pack({ moved = { { id = 9, alive = 1, x = 9000, z = 0, vx = 0, vz = 0 } } })).moved[1].x == 8191.75, "elsewhere they stop at the edge")
 	assert(BugNet.empty({ time = 1 }) and not BugNet.empty({ goneR = { 1 } }), "empty")
 end
 

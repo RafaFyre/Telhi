@@ -192,7 +192,7 @@ local function depot(host, kind: string, x: number, z: number): Model
 	return m
 end
 
-local AROUND = 22 -- studs from the site's middle the engineers work at: outside the walls they put up
+local AROUND = 31 -- studs from the site's middle the engineers work at: outside the walls they put up, and their foundation (Blueprints.luau)
 
 local KINDS = {}
 

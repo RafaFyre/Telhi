@@ -415,7 +415,7 @@ Heroes.list = {
 }
 
 -- move (optional): the keyed move (Moves.luau) he makes as he uses it, in place of a swing; for heroes with a keyed walk.
--- Abilities: one per hero, or a list (slot 1 on E or 1, the rest on 2, 3, 4; Hero.client). Kinds:
+-- Abilities: one per hero, or a list (slot i on key i; Hero.client). Kinds:
 -- charge: dash forward `distance`, hitting bugs along the way; whirl: hit everything within `radius` around you;
 -- flare: hit everything within `radius` of a spot `distance` ahead. heft: how hard it knocks bugs back (Rules.knockback).
 -- summon: `count` of `unit` (a Config.Enemies name; or `units`, taking turns) join you as creeps for `life` seconds
@@ -610,7 +610,7 @@ starter("astra","Astra","Moth Magician","lumen",{moon,flare,ward,evade,ABILITIES
 -- (Progression.with, server/Armory.luau).
 local function wield(h, name: string)
 	local w = assert(Gear.stats[name], `{h.id}: {name} has no Gear.stats`) :: any
-	h.weapon, h.damage, h.ap, h.heft, h.gun = name, w.damage, w.ap, w.heft, nil
+	h.weapon, h.damage, h.ap, h.heft, h.gore, h.gun = name, w.damage, w.ap, w.heft, w.gore, nil
 	if w.gun then
 		h.gun = table.clone(w.gun)
 		h.gun.damage, h.gun.ap = h.damage, h.ap -- a shot carries what Bugs.shoot needs
@@ -661,7 +661,7 @@ for _, h in Heroes.list do
 	h.command = h.command or 100 -- most creeps this hero commands; give a hero its own `command` above to change it
 	local a = assert(ABILITIES[h.id], "hero has no ability: " .. h.id)
 	h.abilities = if a.kind then { a } else a
-	h.ability = h.abilities[1] -- the one on E
+	h.ability = h.abilities[1] -- the one on 1
 	-- arsenal, filled in: its melee and its ranged weapon. weaponTags: how heavy each is ({ Melee = weight, Ranged = weight }),
 	-- which decides the permanent weapon upgrades it can get. It starts with its gun out if its `weapons` or `shoots` say so.
 	local own = {}
@@ -792,6 +792,11 @@ end
 -- Whether a hero (either weapon out) has a second weapon to switch to.
 function Heroes.canSwitch(hero): boolean
 	return Heroes.byId[hero.id].secondary ~= nil
+end
+-- Ability kinds struck with the body or the weapon in hand: a parry stops them too (server/Defense.luau).
+local MELEE = { charge = true, whirl = true, smash = true, bite = true, grab = true }
+function Heroes.melee(hero, a): boolean
+	return MELEE[a.kind] or (a.kind == "power" and not hero.gun)
 end
 Heroes.GUN_ONLY = { barrage = true, clip = true } -- ability kinds that load the gun: no use with the sword out
 

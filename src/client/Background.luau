@@ -1,7 +1,7 @@
 -- The background system: the far scenery round a place on the Onslaught world map, in bands from near to far: mid
 -- ground, parallax (battles only: the landmark you're at), landmarks, forest, sky wall and horizon, with fog banks
 -- between them. The hub shows it round the turtle (Hub.luau) and battles round the landmark they're fought at
--- (BattleBackground.client.luau).
+-- (BattleBackground.client.luau). Revelation's mega map has the same bands laid out for its size (MegaBackground.luau).
 local WorldMapView = require(script.Parent.WorldMapView)
 
 local Background = {}
@@ -96,15 +96,45 @@ function Background.blob(parent: Instance, size: Vector3, cf: CFrame, color: Col
 end
 local part, blob = Background.part, Background.blob
 
--- The ground out past the mountains, its top at `origin`: a part is at most 2048 across, so its mesh stretches it.
-function Background.ground(model: Model, origin: Vector3, color: Color3): Part
+-- The ground out past the mountains (or `reach` studs each way), its top at `origin`: a part is at most 2048 across, so its mesh stretches it.
+function Background.ground(model: Model, origin: Vector3, color: Color3, reach: number?): Part
 	local ground = part(model, Vector3.new(2048, 1, 2048), CFrame.new(origin + Vector3.new(0, -0.5, 0)), color)
 	ground.CastShadow = false
 	local stretch = Instance.new("SpecialMesh")
 	stretch.MeshType = Enum.MeshType.Brick
-	stretch.Scale = Vector3.new(2 * HORIZON * FAR_OUT / 2048 + 4, 1, 2 * HORIZON * FAR_OUT / 2048 + 4)
+	local across = 2 * (reach or HORIZON * FAR_OUT) / 2048 + 4
+	stretch.Scale = Vector3.new(across, 1, across)
 	stretch.Parent = ground
 	return ground
+end
+
+Background.HAZE, Background.WALL_ROWS, Background.WALL_GLOW = HAZE, WALL_ROWS, WALL_GLOW
+
+-- One piece of the horizon, standing at `at` with +x away from the turtle: a world tree, or a mountain range. put: makes each part.
+type Put = (size: Vector3, cf: CFrame, color: Color3, shape: Enum.MeshType?) -> ()
+local ROCK, BARK, LEAF = Color3.fromRGB(105, 110, 125), Color3.fromRGB(85, 60, 40), Color3.fromRGB(55, 105, 55)
+function Background.worldTree(put: Put, at: CFrame, rng: Random)
+	local h = rng:NextNumber(1400, 1900)
+	put(Vector3.new(140, h * 2, 140), at, BARK:Lerp(HAZE, HORIZON_HAZE)) -- the trunk, buried to its middle
+	put(Vector3.new(1300, 550, 1300), at * CFrame.new(0, h, 0), LEAF:Lerp(HAZE, HORIZON_HAZE))
+	put(Vector3.new(800, 400, 800), at * CFrame.new(0, h + 250, 0), LEAF:Lerp(HAZE, HORIZON_HAZE))
+end
+-- A range: a cluster of sharp peaks and one long slope running off to a side. Each peak is two wedges
+-- back to back with the ridge pointing at the turtle (local x), so from the deck it shows as a triangle.
+function Background.mountains(put: Put, at: CFrame, rng: Random)
+	local w, h = rng:NextNumber(700, 1300), rng:NextNumber(650, 1000)
+	local lit, shade = ROCK:Lerp(Color3.new(1, 1, 1), 0.12):Lerp(HAZE, HORIZON_HAZE), ROCK:Lerp(Color3.new(0, 0, 0), 0.12):Lerp(HAZE, HORIZON_HAZE)
+	local side = rng:NextNumber() < 0.5 and 0 or math.pi
+	local slope = at * CFrame.Angles(0, side, 0) -- its high end in the cluster, falling away along the ring
+	local sh = h * rng:NextNumber(0.6, 0.85)
+	put(Vector3.new(w, sh, w * 2.5), slope * CFrame.new(0, sh / 2 - 20, -w * 1.25), lit:Lerp(shade, 0.5), Enum.MeshType.Wedge)
+	for k = 1, rng:NextInteger(4, 6) do
+		local ph = k == 1 and h or h * rng:NextNumber(0.4, 0.85)
+		local b = ph * rng:NextNumber(0.6, 0.95) -- half the base: steep, like the sketch's peaks
+		local peak = at * CFrame.new(rng:NextNumber(-0.3, 0.3) * w, ph / 2 - 20, rng:NextNumber(-0.6, 0.6) * w) * CFrame.Angles(0, rng:NextNumber(-0.35, 0.35), 0)
+		put(Vector3.new(b * 1.5, ph, b), peak * CFrame.new(0, 0, -b / 2), shade, Enum.MeshType.Wedge)
+		put(Vector3.new(b * 1.5, ph, b), peak * CFrame.new(0, 0, b / 2) * CFrame.Angles(0, math.pi, 0), lit, Enum.MeshType.Wedge)
+	end
 end
 
 -- The mid ground and landmarks (see NEAR above): copies of the world map's parts, scaled up. Returns the function
@@ -224,33 +254,14 @@ function Background.build(model: Model, O: Vector3, now: () -> (Vector2, Vector2
 	local horizon = Instance.new("Model")
 	horizon.Name = "Horizon"
 	horizon.Parent = model
-	local ROCK, BARK, LEAF = Color3.fromRGB(105, 110, 125), Color3.fromRGB(85, 60, 40), Color3.fromRGB(55, 105, 55)
+	local function put(size, cf, color, shape)
+		blob(horizon, size, cf, color, shape)
+	end
 	local SLOTS, TREES = 14, { [3] = true, [8] = true, [12] = true }
 	for i = 1, SLOTS do
 		rest()
 		local at = CFrame.new(O) * CFrame.Angles(0, (i + rng:NextNumber(-0.3, 0.3)) / SLOTS * 2 * math.pi, 0) * CFrame.new(HORIZON + rng:NextNumber(-200, 200), 0, 0)
-		if TREES[i] then
-			local h = rng:NextNumber(1400, 1900)
-			blob(horizon, Vector3.new(140, h * 2, 140), at, BARK:Lerp(HAZE, HORIZON_HAZE)) -- the trunk, buried to its middle
-			blob(horizon, Vector3.new(1300, 550, 1300), at * CFrame.new(0, h, 0), LEAF:Lerp(HAZE, HORIZON_HAZE))
-			blob(horizon, Vector3.new(800, 400, 800), at * CFrame.new(0, h + 250, 0), LEAF:Lerp(HAZE, HORIZON_HAZE))
-		else
-			-- A range: a cluster of sharp peaks and one long slope running off to a side. Each peak is two wedges
-			-- back to back with the ridge pointing at the turtle (local x), so from the deck it shows as a triangle.
-			local w, h = rng:NextNumber(700, 1300), rng:NextNumber(650, 1000)
-			local lit, shade = ROCK:Lerp(Color3.new(1, 1, 1), 0.12):Lerp(HAZE, HORIZON_HAZE), ROCK:Lerp(Color3.new(0, 0, 0), 0.12):Lerp(HAZE, HORIZON_HAZE)
-			local side = rng:NextNumber() < 0.5 and 0 or math.pi
-			local slope = at * CFrame.Angles(0, side, 0) -- its high end in the cluster, falling away along the ring
-			local sh = h * rng:NextNumber(0.6, 0.85)
-			blob(horizon, Vector3.new(w, sh, w * 2.5), slope * CFrame.new(0, sh / 2 - 20, -w * 1.25), lit:Lerp(shade, 0.5), Enum.MeshType.Wedge)
-			for k = 1, rng:NextInteger(4, 6) do
-				local ph = k == 1 and h or h * rng:NextNumber(0.4, 0.85)
-				local b = ph * rng:NextNumber(0.6, 0.95) -- half the base: steep, like the sketch's peaks
-				local peak = at * CFrame.new(rng:NextNumber(-0.3, 0.3) * w, ph / 2 - 20, rng:NextNumber(-0.6, 0.6) * w) * CFrame.Angles(0, rng:NextNumber(-0.35, 0.35), 0)
-				blob(horizon, Vector3.new(b * 1.5, ph, b), peak * CFrame.new(0, 0, -b / 2), shade, Enum.MeshType.Wedge)
-				blob(horizon, Vector3.new(b * 1.5, ph, b), peak * CFrame.new(0, 0, b / 2) * CFrame.Angles(0, math.pi, 0), lit, Enum.MeshType.Wedge)
-			end
-		end
+		;(if TREES[i] then Background.worldTree else Background.mountains)(put, at, rng)
 	end
 	-- How far out the horizon must go to clear the sky wall: from its nearest part (its box's nearest point to the turtle).
 	local behind, nearest = {}, math.huge

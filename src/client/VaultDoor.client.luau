@@ -1,5 +1,6 @@
 -- Swings every door tagged VaultDoor (the fortress's, tools/build-fortress.py) open for a player near it, as a bank vault's: its Wheel
 -- spins, its Pins draw in, then it turns on its Pivot. Each client moves its own copy, by where everyone is, so all see the same.
+-- A bigger one, as the Huge fort's two leaves, does it all from as much farther off, by the size of its Hub.
 -- shortcut: the door itself stops no one: it is open before a hero gets there, and bugs meet the fortress as one solid mass (Surfaces.solid).
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -7,9 +8,10 @@ local RunService = game:GetService("RunService")
 
 local NEAR, LEAVE = 26, 32 -- studs from the door it opens at, and shuts past
 local SECONDS = 3 -- to open, or shut
+local HUB = 1.8 -- the fortress's hub is this wide
 local OPEN, PIN_IN = math.rad(105), 1.3 -- how far it turns; studs its pins draw in
 
-local doors = {} -- model -> { pivot, hub, middle, parts, rest, kinds, frames, t (0 shut to 1 open), open }
+local doors = {} -- model -> { pivot, hub, middle, parts, rest, kinds, frames, scale, t (0 shut to 1 open), open }
 
 local function add(model)
 	task.wait(1) -- for the rest of it to come from the server
@@ -18,7 +20,7 @@ local function add(model)
 	if not (pivot and hub and pins) or not model.Parent then
 		return
 	end
-	local d = { pivot = pivot.CFrame, hub = hub.CFrame, middle = hub.Position, parts = {}, rest = {}, kinds = {}, frames = {}, t = 0, open = false }
+	local d = { pivot = pivot.CFrame, hub = hub.CFrame, middle = hub.Position, parts = {}, rest = {}, kinds = {}, frames = {}, scale = hub.Size.Y / HUB, t = 0, open = false }
 	for _, p in model:GetDescendants() do
 		if p:IsA("BasePart") then
 			table.insert(d.parts, p)
@@ -36,7 +38,7 @@ end
 
 local function pose(d)
 	local spin = ease(d.t / 0.35) * 2 * math.pi
-	local back = ease((d.t - 0.1) / 0.25) * PIN_IN
+	local back = ease((d.t - 0.1) / 0.25) * PIN_IN * d.scale
 	local turn = ease((d.t - 0.35) / 0.65) * OPEN
 	local door = d.pivot * CFrame.Angles(0, -turn, 0) * d.pivot:Inverse()
 	local spun = door * d.hub * CFrame.Angles(spin, 0, 0) * d.hub:Inverse() -- the hub and pins are cylinders: their X is their length
@@ -56,8 +58,8 @@ RunService.PreRender:Connect(function(dt)
 				near = math.min(near, (root.Position - d.middle).Magnitude)
 			end
 		end
-		d.open = near < (if d.open then LEAVE else NEAR)
-		local t = math.clamp(d.t + (if d.open then dt else -dt) / SECONDS, 0, 1)
+		d.open = near < (if d.open then LEAVE else NEAR) * d.scale
+		local t = math.clamp(d.t + (if d.open then dt else -dt) / (SECONDS * math.sqrt(d.scale)), 0, 1)
 		if t ~= d.t then
 			d.t = t
 			pose(d)

@@ -227,14 +227,15 @@ function Turtles.tick(now: number)
 		if b.hp <= 0 then
 			table.remove(runners, i)
 		elseif r.t0 then
-			local a = (now - r.t0) / r.down
+			local flies = b.stats.flight ~= nil -- a dragonfly flies straight off the top of the ramp
+			local a = if flies then 1 else (now - r.t0) / r.down
 			if a < 1 and not b.air then
 				local p = if r.joint then TurtleRun.point(r.from,r.joint,r.to,a) else r.from:Lerp(r.to,a)
 				b.x, b.z, b.hover = p.X, p.Z, p.Y
 				b.stun = now + 1 -- Bugs.step leaves it to us
 			else
-				if r.joint and not b.air then b.x,b.z=r.to.X,r.to.Z end
-				b.hover, b.stun, r.t0 = nil, nil, nil
+				if r.joint and not b.air and not flies then b.x,b.z=r.to.X,r.to.Z end
+				b.hover, b.stun, r.t0 = if flies then b.hover else nil, nil, nil
 				if r.land then
 					table.remove(runners, i)
 					r.land(b)
@@ -243,7 +244,8 @@ function Turtles.tick(now: number)
 		else
 			local dst = r.e.destination or Bugs.stash.pos
 			local dx, dz = b.x - dst.X, b.z - dst.Z
-			if dx * dx + dz * dz < ARRIVED * ARRIVED then
+			local near = if b.stats.flight then math.max(ARRIVED, 90) else ARRIVED -- (a dragonfly can't turn tight enough to hit the spot)
+			if dx * dx + dz * dz < near * near then
 				table.remove(runners, i)
 				b.running = nil
 				if r.e.destination then b.march=nil end

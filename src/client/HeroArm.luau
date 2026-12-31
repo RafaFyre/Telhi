@@ -19,6 +19,7 @@ local onto, lag = CFrame.identity, CFrame.identity
 local tipped = false -- on a surface, or still swinging back from one
 local own: CFrame? = nil
 local slip = Vector3.zero -- from the hero's middle to where the arm still holds, after a jump from surface to surface
+local eye = Vector3.zero -- from the hero's root to the camera, last frame
 local held: Vector3?, from: Vector3? = nil, nil -- the arm's middle last frame, and when it was put on a new surface
 
 -- How the camera is turned once it's done swinging: what the move keys go by.
@@ -53,6 +54,24 @@ function HeroArm.before()
 	if (tipped or HeroArm.close > 0) and own and cam.CameraType == Enum.CameraType.Custom then
 		cam.CFrame = own + cam.CFrame.Position
 	end
+end
+
+-- Before `tip`: turns Roblox's camera to bring `at` under the crosshair, which is `y` down the screen (LockOn).
+local TURN = 0.04 -- seconds, about: how fast it gets there
+local STEEP = math.rad(80) -- as far up or down as Roblox's own camera goes
+function HeroArm.face(root: BasePart, at: Vector3, y: number, dt: number)
+	local cam = workspace.CurrentCamera
+	local d = onto:VectorToObjectSpace(at - root.CFrame.Position - eye)
+	if d.Magnitude < 1 then
+		return
+	end
+	d = d.Unit
+	local up = math.atan((1 - 2 * y) * math.tan(math.rad(cam.FieldOfView) / 2)) -- the crosshair's angle above the screen's middle
+	local pitch, yaw = cam.CFrame:ToOrientation()
+	local k = 1 - math.exp(-dt / TURN)
+	local round = (math.atan2(-d.X, -d.Z) - yaw + math.pi) % (2 * math.pi) - math.pi
+	pitch += (math.clamp(math.asin(d.Y) - up, -STEEP, STEEP) - pitch) * k
+	cam.CFrame = CFrame.fromOrientation(pitch, yaw + round * k, 0) + cam.CFrame.Position
 end
 
 -- After Roblox's camera has turned: how to turn the one on screen.
@@ -115,6 +134,7 @@ function HeroArm.frame(char: Model, root: BasePart, turn: CFrame?): CFrame
 		end
 		table.insert(skip, hit.Instance) -- unseen: other heroes' roots, the map's edges
 	end
+	eye = middle + arm - root.CFrame.Position
 	return turn.Rotation + middle + arm
 end
 

@@ -1,4 +1,4 @@
--- The range is an annex of Proving Grounds. The audience and scenery live on its sole client.
+-- The tutorial, in a training camp of its own (DrillCamp.luau). The recruits and scenery live on its sole client.
 local RS=game:GetService("ReplicatedStorage")
 local Players=game:GetService("Players")
 local TS=game:GetService("TeleportService")
@@ -10,7 +10,8 @@ local event=require(script.Parent.Remote)("Drill")
 local Drill={}
 local origin=require(RS.Shared.Config).DrillOrigin
 local surfaces=require(RS.Shared.Surfaces)
-local target=origin+Vector3.new(0,3,-36)
+local Camp=require(RS.Shared.DrillCamp)
+local target=Camp.at(Camp.target,3)
 local active={}
 local pending={}
 local function failed(p)
@@ -60,33 +61,15 @@ function Drill.start(p)
 		return
 	end
 	if next(active) then event:FireClient(p,"retry") return end
-	-- Extend the Proving Grounds floor for 200 firing lanes without moving its public dummies.
-	local arena=workspace:FindFirstChild("ProvingGrounds")
-	local source=arena and arena:FindFirstChild("Floor",true)
-	local floor=if source and source:IsA("Part") then source:Clone() else Instance.new("Part")
-	floor.Transparency=0
-	floor.CanCollide=true
-	floor.Name="ProvingGroundsRange"
+	local floor=Instance.new("Part")
+	floor.Name="TrainingGround"
 	floor.Anchored=true
-	floor.Size=Vector3.new(1100,8,370)
-	floor.Position=origin+Vector3.new(0,-4,15)
+	floor.Size=Vector3.new(Camp.GROUND*2,8,Camp.GROUND*2)
+	floor.Position=origin+Vector3.new(0,-4,0)
 	floor.Material=Enum.Material.Grass
-	floor.Color=Color3.fromRGB(105,121,65)
+	floor.Color=Color3.fromRGB(143,154,69)
 	floor.Parent=workspace
-	local hill=floor:Clone()
-	hill.Name="FiringLine"
-	hill.Size=Vector3.new(1040,4,18)
-	hill.Position=origin+Vector3.new(0,2,0)
-	hill.Parent=floor
-	for _,side in {-1,1} do
-		local slope=hill:Clone()
-		slope:ClearAllChildren()
-		slope.Name="Slope"
-		slope.Size=Vector3.new(1040,1,math.sqrt(116))
-		slope.CFrame=CFrame.new(origin+Vector3.new(0,2,side*14))*CFrame.Angles(side*math.atan(.4),0,0)*CFrame.new(0,-.5,0)
-		slope.Parent=hill
-	end
-	local s={old=p:GetAttribute("Hero"),floor=floor,ammo=12,loadout=p:GetAttribute("HeroLoadout")}
+	local s={old=p:GetAttribute("Hero"),floor=floor,ammo=12,stabs=0,loadout=p:GetAttribute("HeroLoadout")}
 	active[p]=s
 	surfaces.drillOrigin=origin
 	p:SetAttribute("Hero","ace")
@@ -95,9 +78,10 @@ function Drill.start(p)
 	p:SetAttribute("DrillDamage",0)
 	p:SetAttribute("DrillHits",0)
 	p:SetAttribute("DrillSkills",0)
+	p:SetAttribute("DrillStabs",0)
 	stage(p,"move")
 	p:SetAttribute("Mode","Tutorial")
-	Body.spawn(p,Heroes.drillGunner,CFrame.new(origin+Vector3.new(0,Body.ROOT_Y+5,0)))
+	Body.spawn(p,Heroes.drillGunner,CFrame.new(Camp.at(Camp.spawn,Body.ROOT_Y+1)))
 	task.spawn(function()
 		while active[p]==s do
 			local current=p.Character
@@ -108,8 +92,9 @@ function Drill.start(p)
 				break
 			end
 			local d=root.Position-origin
-			if math.abs(d.X)>490 or d.Z < -130 or d.Z>155 or d.Y < -3 then
-				root.CFrame=CFrame.new(origin+Vector3.new(0,6,if s.trevor then 65 else 0))
+			local x,z=Camp.W/2-8,Camp.D/2-8 -- inside the fence
+			if math.abs(d.X)>x+6 or math.abs(d.Z)>z+6 or d.Y < -3 then
+				root.CFrame=CFrame.new(origin+Vector3.new(math.clamp(d.X,-x,x),6,math.clamp(d.Z,-z,z)))
 				root.AssemblyLinearVelocity=Vector3.zero
 			end
 			task.wait(.25)
@@ -122,7 +107,17 @@ function Drill.strike(p,root,aim)
 	if not s then return false end
 	if s.trevor then return p:GetAttribute("DrillStage")~="duel" end
 	local phase=p:GetAttribute("DrillStage")
-	if (phase=="fire" or phase=="practice") and s.ammo>0 and not s.melee and aim then
+	if phase=="stab" and s.melee then
+		Body.swing(p.Character)
+		for _,d in Camp.dummies do
+			if Camp.near(root.Position,d,9) then
+				s.stabs+=1
+				p:SetAttribute("DrillStabs",s.stabs)
+				if s.stabs>=3 then stage(p,"sprint") end
+				break
+			end
+		end
+	elseif (phase=="fire" or phase=="practice") and s.ammo>0 and not s.melee and aim and Camp.near(root.Position,Camp.range,45) then
 		s.ammo-=1
 		Body.swing(p.Character)
 		local from=root.Position+Vector3.yAxis
@@ -145,7 +140,7 @@ event.OnServerEvent:Connect(function(p,action,value)
 	if not s or not p.Character then return end
 	local root=p.Character.PrimaryPart
 	local phase=p:GetAttribute("DrillStage")
-	if action=="move" and phase=="move" and (root.Position-origin).Magnitude>3 then
+	if action=="move" and phase=="move" and Camp.near(root.Position,Camp.lane,45) then
 		stage(p,"look")
 	elseif action=="look" and phase=="look" then stage(p,"fire")
 	elseif action=="reload" and (phase=="reload" or phase=="miss") then
@@ -154,14 +149,14 @@ event.OnServerEvent:Connect(function(p,action,value)
 		if active[p]~=s then return end
 		s.ammo,s.hit=12,false
 		stage(p,if phase=="miss" then "practice" else "switch")
-	elseif action=="switch" and (phase=="switch" or phase=="sprint" or phase=="practice") then
+	elseif action=="switch" and (phase=="switch" and Camp.near(root.Position,Camp.yard,40) or phase=="stab" or phase=="sprint" or phase=="practice") then
 		if os.clock()<(s.nextSwitch or 0) then return end
 		s.nextSwitch=os.clock()+.25
 		s.melee=not s.melee
 		Body.hold(p.Character,if s.melee then Heroes.drillSword else Heroes.drillGunner)
 		p:SetAttribute("DrillSword",s.melee)
-		if phase=="switch" then stage(p,"sprint") end
-	elseif action=="sprint" and phase=="sprint" and p.Character.Humanoid.WalkSpeed>16 then
+		if phase=="switch" then stage(p,"stab") end
+	elseif action=="sprint" and phase=="sprint" and p.Character.Humanoid.WalkSpeed>16 and Camp.near(root.Position,Camp.finish,40) then
 		stage(p,"practice")
 	elseif action=="pickup" and phase=="collect" and (root.Position-target).Magnitude<12 then
 		root.Anchored=true
@@ -172,7 +167,7 @@ event.OnServerEvent:Connect(function(p,action,value)
 	elseif action=="duel" and phase=="salute" then
 		local stats=table.clone(require(RS.Shared.Units).byName["Ant Gunner"])
 		stats.hp,stats.static,stats.mass=60000,true,1000
-		s.trevor=Bugs.spawn("Dummy",stats,origin+Vector3.new(0,0,55))
+		s.trevor=Bugs.spawn("Dummy",stats,Camp.at(Camp.pits[1]))
 		s.trevor.training=p
 		p:SetAttribute("DrillSword",nil)
 		p:SetAttribute("Secondary",nil)
@@ -180,7 +175,7 @@ event.OnServerEvent:Connect(function(p,action,value)
 		require(script.Parent.Abilities).forget(p)
 		p:SetAttribute("Hero",s.choice)
 		p:SetAttribute("HeroLoadout",s.choice)
-		local at=CFrame.new(origin+Vector3.new(0,Body.ROOT_Y+.2,64))
+		local at=CFrame.new(Camp.at(Camp.pits[1],Body.ROOT_Y+.2)+Vector3.new(0,0,9))
 		local heroChar=Body.spawn(p,Heroes.equipped(p,Heroes.byId[s.choice]),at)
 		heroChar.PrimaryPart.Anchored=true
 		s.heroChar=heroChar

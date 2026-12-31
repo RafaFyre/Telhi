@@ -20,6 +20,8 @@ local Field = require(script.Parent.Field)
 local Follow = require(script.Parent.Follow)
 local Mass = require(script.Parent.Mass)
 local BattleSound = require(script.Parent.BattleSound)
+local Armory = require(script.Parent.Armory)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 
 local F = Config.Field
 local ALLY = Config.AllyFaction
@@ -30,16 +32,20 @@ local GUARD_R = 60 -- studs: enemy groups this near him are the guard's to meet
 local CLUSTER = 30 -- studs per cell when grouping enemies
 local BEAT = 15 -- studs from the end of its beat a patrolling unit turns back
 local ABREAST = 2 -- blocks across an escort marches, unless its player set how many stand across
+local FAR = 2000 -- studs a wing goes for an enemy on the mega map, where they stand hours apart
 local STALE = 30 -- seconds an empty muster point stays (an ant hole that's gone)
 
 local Wing = {}
-Wing.armies = {} :: { [any]: any } -- by king: { Name, king, count, at, flag, escort, musters, blocks, cards }
+Wing.armies = {} :: { [any]: any } -- by king: { Name, king, side, count (the blocks he took over aside), at, flag, escort, musters, blocks, cards }
 
 function Wing.armyOf(king)
 	local a = Wing.armies[king]
 	if not a then
 		a = { Name = "Royal Army", king = king, count = 0, at = nil :: Vector3?, musters = {}, filling = {}, blocks = {}, cards = {} }
 		Wing.armies[king] = a
+	end
+	if a.count == 0 then
+		a.side = Bugs.sideOf(king) -- (a Revelation's defenders are the Enemy)
 	end
 	return a
 end
@@ -53,15 +59,16 @@ end
 -- A new creep for a hero without a royal army, at `at`: in its guard while `slot` (its lowest free one) is within that, else its
 -- army's (its owner is the army table; never a Super Creep): hand that one to Wing.muster once it's where it falls in.
 function Wing.creep(owner, stats, at: Vector3, slot: number, rally: Vector3?): any
+	local side = Bugs.sideOf(owner)
 	if slot <= Wing.guard() or table.find(stats.keywords or {}, "Super Creep") then
-		return Bugs.spawn(ALLY, stats, at, owner, slot, rally)
+		return Bugs.spawn(side, stats, at, owner, slot, rally)
 	end
 	if not Wing.armies[owner] then
 		Wing.armyOf(owner).escort = true -- (a king's in Clash, where his come by turtle, joins his army)
 	end
 	local a = Wing.armyOf(owner)
 	a.count += 1 -- (recounted each think)
-	return Bugs.spawn(ALLY, stats, at, a)
+	return Bugs.spawn(side, stats, at, a)
 end
 
 -- How many creeps are in owner's blocks, or on their way to them.
@@ -78,8 +85,8 @@ function Wing.flag(king, at: Vector3?)
 	end
 end
 
--- Sets an army down at `at`, all of it (Clash's deployment).
-function Wing.move(king, at: Vector3)
+-- Sets an army down at `at`, all of it (Clash's deployment) or the blocks `comes` picks.
+function Wing.move(king, at: Vector3, comes: ((any) -> boolean)?)
 	local a = Wing.armies[king]
 	if not a then
 		return
@@ -97,10 +104,55 @@ function Wing.move(king, at: Vector3)
 		end
 	end
 	for _, k in a.blocks do
-		if not k.gone then set(k) end
+		if not k.gone and (not comes or comes(k)) then set(k) end
 	end
 	for _, k in a.musters do
-		if not k.gone then set(k) end
+		if not k.gone and (not comes or comes(k)) then set(k) end
+	end
+end
+
+-- His blocks within r of `from` stand round `at` with him, without orders; the rest, and those he took command of, stay where they are.
+function Wing.regroup(king, at: Vector3, from: Vector3, r: number)
+	local a = Wing.armies[king]
+	if not a then
+		return
+	end
+	a.at, a.flag = nil, nil
+	local function comes(k): boolean
+		return not k.taken and (k.cx - from.X) ^ 2 + (k.cz - from.Z) ^ 2 <= r * r
+	end
+	for _, k in a.blocks do
+		local u = k.unit
+		if comes(k) then
+			if u then
+				u.order = nil
+			end
+		elseif not (u and u.order) then
+			Wing.hold(k)
+		end
+	end
+	Wing.move(king, at, comes)
+end
+
+-- A block stays where it stands until it's told otherwise.
+function Wing.hold(k)
+	k.unit = k.unit or Mass.units({ k }, true)[1]
+	k.unit.order = { pos = Vector3.new(k.cx, 0, k.cz), fx = k.fx, fz = k.fz }
+end
+
+-- The blocks he took command of go back where they came from (MegaArmy.rejoin): he has left.
+function Wing.release(king, rejoin: (any) -> ())
+	local a = Wing.armies[king]
+	for i = if a then #a.blocks else 0, 1, -1 do
+		local k = a.blocks[i]
+		if k.taken then
+			table.remove(a.blocks, i)
+			k.wasOf, k.taken, k.hasOwner, k.unit = k.taken, nil, nil, nil
+			for _, m in k.members do
+				m.owner = nil
+			end
+			rejoin(k)
+		end
 	end
 end
 
@@ -125,7 +177,7 @@ function Wing.raise(king, hero, stats, at: Vector3, muster: Vector3, fx: number,
 		return nil
 	end
 	a.count += 1 -- recounted each think; this keeps a burst within the cap meanwhile
-	local b = Bugs.spawn(ALLY, stats, at, a, nil, muster)
+	local b = Bugs.spawn(a.side, stats, at, a, nil, muster)
 	Wing.muster(a, b, muster, fx, fz, reinforce)
 	return b
 end
@@ -150,14 +202,27 @@ function Wing.muster(a, bug, muster: Vector3, fx: number, fz: number, reinforce:
 		k = nil
 	end
 	if not k then
-		k = Bugs.newBlock(ALLY, muster, fx, fz, true)
+		k = Bugs.newBlock(a.side, muster, fx, fz, true)
 		k.kind = kind
 		a.musters[id] = k
 	end
 	Bugs.join(k, bug)
 end
 
--- Blocks joining an army as they are (Royal Claim's turned blocks).
+-- n creeps of `stats` for king's army at once, as a block of numbers at `at` facing (fx, fz).
+function Wing.field(king, stats, n: number, at: Vector3, fx: number, fz: number)
+	local a = Wing.armyOf(king)
+	local k = Bugs.newBlock(a.side, at, fx, fz)
+	for _ = 1, n do
+		Bugs.spawnNumber(a.side, stats, k, a)
+	end
+	k.started = n
+	a.count += n -- (recounted each think)
+	Traits.mark(k, stats.traits.line)
+	Wing.adopt(king, k)
+end
+
+-- Blocks joining an army as they are (Royal Claim's turned blocks, and those a player takes command of).
 function Wing.adopt(king, k)
 	k.hasOwner = true
 	local a = Wing.armyOf(king)
@@ -322,7 +387,7 @@ local function place(a, root: BasePart?, clusters, threats, units)
 		attend(a, root, threats, free)
 		return
 	end
-	local home = king or (Bugs.stash and Bugs.stash.pos)
+	local home = king or (not Surfaces.aloft and Bugs.stash and Bugs.stash.pos) -- (no stash on the mega map: with its king dead it stands)
 	if #free == 0 or not home then
 		return
 	end
@@ -359,6 +424,15 @@ local function place(a, root: BasePart?, clusters, threats, units)
 	table.sort(clusters, function(x, y)
 		return x.d < y.d
 	end)
+	if Surfaces.aloft then
+		local close = {}
+		for _, c in clusters do
+			if c.d <= FAR then
+				table.insert(close, c)
+			end
+		end
+		clusters = close
+	end
 	table.sort(near, function(x, y)
 		return x.weight > y.weight
 	end)
@@ -380,35 +454,38 @@ function Wing.think()
 	local now = os.clock()
 	-- Enemy groups across the map: a block or regiment counts once, at its centre, weighed by its members (its first
 	-- member's toughness for all), so a battle of 100,000 costs its blocks here, not its bugs. Loose bugs one by one.
-	local cells = {}
-	local function add(x: number, z: number, n: number, weight: number)
-		local ck = (x // CLUSTER) * 100003 + z // CLUSTER
-		local c = cells[ck]
-		if not c then
-			c = { x = 0, z = 0, n = 0, weight = 0 }
-			cells[ck] = c
+	local function look(side: string)
+		local cells = {}
+		local function add(x: number, z: number, n: number, weight: number)
+			local ck = (x // CLUSTER) * 100003 + z // CLUSTER
+			local c = cells[ck]
+			if not c then
+				c = { x = 0, z = 0, n = 0, weight = 0 }
+				cells[ck] = c
+			end
+			c.x, c.z, c.n, c.weight = c.x + x * n, c.z + z * n, c.n + n, c.weight + weight
 		end
-		c.x, c.z, c.n, c.weight = c.x + x * n, c.z + z * n, c.n + n, c.weight + weight
-	end
-	local function heft(stats): number
-		return math.max(1, stats.hp / 25)
-	end
-	for _, b in Bugs.list do
-		if b.hp > 0 and not b.block and b.faction ~= ALLY and not b.stats.static then
-			add(b.x, b.z, 1, heft(b.stats))
+		local function heft(stats): number
+			return math.max(1, stats.hp / 25)
 		end
-	end
-	for _, k in Bugs.blocks do
-		local m = k.members[1]
-		if m and k.faction ~= ALLY and not m.stats.static then
-			add(k.cx, k.cz, #k.members, #k.members * heft(m.stats))
+		for _, b in Bugs.list do
+			if b.hp > 0 and not b.block and b.faction ~= side and not b.stats.static then
+				add(b.x, b.z, 1, heft(b.stats))
+			end
 		end
-	end
-	for _, r in Bugs.regiments do
-		local m = r.members[1]
-		if m and r.faction ~= ALLY then
-			add((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.count, r.count * heft(m.stats))
+		for _, k in Bugs.blocks do
+			local m = k.members[1]
+			if m and k.faction ~= side and not m.stats.static then
+				add(k.cx, k.cz, #k.members, #k.members * heft(m.stats))
+			end
 		end
+		for _, r in Bugs.regiments do
+			local m = r.members[1]
+			if m and r.faction ~= side then
+				add((r.x1 + r.x2) / 2, (r.z1 + r.z2) / 2, r.count, r.count * heft(m.stats))
+			end
+		end
+		return cells
 	end
 	local roots, heroes = {}, {} -- heroes: those who cover a threat; not the kings, whom their wings are there to guard
 	for _, h in Bugs.heroes() do
@@ -421,14 +498,22 @@ function Wing.think()
 			table.insert(heroes, h)
 		end
 	end
-	local clusters, threats = {}, {} -- threats: all of them, for escorts, who fight beside their hero
-	for _, c in cells do
-		local pos = Vector3.new(c.x / c.n, 0, c.z / c.n)
-		table.insert(threats, { pos = pos, weight = c.weight })
-		local weight = c.weight - Field.heroCover(heroes, pos)
-		if weight > 0 then -- else the heroes there have it in hand
-			table.insert(clusters, { pos = pos, weight = weight })
+	local seen = {} -- side -> { clusters, threats }; threats: all of them, for escorts, who fight beside their hero
+	local function foesOf(side: string)
+		if seen[side] then
+			return seen[side][1], seen[side][2]
 		end
+		local clusters, threats = {}, {}
+		seen[side] = { clusters, threats }
+		for _, c in look(side) do
+			local pos = Vector3.new(c.x / c.n, 0, c.z / c.n)
+			table.insert(threats, { pos = pos, weight = c.weight })
+			local weight = c.weight - (if side == ALLY then Field.heroCover(heroes, pos) else 0)
+			if weight > 0 then -- else the heroes there have it in hand
+				table.insert(clusters, { pos = pos, weight = weight })
+			end
+		end
+		return clusters, threats
 	end
 	for king, a in Wing.armies do
 		if typeof(king) == "Instance" and not king.Parent then
@@ -467,7 +552,7 @@ function Wing.think()
 		for _, k in a.blocks do
 			if not k.gone and #k.members > 0 then
 				table.insert(live, k)
-				a.count += #k.members
+				a.count += if k.taken then 0 else #k.members
 			end
 		end
 		a.blocks = live
@@ -477,8 +562,17 @@ function Wing.think()
 			k.unit.order = { pos = a.flag, fx = f.X, fz = f.Z }
 		end
 		showCards(king, a, units)
-		place(a, roots[king], clusters, threats, units) -- (place sorts clusters and stamps each with its distance: fine to share)
-		if a.escort and a.count == 0 and not next(a.musters) then
+		if a.side ~= ALLY and typeof(king) == "Instance" then -- (not one of Bugs.heroes)
+			local char = king.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			roots[king] = if hum and hum.Health > 0 then char:FindFirstChild("HumanoidRootPart") else nil
+			a.escort = not Armory.hero(king).army
+		end
+		if #live > 0 then
+			local clusters, threats = foesOf(a.side)
+			place(a, roots[king], clusters, threats, units) -- (place sorts clusters and stamps each with its distance: fine to share)
+		end
+		if a.escort and a.count == 0 and #live == 0 and not next(a.musters) then
 			Wing.armies[king] = nil
 		end
 	end

@@ -92,6 +92,7 @@ local waitButton
 waitButton = Ui.button(board, "", UDim2.fromScale(1, 0.07), UDim2.fromScale(0, 0.055 + #Orders.LIST * 0.077), Ui.GREEN, function()
 	wait = wait % #Orders.WAITS + 1
 end)
+local mega: Model? = nil -- the mega map (MegaMap.luau), while that's what is looked at: it isn't in Surfaces
 local function drawBoard()
 	local mine = player:GetAttribute("Commands")
 	board.Visible = mega ~= nil and mine ~= nil and mega:FindFirstChild("March") ~= nil
@@ -130,7 +131,6 @@ local spinning: Vector2? = nil
 local center, width, depth = Vector3.zero, 0, 0
 local air: Atmosphere?, density, thinned = nil, 0, 0 -- its own density, and the last one set here
 
-local mega: Model? = nil -- the mega map (MegaMap.luau), while that's what is looked at: it isn't in Surfaces
 local rays = RaycastParams.new()
 rays.FilterType = Enum.RaycastFilterType.Include
 
@@ -287,9 +287,9 @@ UserInputService.InputChanged:Connect(function(input)
 	end
 end)
 
-for _, name in { "Mode", "Arriving" } do
+for _, name in { "Mode", "Arriving", "MatchOver" } do
 	player:GetAttributeChangedSignal(name):Connect(function()
-		if not player:GetAttribute("Mode") or player:GetAttribute("Arriving") then
+		if not player:GetAttribute("Mode") or player:GetAttribute("Arriving") or player:GetAttribute("MatchOver") then
 			close()
 		end
 	end)

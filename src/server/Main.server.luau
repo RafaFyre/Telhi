@@ -44,6 +44,9 @@ TurtleRun.selfTest()
 require(ReplicatedStorage.Shared.BugNet).selfTest()
 require(script.Parent.Stress)
 require(script.Parent.MegaMap)
+local MegaArmy = require(script.Parent.MegaArmy)
+local Transport = require(script.Parent.Transport)
+local Revelation = require(script.Parent.Revelation)
 local BattleSound = require(script.Parent.BattleSound)
 local Blocks = require(script.Parent.Blocks) -- the band plan's server side: bands, the live cap, numbers' fights, regiments
 if Cities.isReserved then
@@ -78,7 +81,7 @@ require(script.Parent.Execute)
 
 -- Splash (Kleet's Brawler, the Wide Swing upgrade): every enemy struck (enemy -> where it stood) also hits those near it.
 -- Returns how many more.
-local function spill(hero, struck: { [any]: Vector3 }, plr: Player?): number
+local function spill(owner: any, root: BasePart, hero, struck: { [any]: Vector3 }, plr: Player?): number
 	local splash = hero.splash or 0
 	for _, p in hero.passives or {} do
 		splash += p.splash or 0
@@ -86,14 +89,14 @@ local function spill(hero, struck: { [any]: Vector3 }, plr: Player?): number
 	if splash == 0 or not next(struck) then
 		return 0
 	end
-	local hits = 0
-	for _, b in Bugs.list do
-		if b.hp > 0 and b.faction ~= Config.AllyFaction and not struck[b] then
+	local hits, side = 0, Bugs.sideOf(owner)
+	for _, b in Bugs.targets(owner) do
+		if b.hp > 0 and b.faction ~= side and not struck[b] then
 			local p = Bugs.posOf(b)
 			for _, at in struck do
 				if (p - at).Magnitude <= splash then
 					hits += 1
-					Defense.mark(plr, b, Bugs.hit(b, hero.damage, hero.ap, at, hero.heft))
+					Defense.blow(root, Defense.mark(plr, b, Bugs.hit(b, hero.damage, hero.ap, at, hero.heft, hero.gore)))
 					break
 				end
 			end
@@ -110,6 +113,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 	end
 	HeroBody.swing(root.Parent :: Model)
 	Bugs.awaken(root.Position.X, root.Position.Z, 30) -- block members kept as numbers here become bugs it can hit
+	local side = Bugs.sideOf(owner)
 	local swing = Swings.list[hero.weapon]
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds" -- damage numbers only where players test heroes
 	local model = (root.Parent :: Model):FindFirstChild("HeroBody")
@@ -138,8 +142,8 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 				local cf = body.CFrame * PoseSwing.at(row, at, hero.poses, row.idle)
 				local a, b = cf * Vector3.new(-half, 0, 0), cf * Vector3.new(half, 0, 0)
 				local hits = 0
-				for _, bug in Bugs.list do
-					if bug.hp > 0 and bug.faction ~= Config.AllyFaction and not struck[bug] then
+				for _, bug in Bugs.targets(owner) do
+					if bug.hp > 0 and bug.faction ~= side and not struck[bug] then
 						local size = bug.size
 						local p = Bugs.posOf(bug)
 						-- and within REACH_UP studs of the blade's height: a bug high on a wall is out of reach (mobility plan section 6)
@@ -148,7 +152,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 							struck[bug] = p
 							hits += 1
 							if bug.training==plr and plr then plr:SetAttribute("DrillHits",bit32.bor(plr:GetAttribute("DrillHits"),1)) end
-							local dealt = Defense.strike(Bugs.hit,plr,bug, hero.damage, hero.ap, root.Position, hero.heft)
+							local dealt = Defense.blow(root, Defense.strike(Bugs.hit,plr,bug, hero.damage, hero.ap, root.Position, hero.heft, hero.gore))
 							if showHits then
 								ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(bug), dealt)
 							end
@@ -156,7 +160,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 					end
 				end
 				if k == SAMPLES - 1 then
-					hits += spill(hero, struck, plr) -- once the swing is through
+					hits += spill(owner, root, hero, struck, plr) -- once the swing is through
 				end
 				Abilities.landed(owner, root, hits)
 			end)
@@ -166,31 +170,31 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 	local from, air = root.Position, nil
 	if hero.mace and model then
 		-- What the mace strikes is thrown high, off to the side it's swung toward.
-		local _, side = Mace.sweep((model:FindFirstChild("Body") :: BasePart):GetAttribute("Attack"))
+		local _, way = Mace.sweep((model:FindFirstChild("Body") :: BasePart):GetAttribute("Attack"))
 		air = Mace.AIR
 		task.wait(swing.hit)
-		from = (root.CFrame * CFrame.new(side * 5, 0, 0)).Position
+		from = (root.CFrame * CFrame.new(way * 5, 0, 0)).Position
 	else
 		task.wait(swing.hit)
 		from = root.Position
 	end
 	local hum = (root.Parent or workspace):FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 or Bugs.combatPaused then
-		return -- it fell before the swing connected
+	if not hum or HeroBody.out(hum) or Bugs.combatPaused or Defense.disarmed(hum) then
+		return -- it fell, or another blow of its was parried, before the swing connected
 	end
 	Bugs.awaken(root.Position.X, root.Position.Z, 30)
 	local hits = 0
 	local struck = {}
 	local reach = Swings.reach(hero, root)
-	for _, b in Bugs.list do
-		if b.hp > 0 and b.faction ~= Config.AllyFaction then
+	for _, b in Bugs.targets(owner) do
+		if b.hp > 0 and b.faction ~= side then
 			-- in the hero's own frame, so a hero on a wall sweeps along it; height is reach too (mobility plan section 6)
 			local d = root.CFrame:VectorToObjectSpace(Bugs.posOf(b) - root.Position)
 			if d.Y >= -(HeroBody.ROOT_Y + REACH_UP) and d.Y <= REACH_UP and Swings.lands(swing, reach, root.Size.X, d, b.radius) then
 				hits += 1
 				struck[b] = Bugs.posOf(b)
 				if b.training==plr and plr then plr:SetAttribute("DrillHits",bit32.bor(plr:GetAttribute("DrillHits"),1)) end
-				local dealt = Defense.strike(Bugs.hit,plr,b, hero.damage, hero.ap, from, hero.heft)
+				local dealt = Defense.blow(root, Defense.strike(Bugs.hit,plr,b, hero.damage, hero.ap, from, hero.heft, hero.gore))
 				if air then
 					Bugs.knock(b, from, Rules.knockback(hero.heft, b.stats.mass), air)
 				end
@@ -200,7 +204,7 @@ local function heroStrike(owner: any, root: BasePart, hero, aim: Vector3?, plr: 
 			end
 		end
 	end
-	hits += spill(hero, struck, plr)
+	hits += spill(owner, root, hero, struck, plr)
 	Abilities.landed(owner, root, hits)
 end
 
@@ -213,13 +217,13 @@ strike.OnServerEvent:Connect(function(plr, aim)
 	local now = os.clock()
 	local hero = Armory.hero(plr)
 	local cooldown = if hero.gun then hero.gun.rate else Config.Hero.cooldown / (hero.haste or 1)
-	if now - (lastStrike[plr] or 0) < cooldown then
+	local root, hum = rootAndHum(plr)
+	if now - (lastStrike[plr] or 0) < cooldown or (hum and not hero.gun and Defense.disarmed(hum)) then
 		return
 	end
 	-- A gun's shots are timed from when the last was due, up to 0.1 s back: one the network brings late doesn't cost the next its turn.
 	lastStrike[plr] = if hero.gun then math.max((lastStrike[plr] or 0) + cooldown, now - 0.1) else now
 	Armory.swinging[plr] = if hero.gun then nil else now + cooldown
-	local root = rootAndHum(plr)
 	if root then
 		-- written this way so NaN and infinity fail too
 		local ok = typeof(aim) == "Vector3" and aim == aim and (aim - root.Position).Magnitude < 1000
@@ -231,11 +235,11 @@ end)
 local cards = {} -- server-owned platoon membership, indexed by card
 local forming = {} -- owner -> its forming block (Platoons, below); declared here so the orders below see it
 
--- Strategic View may order anywhere within this of your hero or the stash.
+-- Strategic View may order anywhere within this of your hero or the stash; in a Revelation, anywhere on the map.
 local function inReach(plr: Player, pos: Vector3): boolean
 	local root = rootAndHum(plr)
 	-- written this way so NaN fails too
-	return (root ~= nil and (pos - root.Position).Magnitude < 900) or (pos - Bugs.stash.pos).Magnitude < 900
+	return (root ~= nil and (pos - root.Position).Magnitude < (if plr:GetAttribute("Revelation") then 30000 else 900)) or (pos - Bugs.stash.pos).Magnitude < 900
 end
 
 -- Creep orders: "rally" sends your creeps to a spot to hold it, "follow" brings them back to you, and "flag"
@@ -245,6 +249,8 @@ end
 -- shortcut: the creeps still gather on the ground under it; give b.rally its height once formations fit on roofs.
 -- "formation" (Strategic View's plate) sets how they follow you: pos is your place in them (Follow.places), files how many
 -- stand across (0: as many as suits their number).
+local TAKE = 300 -- studs from a hero that a block he takes command of may be
+local wingOrder = require(script.Parent.Remote)("WingOrder")
 local rallyOf: { [Player]: Vector3? } = {}
 local flagOf: { [Player]: Model } = {}
 order.OnServerEvent:Connect(function(plr, kind, pos, files)
@@ -253,6 +259,17 @@ order.OnServerEvent:Connect(function(plr, kind, pos, files)
 		if typeof(pos) == "string" and Follow.places[pos] and typeof(files) == "number" and files >= 0 and files <= 100 then -- (NaN fails too)
 			plr:SetAttribute("FollowPlace", pos)
 			plr:SetAttribute("FollowFiles", math.floor(files))
+		end
+		return
+	elseif kind == "block" then -- a Revelation's: command of the nearest block that no player has (the G menu)
+		local side, root = plr:GetAttribute("Revelation"), rootAndHum(plr)
+		if side and root then
+			local k = MegaArmy.take(side, root.Position, TAKE)
+			if k then
+				Wing.adopt(plr, k)
+				Wing.hold(k)
+			end
+			wingOrder:FireClient(plr, if k then "THE BLOCK IS YOURS. ` OPENS STRATEGIC VIEW: IT HAS A CARD THERE" else "NO FREE BLOCK NEAR YOU")
 		end
 		return
 	elseif kind == "follow" then
@@ -320,7 +337,7 @@ command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 	if kind == "attack" then
 		local id = tonumber(opts.target)
 		foe = id and (if opts.block then Bugs.blockById[id] else Bugs.byId[id])
-		if not foe or foe.faction == Config.AllyFaction or foe.gone or (foe.hp and foe.hp <= 0) then
+		if not foe or foe.faction == Bugs.sideOf(plr) or foe.gone or (foe.hp and foe.hp <= 0) then
 			return
 		end
 	end
@@ -381,6 +398,7 @@ command.OnServerEvent:Connect(function(plr, ids, pos, opts)
 end)
 
 Players.PlayerRemoving:Connect(function(plr)
+	Wing.release(plr, MegaArmy.rejoin)
 	Bugs.removeOwner(plr)
 	if forming[plr] then
 		forming[plr].forming = nil -- its creeps just died, so Bugs.step drops it
@@ -408,12 +426,12 @@ for _, e in Config.Enemies do
 end
 assert(babyTurtle, "Config.Enemies needs a Baby War Turtle")
 local poolsOf = {} -- faction id -> its pools
-local function creepPools()
-	local id = Sides.ours.id
+local function creepPools(house: string?) -- house: whose, if not the ones we defend with
+	local id = house or Sides.ours.id
 	local p = poolsOf[id]
 	if not p then
 		p = { all = {}, melee = {}, ranged = {}, baby = {} }
-		for _, e in Sides.ours.line do
+		for _, e in Sides.byId[id].line do
 			local s = table.clone(e)
 			s.minWave = 1
 			if not s.flight then -- (a dragonfly flies its own way)
@@ -558,6 +576,74 @@ local function babyOwed(): boolean
 	local bought = Armory.hasBase("BaseBabyWarTurtle")
 	babyCame = babyCame and bought -- a new match takes the purchase back
 	return bought and not babyCame
+end
+
+-- plr's creeps within r of `from` are round him at `to`; those left behind hold where they are. Returns how many he has.
+local function bring(plr: Player, from: Vector3, to: Vector3, r: number): number
+	rallyOf[plr] = nil
+	if flagOf[plr] then
+		flagOf[plr]:Destroy()
+		flagOf[plr] = nil
+	end
+	Wing.regroup(plr, to, from, r)
+	local have = Wing.count(plr)
+	for _, b in Bugs.list do
+		if b.owner == plr and b.hp > 0 then
+			have += 1
+			local comes = (b.x - from.X) ^ 2 + (b.z - from.Z) ^ 2 <= r * r
+			b.exact, b.hold, b.patrol, b.attackT = not comes, not comes or nil, nil, nil
+			b.rally = if comes then nil else Bugs.posOf(b)
+			if comes then
+				local a, d = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(6, 20)
+				b.x, b.z, b.s = to.X + math.cos(a) * d, to.Z + math.sin(a) * d, 0
+			end
+		end
+	end
+	return have
+end
+Transport.bring = bring
+
+-- No turtle flies to a Revelation: a hero steps out of his hive with all the creeps he commands, those left from his last life among them. His guard
+-- is live, the rest come as blocks. Blocks of the army he took command of stay where they are.
+Revelation.troops = function(plr: Player, side: string)
+	local root = rootAndHum(plr)
+	if not root then
+		return
+	end
+	local hero, p, look = Heroes.active(plr), root.Position, root.CFrame.LookVector
+	local cap = hero.army or Warband.cap(plr, hero.command)
+	local spot = p - Vector3.new(look.X, 0, look.Z) * 30
+	local have, guard = bring(plr, p, p, math.huge), {}
+	local function round(): Vector3
+		local a, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(6, 20)
+		return p + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	end
+	local pool = creepPools(MegaArmy.HOUSE[side])
+	while have < cap and root:IsDescendantOf(workspace) and plr:GetAttribute("Mode") == "Revelation" do
+		local own = Warband.next(plr, cap)
+		local stats = own or Sides.pick(pool, pool.all, 1, rng:NextNumber())
+		local slot = if hero.army then math.huge else freeSlot(plr)
+		if not own and slot > Wing.guard() then
+			local n = math.min(Config.Field.size, cap - have)
+			Wing.field(plr, stats, n, spot, look.X, look.Z)
+			have += n
+			task.wait() -- (a king's are ten thousand)
+			continue
+		end
+		local b = Wing.creep(plr, stats, round(), slot)
+		if own then
+			Warband.add(plr, b)
+		end
+		if b.owner == plr then
+			table.insert(guard, b)
+		else
+			Wing.muster(b.owner, b, spot, look.X, look.Z)
+		end
+		have += 1
+	end
+	if #guard > 0 then
+		deploy(plr, { members = guard }) -- a card to pick them by in Strategic View
+	end
 end
 
 local broughtTo: { [Player]: number } = {} -- the battle (Director.round) each player's warband last came to
@@ -765,7 +851,7 @@ task.spawn(Turtles.run, {
 -- A player new to this battle arrives in it, the first slots of their warband behind them (Config.Warband.withYou).
 -- One a tick, so a full server's arrivals don't all land on the battle's first.
 local function arrivals()
-	if not Director.running() or not Director.arrivalReady() then
+	if not Director.running() or not Director.arrivalReady() or World.loading then
 		return
 	end
 	for _, plr in Players:GetPlayers() do
@@ -860,9 +946,15 @@ task.spawn(function()
 					if mode=="Incursion" then incursion=true end -- (only Studio's lobby hosts one: Session.luau)
 				end
 				if playing and not Director.running() then
+					local pvp = false -- as the first one in has it
+					for _,p in Players:GetPlayers() do
+						if (p:GetAttribute("Mode") or p:GetAttribute("PendingMode"))=="QuickMatch" then pvp=p:GetAttribute("Pvp")==true break end
+					end
+					ReplicatedStorage:SetAttribute("Pvp",pvp)
 					Director.start(if incursion then {battleType="Incursion"} else {})
 				elseif not playing and Director.running() then
 					Director.stop()
+					ReplicatedStorage:SetAttribute("Pvp",nil)
 					Turtles.cancel()
 					Bugs.clear(true)
 					status.Value=""
@@ -900,7 +992,7 @@ local function finishTick(step)
 	end
 	WarTurtle.tick(step, os.clock())
 	local heroes, walkers = Bugs.heroes(), {}
-	HeroBody.falls(heroes) -- fall damage (mobility plan section 9)
+	if not Surfaces.aloft then HeroBody.falls(heroes) end -- fall damage (mobility plan section 9)
 	for _, team in { Bugs.aiHeroes, Bugs.foeHeroes } do -- (a player's own client makes his)
 		for _, ai in team do
 			local root = ai.Character and ai.Character.PrimaryPart

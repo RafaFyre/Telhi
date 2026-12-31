@@ -16,6 +16,7 @@ local COLORS = {
 	Color3.fromRGB(196, 160, 120), Color3.fromRGB(170, 132, 98), Color3.fromRGB(214, 196, 160), Color3.fromRGB(150, 140, 125),
 	Color3.fromRGB(188, 112, 84), Color3.fromRGB(120, 128, 110), Color3.fromRGB(205, 180, 140), Color3.fromRGB(160, 100, 80),
 }
+Generator.COLORS = COLORS
 local MATERIALS = { Enum.Material.Concrete, Enum.Material.Concrete, Enum.Material.WoodPlanks, Enum.Material.Brick }
 
 -- A home: centre x, z, base y, size w, h, d, yaw (radians). Footprint tests use the axis-aligned box around the twisted one.
@@ -147,6 +148,11 @@ function Generator.homes(n: number, rng: Random, obstacles: { Obstacle }?): { Ho
 	return built
 end
 
+-- The radius of a stack's core: fits n homes at about the packing they settle into.
+function Generator.reach(n: number): number
+	return 11 * n ^ (1 / 3)
+end
+
 -- A superstructure: thousands of homes piled into one steep mass (a city's core), with a scatter of single homes
 -- round its foot. homes() is O(n^2), too slow for thousands, so this keeps a height grid instead: each home lands on
 -- the highest cell under its footprint and reaches down to the lowest, so nothing is hollow under it (the mass is
@@ -154,8 +160,9 @@ end
 -- outline, which is tallest in the middle, steep at the sides and ragged round the edge. Obstacles fill their
 -- cells to their tops first, so homes bury them. Every home rests on the ground or on something.
 local CELL = 2
-function Generator.stack(n: number, rng: Random, obstacles: { Obstacle }?): { Home }
-	local reach = 11 * n ^ (1 / 3) -- the core's radius: fits n homes at about the packing they settle into
+-- pause: called for every home; it may yield.
+function Generator.stack(n: number, rng: Random, obstacles: { Obstacle }?, pause: (() -> ())?): { Home }
+	local reach = Generator.reach(n)
 	local peak = reach * 1.5
 	local seed = rng:NextNumber(0, 100)
 	local heights: { [number]: number } = {}
@@ -195,6 +202,9 @@ function Generator.stack(n: number, rng: Random, obstacles: { Obstacle }?): { Ho
 	local homes: { Home } = {}
 	local slack = 1 -- grows with every miss, so a crowded outline can't stall the loop
 	while #homes < n do
+		if pause then
+			pause()
+		end
 		local a = rng:NextNumber() * 2 * math.pi
 		local d = if rng:NextNumber() < 0.9 then reach * math.sqrt(rng:NextNumber()) else reach * rng:NextNumber(1, 1.7)
 		local h: Home = { x = math.cos(a) * d, z = math.sin(a) * d, y = 0, w = math.round(rng:NextNumber(HOME_W[1], HOME_W[2])), d = math.round(rng:NextNumber(HOME_W[1], HOME_W[2])), h = math.round(rng:NextNumber(HOME_H[1], HOME_H[2])), yaw = math.rad(rng:NextNumber(-YAW, YAW)) }

@@ -34,6 +34,7 @@ local nodes = {} -- { p (world), a, b (its two surfaces' ids), cost (to the stas
 local onSurface = {} -- surface id -> the portals on it, except the ground's
 local grounded = {} -- bucket -> the portals touching the ground
 local NONE = {}
+local island: { [number]: number }? = nil -- surface id -> which of the groups joined by portals it's in (nil: to be worked out)
 
 local function isGround(id: number): boolean
 	return Surfaces.list[id].kind == Surfaces.GROUND
@@ -152,7 +153,7 @@ function Routes.build(from: number?): (number, number)
 			end
 		end
 	end
-	Routes.ready = true
+	Routes.ready, island = true, nil
 	return #nodes, (os.clock() - t0) * 1000
 end
 
@@ -167,7 +168,7 @@ function Routes.trim(keep: number)
 		end
 		return out
 	end
-	nodes = kept(nodes)
+	nodes, island = kept(nodes), nil
 	for k, list in grounded do
 		grounded[k] = kept(list)
 	end
@@ -251,14 +252,47 @@ local function touches(n, s: number): boolean
 	return (s == 0 and n.ground == true) or n.a == s or n.b == s
 end
 
+-- The group of surfaces s belongs to: whether there's a way between two over surfaces, without searching. A search for a
+-- way there isn't went through every portal it could reach, and a stuck block did that every tick.
+local function islandOf(s: number): number
+	local of = island
+	if not of then
+		of = {}
+		island = of
+		local function top(x: number): number
+			while of[x] and of[x] ~= x do
+				local up = of[x]
+				of[x] = of[up] or up
+				x = up
+			end
+			return x
+		end
+		for _, n in nodes do
+			if not isGround(n.a) and not isGround(n.b) then
+				of[top(n.a)] = top(n.b)
+			end
+		end
+		for x in of do
+			of[x] = top(x)
+		end
+	end
+	return of[s] or s
+end
+
 -- A* over the portals from `from` (a bug-like table: s, and u, v off the ground, x, z its world x, z) to world point
 -- goal on surface gs (0 the ground), for a block of `members`. Returns the portals to cross, in order ({} for straight
--- there), or nil and why: "budget" (out of A* work this tick: try again next) or "none" (no way over surfaces).
+-- there), or nil and why: "budget" (out of A* work this tick: try again next), "long" (a whole tick's work wasn't enough,
+-- nor would the next tick's be) or "none" (no way over surfaces).
 function Routes.route(from, goal: Vector3, gs: number, members: number): ({ any }?, string?)
 	if from.s == gs and gs ~= 0 then
 		return {}, nil
 	end
 	local here = Surfaces.frame(from.s, if from.s ~= 0 then from.u else from.x, if from.s ~= 0 then from.v else from.z, 0).Position
+	local whole = budget == BUDGET
+	local isle = if gs ~= 0 then islandOf(gs) else nil
+	if isle and from.s ~= 0 and islandOf(from.s) ~= isle then
+		return nil, "none"
+	end
 	local heap, g, parent, closed = {}, {}, {}, {}
 	local GOAL = {} -- the goal, as a node
 	local function legCost(x: number, d: number): number
@@ -281,7 +315,7 @@ function Routes.route(from, goal: Vector3, gs: number, members: number): ({ any 
 			for bz = (from.z - ROUTE_NEAR) // BUCKET, (from.z + ROUTE_NEAR) // BUCKET do
 				for _, n in grounded[bx * 65536 + bz] or NONE do
 					local d = math.sqrt((n.fx - from.x) ^ 2 + (n.fz - from.z) ^ 2)
-					if d < ROUTE_NEAR and Nav.clear(from.x, from.z, n.fx, n.fz) then
+					if d < ROUTE_NEAR and (not isle or islandOf(if isGround(n.a) then n.b else n.a) == isle) and Nav.clear(from.x, from.z, n.fx, n.fz) then
 						reach(n, d, false)
 					end
 				end
@@ -291,7 +325,7 @@ function Routes.route(from, goal: Vector3, gs: number, members: number): ({ any 
 	while #heap > 0 do
 		budget -= 1
 		if budget <= 0 then
-			return nil, "budget"
+			return nil, if whole then "long" else "budget"
 		end
 		local e = hpop(heap)
 		local n = e[2]
@@ -377,9 +411,22 @@ function Routes.steer(k, dist: number, dt: number): boolean?
 		return false
 	end
 	if not k.route or k.routeS ~= ts or (k.routeGoal - goal).Magnitude > SAME then
+		local lost = k.lost
+		if lost and lost.s == p.s and lost.x == p.x and lost.z == p.z and lost.ts == ts and (lost.goal - goal).Magnitude <= SAME and os.clock() - lost.at < RETRY then
+			-- No way a moment ago, and it hasn't moved: a stuck block used the whole tick's budget for this, every tick.
+			if k.s == 0 and lost.none then
+				k.ts = nil
+				return nil
+			end
+			return false
+		end
+		k.lost = nil
 		local r, why = Routes.route(p, goal, ts, #k.members)
 		if not r then
-			if why == "budget" then
+			if p.s ~= ts and why ~= "budget" then
+				k.lost = { s = p.s, x = p.x, z = p.z, ts = ts, goal = goal, at = os.clock(), none = why == "none" }
+			end
+			if why == "budget" or why == "long" then
 				return false -- stands this tick; searches again next
 			elseif k.s == 0 then
 				k.ts = nil -- no way up there: it holds the ground below instead
@@ -489,6 +536,22 @@ do
 		end
 	end
 	assert(k.s == 0 and k.cz < 8.1, "sent back to the ground, it comes down on the near side")
+	-- One stuck on a roof with no way on asks once, not every tick.
+	local asked, real, joined = 0, Routes.route, onSurface
+	Routes.route = function(...)
+		asked += 1
+		return real(...)
+	end
+	onSurface = {}
+	k = { s = roof.id, u = 2, v = 2, cx = 4, cz = 10, tx = 4, tz = 0, climbs = true, members = {}, fx = 0, fz = 1, ufx = 0, ufz = 1 }
+	for _ = 1, 20 do
+		Routes.tick()
+		assert(Routes.steer(k, 1, 0.1) == false and k.s == roof.id, "with no way on it stands")
+	end
+	k.tx = 20 -- sent elsewhere: it looks again at once
+	Routes.steer(k, 1, 0.1)
+	assert(asked == 2, ("a stuck block looked for a way %d times"):format(asked))
+	Routes.route, onSurface = real, joined
 	Surfaces.list, nodes, onSurface, grounded, Routes.ready = saved, {}, {}, {}, false
 	Nav.reset()
 end

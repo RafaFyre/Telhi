@@ -97,10 +97,11 @@ local Vector3={new=vector.create}
 local g={square=true,x0=0,z0=0,nu=64,nv=64,cu=4,cv=4,kind=1,heights=buffer.create(64*64*4),cf={Y=3,VectorToWorldSpace=function(_,p)return p end}}
 for i=0,4095 do buffer.writef32(g.heights,i*4,math.sin(i)*10) end
 local Surfaces={list={g},GROUND=1}
-${part(terrain,"function Surfaces.height(","-- The elevated range")}
+${part(terrain,"function Surfaces.height(","-- The tutorial's camp")}
 ${part(terrain,"function Surfaces.normal(","-- Where a bug stands").replace("Vector3.new(-du, 1, -dv).Unit","vector.normalize(Vector3.new(-du, 1, -dv))")}
 ${part(terrain,"function Surfaces.stand(","-- Squared distance from")}
-${part(view,"local function standAt(","-- surfaceFrame's Position")}
+local BugView={bugs={}}
+${part(view,"local moundsAt = 0","-- surfaceFrame's Position")}
 local function run(fn)
     local start=os.clock()
     local sum=vector.zero
@@ -119,6 +120,13 @@ local b,new=run(standAt)
 assert(a==b)
 local v={}
 local start=standAt(v,0,1,2,0)
+-- mounds rose: only the bug by them reads the ground again
+local far={} BugView.bugs={v,far} standAt(far,0,200,200,0)
+local read,stand=0,Surfaces.stand function Surfaces.stand(...) read+=1 return stand(...) end
+Surfaces.moundTurn=1 function Surfaces.moundMoved(x,z) return math.max(math.abs(x),math.abs(z))<12 end
+standAt(v,0,1,2,0) standAt(far,0,200,200,0) assert(read==1,"near the mounds only")
+Surfaces.moundTurn=3 standAt(v,0,1,2,0) standAt(far,0,200,200,0) assert(read==3,"and both when a change was missed")
+Surfaces.stand=stand
 g.heights=buffer.create(16384)
 assert(standAt(v,0,1,2,0)==Surfaces.stand(0,1,2,0))
 g.detail=function()return 55 end
@@ -185,7 +193,7 @@ end
 local stepCount=0
 local function xyzOf(m) return m.px,m.py,m.pz end
 ${part(bugs,"local GROUP_SIZE =", "-- Moves a grounded")}
-${part(bugs,"local function nearestMember", "-- A sniper's pick")}
+${part(bugs,"local function nearestMember", "-- How high a live bug flies")}
 local function full(t,x,y,z,r)
     local best
     for _,m in t.members do
@@ -201,7 +209,7 @@ local t
 for _,n in {1,20,63,64,65,199,200} do
     t={members={}}
     for j=1,n do
-        t.members[j]={rank=j,block=t,live=j%3~=0,hp=1,px=j%10*4,py=j%5,pz=j//10*4}
+        t.members[j]={rank=j,block=t,live=j%3~=0,hp=1,stats={hp=1+j*7%4},px=j%10*4,py=j%5,pz=j//10*4}
     end
     for k=1,30 do
         stepCount+=1
@@ -216,6 +224,12 @@ for _,n in {1,20,63,64,65,199,200} do
             local a,d=full(t,x,y,z,r)
             local b,e=nearestMember(t,x,y,z,r)
             assert(a==b and d==e,"target changed")
+            if b then -- a sniper's pick: from the block's list for this tick, and the long way
+                local reach=math.random(1,9000)
+                local u,ud=toughest(t,x,y,z,reach,b,e)
+                local w,wd=toughest({members=t.members},x,y,z,reach,b,e)
+                assert(u==w and ud==wd,"sniper's target changed")
+            end
         end
     end
 end

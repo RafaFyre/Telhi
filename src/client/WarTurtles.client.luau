@@ -13,6 +13,7 @@ local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 local Weapons=require(script.Parent.WeaponRoomView)
 local Rules=require(ReplicatedStorage.Shared.WeaponRooms)
 local Beasts=require(ReplicatedStorage.Shared.Beasts)
+local Scale=require(ReplicatedStorage.Shared.Scale)
 local LATE = 0.2 -- seconds behind the server it's drawn: two of its ticks
 local ROOT_Y = 3 -- HeroBody.ROOT_Y: the root's centre above the feet
 local JUMP = 40 -- studs over the deck a rider stays carried, so jumping on it lands where it left
@@ -23,7 +24,16 @@ local function isLarge(name, owner)
 	return name=="Elder Shellrazer" or ((name=="Adult Shellrazer" or Beasts.kinds[name]~=nil) and not owner)
 end
 
+-- Times a second a large one is posed (0: every frame). touch: your hero is on it or could walk onto it. The rest only have to
+-- look right, and one standing still only breathes.
+local function cadence(touch, distance: number, still: boolean): number
+	if touch then return 0 end
+	return if distance<1500 then (if still then 15 elseif distance<600 then 30 else 20) elseif distance<3500 then 10 else 5
+end
+assert(cadence(true,2000,true)==0 and cadence(false,100,true)==15 and cadence(false,100,false)==30 and cadence(false,4000,false)==5)
+
 local turtles = {} -- id -> { model, parts, offsets, legs, places = { { t, at, yaw } }, base, walked, born, seen, bar, fill }
+Scale.beasts = turtles -- who climbs them finds them there (HeroClimb, BugView)
 local riding = nil -- the one your hero is on
 local rays = RaycastParams.new()
 rays.FilterType = Enum.RaycastFilterType.Include
@@ -37,8 +47,28 @@ local function refilter()
 	rays.FilterDescendantsInstances = models
 end
 
+-- Full rigs put away as they went far off, two at most of a name: building one anew held up the frame as you came back to it.
+local spares = {}
+local function putAway(t, name: string)
+	local kept = spares[name] or {}
+	spares[name] = kept
+	if not t.rig or #kept >= 2 then
+		t.model:Destroy()
+		return
+	end
+	t.bar:Destroy()
+	t.model.Parent = nil
+	table.insert(kept, { t.model, t.rig })
+end
+
 local function add(id: number, name: string, ally: boolean?, owner)
-	local model, legs, rig = TurtleModel.fortress(name)
+	local spare = spares[name] and table.remove(spares[name])
+	local model, legs, rig
+	if spare then
+		model, legs, rig = spare[1], {}, spare[2]
+	else
+		model, legs, rig = TurtleModel.fortress(name)
+	end
 	local k = if rig then rig.unit/5 else TurtleModel.sizes[name].scale / 2 -- its size, the War Turtle's 1
 	local t = { rig = rig, hurt = -10, moving = 0, deployed = 0, k = k, model = model, parts = {}, offsets = {}, legs = {}, places = {}, base = nil, walked = 0, born = os.clock(), seen = -1, cframes = {} }
 	t.largeRig=isLarge(name,owner)
@@ -180,11 +210,28 @@ local function receive(t,r,time)
 
 end
 
+-- What the server says (WarTurtle.luau) as rows: { id, name, x, y, z, yaw, share of its health left, weapons, boarding, owner, ours }.
+local cards = {} -- id -> its card, sent apart from its place
+local function rowsOf(places: buffer, new)
+	for _, c in new or {} do
+		cards[c[1]] = c
+	end
+	local rows = {}
+	for at = 0, buffer.len(places) - 24, 24 do
+		local c = cards[buffer.readu32(places, at)]
+		if c then -- (else you've just come: its card is a second away at most)
+			table.insert(rows, { c[1], c[2], buffer.readf32(places, at + 4), buffer.readf32(places, at + 8), buffer.readf32(places, at + 12),
+				buffer.readf32(places, at + 16), buffer.readf32(places, at + 20), c[3], c[4], c[5], c[6] })
+		end
+	end
+	return rows
+end
+
 -- Keep only the newest sample for each unbuilt Shellrazer during a mass deployment.
-(ReplicatedStorage:WaitForChild("WarTurtles") :: RemoteEvent).OnClientEvent:Connect(function(time: number, list)
+(ReplicatedStorage:WaitForChild("WarTurtles") :: RemoteEvent).OnClientEvent:Connect(function(time: number, places: buffer, new)
 	local here, changed = {}, false
 	table.clear(pending)
-	for _,r in list do
+	for _,r in rowsOf(places, new) do
 		local id=r[1]
 		here[id]=true
 		local t=turtles[id]
@@ -205,6 +252,12 @@ end
 		end
 	end
 	if changed then
+		if not next(turtles) then -- the battle is over
+			for _, kept in spares do
+				for _, spare in kept do spare[1]:Destroy() end
+			end
+			table.clear(spares)
+		end
 		refilter() -- not on every packet: setting a filter is costly
 	end
 end)
@@ -306,7 +359,7 @@ RunService.PreSimulation:Connect(function(dt)
 				receive(nextRig,r,t.places[t.places.head].t)
 				nextRig.places,nextRig.born=t.places,t.born
 				if t.weapons then t.weapons.destroy() end
-				t.model:Destroy()
+				putAway(t,r[2])
 				t=nextRig
 				swapped=true
 			end
@@ -319,20 +372,22 @@ RunService.PreSimulation:Connect(function(dt)
 				t.weapons.update(t.layout)
 				t.lastPose=nil
 			end
-			-- Keep the full deck live around the hero, even with a detached camera.
-			-- Skip posing distant rigs outside an expanded frustum. Force a
+			-- Keep the full deck live where the hero could step on it, even with a detached camera.
+			-- Skip posing the rest outside an expanded frustum. Force a
 			-- fresh pose on re-entry before applying the distance cadence.
-			if not near and camera and distance>650 then
+			local touch=riding==t or (root and t.rig and (root.Position-pos).Magnitude<t.rig.unit*25)
+			if not touch and camera then
 				local q=camera.CFrame:PointToObjectSpace(pos)
 				local depth=360-q.Z
 				if depth<0 or math.abs(q.X)>depth*tanX+360 or math.abs(q.Y)>depth*tanY+360 then
-					if t.model.Parent then t.model.Parent=nil end
+					if t.distant and t.model.Parent then t.model.Parent=nil end -- (a full rig stays: taking its hundreds of parts in and out cost more)
 					t.lastPose=nil
 					t.base=nil
 					continue
 				end
 			end
-			local hz=if near or distance<600 then 0 elseif distance<1500 then 20 elseif distance<3500 then 10 else 5
+			local still=not t.distant and t.moving<0.01 and (t.deployed==0 or t.deployed==1)
+			local hz=cadence(touch,distance,still)
 			local bucket=math.floor(now*hz+t.phase)
 			if hz>0 and t.lastPose and t.hz==hz and bucket==t.bucket then continue end
 			t.hz,t.bucket=hz,bucket

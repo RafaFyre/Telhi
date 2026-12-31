@@ -23,18 +23,22 @@ try {
 await state.loadstring(`
 local list,thought,rounds={},{},0
 local PATHS,searched=4,0
-local Bugs={home={pos=0},combatPaused=false}
-local Config={Onslaught={heroes=12}}
+local ALLY,FOE="Telhi","Enemy" local foes,fought={},nil
+local Surfaces={aloft=false} local Bugs={home={pos=0},combatPaused=false,aiHeroes=list,foeHeroes=foes,targets=function() return {} end}
+local attrs={} local ReplicatedStorage={GetAttribute=function(_,k) return attrs[k] end}
+local ready=false local Clash,Carnage={ready=function() return ready end},{running=function() return false end}
+local function listOf(f) return if f==ALLY then list else foes end local function frontOf() end
+local Config={Onslaught={heroes=12},Pvp={team=6,battles={"Clash","Carnage"}}}
 local Players={GetPlayers=function() return {1} end}
 local _G={}
 local function scanEnemies() return {},nil end
 local function think(ai) thought[ai]=(thought[ai] or 0)+1 end
-local function add() table.insert(list,{}) end
-local function remove(ai) table.remove(list,table.find(list,ai)) end
+local function add(f,pvp) table.insert(listOf(f),{faction=f,pvp=pvp}) end
+local function remove(ai) local l=listOf(ai.faction) table.remove(l,table.find(l,ai)) end
 local AiHeroes={}
 local brain
 local task={spawn=function(f) brain=coroutine.create(f) coroutine.resume(brain) end,wait=function(t) coroutine.yield(t) end}
-${cut(read("server/AiHeroes"),"function AiHeroes.run","return AiHeroes")}
+${cut(read("server/AiHeroes"),"-- How many AI heroes each side","return AiHeroes")}
 local on=true
 local seats=coroutine.create(function() AiHeroes.run(nil,function() return on end) end)
 for i=1,11 do
@@ -46,6 +50,11 @@ assert(#list==11 and wait==2)
 for _=1,3 do coroutine.resume(brain) end
 for _,ai in list do assert(thought[ai]==3,"every hero thinks each round") end
 on=false coroutine.resume(seats) assert(#list==0)
+-- PVP: six a side with the one player in his seat, once the field is laid out; never in Onslaught; and back to twelve on our side after
+on,attrs.Pvp,attrs.BattleType=true,true,"Clash" coroutine.resume(seats) assert(#list==0 and #foes==0,"no field to stand on yet")
+ready=true for _=1,14 do coroutine.resume(seats) end assert(#list==5 and #foes==6,"six a side")
+for _,ai in list do thought[ai]=nil end coroutine.resume(brain) for _,l in {list,foes} do for _,ai in l do assert(thought[ai]==1 and ai.pvp,"both sides think") end end
+attrs.BattleType="Onslaught" for _=1,14 do coroutine.resume(seats) end assert(#list==11 and #foes==0 and not list[1].pvp,"Onslaught stays PVE")
 `,"heroes",true)();
 await state.loadstring(vectors+`
 local clock,seed=100,7
@@ -108,5 +117,28 @@ H=Hills.of(map)
 local _,worst,missed=Hills.paint(map)
 assert(worst<1e-6 and missed==0 and cells>2*(SIDE/4)^2 and roads>0)
 `,"hills",true)();
+await state.loadstring(`
+-- the horizon: a batch of parts a frame, the last built first, each back where it was; at once when another battle's takes its place
+local function box(name,n) local b={Name=name,kids={}} function b:GetChildren() return table.clone(b.kids) end
+ function b:FindFirstChild(k) for _,c in b.kids do if c.Name==k then return c end end return nil end function b:IsA() return false end
+ for i=1,n do b.kids[i]={Name=i,box=b,IsA=function() return true end} end return b end
+local frames,most,came=0,0,0 local live=nil
+local function put(p,to) local t=table.find(p.box.kids,p) if t then table.remove(p.box.kids,t) end if to then assert(to==p.box) table.insert(to.kids,p) came+=1 end end
+local building=1 local workspace={} local task={wait=function() frames+=1 most,came=math.max(most,came),0 if live then live() end end}
+${cut(read("client/BattleBackground.client"),"local BATCH =","local resetSky").replaceAll("p.Parent = nil","put(p)").replace("held[i][1].Parent = held[i][2]","put(held[i][1],held[i][2])")}
+local m,h=box("m",1000),box("Horizon",300) table.insert(m.kids,h)
+show(m,1) assert(m.Parent==workspace and #m.kids==1001 and #h.kids==300 and most<=BATCH and frames>=1300//BATCH,"all of it, a batch a frame")
+frames=0 live=function() building=2 end show(m,1) assert(frames==1 and #m.kids==1001 and #h.kids==300,"overtaken: whole at once")
+`,"horizon",true)();
+await state.loadstring(`
+-- the hub leaves the world a few milliseconds a frame, children before what holds them
+local now,frames,most,gone=0,0,0,0 local os={clock=function() return now end} local total=0
+local task={wait=function() frames+=1 most=math.max(most,gone) gone=0 end,spawn=function(f) f() end}
+local model={} local list={} for i=1,5000 do local n=i list[n]={Destroy=function() assert(total==5000-n,"children first") total+=1 gone+=1 now+=.00002 end} end
+function model:GetDescendants() return list end function model:Destroy() assert(total==5000) self.done=true end
+local leaving=nil
+${cut(read("client/Hub"),"\t\tleaving = model","\t\tafter()")}
+assert(model.done and leaving==nil and most<=151 and frames>=33,"the hub goes in slices")
+`,"hub",true)();
 console.log("Battle start: heroes one at a time, nearest targets, voxels as before");
 } finally { state.destroy(); }

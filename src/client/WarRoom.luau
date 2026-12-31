@@ -181,7 +181,7 @@ end
 
 -- The council screen. send(action, value) goes to the server; buttons: { hero, warband, ready, walk, leave }, what each does.
 -- Returns its update(state) and the clock's label, which the caller keeps ticking.
-function WarRoom.screen(gui: ScreenGui, first: any, send: (string, any) -> (), buttons: { [string]: () -> () }): ((any) -> (), TextLabel)
+function WarRoom.screen(gui: ScreenGui, first: any, send: (string, any) -> (), buttons: { [string]: () -> () }): ((any) -> (), TextLabel, Frame)
 	local bg = Ui.sheet(gui)
 	bg.Active = true
 	Ui.button(bg, "< LEAVE", UDim2.fromScale(0.12, 0.07), UDim2.fromScale(0.03, 0.03), Ui.YELLOW, buttons.leave)
@@ -342,7 +342,7 @@ function WarRoom.screen(gui: ScreenGui, first: any, send: (string, any) -> (), b
 		local ready = council[3]:FindFirstChild("Label") :: TextLabel
 		ready.Text, ready.TextColor3 = WarRoom.ready(state)
 		council[4]:FindFirstChild("Label").Text = if state.phase == "council" then "WALK THE ROOM" else "BACK TO BATTLE"
-	end, clock:FindFirstChild("Label") :: TextLabel
+	end, clock:FindFirstChild("Label") :: TextLabel, sheet
 end
 
 return WarRoom

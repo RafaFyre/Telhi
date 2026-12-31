@@ -1,5 +1,6 @@
 -- TEMPORARY profiler (lag hunt): wraps hot module functions and prints ms spent per second every 5 s. Delete after.
 local RunService = game:GetService("RunService")
+require(game:GetService("ReplicatedStorage").Shared.MemProf)("server")
 local S = script.Parent
 local acc, calls, peak = {}, {}, {}
 _G.profAdd = function(name: string, t: number)
@@ -42,6 +43,9 @@ wrap(require(S.HeroBody), "HeroBody", "falls")
 wrap(require(S.Abilities), "Abilities", "use")
 wrap(require(S.Abilities), "Abilities", "shoot")
 wrap(require(S.Missions), "Missions", "tick")
+wrap(require(S.Mounds), "Mounds", "step")
+wrap(Field, "Field", "army") -- (an army's commander, in a Carnage wave)
+wrap(require(S.WarTurtle), "WarTurtle", "armyShellrazer")
 -- What Bugs.step calls into (nested calls count in both). Off unless ReplicatedStorage has the attribute ProfDeep when
 -- Play starts: these run tens of thousands of times a second, so timing each one costs more than most of them do.
 local Shared = game:GetService("ReplicatedStorage").Shared

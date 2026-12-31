@@ -1,5 +1,6 @@
 -- TEMPORARY profiler (lag hunt): client fps, worst frame and instance counts per workspace folder every 5 s. Delete after.
 local RunService = game:GetService("RunService")
+require(game:GetService("ReplicatedStorage").Shared.MemProf)("client")
 local frames, worst = 0, 0
 local samples = table.create(360)
 local acc, peak, start = {}, {}, os.clock()
@@ -12,6 +13,35 @@ RunService.PreRender:Connect(function(dt)
 	samples[frames] = dt
 	worst = math.max(worst, dt)
 end)
+-- The first 20 s out of the hub: what came into the world just before each frame over 80 ms. No timer sees the engine take in new parts.
+do
+	local me = game:GetService("Players").LocalPlayer
+	me:GetAttributeChangedSignal("InHub"):Connect(function()
+		if me:GetAttribute("InHub") then return end
+		local came, opened = {}, os.clock()
+		local added = workspace.DescendantAdded:Connect(function(d)
+			local top = d
+			while top.Parent and top.Parent ~= workspace do top = top.Parent end
+			came[top.Name] = (came[top.Name] or 0) + 1
+		end)
+		local step
+		step = RunService.PreRender:Connect(function(dt)
+			local t = os.clock() - opened
+			if dt > 0.08 then
+				local out = {}
+				for name, n in came do table.insert(out, { name, n }) end
+				table.sort(out, function(a, b) return a[2] > b[2] end)
+				for i, o in out do out[i] = o[1] .. " " .. o[2] end
+				print(string.format("CPROF OPEN %.1fs %.0fms added %s", t, dt * 1000, table.concat(out, ", ", 1, math.min(5, #out))))
+			end
+			table.clear(came)
+			if t > 20 then
+				added:Disconnect()
+				step:Disconnect()
+			end
+		end)
+	end)
+end
 while true do
 	task.wait(5)
 	local now = os.clock()

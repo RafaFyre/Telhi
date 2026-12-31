@@ -1,0 +1,166 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tutorial map sketch: the training camp</title>
+<style>
+body{margin:0;background:#20251f;color:#eeeae0;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1200px;margin:auto;padding:16px}
+canvas{width:100%;display:block;border-radius:6px}
+.bar{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0}.bar label{display:flex;gap:8px;align-items:center}
+ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 32px;padding-left:24px}
+b{color:#f0c35a}
+</style><main>
+<canvas id="c" width="1800" height="1200" role="img" aria-label="Sketch of a fenced training camp with nine round huts, four fighting pits, seven numbered stops, a wide open gate, a sand road in front, a pond to the left and pine forest behind"></canvas>
+<div class="bar"><label>Turn <input id="yaw" type="range" min="-180" max="180" value="30"></label><label>Tilt <input id="tilt" type="range" min="15" max="90" value="29"></label>
+<label>Zoom <input id="zoom" type="range" min="1" max="4" step=".1" value="1"></label><label><input id="route" type="checkbox" checked> Route and numbers</label><label><input id="turtle" type="checkbox" checked> Shellrazer at the gate (true size)</label><button id="plan">Top view</button><button id="pic">Picture view</button></div>
+<ol id="list"></ol></main>
+<script>
+// Everything is in studs. x runs along the road, z runs from the road to the forest, the camp is W x D.
+const W=800,D=600
+const gate=[430,64] // middle and clear width; no beam on top, because the ramp swings down through it
+const stops=[
+ [252,440,'Barracks yard','You start here, beside nine round steel huts. The sergeant barks, you walk (WASD).'],
+ [415,515,'Obstacle lane','Weave between log walls and look around for your marked target.'],
+ [665,446,'Rifle range','Empty 12 rounds, press R to reload. Targets stay 36 studs away, as now.'],
+ [695,335,'Bayonet yard','Press Q for the sword and hit the straw dummies.'],
+ [575,320,'Sprint lane','Run back up to the range, shoot your target and grab it.'],
+ [430,125,'Parade square','All 200 recruits line up facing the gate. The Shellrazer drops its ramp through it and you pick your hero.'],
+ [195,125,'Fighting pits','Fight Trevor in the big ring and try all five abilities, while recruits spar in the three small ones. Then march back to the gate and up the ramp.']]
+const log='#7a5a3c',dark='#57402c',plank='#a08a6c',sand='#cdb68c',grass='#6fae35',field='#8f9a45',mud='#7d6a42',ink='#1c1a1c'
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
+const flats=[],things=[]
+const flat=(c,...p)=>flats.push([c,p])
+const rect=(c,x,z,w,d)=>flat(c,[x,z],[x+w,z],[x+w,z+d],[x,z+d])
+const blob=(c,x,z,rx,rz)=>flat(c,...Array.from({length:28},(_,i)=>{const a=i*Math.PI/14,r=1+.09*Math.sin(3*a+x);return[x+Math.cos(a)*rx*r,z+Math.sin(a)*rz*r]}))
+const box=(x,z,w,d,h,c=log,y=0)=>things.push({t:'box',x:x+w/2,z:z+d/2,w,d,h,c,y})
+const roof=(x,z,w,d,h,c=plank)=>things.push({t:'roof',x:x+w/2,z:z+d/2,w,d,h,c})
+const hut=(x,z,w,d,c='#8f9a96')=>things.push({t:'hut',x:x+w/2,z:z+d/2,w,d,c})
+const line=(a,b,c=dark,w=1)=>things.push({t:'line',a,b,c,w,x:(a[0]+b[0])/2,z:(a[2]+b[2])/2})
+const post=(x,z,h,w=1.6,c=dark)=>line([x,0,z],[x,h,z],c,w)
+const ant=(x,z,y=0)=>things.push({t:'ant',x,z,y})
+const mound=(x,z,r,h,c=mud)=>things.push({t:'mound',x,z,r,h,c})
+const wallX=(x,z,w,h,c)=>{for(let i=0;i<w;i+=10)box(x+i,z,Math.min(10,w-i),2.5,h,c)}
+const wallZ=(x,z,d,h,c)=>{for(let i=0;i<d;i+=10)box(x,z+i,2.5,Math.min(10,d-i),h,c)}
+// fighting pits: middle, radius, and which way the gap in the logs faces. Trevor's is first.
+const pits=[[195,125,54,0],[70,72,34,.4],[74,178,34,-.4],[172,244,34,-1.4]]
+// ground
+const far30=(u,v)=>[W/2+u*.866-v*.5,D/2+u*.5+v*.866]
+flat(field,far30(-1900,-1500),far30(1900,-1500),far30(1900,890),far30(-1900,890))
+rect(sand,-1500,-200,3800,180);rect(sand,W+16,-20,50,800)
+flat(sand,[-400,744],[500,700],[860,660],[1640,800],[1640,840],[860,702],[500,742],[-400,786])
+blob('#a99b58',-250,430,214,168);blob('#7fa3b3',-250,430,184,138);blob('#7fa3b3',300,850,84,28)
+rect(grass,0,0,W,D);rect(sand,gate[0]-gate[1]/2,-22,gate[1],78)
+rect('#c2a878',300,50,260,150);for(const [x,z,q] of pits)blob('#b89a66',x,z,q+22,q+22);for(const [x,z,q] of pits)blob('#d3bb8b',x,z,q-3,q-3);rect('#a99a5c',560,215,30,215)
+rect('#a99a5c',84,372,24,186);rect('#a99a5c',162,372,24,186)
+// fence, gate in front: two towers with flags
+const g0=gate[0]-gate[1]/2,g1=gate[0]+gate[1]/2
+wallX(0,0,g0-12,12);wallX(g1+12,0,W-g1-12,12);wallX(0,D,W,12);wallZ(0,0,D,12);wallZ(W,0,D,12)
+for(const x of [g0-12,g1]){box(x,-5,12,12,40,dark);box(x-2,-7,16,16,3,plank,40);line([x+6,43,1],[x+6,66,1],dark,1.6);for(let k=0;k<3;k++)line([x+7,63-k*4,1],[x+22,62-k*4,1],'#1c1a1c',4)}
+// nine round corrugated huts in the barracks, three tents by the platform
+for(const x of [40,114,192])for(const z of [380,446,512])hut(x,z,46,34)
+for(const x of [612,674,736])roof(x,34,42,34,20)
+// 2 obstacle lane
+for(let i=0;i<9;i++)wallZ(300+i*28,i%2?462:500,44,i%2?6:9)
+wallX(290,572,245,8)
+// 3 range: sandbags, targets, back wall
+wallX(566,443,204,3,'#b3a173');wallX(556,520,226,20);wallZ(556,455,65,9);wallZ(780,455,65,9)
+for(let i=0;i<18;i++){post(577+i*11,483,4);things.push({t:'disc',x:577+i*11,z:482.5,y:5.5,r:3})}
+// 4 straw dummies
+for(let i=0;i<18;i++){const x=630+i%6*24,z=300+(i/6|0)*32;post(x,z,7,3,'#cdb060');line([x-3.5,5,z],[x+3.5,5,z],'#cdb060',2)}
+// 5 sprint lane rails
+for(const x of [559,591])for(let z=215;z<430;z+=14)post(x,z,3.5,.9)
+// 7 rings of low logs
+for(const [x,z,q,gap] of pits){const n=Math.round(q*.8);for(let i=2;i<=n-2;i++){const a=gap+i*2*Math.PI/n;box(x+Math.cos(a)*q-3,z+Math.sin(a)*q-3,6,6,q>40?5:3.5)}}
+// middle: rope towers with bridges
+const rows=[[290,300],[345,300],[400,300],[455,300],[505,300],[318,370],[373,370],[428,370],[483,370]]
+for(const [x,z] of rows){
+ for(const [i,j] of [[0,0],[16,0],[0,16],[16,16]])post(x+i,z+j,40,1.8)
+ for(const y of [15,30])box(x-1,z-1,18,18,1.2,plank,y)}
+for(const [n,m] of [[0,1],[1,2],[2,3],[3,4],[5,6],[6,7],[7,8]])for(const y of [16,20,31,35])line([rows[n][0]+16,y,rows[n][1]+8],[rows[m][0],y,rows[m][1]+8],'#d8c9a0',.8)
+for(const [x,z] of rows.slice(0,5))for(const k of [-4,0,4])line([x+8+k,30,z],[x+8+k*2.4,0,z-16],'#d8c9a0',.6)
+// climbing wall with ropes, assault platform, net crawl, mud hill
+wallX(40,318,190,18);for(let i=0;i<16;i++)line([50+i*11.5,18,318],[50+i*11.5,0,306],'#d8c9a0',.7)
+box(630,130,130,50,10);for(let x=632;x<760;x+=42)for(const z of [132,178])post(x,z,36,1.8)
+for(const z of [132,178])for(const y of [22,35])line([632,y,z],[758,y,z],dark,1.4)
+box(612,146,18,16,5,plank)
+for(let i=0;i<15;i++)line([290+i*10,3,240],[290+i*10,3,262],'#d8c9a0',.6);for(const z of [240,251,262])line([290,3,z],[430,3,z],'#d8c9a0',.6)
+mound(490,245,26,10)
+// outside: spoil heaps, wash pool and stores, watchtower by the road
+for(const [x,z,q,h] of [[180,800,50,24],[420,810,58,28],[500,880,46,22],[660,790,36,17]])mound(x,z,q,h)
+rect('#5d8a96',600,630,90,30);wallX(596,662,100,7);wallX(596,626,100,7);roof(720,632,40,30,20,'#4f5a52');roof(766,640,40,30,22,'#4f5a52')
+for(const [i,j] of [[0,0],[18,0],[0,18],[18,18]])post(-50+i,14+j,42);box(-52,12,22,22,2,plank,40);roof(-54,10,26,26,12,'#4f5a52');things.at(-1).y=50
+// recruits: 200
+for(let i=0;i<110;i++)ant(320+i%22*10.4,84+(i/22|0)*16) // parade lines
+for(let i=0;i<18;i++)ant(577+i*11,437)
+for(let i=0;i<10;i++)ant(638+i%5*24,294+(i/5|0)*32)
+for(let i=0;i<16;i++)ant(300+rnd()*230,464+rnd()*90)
+for(let i=0;i<9;i++)ant(rows[i][0]+8,rows[i][1]+8,i%2?16.5:31.5)
+for(let i=0;i<8;i++)ant(55+i*23,312,i%3*5)
+for(let i=0;i<9;i++)ant(238+rnd()*30,375+rnd()*170)
+for(let i=0;i<8;i++)ant(615+rnd()*150,75+rnd()*45)
+for(const [x,z] of pits.slice(1))for(const k of [-12,10]){ant(x+k,z-6);ant(x+k+5,z-4)} // sparring pairs
+// the Shellrazer, on the road in front of the gate
+things.push({t:'turtle',x:gate[0]-19,z:-100})
+for(let i=0;i<1300;i++){const [x,z]=far30(-900+rnd()*1800,650+rnd()*220);things.push({t:'tree',x,z,h:88+rnd()*32})}
+for(let i=0;i<34;i++)things.push({t:'tree',x:i%2?890+rnd()*320:-640+rnd()*360,z:i%2?-20+rnd()*420:610+rnd()*40,h:40+rnd()*26,round:1})
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d')
+$('list').innerHTML=stops.map(s=>`<li><b>${s[2]}</b><br>${s[3]}</li>`).join('')
+const shade=(c,k)=>'#'+[1,3,5].map(i=>Math.min(255,parseInt(c.slice(i,i+2),16)*k|0).toString(16).padStart(2,'0')).join('')
+let panX=0,panY=0
+function draw(){
+ const a=$('yaw').value*Math.PI/180,p=$('tilt').value*Math.PI/180,S=1.42*$('zoom').value,ca=Math.cos(a),sa=Math.sin(a),sp=Math.sin(p),cp=Math.cos(p)
+ const far=(x,z)=>-(x-W/2)*sa+(z-D/2)*ca
+ const P=(x,y,z)=>[900+panX+((x-W/2)*ca+(z-D/2)*sa)*S,600+panY+(445-485*sp)*S/1.42-far(x,z)*S*sp-y*S*cp]
+ const poly=(c,pts,stroke)=>{g.beginPath();pts.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.closePath();g.fillStyle=c;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke()}}
+ g.fillStyle='#b9c6c4';g.fillRect(0,0,1800,1200)
+ for(const [c,pts] of flats)poly(c,pts.map(q=>P(q[0],0,q[1])))
+ const out=things.filter(t=>t.t!='turtle'||$('turtle').checked).sort((m,n)=>far(n.x,n.z)-far(m.x,m.z))
+ for(const t of out){const y=t.y||0
+  if(t.t=='box'||t.t=='roof'){
+   const x0=t.x-t.w/2,x1=t.x+t.w/2,z0=t.z-t.d/2,z1=t.z+t.d/2,h=y+t.h,F=[]
+   if(t.t=='box'){
+    F.push([.8,[x0,z0],[x1,z0]],[.8,[x0,z1],[x1,z1]],[.62,[x0,z0],[x0,z1]],[.7,[x1,z0],[x1,z1]])
+    F.sort((m,n)=>far(n[1][0]+n[2][0],n[1][1]+n[2][1])-far(m[1][0]+m[2][0],m[1][1]+m[2][1]))
+    for(const [k,m,n] of F.slice(2))poly(shade(t.c,k),[P(m[0],y,m[1]),P(n[0],y,n[1]),P(n[0],h,n[1]),P(m[0],h,m[1])],shade(t.c,.5))
+    poly(shade(t.c,1.12),[P(x0,h,z0),P(x1,h,z0),P(x1,h,z1),P(x0,h,z1)],shade(t.c,.6))
+   }else{
+    const zm=t.z,A=[[1.05,x0,x1,z0],[.75,x0,x1,z1]],G=[x0,x1]
+    const faces=[...A.map(([k,m,n,z])=>[far(t.x,z),shade(t.c,k),[P(m,y,z),P(n,y,z),P(n,h,zm),P(m,h,zm)]]),...G.map(x=>[far(x,zm),shade(dark,.8),[P(x,y,z0),P(x,y,z1),P(x,h,zm)]])]
+    faces.sort((m,n)=>n[0]-m[0]).forEach(f=>poly(f[1],f[2],shade(t.c,.5)))
+   }
+  }
+  else if(t.t=='hut'){const x0=t.x-t.w/2,x1=t.x+t.w/2,q=t.d/2,N=14,at=(x,i,k=1)=>P(x,Math.sin(i*Math.PI/N)*q*k,t.z-Math.cos(i*Math.PI/N)*q*k),B=[]
+   for(let i=0;i<N;i++){const w=(i+.5)*Math.PI/N;if(Math.sin(w)*sp+Math.cos(w)*ca*cp>0)B.push(i)} // only the side that faces us
+   for(const i of B){const c=shade(t.c,.62+.5*Math.sin((i+.5)*Math.PI/N)+(i<N/2?.08:-.04));poly(c,[at(x0,i),at(x1,i),at(x1,i+1),at(x0,i+1)],c)}
+   for(let x=x0;x<=x1;x+=3){g.beginPath();g.moveTo(...at(x,B[0]));for(const i of B)g.lineTo(...at(x,i+1));g.strokeStyle='#59635f';g.lineWidth=.5*S;g.stroke()}
+   const e=far(x0,t.z)<far(x1,t.z)?x0:x1,arc=k=>Array.from({length:N+1},(_,i)=>at(e,i,k));poly('#7b8783',arc(1),'#3d4543');poly('#65716c',arc(.86))
+   poly('#2b302e',[[-4,0],[4,0],[4,10],[-4,10]].map(([z,y])=>P(e,y,t.z+z)))}
+  else if(t.t=='line'){g.beginPath();g.moveTo(...P(...t.a));g.lineTo(...P(...t.b));g.strokeStyle=t.c;g.lineWidth=t.w*S;g.stroke()}
+  else if(t.t=='ant'){const [x,b]=P(t.x,y,t.z);g.fillStyle=ink;const s=S*cp+.8
+   for(const [dy,r] of [[1,1],[2.6,1],[4.3,1.15]]){g.beginPath();g.arc(x,b-dy*s,r*S*.95,0,7);g.fill()}}
+  else if(t.t=='disc'){const [x,b]=P(t.x,y,t.z);['#f3e9c4','#be3322','#f3e9c4'].forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.arc(x,b,(3-i)*S,0,7);g.fill()})}
+  else if(t.t=='mound'){for(let i=0;i<6;i++){const k=1-i/6.5,q=[];for(let j=0;j<24;j++){const w=j*Math.PI/12;q.push(P(t.x+Math.cos(w)*t.r*k,t.h*(1-k*k),t.z+Math.sin(w)*t.r*k))}poly(shade(t.c,.85+i*.07),q)}}
+  else if(t.t=='tree'){const u=P(t.x,0,t.z),v=P(t.x,t.h,t.z),h=u[1]-v[1];g.strokeStyle=t.round?'#5b4b34':'#8a5236';g.lineWidth=4;g.beginPath();g.moveTo(...u);g.lineTo(...v);g.stroke()
+   g.fillStyle=t.round?'#6d8038':shade('#2f4a2b',.85+(t.h%5)/12)
+   g.beginPath();g.ellipse(u[0],v[1]+h*.32,t.h*S*(t.round?.3:.17),Math.max(h*.36,t.h*S*.16),0,0,7);g.fill()}
+  else if(t.t=='turtle'){const E=(dx,dz,yy,rx,rz,c)=>{const q=[];for(let j=0;j<28;j++){const w=j*Math.PI/14;q.push(P(t.x+dx+Math.cos(w)*rx,yy,t.z+dz+Math.sin(w)*rz))}poly(c,q,'#2d2b22')}
+   for(const dx of [-23,20])for(const dz of [18,-18])for(let yy=0;yy<30;yy+=5)E(dx,dz,yy,11,9,'#5d6444')
+   for(let i=0;i<6;i++)E(-50-Math.min(i,3)*5,0,42+i*7,22-i*2.5,13-i,shade('#87a44f',.75+i*.06))
+   E(46,0,40,14,8,'#6b7350')
+   for(let i=0;i<10;i++){const k=Math.sqrt(1-(i/10.5)**2);E(0,0,30+i*5,42*k,33*k,shade('#53793a',.75+i*.05))}
+   poly('#8a6a44',[P(t.x-15,78,t.z-13),P(t.x+30,78,t.z-13),P(t.x+30,78,t.z+15),P(t.x-15,78,t.z+15)],dark)
+   poly('#c08a50',[P(t.x+13,78,t.z+15),P(t.x+25,78,t.z+15),P(t.x+25,78,t.z+34),P(t.x+25,0,t.z+130),P(t.x+13,0,t.z+130),P(t.x+13,78,t.z+34)],dark)}
+ }
+ if($('route').checked){
+  g.setLineDash([16,10]);g.lineWidth=6;g.strokeStyle='#fff3c0';g.beginPath()
+  ;[[252,440],[285,452],[415,515],[545,445],[665,440],[690,345],[600,218],[575,218],[575,428],[640,440],[545,435],[545,215],[430,125],[265,125],[195,125],[265,125],[400,45],[430,30]].forEach((q,i)=>i?g.lineTo(...P(q[0],1,q[1])):g.moveTo(...P(q[0],1,q[1])));g.stroke();g.setLineDash([])
+  g.textAlign='center';g.textBaseline='middle'
+  stops.forEach((s,i)=>{const [x,b]=P(s[0],12,s[1]);g.font='600 26px system-ui';const w=g.measureText(s[2]).width+58
+   g.fillStyle='#1b211bee';g.fillRect(x-w/2,b-22,w,44);g.fillStyle='#f0c35a';g.fillRect(x-w/2,b-22,40,44);g.fillStyle='#1b211b';g.fillText(i+1,x-w/2+20,b+1);g.fillStyle='#fff';g.fillText(s[2],x+20,b+1)})
+ }
+}
+for(const i of ['yaw','tilt','zoom','route','turtle'])$(i).oninput=draw
+cv.style.touchAction='none';cv.style.cursor='grab'
+cv.onpointermove=e=>{if(e.buttons){const k=1800/cv.clientWidth;panX+=e.movementX*k;panY+=e.movementY*k;draw()}}
+const home=()=>{panX=panY=0;$('zoom').value=1}
+$('plan').onclick=()=>{home();$('yaw').value=0;$('tilt').value=90;draw()}
+$('pic').onclick=()=>{home();$('yaw').value=30;$('tilt').value=29;draw()}
+draw()
+</script></html>

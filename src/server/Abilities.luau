@@ -8,6 +8,7 @@ local Mace = require(ReplicatedStorage.Shared.Mace)
 local Moves = require(ReplicatedStorage.Shared.Moves)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Sides = require(ReplicatedStorage.Shared.Sides)
+local WarFlag = require(ReplicatedStorage.Shared.WarFlag)
 local Keywords = require(ReplicatedStorage.Shared.Keywords)
 local RunService = game:GetService("RunService")
 local PoseSwing = require(ReplicatedStorage.Shared.PoseSwing)
@@ -28,12 +29,12 @@ local lastUse: { [any]: { [any]: number } } = {} -- owner -> ability slot -> whe
 local healing: { [any]: { untilT: number, heal: number, radius: number } } = {} -- Charge's heal-on-hit, by owner
 -- Planted flags (We Hold Here): where, until when, and their buff.
 local flags: { { pos: Vector3, radius: number, untilT: number, damage: number, range: number, model: Model } } = {}
--- The hero's own walking speed (Heroes.SPEED; HeroBody sets it).
+-- The hero's own walking speed (Heroes.SPEED; HeroBody sets it), or its sprint.
+local SPRINT = 1.6 -- times its walk
 local function normalWalk(hum: Humanoid): number
-	return hum:GetAttribute("Walk") :: number
+	return (hum:GetAttribute("Walk") :: number) * (if hum:GetAttribute("Sprinting") then SPRINT else 1)
 end
 local FIRE = Color3.fromRGB(255, 120, 30) -- burning bugs' puffs, fire walls
-local BLOOD = Color3.fromRGB(140, 15, 25) -- Bite
 local WRATH = Color3.fromRGB(220, 10, 20) -- Kingswrath's lightning (and black)
 local MAX_BURN_PUFFS = 40 -- a tick: a wall through a whole block would send hundreds of fire puffs to each player
 local ESCORT_GLIDE = 8 -- studs a second a flying hero's escorts come down once he lands
@@ -52,7 +53,7 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 local function onGround(v: Vector3): Vector3
-	return Vector3.new(v.X, Surfaces.ground(v.X, v.Z), v.Z)
+	return if v.Y >= Bugs.HIGH then v else Vector3.new(v.X, Surfaces.ground(v.X, v.Z), v.Z) -- (the mega map's isn't in Surfaces)
 end
 
 local Abilities = {}
@@ -76,7 +77,7 @@ for _, h in Heroes.list do
 end
 
 -- Fire walls (Burning Wall), ant holes (Ant Hole) and when each hero's next escort comes (escort passives).
-local walls: { { cf: CFrame, half: number, untilT: number, a: any, part: BasePart } } = {}
+local walls: { { owner: any, cf: CFrame, half: number, untilT: number, a: any, part: BasePart } } = {}
 local holes: { { owner: any, hero: any, pos: Vector3, ahead: Vector3, untilT: number, nextAt: number, a: any, part: BasePart } } = {}
 local traps: { { owner: any, pos: Vector3, untilT: number, a: any, model: Model } } = {} -- Webspinner's, oldest first
 local spent: { [any]: { number } } = {} -- owner -> when each web still recharging went (Webshooters)
@@ -84,7 +85,8 @@ local OWN_MOVE = { web = true, grapple = true, trap = true, kit = true } -- kind
 local escortAt: { [any]: { [any]: number } } = {} -- owner -> passive -> when
 
 -- Sets a bug burning (Fierce Wings, Burning Wall): `dps` damage a second through any armor, for `dur` seconds.
-local function setBurn(b, dps: number, dur: number)
+local function setBurn(b, dps: number, dur: number, owner: any) -- owner: whose fire it is
+	b.burnBy = owner
 	b.burnUntil = math.max(b.burnUntil or 0, os.clock() + dur)
 	b.burnDps = math.max(b.burnDps or 0, dps)
 end
@@ -109,7 +111,7 @@ local function spawnCreeps(owner, unit: string, count: number, at: Vector3, cap:
 		used[n] = true
 		local r, ang = math.random() * 5, math.random() * 2 * math.pi
 		local spot = at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r)
-		local b = if close then Bugs.spawn(Config.AllyFaction, units[unit], spot, owner, n) else Wing.creep(owner, units[unit], spot, n)
+		local b = if close then Bugs.spawn(Bugs.sideOf(owner), units[unit], spot, owner, n) else Wing.creep(owner, units[unit], spot, n)
 		if b.owner ~= owner then
 			Wing.muster(b.owner, b, at, 0, -1)
 		end
@@ -124,6 +126,9 @@ end
 -- in a block `ahead` (a flat unit vector) of `front` (`at` by default; Wing.luau), scattered `spread` studs (3 by
 -- default). Returns them.
 local function spawnArmy(owner, hero, unit: string, count: number, at: Vector3, ahead: Vector3, spread: number?, front: Vector3?): { any }
+	if Bugs.sideOf(owner) ~= Config.AllyFaction then -- shortcut: Wing.luau's armies are our side's only: a defender's come as creeps
+		return spawnCreeps(owner, unit, count, at, nil, true)
+	end
 	local muster, group = (front or at) + ahead * 10, {}
 	for _ = 1, count do
 		local r, ang = math.random() * (spread or 3), math.random() * 2 * math.pi
@@ -172,9 +177,10 @@ end
 
 -- Living allied bugs within r of p (flat), each passed to fn. shortcut: walks every bug; use Bugs.step's grid if it
 -- shows up in the profiler.
-local function eachCreepNear(p: Vector3, r: number, fn: (any) -> ())
+local function eachCreepNear(owner: any, p: Vector3, r: number, fn: (any) -> ())
+	local side = Bugs.sideOf(owner)
 	for _, b in Bugs.list do
-		if b.hp > 0 and b.faction == Config.AllyFaction then
+		if b.hp > 0 and b.faction == side and not b.guise then
 			local dx, dz = b.x - p.X, b.z - p.Z
 			if dx * dx + dz * dz <= r * r then
 				fn(b)
@@ -221,29 +227,11 @@ end
 
 -- The flag of We Hold Here and of a rally point: the defending faction's banner bearer's (the ants', without their emblem, for one with none), at his size, standing on `at`:
 -- upright, or straight out of a surface too steep for that (normal).
-local FLAG_PARTS = { Pole = true, Banner = true, Mark = true }
 local function plantFlag(at: Vector3, yaw: number, normal: Vector3?): Model
-	local m = Instance.new("Model")
+	local m = WarFlag.build(Sides.ours.id, Config.Flags.ally)
 	m.Name = "HoldFlag"
 	m:AddTag("WarFlag") -- Wind.client flaps it
-	local models = ReplicatedStorage.Shared.Models.Bugs :: any
-	local own = models[Sides.ours.general.model]
-	local bearer = if own:FindFirstChild("Banner", true) then own else models["Ant Banner Bearer"]
-	local pole: BasePart
-	for _, was in bearer:GetDescendants() do
-		if was:IsA("BasePart") and FLAG_PARTS[was.Name] and (bearer == own or was.Name ~= "Mark") then
-			local p = was:Clone()
-			p.Parent = m
-			if p.Name == "Pole" then
-				pole = pole or p -- the shaft; its tip is a Pole too
-			end
-			p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
-			if p.Name == "Banner" then
-				p.Color = Config.Flags.ally
-			end
-		end
-	end
-	m.PrimaryPart = pole
+	local pole = m.PrimaryPart :: BasePart
 	-- a cylinder's length is its X: stood on end
 	local n = normal or Vector3.yAxis
 	local across = Vector3.yAxis:Cross(n)
@@ -256,17 +244,21 @@ end
 Abilities.plantFlag = plantFlag -- Strategic View's rally flag (Main)
 
 local WEB_SNAP = 4 -- studs: a web goes for the enemy nearest where you point, within this
-local function webbable(b): boolean -- not a dummy or a turtle, as the unit's (Bugs.step)
-	return b.hp > 0 and b.live and b.faction ~= Config.AllyFaction and not b.stats.static and not b.stats.girth
+local function webbable(b, side: string): boolean -- not a dummy or a turtle, as the unit's (Bugs.step)
+	return b.hp > 0 and b.live and b.faction ~= side and not b.stats.static and not b.stats.girth
 end
 
 -- Every enemy within `radius` of `at` is stuck. Returns how many.
-local function stick(at: Vector3, radius: number): number
+local function stick(at: Vector3, radius: number, owner: any): number
 	Bugs.awaken(at.X, at.Z, radius)
-	local n = 0
-	for _, b in Bugs.list do
-		if webbable(b) and (Bugs.aimOf(b) - at).Magnitude - b.radius <= radius then
-			b.stun = math.max(b.stun or 0, os.clock() + Web.STUN)
+	local n, side = 0, Bugs.sideOf(owner)
+	for _, b in Bugs.targets(owner) do
+		if webbable(b, side) and (Bugs.aimOf(b) - at).Magnitude - b.radius <= radius then
+			if not b.guise then
+				b.stun = math.max(b.stun or 0, os.clock() + Web.STUN)
+			elseif Bugs.stick(b.guise.hum, os.clock()) then -- a hero: not over and over
+				Bugs.stagger(b.guise.hum, Web.STUN)
+			end
 			n += 1
 		end
 	end
@@ -299,8 +291,15 @@ task.spawn(function()
 			end
 			if b.burnUntil and b.hp > 0 then
 				if now < b.burnUntil then
-					b.hp -= b.burnDps * TICK -- not Bugs.hit: a hit deals at least 1, which would double a 1/s burn
+					if b.guise then
+						HeroBody.hurt(b.guise.hum, b.burnDps * TICK)
+						b.hp = b.guise.hum.Health
+						b.seen = b.hp
+					else
+						b.hp -= b.burnDps * TICK -- not Bugs.hit: a hit deals at least 1, which would double a 1/s burn
+					end
 					b.killed = b.hp <= 0 or nil
+					Bugs.credit(b.burnBy, b, b.burnDps * TICK)
 					puffs += 1
 					if puffs <= MAX_BURN_PUFFS then
 						Fx.puff(Bugs.posOf(b) + Vector3.new(0, 1, 0), FIRE)
@@ -311,7 +310,7 @@ task.spawn(function()
 			end
 		end
 		for _, f in flags do
-			eachCreepNear(f.pos, f.radius, function(b)
+			eachCreepNear(f.owner, f.pos, f.radius, function(b)
 				b.dmgMul, b.rangeMul = 1 + f.damage, 1 + f.range
 			end)
 		end
@@ -323,12 +322,13 @@ task.spawn(function()
 			else
 				local c = w.cf.Position
 				Bugs.awaken(c.X, c.Z, w.half + 3)
-				for _, b in Bugs.list do
-					if b.hp > 0 and b.faction ~= Config.AllyFaction then
+				local side = Bugs.sideOf(w.owner)
+				for _, b in Bugs.targets(w.owner) do
+					if b.hp > 0 and b.faction ~= side then
 						local l = w.cf:PointToObjectSpace(Bugs.posOf(b))
 						if math.abs(l.X) <= w.half + b.radius and math.abs(l.Z) <= 1.5 + b.radius then
-							Bugs.hit(b, w.a.damage * TICK, math.huge)
-							setBurn(b, w.a.burn, w.a.burnFor)
+							Bugs.credit(w.owner, b, Bugs.hit(b, w.a.damage * TICK, math.huge))
+							setBurn(b, w.a.burn, w.a.burnFor, w.owner)
 						end
 					end
 				end
@@ -341,9 +341,10 @@ task.spawn(function()
 				table.remove(traps, i)
 			else
 				Bugs.awaken(k.pos.X, k.pos.Z, k.a.trigger)
-				for _, b in Bugs.list do
-					if webbable(b) and (Bugs.posOf(b) - k.pos).Magnitude - b.radius <= k.a.trigger then
-						stick(k.pos + Vector3.yAxis, k.a.radius)
+				local side = Bugs.sideOf(k.owner)
+				for _, b in Bugs.targets(k.owner) do
+					if webbable(b, side) and (Bugs.posOf(b) - k.pos).Magnitude - b.radius <= k.a.trigger then
+						stick(k.pos + Vector3.yAxis, k.a.radius, k.owner)
 						Fx.ring(k.pos, k.a.radius, Color3.new(1, 1, 1))
 						Fx.sound(k.pos, "web")
 						table.remove(traps, i)
@@ -376,7 +377,7 @@ task.spawn(function()
 						if b.hp > 0 and b.faction ~= Config.AllyFaction then
 							local bp = Bugs.posOf(b) + Vector3.new(0, if b.air then b.air.h else 0, 0)
 							if (bp - at).Magnitude <= p.radius + b.radius + HeroBody.ROOT_Y then
-								setBurn(b, p.burn, p.burnFor)
+								setBurn(b, p.burn, p.burnFor, h.owner)
 							end
 						end
 					end
@@ -423,7 +424,7 @@ task.spawn(function()
 					end
 				end
 				if p.presence then -- Royal Presence: ants around him fight, march and mend better
-					eachCreepNear(h.root.Position, p.radius, function(b)
+					eachCreepNear(h.owner, h.root.Position, p.radius, function(b)
 						if Keywords.has(b.stats, "Ant") then
 							b.dmgMul = (b.dmgMul or 1) * (1 + p.presence)
 							b.speedMul = 1 + p.presence
@@ -440,7 +441,7 @@ task.spawn(function()
 					settled = now - still[h.owner].since >= p.settle
 				end
 				if p.regen then
-					eachCreepNear(h.root.Position, p.radius, function(b)
+					eachCreepNear(h.owner, h.root.Position, p.radius, function(b)
 						heal(b, p.regen * TICK)
 					end)
 				end
@@ -549,12 +550,12 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 		at = onGround(at)
 	end
 	Bugs.awaken(at.X, at.Z, 12) -- block members kept as numbers where it's aimed become bugs it can hit
-	local target = nil
+	local target, side = nil, Bugs.sideOf(owner)
 	if not g.splash then
 		-- shortcut: walks every bug a shot; use a grid if gunners get common.
 		local best = SNAP
-		for _, b in Bugs.list do
-			if b.hp > 0 and b.faction ~= Config.AllyFaction then
+		for _, b in if side == Config.AllyFaction or typeof(owner) == "Instance" then Bugs.targets(owner) else {} do -- (the other side's AI heroes' fly at the spot: Flight finds whoever is in the way)
+			if b.hp > 0 and b.faction ~= side then
 				local gap = (Bugs.aimOf(b) - at).Magnitude - b.radius
 				if gap < best then
 					target, best = b, gap
@@ -586,7 +587,7 @@ function Abilities.shoot(owner: any, root: BasePart, hero, aim: Vector3): boolea
 	local pellets = g.pellets or 1
 	for i = 1, pellets do
 		local off = if pellets == 1 then 0 else (i - 0.5 + (math.random() - 0.5) * 0.6) / pellets - 0.5
-		Bugs.shoot(shot, Config.AllyFaction, from, from + CFrame.Angles(0, math.rad((g.spread or 0) * off), 0) * (at - from), target, target ~= nil, root.Parent)
+		Bugs.shoot(shot, side, from, from + CFrame.Angles(0, math.rad((g.spread or 0) * off), 0) * (at - from), target, target ~= nil, root.Parent)
 	end
 	showAmmo(owner, g, st)
 	return true
@@ -600,7 +601,7 @@ Abilities.strike = nil :: any
 function Abilities.landed(owner: any, root: BasePart, hits: number)
 	local h = healing[owner]
 	if h and hits > 0 and os.clock() < h.untilT then
-		eachCreepNear(root.Position, h.radius, function(b)
+		eachCreepNear(owner, root.Position, h.radius, function(b)
 			heal(b, h.heal * hits)
 		end)
 	end
@@ -630,7 +631,7 @@ local impact = ReplicatedStorage:WaitForChild("Impact") :: RemoteEvent -- Bugs.l
 function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (number | string)?, aim: Vector3?, level: number?): boolean
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not (hum and root and hum.Health > 0) then
+	if not (hum and root and not HeroBody.out(hum)) then
 		return false
 	end
 	local slot = index or 1
@@ -638,22 +639,27 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	if not a or (a.levels and hum:GetAttribute("Flying")) or (Heroes.GUN_ONLY[a.kind] and not hero.gun) then -- (no Kingswrath in mid leap)
 		return false
 	end
+	local melee = Heroes.melee(hero, a)
+	if melee and Defense.disarmed(hum) then
+		return false
+	end
+	local side = Bugs.sideOf(owner)
 	local charged = a.levels and a.levels[math.clamp(level or 1, 1, #a.levels)]
 	local now = os.clock()
 	local cooldowns = lastUse[owner] or {}
 	lastUse[owner] = cooldowns
 	local out = spent[owner] or {} -- when each web still recharging went, oldest first
 	spent[owner] = out
-	while a.shots and out[1] and now >= out[1] + a.recharge - 0.25 do -- (a little early: the player's own count is what they see)
+	while a.recharge and out[1] and now >= out[1] + a.recharge - 0.25 do -- (a little early: the player's own count is what they see)
 		table.remove(out, 1)
 	end
-	if a.shots and #out >= a.shots then
+	if a.recharge and #out >= a.shots then
 		return false
 	end
 	if now - (cooldowns[slot] or -math.huge) < a.cooldown or (a.kind == "roll" and hunkerOf(owner, char)) then
 		return false
 	end
-	if a.shots then
+	if a.recharge then -- (a barrage has shots too, but no recharge)
 		table.insert(out, now)
 	end
 	local was = cooldowns[slot] -- put back by an ability with nothing to act on (no one to grab, every hole built)
@@ -686,15 +692,16 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	end
 	local showHits = plr and plr:GetAttribute("Mode") == "ProvingGrounds"
 	local function strike(b, damage: number, from: Vector3?, heft: number?): number
-		local dealt = Defense.mark(plr, b, Bugs.hit(b, damage, a.ap, from, heft))
+		local dealt, parried = Defense.mark(plr, b, Bugs.hit(b, damage, a.ap, from, heft, if heft then hero.gore else nil))
+		Defense.blow(root, dealt, melee and parried)
 		if showHits then
 			ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 		end
 		return dealt
 	end
-	local function hitAll(test: (Vector3) -> boolean, from: Vector3)
-		for _, b in Bugs.list do
-			if b.hp > 0 and b.faction ~= Config.AllyFaction and test(Bugs.posOf(b)) then
+	local function hitAll(test: (Vector3) -> boolean, from: Vector3, reach: number) -- reach: from `from`, as far as test goes
+		for _, b in Bugs.targets(owner) do
+			if b.hp > 0 and b.faction ~= side and test(Bugs.posOf(b)) then
 				strike(b, a.damage, from, a.heft)
 			end
 		end
@@ -702,13 +709,13 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 	local function around(center: Vector3, r: number)
 		hitAll(function(p)
 			return flat(p - center).Magnitude <= r
-		end, center)
+		end, center, r)
 	end
 	-- The nearest enemy within `reach` ahead, to grab.
 	local function ahead(reach: number): any
 		local t, best = nil, reach
-		for _, b in Bugs.list do
-			if b.hp > 0 and b.live and not b.stats.static and b.faction ~= Config.AllyFaction then
+		for _, b in Bugs.targets(owner) do
+			if b.hp > 0 and b.live and not b.stats.static and b.faction ~= side then
 				local d = flat(Bugs.posOf(b) - root.Position)
 				if d.Magnitude <= best and (d.Magnitude < 2 or d.Unit:Dot(look) > 0.3) then
 					t, best = b, d.Magnitude
@@ -748,9 +755,9 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			-- Rumblebee Special, Royal Lariat: he travels there, striking each enemy as he passes it; with push, throwing
 			-- it on along the dash rather than out from where it began.
 			task.spawn(travel, root, to, dist / a.speed, 0)
-			for _, b in Bugs.list do
+			for _, b in Bugs.targets(owner) do
 				local p = Bugs.posOf(b)
-				if b.hp > 0 and b.faction ~= Config.AllyFaction and PoseSwing.flatDistance(p, from, to) <= 4 + b.radius then
+				if b.hp > 0 and b.faction ~= side and PoseSwing.flatDistance(p, from, to) <= 4 + b.radius then
 					task.delay(math.max(0, (p - from):Dot(look)) / a.speed, function()
 						if b.hp > 0 then
 							strike(b, a.damage, if a.push then Bugs.posOf(b) - look * 2 else from, a.heft)
@@ -762,14 +769,14 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			char:PivotTo(char:GetPivot() + look * dist)
 			hitAll(function(p)
 				return PoseSwing.flatDistance(p, from, to) <= 4
-			end, from)
+			end, from, dist + 5)
 		end
 	elseif a.kind == "whirl" then
 		local center = root.Position
 		Fx.ring(center, a.radius, color)
 		hitAll(function(p)
 			return flat(p - center).Magnitude <= a.radius
-		end, center)
+		end, center, a.radius)
 	elseif a.kind == "summon" and a.burrow then
 		-- Comrades (the Ant King): up out of the ground to his left and right by turns, ten at a time so a hundred don't
 		-- spawn in one frame, forming up as one block in front of him.
@@ -805,7 +812,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			local r, ang = math.random() * 5, math.random() * 2 * math.pi
 			local at = root.Position + look * 4 + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r)
 			local stats = units[list[(i - 1) % #list + 1]]
-			local b = if a.life then Bugs.spawn(Config.AllyFaction, stats, at, owner, n) else Wing.creep(owner, stats, at, n)
+			local b = if a.life then Bugs.spawn(Bugs.sideOf(owner), stats, at, owner, n) else Wing.creep(owner, stats, at, n)
 			if b.owner ~= owner then
 				Wing.muster(b.owner, b, root.Position + look * 4, look.X, look.Z)
 			end
@@ -830,12 +837,12 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		local foot = workspace:Raycast(at, -root.CFrame.UpVector * 50, below)
 		local spot, up = if foot then foot.Position else onGround(at), foot and foot.Normal
 		local pile, slope = Surfaces.pileOn(at, spot)
-		table.insert(flags, { pos = at, radius = a.radius, untilT = now + a.life, damage = a.damage, range = a.range, model = plantFlag(pile or spot, yaw, slope or up) })
+		table.insert(flags, { owner = owner, pos = at, radius = a.radius, untilT = now + a.life, damage = a.damage, range = a.range, model = plantFlag(pile or spot, yaw, slope or up) })
 		Fx.ring(at, a.radius, color)
 	elseif a.kind == "rush" then
 		-- One timeline for the hero and every creep caught in it; a newer Charge takes over the hero's.
 		local r = { fast = now + a.fast, slow = now + a.fast + a.slow, boost = a.boost, drag = a.drag }
-		eachCreepNear(root.Position, a.radius, function(b)
+		eachCreepNear(owner, root.Position, a.radius, function(b)
 			b.rush = r
 		end)
 		local h = hum :: Humanoid
@@ -879,8 +886,8 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 						impact:FireAllClients(at, 5)
 					end
 					steps += 1
-					for _, b in Bugs.list do
-						if b.hp > 0 and b.faction ~= Config.AllyFaction and not hit[b] then
+					for _, b in Bugs.targets(owner) do
+						if b.hp > 0 and b.faction ~= side and not hit[b] then
 							local d = flat(Bugs.posOf(b) - from)
 							local along = d:Dot(dir)
 							if along >= tail and along <= front + b.radius and (d - dir * along).Magnitude <= math.max(4, a.width / 2 * along / a.distance) + b.radius then
@@ -912,14 +919,14 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				Fx.streak(from - Vector3.new(0, 2.5, 0), from + dir * a.distance - Vector3.new(0, 2.5, 0), color)
 				Fx.ring(from + dir * 3, 5, color)
 			end
-			for _, b in Bugs.list do
-				if b.hp > 0 and b.faction ~= Config.AllyFaction then
+			for _, b in Bugs.targets(owner) do
+				if b.hp > 0 and b.faction ~= side then
 					local d = flat(Bugs.posOf(b) - from)
 					local along = d:Dot(dir)
 					if along >= 0 and along <= a.distance and (d - dir * along).Magnitude <= a.width / 2 + b.radius then
 						task.delay(along / a.speed, function()
 							if b.hp > 0 then
-								local dealt = Defense.mark(plr, b, Bugs.hit(b, a.damage, a.ap, from, a.heft))
+								local dealt = Defense.blow(root, Defense.mark(plr, b, Bugs.hit(b, a.damage, a.ap, from, a.heft, hero.gore)))
 								if showHits then
 									ProvingGrounds.hitFx:FireClient(plr :: Player, Bugs.posOf(b), dealt)
 								end
@@ -990,12 +997,12 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			Fx.sound(floor, "slam")
 			Fx.crater(floor, a.radius * 0.5)
 			around(floor, a.radius)
-			hum:TakeDamage(a.self) -- through armor: his own fire
+			HeroBody.hurt(hum, a.self) -- through armor: his own fire
 		end)
 	elseif a.kind == "bomb" then
 		local at = spot()
 		Bugs.awaken(at.X, at.Z, (a.shot.splash or 0) + 5)
-		Bugs.shoot(a.shot, Config.AllyFaction, root.Position + Vector3.new(0, 5, 0), at, nil, false) -- a fireball overhead, thrown
+		Bugs.shoot(Bugs.owned(a.shot, owner), side, root.Position + Vector3.new(0, 5, 0), at, nil, false) -- a fireball overhead, thrown
 	elseif a.kind == "wall" then
 		local at = spot()
 		local cf = CFrame.lookAt(at + Vector3.new(0, 2, 0), at + Vector3.new(0, 2, 0) + look) -- its length across your aim (X)
@@ -1006,7 +1013,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		p.Color, p.Material, p.Transparency = FIRE, Enum.Material.Neon, 0.35
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch = true, false, false, false
 		p.Parent = workspace:FindFirstChild("Fx") or workspace
-		table.insert(walls, { cf = cf, half = a.length / 2, untilT = now + a.life, a = a, part = p })
+		table.insert(walls, { owner = owner, cf = cf, half = a.length / 2, untilT = now + a.life, a = a, part = p })
 	elseif a.kind == "counter" then
 		Bugs.counters[hum] = { untilT = now + a.window, mul = a.mul }
 		Fx.ring(root.Position, 4, color)
@@ -1015,7 +1022,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		for _, b in Bugs.list do
 			if b.hp > 0 and not b.stats.static and flat(Bugs.posOf(b) - root.Position).Magnitude <= a.radius
 				and not Keywords.has(b.stats, "Bee") and not Keywords.has(b.stats, "Royalty") then
-				b.stun = math.max(b.stun or 0, now + (if b.faction == Config.AllyFaction then a.ally else a.enemy))
+				b.stun = math.max(b.stun or 0, now + (if b.faction == Bugs.sideOf(owner) then a.ally else a.enemy))
 			end
 		end
 		Fx.ring(root.Position, a.radius, color)
@@ -1025,8 +1032,8 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		local d = (aim or root.Position + look * a.range) - from
 		local at = from + (if d.Magnitude > a.range then d.Unit * a.range else d)
 		local target, best = nil, WEB_SNAP
-		for _, b in Bugs.list do
-			if webbable(b) then
+		for _, b in Bugs.targets(owner) do
+			if webbable(b, side) then
 				local gap = (Bugs.aimOf(b) - at).Magnitude - b.radius
 				if gap < best then
 					target, best = b, gap
@@ -1036,12 +1043,12 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		at = if target then Bugs.aimOf(target) else at
 		Fx.web(from, at, char :: Model, nextWrist(), if target then target.id else 0)
 		task.delay(Moves.WEB + (at - from).Magnitude / Web.SPEED, function()
-			if hum.Health <= 0 or not root.Parent or Bugs.combatPaused then
+			if HeroBody.out(hum) or not root.Parent or Bugs.combatPaused then
 				return
 			end
 			at = if target and target.hp > 0 and target.live then Bugs.aimOf(target) else at
 			if Surfaces.clear(from, at) then -- (no wall in the way)
-				stick(at, a.radius)
+				stick(at, a.radius, owner)
 			end
 		end)
 	elseif a.kind == "bite" then
@@ -1058,13 +1065,13 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			Bugs.knock(t, Bugs.posOf(t) - pull, pull.Magnitude, 0.3)
 		end
 		task.delay(Moves.BITE, function()
-			if hum.Health <= 0 or not root.Parent or t.hp <= 0 or not t.live then
+			if HeroBody.out(hum) or not root.Parent or t.hp <= 0 or not t.live then
 				return
 			end
 			local had = t.hp
 			local dealt = math.min(had, strike(t, a.damage)) -- (no more than it had left)
 			hum.Health = math.min(hum.MaxHealth, hum.Health + dealt * a.heal)
-			Fx.puff(Bugs.aimOf(t), BLOOD)
+			Fx.blood(Bugs.aimOf(t))
 		end)
 	elseif a.kind == "grapple" then
 		local from = root.Position + Vector3.yAxis
@@ -1079,7 +1086,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		local time = (to - root.Position).Magnitude / a.speed
 		Fx.web(from, hit.Position, char :: Model, Bugs.WRISTS[1], 0, time)
 		task.delay(Moves.WEB + hit.Distance / Web.SPEED, function()
-			if hum.Health <= 0 or not root.Parent or root.Anchored then
+			if HeroBody.out(hum) or not root.Parent or root.Anchored then
 				return -- killed, or in a leap, before it held
 			end
 			hum:SetAttribute("Flying", true) -- no fall damage on the way (HeroBody.falls)
@@ -1090,7 +1097,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		local at = spot()
 		Fx.web(root.Position + Vector3.yAxis, at, char :: Model, Bugs.WRISTS[2], 0)
 		task.delay(Moves.WEB + (at - root.Position).Magnitude / Web.SPEED, function()
-			if hum.Health <= 0 or not root.Parent then
+			if HeroBody.out(hum) or not root.Parent then
 				return
 			end
 			local mine = {}
@@ -1115,7 +1122,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		local new = order[table.find(order, hero.kit) % #order + 1]
 		Fx.peons(root.Position, char :: Model, hero.kit, new)
 		task.delay(SpiderLord.SWAP, function()
-			if owner.Character ~= char or hum.Health <= 0 or Heroes.active(owner).id ~= hero.id then
+			if owner.Character ~= char or HeroBody.out(hum) or Heroes.active(owner).id ~= hero.id then
 				return
 			end
 			owner:SetAttribute("Kit", new)
@@ -1161,8 +1168,8 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			Fx.ring(at, a.radius, color)
 			Fx.crater(at, a.radius * 0.5)
 			Fx.sound(at, "slam")
-			for _, b in Bugs.list do
-				if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= a.radius then
+			for _, b in Bugs.targets(owner) do
+				if b.hp > 0 and b.faction ~= side and flat(Bugs.posOf(b) - at).Magnitude <= a.radius then
 					strike(b, a.finish, at, a.heft)
 				end
 			end
@@ -1194,7 +1201,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		end
 		local at = spot()
 		task.delay(Moves.TAPPED, function() -- as his staff taps the ground the second time
-			if hum.Health <= 0 or not root.Parent then
+			if HeroBody.out(hum) or not root.Parent then
 				return -- killed, or gone, before it did
 			end
 			local p = Instance.new("Part")
@@ -1225,7 +1232,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 			hum:SetAttribute("Flying", true) -- no fall damage (HeroBody.falls)
 			root.Anchored = true
 			task.wait(a.crouch)
-			if hum.Health <= 0 or not root.Parent then -- killed as he crouched
+			if HeroBody.out(hum) or not root.Parent then -- killed as he crouched
 				hum:SetAttribute("Flying", nil)
 				release(root)
 				return
@@ -1263,7 +1270,7 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		-- black lightning, and he pays for it.
 		say(root, charged.lines[math.random(#charged.lines)])
 		task.delay(Config.OverheadWindup, function()
-			if not root.Parent or hum.Health <= 0 then
+			if not root.Parent or HeroBody.out(hum) then
 				return
 			end
 			local r = charged.radius
@@ -1280,8 +1287,8 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 				local tip = at + Vector3.new(math.cos(ang) * r, 1 + math.random() * r * 0.15, math.sin(ang) * r)
 				Fx.bolt(at + Vector3.new(0, 1, 0), tip, WRATH, if i % 2 == 0 then "dark" else nil)
 			end
-			for _, b in Bugs.list do
-				if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= r + b.radius then
+			for _, b in Bugs.targets(owner) do
+				if b.hp > 0 and b.faction ~= side and flat(Bugs.posOf(b) - at).Magnitude <= r + b.radius then
 					strike(b, charged.damage, at, if b.stats.hero then charged.heroHeft else charged.heft)
 				end
 			end
@@ -1300,32 +1307,32 @@ function Abilities.use(owner: any, char: Model?, hero, plr: Player?, index: (num
 		local function claimable(b)
 			return Keywords.has(b.stats, "Ant") and not b.stats.traits.loyal
 		end
-		local p = root.Position
+		local p, side = root.Position, Bugs.sideOf(owner)
 		for _, k in Bugs.blocks do
-			if k.faction ~= Config.AllyFaction and (k.cx - p.X) ^ 2 + (k.cz - p.Z) ^ 2 <= a.radius * a.radius and #k.members > 0 then
+			if k.faction ~= side and (k.cx - p.X) ^ 2 + (k.cz - p.Z) ^ 2 <= a.radius * a.radius and #k.members > 0 then
 				local all = true
 				for _, m in k.members do
 					all = all and claimable(m)
 				end
 				if all then
 					if Bugs.spatial then
-						Bugs.spatial.transfer(k,Config.AllyFaction)
+						Bugs.spatial.transfer(k,side)
 					else
-						k.faction = Config.AllyFaction
+						k.faction = side
 					end
 					for _, m in k.members do
-						m.faction = Config.AllyFaction
+						m.faction = side
 					end
 					k.dirty = true
-					if hero.army then
+					if hero.army and side == Config.AllyFaction then
 						Wing.adopt(owner, k) -- into his wing
 					end
 				end
 			end
 		end
 		for _, b in Bugs.list do -- and loose enemy ants
-			if b.hp > 0 and not b.block and b.faction ~= Config.AllyFaction and claimable(b) and flat(Bugs.posOf(b) - p).Magnitude <= a.radius then
-				b.faction = Config.AllyFaction
+			if b.hp > 0 and not b.block and b.faction ~= side and claimable(b) and flat(Bugs.posOf(b) - p).Magnitude <= a.radius then
+				b.faction = side
 			end
 		end
 		Fx.ring(p, a.radius, color)
@@ -1355,7 +1362,9 @@ function Abilities.dive(hum: Humanoid, root: BasePart, c)
 		say(root, c.line)
 	end
 end
-function Abilities.crash(hum: Humanoid, root: BasePart, c, spot: Vector3?)
+-- owner (optional): the AI hero it is.
+function Abilities.crash(hum: Humanoid, root: BasePart, c, spot: Vector3?, owner: any?)
+	owner = owner or Players:GetPlayerFromCharacter(root.Parent)
 	if not hum:GetAttribute("Diving") then
 		return
 	end
@@ -1372,8 +1381,9 @@ function Abilities.crash(hum: Humanoid, root: BasePart, c, spot: Vector3?)
 	Fx.crater(at, c.radius * 0.6)
 	Fx.sound(at, "quake")
 	impact:FireAllClients(at, 10) -- shakes screens like a heavy shell
-	for _, b in Bugs.list do
-		if b.hp > 0 and b.faction ~= Config.AllyFaction and flat(Bugs.posOf(b) - at).Magnitude <= c.radius then
+	local side = Bugs.sideOf(owner)
+	for _, b in Bugs.targets(owner) do
+		if b.hp > 0 and b.faction ~= side and flat(Bugs.posOf(b) - at).Magnitude <= c.radius then
 			Defense.mark(Players:GetPlayerFromCharacter(root.Parent), b, Bugs.hit(b, c.damage, c.ap, at, c.heft))
 		end
 	end
@@ -1383,7 +1393,7 @@ ReplicatedStorage:WaitForChild("HeroFlight").OnServerEvent:Connect(function(plr,
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local c = Heroes.active(plr).flight and Heroes.active(plr).flight.crash
-	if not (c and hum and root and hum.Health > 0) then
+	if not (c and hum and root and not HeroBody.out(hum)) then
 		return
 	end
 	if on == true and how == "dive" then
@@ -1403,14 +1413,10 @@ controls.OnServerEvent:Connect(function(p,action,on)
 	local phase=p:GetAttribute("DrillStage")
 	local hero=Heroes.active(p)
 	if action=="sprint" then
-		if not phase and not table.find(Heroes.starters,hero.id) then return end
-		if hum:GetAttribute("Sprinting")~= (on==true) then
-			local v=hum:GetAttribute("BaseWalk") or hum.WalkSpeed
-			local normal=normalWalk(hum)
-			if v==normal or (not on and v==normal*1.6) then
-				setWalk(hum,if on then normal*1.6 else normal)
-			end
+		if (hum:GetAttribute("Sprinting")==true)~=(on==true) then
+			local was=normalWalk(hum)
 			hum:SetAttribute("Sprinting",on==true)
+			setWalk(hum,hum:GetAttribute("BaseWalk")*normalWalk(hum)/was) -- on top of whatever is speeding or slowing it
 		end
 		return
 	end

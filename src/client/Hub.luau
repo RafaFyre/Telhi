@@ -41,12 +41,14 @@ local DARKWOOD = Color3.fromRGB(80, 52, 30)
 local ROOMS = {
 	{ id = "Lobby", name = "MAP TABLE", blurb = "Spread out the Onslaught map and pick the next battle." },
 	{ id = "Creeps", name = "CREEP ROOM", blurb = "Your warband: the creeps that march with you in battle.\nHire them, and pick who comes." },
-	{ id = "Armory", name = "ARMORY", blurb = "Use the anvil to fit weapons on Shellrazer floors.\n(Per-match upgrades: press B in battle.)" },
+	{ id = "Armory", name = "ARMORY", blurb = "Use the anvil to fit weapons on Shellrazer floors.\n(Per-match upgrades: press B in an Onslaught match.)" },
 	{ id = "Mail", name = "MAILROOM", blurb = "Letters from the factions: your standing, who you fight for.\nMissions and jobs are coming soon." },
 	{ id = "Bunks", name = "BUNKS", blurb = "Your heroes rest here. Pick the one you take to the match." },
 }
 
 local Hub = {}
+
+local leaving: Model? = nil -- the last hub, while it's still being taken out of the world
 
 local part, blob = Background.part, Background.blob
 
@@ -470,6 +472,9 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 	local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 	local camera = workspace.CurrentCamera
 
+	if leaving then
+		leaving.Parent = nil -- back already: out of the new one's way
+	end
 	local model = Instance.new("Model")
 	model.Name = "Hub"
 	local rooms = {}
@@ -556,17 +561,23 @@ function Hub.open(onClose: () -> (), onFallback: () -> ())
 		controls:Enable(true)
 		if not travelling then hubRemote:FireServer(false) end
 		gui:Destroy()
-		model.Parent = nil
-		task.spawn(function() -- taken apart a few milliseconds a frame: a battle may be starting
-			local deadline = os.clock() + 0.002
-			for _, p in if world then world:GetChildren() else {} do
-				p:Destroy()
+		leaving = model
+		-- Taken apart a few milliseconds a frame: a battle may be starting, and its ten thousand things leaving the world
+		-- at once were a third of a second. It's far from any battle, so nobody sees it go. Children before parents.
+		task.spawn(function()
+			local all = model:GetDescendants()
+			local deadline = os.clock() + 0.003
+			for i = #all, 1, -1 do
+				all[i]:Destroy()
 				if os.clock() >= deadline then
 					task.wait()
-					deadline = os.clock() + 0.002
+					deadline = os.clock() + 0.003
 				end
 			end
 			model:Destroy()
+			if leaving == model then
+				leaving = nil
+			end
 		end)
 		after()
 	end

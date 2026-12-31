@@ -13,6 +13,7 @@ local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Warband = require(ReplicatedStorage.Shared.Warband)
 local Progress = require(script.Parent.Progress)
+local Score = require(script.Parent.Score)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Travel = require(ReplicatedStorage.Shared.Travel)
 
@@ -180,6 +181,7 @@ function Standing.mission(kind: string, coin: number)
 	for _, plr in Players:GetPlayers() do
 		if BATTLE[plr:GetAttribute("Mode")] then
 			Progress.earn(plr, coin, Progression.BXP_MISSION)
+			Score.objective(plr)
 		end
 		local slot = current(plr)
 		if slot and BATTLE[plr:GetAttribute("Mode")] then

@@ -4,6 +4,7 @@ local spec=require(script.Parent.ShellrazerSpec)
 -- Each rig has its own boarding dimensions.
 local bounds = require(script.Parent.ShellrazerBounds)
 local Beasts = require(script.Parent.Beasts)
+local Wind = require(script.Parent.Wind)
 local generated = if game:GetService("RunService"):IsClient() then require(script.Parent.ShellrazerMeshes) else {}
 
 -- Import each GLB as separate MeshParts with its original node names.
@@ -488,6 +489,33 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly, beast)
 		end
 	end
 
+	-- What heroes and creeps climb (Scale.luau): off the meshes' bounds, which the server has too, and the lowest floors, thick
+	-- enough to reach down to the back.
+	local hide={}
+	local function limb(id,b,k)
+		table.insert(hide,{group=id,cf=C(V(-b[2],b[3],-b[1])*k*u),half=V(b[5],b[6],b[4])*k*(u/2),round=id=="body" or id=="tail"})
+	end
+	if beast then
+		for id,piece in animal.pieces do
+			if id~="howdah" and id~="head" and not id:match("^jaw") and not id:match("^ear") then
+				limb(id,Beasts.bounds[Beasts.kinds[beast]][piece.mesh],piece.scale)
+			end
+		end
+	else
+		local set,one=bounds[adult and "Adult" or "Juvenile"],V(1,1,1)
+		limb("body",set.body,one)
+		limb("tail",set.tail,one)
+		for i=0,3 do
+			limb("hip"..i,set["hip"..i],one)
+			limb("shin"..i,set["foot"..i],one) -- its bounds take in the whole lower leg
+		end
+	end
+	for i,p in parts do
+		if p.Name=="Howdah" or p.Name=="Deck" and home[i].Position.Y<(deck+.01)*u then
+			table.insert(hide,{group=groups[i],cf=home[i]*C(0,p.Size.Y/2-.9*u,0),half=V(p.Size.X/2,.9*u,p.Size.Z/2)})
+		end
+	end
+
 	if meshes and layout then
 		-- Preserve floor sockets and moving colliders beneath the visuals.
 		local keep = {Stairs=true, Landing=true, Spine=true, Scar=true}
@@ -563,7 +591,7 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly, beast)
 			eyes[id]={part=p,size=p.Size}
 		end
 	end
-	local rig={parts=parts,floors=floors,unit=u,spans=spans,ramp=ramp}
+	local rig={parts=parts,floors=floors,unit=u,spans=spans,ramp=ramp,hide=hide,motions=motions}
 	-- Register a prop before the first pose, in studs relative to its floor surface.
 	function rig.mount(floor,p,relative)
 		p.CFrame=floor.part.CFrame*C(floor.socket.Position)*relative
@@ -672,7 +700,10 @@ function R.build(adult, cosmetics, lobby, elder, delivery, partsOnly, beast)
 			local f=body*pivot(t.at,A(.014*sway,0,.028*sway))
 			motions[id]=if hinge and id=="Rear" and (deployed or 0)>0 then C() else f
 			if t.pole then
-				motions[id.."Flag"]=motions[id]*pivot(t.pole,A(0,.24*sin(time*4+t.at.Z),.07*breath))
+				-- Its cloth is out along +Z.
+				-- shortcut: a distant turtle's baked flag (WarTurtles.client) keeps the way it had; turn it there if anyone sees it at 1,000 studs
+				local to=(base*motions[id]):VectorToObjectSpace(Wind.direction())
+				motions[id.."Flag"]=motions[id]*pivot(t.pole,A(0,math.atan2(to.X,to.Z)+.24*sin(time*4+t.at.Z),.07*breath))
 			end
 		end
 		if hinge then

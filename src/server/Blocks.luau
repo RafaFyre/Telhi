@@ -8,13 +8,16 @@
 --   band 6: a wing past band 5 for regimentAfter seconds merges into one regiment, which marches and fights
 --           regiments by the same law; it splits back into blocks when a hero (or an enemy block) comes near.
 -- Blocks themselves live in Bugs.blocks (Bugs.luau); their targets come from their generals (Field.luau).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Rules = require(ReplicatedStorage.Shared.Rules)
 local Traits = require(ReplicatedStorage.Shared.Traits)
 local Bugs = require(script.Parent.Bugs)
+local Nav = require(script.Parent.Nav)
 local Flight = require(script.Parent.Flight)
 local Field = require(script.Parent.Field)
+local Mounds = require(script.Parent.Mounds)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local BugNet = require(ReplicatedStorage.Shared.BugNet)
 
@@ -142,9 +145,16 @@ local function frontLoss(k, count)
 	end
 end
 
+-- Whose soldiers a block or regiment is made of, or nil.
+local function ownerOf(side): any
+	local m = side.members[1]
+	return if m then m.owner else nil
+end
+
 -- `amount` HP of damage on a block's members, front rank first. Live ones are hit as bugs (they die with a puff).
-local function deal(k, amount: number)
-	local killed = 0
+-- owner (optional): who gets the kills (Bugs.credit).
+local function deal(k, amount: number, owner: any)
+	local killed, bodies = 0, 0 -- (a live one's body is counted when it's cleared away, Bugs.luau)
 	local list = k.members
 	local lost = if type(k.dirty) == "number" then k.dirty else 0
 	-- Sleeping members can inherit full health. Read it once and never
@@ -165,8 +175,10 @@ local function deal(k, amount: number)
 			m.hp=0
 			amount-=hp
 			killed+=1
+			if owner then Bugs.credit(owner, m, hp) end
 		end
 		frontLoss(k,killed)
+		Mounds.fallen(k,killed)
 		return
 	end
 	local active = k.hasLive or k.dirty==true or not (k.uniform or k.flagPlan)
@@ -182,9 +194,11 @@ local function deal(k, amount: number)
 		m.hp = 0
 		amount -= hp
 		killed += 1
-		if active and m.live then m.killed = true end
+		if owner then Bugs.credit(owner, m, hp) end
+		if active and m.live then m.killed = true else bodies += 1 end
 	end
 	frontLoss(k, killed)
+	Mounds.fallen(k, bodies)
 end
 
 -- Per-bug damage a second of `s` against `t`'s armour, ranged ones landing hitShare of their shots.
@@ -276,9 +290,8 @@ local function startFight(a, b, now: number)
 	local ra, rb = pair[1], pair[2]
 	local stopA, stopB
 	if a.army and a.army.clash and b.army and b.army.clash then
-		local keep = 1-Config.Clash.routLoss
-		stopA = math.floor((a.started or a.start or na)*keep)
-		stopB = math.floor((b.started or b.start or nb)*keep)
+		stopA = math.floor((a.started or a.start or na)*(1-(a.army.routLoss or Config.Clash.routLoss)))
+		stopB = math.floor((b.started or b.start or nb)*(1-(b.army.routLoss or Config.Clash.routLoss)))
 		if na <= stopA or nb <= stopB then return end
 		ra = clashRate(a,sa,na,ra)
 		rb = clashRate(b,sb,nb,rb)
@@ -297,17 +310,21 @@ local function startFight(a, b, now: number)
 end
 
 -- Keep the last n living members. Skip existing casualties without allocating a list.
-local function cutTo(side, n: number)
+-- owner (optional): who gets the kills.
+local function cutTo(side, n: number, owner: any)
 	local keep = math.max(0, math.round(n))
 	local list = side.members
 	if not side.hasLive and (side.dirty == false or type(side.dirty) == "number") then
 		local lost = side.dirty or 0
 		for i = lost + 1, #list - keep do
 			list[i].hp = 0
+			if owner then Bugs.credit(owner, list[i], 1) end
 		end
 		frontLoss(side, #list - keep - lost)
+		Mounds.fallen(side, #list - keep - lost)
 		return
 	else
+		local bodies = 0
 		for i = #list, 1, -1 do
 			local m = list[i]
 			if m.hp > 0 then
@@ -315,9 +332,12 @@ local function cutTo(side, n: number)
 					keep -= 1
 				else
 					m.hp = 0
+					bodies += 1
+					if owner then Bugs.credit(owner, m, 1) end
 				end
 			end
 		end
+		Mounds.fallen(side, bodies)
 	end
 	side.dirty = true
 	if Bugs.spatial then Bugs.spatial.wake(side) end
@@ -335,8 +355,8 @@ local function endFight(f, now: number)
 		model.A, model.B = Rules.lanchester(model.A0, model.B0, model.ra, model.rb, elapsed)
 		model.elapsed = elapsed
 	end
-	cutTo(f.a, model.A)
-	cutTo(f.b, model.B)
+	cutTo(f.a, model.A, ownerOf(f.b))
+	cutTo(f.b, model.B, ownerOf(f.a))
 	if f.a.fight == f then
 		f.a.fight = nil
 	end
@@ -391,7 +411,7 @@ local function eligible(files)
 	local function accept(k)
 		if not k or k.gone or #k.members==0 then return true end
 		found=true
-		return (k.band or 2)>=6 and not (k.hasLive or k.retreat or k.broken)
+		return (k.band or 2)>=6 and not (k.hasLive or k.retreat or k.broken or k.army.sky) -- (sky: a Revelation's dragonflies stay swarms, SkyArmy.luau)
 	end
 	for _,file in files do
 		if not accept(file.front) then return false end
@@ -527,6 +547,7 @@ local function split(r)
 		local a = (c - 1) % files / math.max(1, files - 1)
 		local x = r.x1 + (r.x2 - r.x1) * a - fx * gap * ((c - 1) // files)
 		local z = r.z1 + (r.z2 - r.z1) * a - fz * gap * ((c - 1) // files)
+		x, z = Nav.free(x, z, Nav.HALF) -- (its line may lie over a wall)
 		local k = Bugs.newBlock(r.faction, Vector3.new(x, 0, z), fx, fz)
 		for i = (c - 1) * size + 1, math.min(n, c * size) do
 			local m = members[i]
@@ -547,7 +568,8 @@ end
 local function enemyNear(cells, first, faction, x, z)
 	local blocks = Bugs.blocks
 	local function close(k)
-		if k.faction == faction or #k.members == 0 then return false end
+		-- (a miniboss with a regiment of his own to answer for him is no reason to split)
+		if k.faction == faction or #k.members == 0 or (k.retinue and k.host.x1 and not k.host.gone) then return false end
 		local dx, dz = k.cx - x, k.cz - z
 		return dx*dx + dz*dz < 3600
 	end
@@ -636,7 +658,7 @@ local function stepRegiments(now: number, farCells)
 			end
 			r.lastMarch = now
 		end
-		if r.army.clash and not r.routed and r.count <= r.start * (1-Config.Clash.routLoss) then
+		if r.army.clash and not r.routed and r.count <= r.start * (1-(r.army.routLoss or Config.Clash.routLoss)) then
 			r.routed = true
 			r.army.wings[r.wing].broken = true
 		end
@@ -657,7 +679,7 @@ local function stepRegiments(now: number, farCells)
 		local foe, foeD = nil, 400
 		if r.routed then
 			tx, tz = r.home.X, r.home.Z
-		else
+		elseif not r.army.falls then -- (falling back to another line: MegaArmy.luau)
 			for _, o in list do
 				if o.faction ~= r.faction and not o.gone and not o.routed then
 					local od = flatDist((o.x1 + o.x2) / 2, (o.z1 + o.z2) / 2, cx, cz)
@@ -685,7 +707,7 @@ local function stepRegiments(now: number, farCells)
 		elseif len > 1 then
 			local speed = r.speed
 			if r.army.clash and not r.routed and not dodge then
-				speed *= math.min(1, r.army.pace or 1)
+				speed = r.army.run or speed * math.min(1, r.army.pace or 1)
 			end
 			local step = math.min(len, speed * elapsed)
 			local mx, mz = dx / len * step, dz / len * step
@@ -721,6 +743,12 @@ function Blocks.assignBands(slice)
 	-- The hero grid (docs/band-plan.md section 2): a block looks in the 3x3 cells around it, never at every hero.
 	-- NEAR cells find any hero within band 4's edge exactly; past that, FAR cells (band 5's leave edge) settle 5 or 6.
 	local heroes = Field.heroes(true)
+	for _, plr in Players:GetPlayers() do -- a Revelation's defenders stand in Bugs.list, not among the heroes, but they see soldiers too
+		local root = plr:GetAttribute("Revelation") == "defend" and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+		if root and Surfaces.aloft and root.Position.Y >= Bugs.HIGH then
+			heroes[#heroes + 1] = { x = root.Position.X, z = root.Position.Z, root = root, worth = 0, strength = 0, i = #heroes + 1 }
+		end
+	end
 	local nearCache, farCache = {}, {}
 	local nearCells, farCells = Field.grid(heroes, NEAR), Field.grid(heroes, FAR)
 
@@ -946,7 +974,8 @@ function Blocks.think(farCells, splitDeadline)
 			local dx, dz = k.cx - t.cx, k.cz - t.cz
 			local fighting = dx * dx + dz * dz <= reach * reach
 			k.fighting = fighting
-			local timed = not k.ranged and not t.ranged and k.band >= 5 and (t.band or 2) >= 5
+			-- (a miniboss is worth far more than a head: his block never fights by the count, it takes turns)
+			local timed = not k.retinue and not t.retinue and not k.ranged and not t.ranged and k.band >= 5 and (t.band or 2) >= 5
 			local fight = k.fight
 			if fight then
 				if not fighting or not timed or t.broken or (fight.a == k and fight.b ~= t) then
@@ -962,12 +991,12 @@ function Blocks.think(farCells, splitDeadline)
 					startFight(k, t, now)
 				end
 			else
-				local lead = k.members[1]
+				local lead = k.boss or k.members[1]
 				-- Block math: a second's worth (each block acts every other pass). A whole block of numbers fighting
 				-- live bugs, nearer in, deals its damage the same way, onto them as hits.
-				local s, ts = lead.stats, t.members[1].stats
+				local s, ts = lead.stats, (t.boss or t.members[1]).stats
 				-- Melee only needs a full front rank; a wire needs one survivor.
-				local cap = if onWire(k) then 1 elseif k.ranged then #k.members else F.files
+				local cap = if k.retinue or onWire(k) then 1 elseif k.ranged then #k.members else F.files
 				local n = math.min(cap, #k.members)
 				if type(k.dirty) == "number" then
 					n = math.min(cap, #k.members - k.dirty)
@@ -981,10 +1010,10 @@ function Blocks.think(farCells, splitDeadline)
 					end
 				end
 				if k.ranged then
-					Flight.volley(k,t,s,Rules.volley(n,s.damage,s.attackCooldown,B.hitShare)*THINK*2,deal,F.files,F.spacing)
+					Flight.volley(k,t,s,Rules.volley(n,s.damage,s.attackCooldown,B.hitShare)*THINK*2,deal,F.files,F.spacing,ownerOf(k))
 					table.insert(Bugs.volleys, { from = k.id, at = t.id, shells = math.min(n, 12), kind = lead.kind, x = k.cx, z = k.cz })
 				else
-					deal(t, Rules.blockMelee(n, s.damage, s.ap, ts.light, ts.heavy, s.attackCooldown, (lead.dmgMul or 1) - 1) * THINK * 2)
+					deal(t, Rules.blockMelee(n, s.damage, s.ap, ts.light, ts.heavy, s.attackCooldown, (lead.dmgMul or 1) - 1) * THINK * 2, ownerOf(k))
 				end
 			end
 		end

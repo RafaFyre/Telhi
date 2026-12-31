@@ -389,20 +389,31 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 		x, z = front.cx, front.cz
 		front.tx, front.tz = x, z
 		front.orderSpeed = math.min(front.speed, (pace or front.speed) * (army.pace or 1))
+		front.hurry = nil
 	end
 	local dx, dz = x - front.cx, z - front.cz
 	if not army.clash and dx * dx + dz * dz > ARRIVED * ARRIVED then
 		return -- still getting into its place
 	end
 	local d, tx, tz = nearest(grids, army.faction, x, z)
+	if army.falls then
+		tx = nil
+	end
 	local seen = tx ~= nil
 	if army.siegeGoal and (not seen or d>F.engage) then
 		tx,tz=army.siegeGoal.X,army.siegeGoal.Z
 		if (tx-front.cx)^2+(tz-front.cz)^2<25^2 then return end
 		seen=false
-	elseif not seen and army.clash and not army.wings[file.wing].reached then
+	elseif not seen and army.clash and (army.stays or not army.wings[file.wing].reached) then -- (stays: MegaArmy.luau says where it goes, always)
 		local goal = army.wings[file.wing].goal
-		tx,tz = goal.X + ((file.clashX or file.x)-army.wings[file.wing].at.X), goal.Z
+		local off = (file.clashX or file.x)-army.wings[file.wing].at.X
+		tx,tz = goal.X + off, goal.Z
+		if army.home then -- (in column, on the road: MegaArmy.luau turns it, army.home being the way it faced when its files were numbered)
+			tx,tz = goal.X + off*army.home*army.fz, goal.Z - off*army.home*army.fx
+		end
+		if army.run then
+			front.orderSpeed, front.hurry = army.run, true
+		end
 		if math.abs(front.cz-goal.Z)<30 then army.wings[file.wing].reached=true end
 	elseif not seen then
 		local best2 = math.huge
@@ -443,6 +454,9 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 		sx, sz = ox / len, oz / len
 	end
 	local hx, hz = sx, sz -- which way it faces
+	if front.hurry then
+		sx, sz = ox / len, oz / len -- (its place in the column is a point to make for, not a lane)
+	end
 	local step = math.min(len, if army.clash then front.orderSpeed * (CLASH_ORDER_DELAY + 2 * THINK) else (pace or front.speed) * THINK * (army.pace or 1))
 	if seen and (d <= F.engage or (army.clash and d <= step + F.contact)) then
 		sx, sz = ox / len, oz / len
@@ -456,10 +470,10 @@ local function advance(army, file, front, grids, hostileBlocks, heroes, pace: nu
 	front.fx, front.fz = hx, hz
 	if step > 0 then
 		local px, pz = x + sx * step, z + sz * step
-		if not front.flies and not Nav.clear(x, z, px, pz) then
+		if not front.flies and not Nav.clear(x, z, px, pz, Nav.HALF) then
 			-- A clump in the way: the same step along the way round it, toward what it's marching on.
-			tx, tz = Nav.free(tx, tz)
-			front.plan = front.plan or {}
+			tx, tz = Nav.free(tx, tz, Nav.HALF)
+			front.plan = front.plan or { side = Nav.HALF }
 			px, pz = Nav.along(front.plan, x, z, tx, tz, step)
 			local mx, mz = px - x, pz - z
 			local ml = math.sqrt(mx * mx + mz * mz)
@@ -476,7 +490,7 @@ local function place(k, front, back: number)
 	if k.retreat then
 		return
 	end
-	k.orderSpeed = front.orderSpeed
+	k.orderSpeed, k.hurry = front.orderSpeed, front.hurry
 	k.tx, k.tz = front.tx - front.fx * back, front.tz - front.fz * back
 	k.fx, k.fz = front.fx, front.fz
 end
@@ -570,7 +584,7 @@ local function march(army, files, grids, hostileBlocks, heroes)
 			-- (one with no front keeps its place too: its next one steps up there, not where the last one fell)
 			file.x, file.z = front.tx - front.fz * right, front.tz + front.fx * right
 			if k and not file.regiment and not k.retreat then
-				k.orderSpeed = front.orderSpeed
+				k.orderSpeed, k.hurry = front.orderSpeed, front.hurry
 				k.tx, k.tz, k.fx, k.fz = file.x, file.z, front.fx, front.fz
 			end
 		end
@@ -1048,6 +1062,9 @@ local function pickLoose(b, cells, looseCells, heroCells, girth: number, air: bo
 			if e.flies and not s.ranged then
 				return
 			end
+			if e.stats then -- one far overhead is no nearer than that
+				d2 += ((e.hover or 0) - (b.hover or 0)) ^ 2
+			end
 			d2 /= Traits.exposed(s, true) ^ 2
 		end
 		if d2 < bestD2 then
@@ -1189,8 +1206,10 @@ function Field.target(pause: (() -> ())?)
 	local loose, points = {}, {}
 	for i, b in Bugs.list do
 		if i % 256 == 0 then checkpoint() end
-		if b.hp > 0 and not b.block and b.live then
-			points[#points + 1] = { x = b.x, z = b.z, bug = b }
+		if b.hp > 0 and b.live and not b.sky and (not b.block or b.stats.flight) then -- (sky: AirFight.luau says whom they go for) (a dragonfly sees much further than its block: it finds its own enemy)
+			if not b.block and not b.raised then -- (not an outpost's gun, out of their reach: Structures.luau has the troops round it wear it down)
+				points[#points + 1] = { x = b.x, z = b.z, bug = b }
+			end
 			if not (b.retreat or b.stats.static or b.stats.stashOnly) then
 				loose[#loose + 1] = b
 			end
@@ -1265,7 +1284,7 @@ function Field.target(pause: (() -> ())?)
 	for i, k in fielded do
 		if i % 16 == 0 then checkpoint() end
 		local t, bug = nil, nil
-		local f = if k.retreat or k.broken or k.forming then nil else foes(k.faction)
+		local f = if k.retreat or k.broken or k.forming or (k.army and k.army.falls) then nil else foes(k.faction) -- (falls: back to another line, MegaArmy.luau)
 		-- Building a faction grid can yield. Recheck the actor before issuing orders.
 		if spatial and spatial ~= Bugs.spatial then return end
 		if k.gone or #k.members == 0 then
@@ -1332,14 +1351,14 @@ function Field.target(pause: (() -> ())?)
 	for i, b in loose do
 		if i % 32 == 0 then checkpoint() end
 		local f = foes(b.faction)
-		if b.hp <= 0 or not b.live or b.block or b.retreat then
+		if b.hp <= 0 or not b.live or (b.block and not b.stats.flight) or b.retreat then
 			continue
 		end
 		-- Strategic View orders: patrol turns back at each end of its beat; attack goes for its ordered target.
 		if b.patrol and b.rally then
 			local p = Bugs.posOf(b)
 			local dx, dz = p.X - b.rally.X, p.Z - b.rally.Z
-			if dx * dx + dz * dz < 16 then
+			if dx * dx + dz * dz < (if b.stats.flight then 22500 else 16) then -- (a dragonfly circles the spot, it never stops on it)
 				b.rally, b.patrol = b.patrol, b.rally
 			end
 		end
@@ -1527,12 +1546,17 @@ do
 	-- A loose bug: the nearest, though it's in the next cell; and a wide one by its edge, from further off.
 	local creep = { faction = "A", x = 39, z = 1, stats = { aggro = 60, speed = 10 } }
 	local function foeAt(x: number, girth: number?)
-		return { x = x, z = 1, bug = { faction = "B", live = true, hp = 20, stats = { girth = girth } } }
+		return { x = x, z = 1, bug = { faction = "B", live = true, hp = 20, stats = { girth = girth, traits = {} } } }
 	end
 	local here, next, wide = foeAt(20), foeAt(45), foeAt(139, 98)
 	assert(pickLoose(creep, {}, Field.grid({ here, next }, SIGHT), {}, 0) == next.bug, "Field: a loose bug takes the nearest, next cell or not")
 	assert(pickLoose(creep, {}, Field.grid({ here, next, wide }, SIGHT), {}, 98) == wide.bug, "Field: a wide one counts from its edge")
 	assert(pickLoose(creep, {}, Field.grid({ foeAt(200) }, SIGHT), {}, 0) == nil, "Field: nothing in reach")
+	local high = foeAt(45) -- a plane far overhead
+	high.bug.hover, high.bug.stats.traits.fly = 200, 120
+	local gunner = { faction = "A", x = 39, z = 1, stats = { aggro = 60, speed = 10, ranged = true } }
+	assert(pickLoose(gunner, {}, Field.grid({ high }, SIGHT), {}, 0, true) == high.bug, "Field: a gun reaches one up there")
+	assert(pickLoose(gunner, {}, Field.grid({ foeAt(80), high }, SIGHT), {}, 0, true) ~= high.bug, "Field: but not before a nearer one on the ground")
 	local halfHurt = { root = { Position = Vector3.new(10, 0, 0) }, hum = { Health = 50, MaxHealth = 100 } }
 	assert(Field.heroCover({ halfHurt }, Vector3.zero) == Config.General.heroWorth / 2, "Field: a half-hurt hero covers half")
 	assert(Field.heroCover({ halfHurt }, Vector3.new(90, 0, 0)) == 0, "Field: a hero far off covers nothing")

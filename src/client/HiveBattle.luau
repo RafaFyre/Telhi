@@ -18,10 +18,20 @@ folder.Name = "HiveShots"
 folder.Parent = workspace
 
 local shots = {} -- { h, m, target, spot, fire, arrive, by, stop, killed, and what's drawn of it }
-local loose = {} -- shells no hive fired (HiveBattle.shell): { from, to, fire, arrive, size, shell }
+local loose = {} -- shells no hive fired (HiveBattle.shell): { from, to, fire, arrive, size, arc, shell }
 local blasts = {} -- { at, size, start, fire, smoke }
 local guns = {} -- by hull's model, then mount: { yaw, pitch (welds), y, p (now), from, to, start, fired }
 local spare = { Block = {}, Ball = {} } -- parts to use again
+local moved, frames = {}, {} -- this frame's parts and where they go: moved all at once
+local look, tick = Vector3.zAxis, 0 -- the camera's way, and the frame's number
+
+local function put(p: Part, cf: CFrame)
+	moved[#moved + 1], frames[#frames + 1] = p, cf
+end
+-- Is something this size behind the camera? Nobody sees it, so it isn't moved; where it is comes from the clock, not from the frame before.
+local function behind(at: Vector3, size: number, eye: Vector3): boolean
+	return (at - eye):Dot(look) < -size
+end
 
 local function take(shape: string, color: Color3, neon: boolean): Part
 	local p = table.remove(spare[shape])
@@ -30,6 +40,7 @@ local function take(shape: string, color: Color3, neon: boolean): Part
 		p.Shape = (Enum.PartType :: any)[shape]
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 		p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
+		p.CFrame = AWAY -- one fired behind the camera isn't placed yet
 		p.Parent = folder
 	end
 	p.Color, p.Material, p.Transparency = color, if neon then Enum.Material.Neon else Enum.Material.Concrete, 0
@@ -49,10 +60,14 @@ local function hear(kind: string, at: Vector3, eye: Vector3)
 end
 
 local function blast(at: Vector3, size: number, now: number, eye: Vector3, kind: string)
-	table.insert(blasts, { at = at, size = size, start = now,
-		fire = take("Ball", Color3.fromRGB(255, 170, 70), true), smoke = take("Ball", Color3.fromRGB(70, 68, 66), false) })
+	local b = { at = at, size = size, start = now,
+		fire = take("Ball", Color3.fromRGB(255, 170, 70), true), smoke = take("Ball", Color3.fromRGB(70, 68, 66), false) }
+	b.fire.Size, b.fire.CFrame = Vector3.one * size * 0.35, CFrame.new(at)
+	b.smoke.Size, b.smoke.CFrame, b.smoke.Transparency = Vector3.one * size * 0.3, b.fire.CFrame, 0.25
+	table.insert(blasts, b)
 	hear(kind, at, eye)
 end
+HiveBattle.blast = blast
 
 local function gunOf(hull, m: number)
 	local list = guns[hull.model]
@@ -106,6 +121,12 @@ function HiveBattle.clear()
 		give(s.shell)
 	end
 	shots, loose, blasts, guns = {}, {}, {}, {}
+	for _, list in spare do -- a big battle leaves hundreds
+		for _, p in list do
+			p:Destroy()
+		end
+		table.clear(list)
+	end
 end
 
 (ReplicatedStorage:WaitForChild("HiveShots") :: RemoteEvent).OnClientEvent:Connect(function(list)
@@ -138,7 +159,7 @@ local function play(s, now: number, eye: Vector3, hulls): boolean
 			hear("cannon", muzzle, eye)
 		end
 		if s.flash then
-			s.flash.CFrame = CFrame.new(muzzle)
+			put(s.flash, CFrame.new(muzzle))
 			s.flash.Transparency = math.clamp(since / 0.15, 0, 1)
 		end
 	elseif s.flash then
@@ -177,7 +198,7 @@ local function play(s, now: number, eye: Vector3, hulls): boolean
 					local k = (burst * 3 + i / TRACERS) % 1
 					local wide = Vector3.new(math.noise(i, now * 9), math.noise(now * 9, i), 0) * 60 * k -- they spray a little
 					local spot = muzzle:Lerp(here, k) + wide
-					p.CFrame = CFrame.lookAt(spot, here + wide * 1.01 + Vector3.new(0, 0, 0.01))
+					put(p, CFrame.lookAt(spot, here + wide * 1.01 + Vector3.new(0, 0, 0.01)))
 				end
 				if now - (s.heard or 0) > 0.25 then
 					s.heard = now
@@ -198,21 +219,24 @@ local function play(s, now: number, eye: Vector3, hulls): boolean
 		blast(to, if broadside then 170 else 420, now, eye, if broadside then "boom" else "quake")
 		return true
 	end
-	if s.shell then
-		s.shell.CFrame = CFrame.lookAt(here, at(now + 0.05) + Vector3.new(0, 0, 0.01))
+	if s.shell and not behind(here, 400, eye) then
+		put(s.shell, CFrame.lookAt(here, at(now + 0.05) + Vector3.new(0, 0, 0.01)))
 	end
 	return false
 end
 
--- A shell from one place to another, that blows up `size` studs wide.
-function HiveBattle.shell(from: Vector3, to: Vector3, fire: number, arrive: number, size: number)
+-- A shell from one place to another, that blows up `size` studs wide. arc: as HiveGuns.path's.
+function HiveBattle.shell(from: Vector3, to: Vector3, fire: number, arrive: number, size: number, arc: number?)
 	local p = take("Block", Color3.fromRGB(255, 120, 60), true)
 	p.Size = Vector3.new(size * 0.14, size * 0.14, size * 0.6)
-	table.insert(loose, { from = from, to = to, fire = fire, arrive = arrive, size = size, shell = p })
+	table.insert(loose, { from = from, to = to, fire = fire, arrive = arrive, size = size, arc = arc, shell = p })
 end
 
 -- Every frame. hulls: by number, { cf, model }, those that are built.
 function HiveBattle.step(now: number, eye: Vector3, hulls)
+	look, tick = workspace.CurrentCamera.CFrame.LookVector, tick + 1
+	table.clear(moved)
+	table.clear(frames)
 	for i = #shots, 1, -1 do
 		local s = shots[i]
 		if play(s, now, eye, hulls) then
@@ -230,8 +254,10 @@ function HiveBattle.step(now: number, eye: Vector3, hulls)
 			loose[i] = loose[#loose]
 			loose[#loose] = nil
 		else
-			local here = HiveGuns.path(s.from, s.to, k)
-			s.shell.CFrame = CFrame.lookAt(here, HiveGuns.path(s.from, s.to, k + 0.01) + Vector3.new(0, 0, 0.01))
+			local here = HiveGuns.path(s.from, s.to, k, s.arc)
+			if not behind(here, s.size, eye) then
+				put(s.shell, CFrame.lookAt(here, HiveGuns.path(s.from, s.to, k + 0.01, s.arc) + Vector3.new(0, 0, 0.01)))
+			end
 		end
 	end
 	for i = #blasts, 1, -1 do
@@ -244,14 +270,27 @@ function HiveBattle.step(now: number, eye: Vector3, hulls)
 			blasts[#blasts] = nil
 			continue
 		end
-		local f = math.min(t / BLAST, 1)
-		b.fire.Size = Vector3.one * b.size * (0.35 + 0.65 * math.sqrt(f))
-		b.fire.Transparency = f * f
-		b.fire.CFrame = CFrame.new(b.at)
+		if b.fire and t >= BLAST then -- burnt out: only the smoke is left
+			give(b.fire)
+			b.fire = nil
+		end
+		if behind(b.at, b.size, eye) then
+			continue
+		end
+		if b.fire then
+			local f = t / BLAST
+			b.fire.Size = Vector3.one * b.size * (0.35 + 0.65 * math.sqrt(f))
+			b.fire.Transparency = f * f
+		elseif (i + tick) % 2 == 0 and (b.at - eye).Magnitude > 20 * b.size then
+			continue -- a small puff far off: every other frame
+		end
 		local k = t / SMOKE
 		b.smoke.Size = Vector3.one * b.size * (0.3 + 0.6 * math.sqrt(k)) -- inside the fire at first
 		b.smoke.Transparency = 0.25 + 0.75 * k
-		b.smoke.CFrame = CFrame.new(b.at + Vector3.new(0, 40 * k, 0))
+		put(b.smoke, CFrame.new(b.at + Vector3.new(0, 40 * k, 0)))
+	end
+	if #moved > 0 then
+		workspace:BulkMoveTo(moved, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	end
 end
 

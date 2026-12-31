@@ -61,11 +61,11 @@ for x=-30.07,30,.9 do for z=-15.04,30,.87 do local y,b=Surfaces.ground(x,z),Surf
  if y>b+.1 then on+=1 assert(inside(vec(x,y-.03,z)) and not inside(vec(x,y+.03,z)),"in the air over a hill at "..x..", "..z) else off+=1 assert(not inside(vec(x,y+.13,z)),"under a wedge at "..x..", "..z) end end end assert(on>200 and off>200) Mounds.clear()
 assert(map:FindFirstChild("Mounds").ModelStreamingMode==Enum.ModelStreamingMode.Persistent,"never streamed out")
 
--- a change tells where: heights read outside its box still hold (Bugs.luau and BugView.luau keep theirs)
+-- a change tells where: heights read anywhere else still hold, also between two changes (Bugs.luau and BugView.luau keep theirs)
 level(false) Surfaces.raise("-3 -3 12;4 4 6") local was={} for x=-80,80,5 do for z=-80,80,5 do was[x*1000+z]=Surfaces.ground(x,z) end end
-Surfaces.raise("-3 -3 1;4 4 6;5 0 3") local box,n,out=Surfaces.moundBox,0,0
-for x=-80,80,5 do for z=-80,80,5 do local held=x<=box[1] or x>=box[3] or z<=box[2] or z>=box[4] if held then out+=1 end if Surfaces.ground(x,z)~=was[x*1000+z] then n+=1 assert(not held,"changed outside its box") end end end
-assert(n>5 and out>200,n.." changed, "..out.." outside") Surfaces.raise("")
+Surfaces.raise("-3 -3 1;4 4 6;5 0 3") local n,out,told=0,0,0
+for x=-80,80,5 do for z=-80,80,5 do local held=not Surfaces.moundMoved(x,z) if held then out+=1 else told+=1 end if Surfaces.ground(x,z)~=was[x*1000+z] then n+=1 assert(not held,"changed where it wasn't told") end end end
+assert(n>5 and out>200 and told<n*4,n.." changed, "..out.." elsewhere, "..told.." told of") Surfaces.raise("")
 
 level(false)
 walls=function(x,z) return x>=37 and x<=40 end

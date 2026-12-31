@@ -1,10 +1,10 @@
 local RS=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local AbilityText=require(RS:WaitForChild("Shared"):WaitForChild("AbilityText"))
--- Budget two minutes for the five decks and 73 seconds for the closing scene.
+-- Budget two minutes for the five decks and 79 seconds for the closing scene.
 local LESSON_SECONDS=10*60
 local TOUR_SECONDS=120
-local OUTRO_SECONDS=73
+local OUTRO_SECONDS=79
 local player=game.Players.LocalPlayer
 local remote=RS:WaitForChild("Drill")
 local Heroes=require(RS.Shared.Heroes)
@@ -12,6 +12,7 @@ local Ui=require(script.Parent.Ui)
 local HeroSelect=require(script.Parent.HeroSelect)
 local build=require(script.Parent.DrillScene)
 local surfaces=require(RS.Shared.Surfaces)
+local Camp=require(RS.Shared.DrillCamp)
 local gui=Instance.new("ScreenGui")
 gui.Name="RifleSchool"
 gui.IgnoreGuiInset=true
@@ -167,21 +168,32 @@ local function run()
 			return b
 		end
 		local target=marker(scene.target,"YOUR TARGET")
+		target.Enabled=false
+		-- Follow the sergeant to a point of the camp. path: the way he runs there. done (optional) ends it early.
+		local function go(spot,title,msg,path,done)
+			local flag=Instance.new("Part")
+			flag.Anchored,flag.CanCollide,flag.CanQuery,flag.CanTouch,flag.Transparency=true,false,false,false,1
+			flag.Size,flag.Position=Vector3.one,Camp.at(spot,3)
+			flag.Parent=world
+			local sign=marker(flag,title)
+			scene.lead(table.unpack(path))
+			while not Camp.near(root.Position,spot,14) and not (done and done()) do
+				guide(msg.."    •    "..math.round((Camp.at(spot)-root.Position).Magnitude).." studs")
+				waitFor(.1)
+			end
+			sign:Destroy() flag:Destroy()
+		end
 		local began=os.clock()
 		cinematic(false)
 		caption.Visible=false
 		fade(1) waitFor(3)
 		drill("Alright maggots! One last time, for our mighty Black Ant Empire army. Let's go over the basics.",8)
 		drill("First, evasive maneuvers!",3)
-		guide("Use WASD to move around.")
-		local distance=0
-		local last=root.Position
-		while phase()=="move" do
-			waitFor(.1)
-			if hum.MoveDirection.Magnitude>.1 then distance+=(root.Position-last).Magnitude end
-			last=root.Position
-			if distance>=25 and hum.MoveDirection.Magnitude>.1 then remote:FireServer("move") end
-		end
+		drill("Follow me, maggot! Through the obstacle lane!",3)
+		go(Camp.lane,"OBSTACLE LANE","Use WASD to move. Weave through the log walls",
+			{{280,490},{300,490},{328,516},{356,490},{384,516},{412,490},{440,516},{468,490},{496,516},{524,490},{550,445}})
+		while phase()=="move" do remote:FireServer("move") waitFor(.2) end
+		target.Enabled=true
 		drill("Now take in your surroundings!",4)
 		guide("Look around by moving your mouse. Find your marked target.")
 		local start=cam.CFrame.LookVector
@@ -189,9 +201,10 @@ local function run()
 			waitFor(.1)
 			if start:Dot(cam.CFrame.LookVector)<.93 then remote:FireServer("look") end
 		end
+		go(Camp.range,"RIFLE RANGE","Run to the gap in the sandbags",{{590,434},{655,438}})
 		drill("Now take some potshots at those targets!")
 		while phase()=="fire" do
-			guide("Click to shoot. Empty the magazine.    •    "..ammo.." / 12")
+			guide(if Camp.near(root.Position,Camp.range,45) then "Click to shoot. Empty the magazine.    •    "..ammo.." / 12" else "Go back to the sandbags to shoot.")
 			waitFor(.1)
 		end
 		drill("When yer magazine is empty, don't forget to reload.")
@@ -199,29 +212,48 @@ local function run()
 			guide(if phase()=="reload" then "Hit R to reload." else "Reloading…")
 			waitFor(.1)
 		end
-		drill("And what happens when the enemy gets too close?")
+		target.Enabled=false
+		drill("And what happens when the enemy gets too close?",3)
+		go(Camp.yard,"BAYONET YARD","Follow the sergeant to the straw dummies",{{665,425},{698,386}})
 		while phase()=="switch" do
 			guide("Things can get dicey at the front line. Press Q to switch between ranged and melee.")
 			waitFor(.1)
 		end
+		drill("Cold steel! Run that dummy through!",3)
+		while phase()=="stab" do
+			guide(if player:GetAttribute("DrillSword") then "Get close to a straw dummy and click to strike.    •    "..(player:GetAttribute("DrillStabs") or 0).." / 3" else "Press Q to draw your sword.")
+			waitFor(.1)
+		end
 		drill("And when you're out of options, remember to retreat!")
-		guide("Sometimes the best thing you can do is run away. Double-tap W, or tap Ctrl while moving, to sprint.")
-		distance=0
+		go(Camp.track,"SPRINT LANE","Run to the foot of the sprint lane",{{618,330},{605,240},{575,214}})
+		scene.lead(Camp.finish,{655,438})
+		local finish=Instance.new("Part")
+		finish.Anchored,finish.CanCollide,finish.CanQuery,finish.CanTouch,finish.Transparency=true,false,false,false,1
+		finish.Size,finish.Position=Vector3.one,Camp.at(Camp.finish,3)
+		finish.Parent=world
+		marker(finish,"FINISH")
+		local distance=0
 		while phase()=="sprint" do
 			waitFor(.1)
+			local there=Camp.near(root.Position,Camp.finish,30)
 			if hum.WalkSpeed>16 and hum.MoveDirection.Magnitude>.1 then distance+=hum.WalkSpeed*.1 end
-			if distance>=32 and hum.WalkSpeed>16 then remote:FireServer("sprint") end
+			guide(if there and distance<100 then "Too slow! Sprint back down the lane and up again."
+				else "Sometimes the best thing you can do is run away. Hold Ctrl while moving, or double-tap W, and sprint to the finish.")
+			if distance>=100 and there and hum.WalkSpeed>16 then remote:FireServer("sprint") end
 		end
+		finish:Destroy()
+		target.Enabled=true
 		hits=0
 		drill("Now let's do one final target practice. Unload your clip onto your target, then grab it.",7)
 		while phase()~="collect" do
 			if phase()=="miss" or phase()=="loading" then
 				guide("No hits. Press R to reload, then aim at your marked target.")
 			elseif player:GetAttribute("DrillSword") then guide("Press Q to draw your rifle.")
+			elseif not Camp.near(root.Position,Camp.range,45) then guide("Go back to the gap in the sandbags.")
 			else guide("Shoot your target, then sprint to pick it up.    •    "..(if ammo==0 then 12 else ammo).." / 12   |   Hits: "..hits) end
 			waitFor(.1)
 		end
-		guide("Double-tap W, or tap Ctrl while moving, to sprint to your target. Press E to pick it up.")
+		guide("Hold Ctrl while moving, or double-tap W, to sprint to your target. Press E to pick it up.")
 		local ran=false
 		while not ran do
 			waitFor(.05)
@@ -289,7 +321,7 @@ local function run()
 		end
 		local post=Instance.new("Part")
 		post.Anchored=true post.Transparency=1 post.CanCollide=false post.CanQuery=true post.Size=V(3.4,4,2)
-		post.Position=scene.origin+V(0,2,55) post.Parent=world
+		post.Position=scene.ring+V(0,2,0) post.Parent=world
 		cinematic(true)
 		local name=marker(post,"TREVOR")
 		say(choice.name,"Trevor.",3)

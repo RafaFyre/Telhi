@@ -15,7 +15,7 @@ for key,set in beasts do
 end
 
 if game:GetService("RunService"):IsClient() then
-	local deadline = os.clock() + 90
+	local deadline = os.clock() + 300 -- (a slow PC can take minutes to start; without them the beasts are plain blocks all session)
 	local function wait(parent, name)
 		return parent:WaitForChild(name, math.max(0, deadline - os.clock()))
 	end

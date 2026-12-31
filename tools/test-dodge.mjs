@@ -28,7 +28,7 @@ local function bug(x,z,faction,isHero)
 end
 local function goalOf(b,now,wings)
  local goal,over="orders",true
- ${cut(bugs,'		local d = b.dodge\n','		if best and s.traits.bomber and not b.hold then')}
+ ${cut(bugs,'		local d = b.dodge\n','		local dart = ')}
  return goal,over
 end
 local middle,edge,far,mine,hero=bug(50,50),bug(55,50),bug(58.5,50),bug(52,50,"us"),bug(51,50,"foe",true)

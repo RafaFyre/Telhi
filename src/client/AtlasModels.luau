@@ -1,6 +1,7 @@
 -- The Onslaught world map's miniatures: the nine kinds of Location (OnslaughtAtlas.kinds), the armies, the battle rings
 -- and the mercenary caravans. AtlasView.luau puts them on the map.
 local Models = {}
+local Wind = require(game:GetService("ReplicatedStorage").Shared.Wind)
 
 local rgb = Color3.fromRGB
 local MUD, CLAY, SAND = rgb(150, 98, 52), rgb(176, 122, 66), rgb(201, 156, 96) -- Telhi mounds, dark to light
@@ -153,7 +154,7 @@ function Models.location(parent: Instance, location, at: Vector3, tint: Color3, 
 	-- The shore doesn't shrink with the model: its distances go in unscaled.
 	local top = BUILD[location.kind](put, location.pier / LOCATION, deck and deck / LOCATION, water and water / LOCATION)
 	put(0, top / 2 + 0.6, 0, 0.25, top + 1.2, 0.25, STONE, M.Metal)
-	put(1.3, top + 0.4, 0, 2.4, 1.5, 0.2, tint, M.Fabric)
+	Wind.fly(put(1.3, top + 0.4, 0, 2.4, 1.5, 0.2, tint, M.Fabric), CFrame.new(-1.3 * LOCATION, 0, 0))
 	model.Parent = parent
 	return model
 end
@@ -167,7 +168,7 @@ function Models.army(parent: Instance, at: Vector3, facing: Vector3, tint: Color
 		end
 	end
 	put(0, 2.6, 2.6, 0.2, 5.2, 0.2, DARK, M.Wood)
-	put(0.95, 4.4, 2.6, 1.9, 1.3, 0.15, tint, M.Fabric)
+	Wind.fly(put(0.95, 4.4, 2.6, 1.9, 1.3, 0.15, tint, M.Fabric), CFrame.new(-0.95, 0, 0))
 	model.Parent = parent
 	return model
 end
@@ -201,7 +202,7 @@ function Models.caravan(parent: Instance, flag: Color3): Model
 	put(0, 3.4, 0.2, 1.5, 1.7, 1.5, WOOD, M.Wood)
 	put(0, 4.35, 0.2, 1.9, 0.25, 1.9, DARK, M.Wood)
 	put(0, 5.6, 0.2, 0.15, 2.4, 0.15, DARK, M.Wood)
-	put(0, 6.2, 0.95, 0.12, 1, 1.5, flag, M.Fabric)
+	Wind.fly(put(0, 6.2, 0.95, 0.12, 1, 1.5, flag, M.Fabric), CFrame.new(0, 0, -0.75) * CFrame.Angles(0, -math.pi / 2, 0)) -- (long along its Z)
 	model.WorldPivot = CFrame.identity
 	model.Parent = parent
 	return model

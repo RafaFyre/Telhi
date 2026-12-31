@@ -3,6 +3,9 @@
 -- near the stash, go for the nearest enemy close to it or to the stash, strike in range, fall back to the stash when
 -- hurt, and use its ability when it would pay off (Abilities.luau, same rules and cooldowns as players). Heroes with
 -- flight fly: brawlers into the fight and out of it, gunners all through it.
+-- PVP (Config.Pvp): in Clash and Carnage they fill both teams instead. The other team's (Bugs.foeHeroes) are the same heroes with the same brain, each with a
+-- bug that stands for it (ai.bug, Bugs.guise), which our side fights.
+-- shortcut: the other team's have no creeps of their own, no auras, and use no ability that makes or commands creeps.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,9 +18,17 @@ local HeroBody = require(script.Parent.HeroBody)
 local Session = require(script.Parent.Session)
 local Abilities = require(script.Parent.Abilities)
 local Nav = require(script.Parent.Nav)
+local Clash = require(script.Parent.Clash)
+local Carnage = require(script.Parent.Carnage)
+local Defense = require(script.Parent.Defense)
+local Execute = require(script.Parent.Execute)
 
 local ALLY = Config.AllyFaction
-local list = Bugs.aiHeroes
+local FOE = "Enemy"
+local OURS_ONLY = { summon = true, flag = true, rush = true, claim = true, will = true, hole = true, trap = true } -- abilities about our creeps
+local function listOf(faction: string)
+	return if faction == ALLY then Bugs.aiHeroes else Bugs.foeHeroes
+end
 
 local AiHeroes = {}
 
@@ -25,14 +36,31 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
+local function spawnCFrame(foe: boolean): CFrame
+	local at = if Clash.running() then Clash.base(if foe then 2 else 1) elseif foe then Bugs.foeRespawn else nil
+	if not at then
+		return Session.padCFrame()
+	end
+	local x, z = Nav.free(at.X + math.random(-14, 14), at.Z + math.random(-8, 8))
+	return CFrame.new(x, Surfaces.ground(x, z) + HeroBody.ROOT_Y, z)
+end
+
 local function spawnBody(ai)
-	local char, hum = HeroBody.build("AI " .. ai.hero.name, ai.hero, Session.padCFrame())
+	local foe = ai.faction ~= ALLY
+	local char, hum = HeroBody.build("AI " .. ai.hero.name, ai.hero, spawnCFrame(foe))
 	char:SetAttribute("AiHero", true) -- BugAnim animates it
+	if ai.pvp then
+		HeroBody.tag(char, ai.Name, if foe then Config.Flags.enemy else Config.Flags.ally)
+	end
+	if foe then
+		char:SetAttribute("Foe", true) -- the battle map leaves it out
+		ai.bug = Bugs.guise(ai.faction, hum, char.HumanoidRootPart, ai.hero, true)
+	end
 	char.HumanoidRootPart:SetNetworkOwner(nil) -- the server walks it
 	ai.Character = char
 	hum.Died:Connect(function()
 		task.delay(Session.RESPAWN_DELAY, function()
-			if ai.Character == char and table.find(list, ai) then
+			if ai.Character == char and table.find(listOf(ai.faction), ai) then
 				char:Destroy()
 				spawnBody(ai)
 			end
@@ -40,23 +68,55 @@ local function spawnBody(ai)
 	end)
 end
 
-local function add()
+local function add(faction: string, pvp: boolean)
 	local a = math.random() * 2 * math.pi
 	local ai = {
+		faction = faction,
+		pvp = pvp,
 		hero = Heroes.list[math.random(#Heroes.list)],
 		post = Vector3.new(math.cos(a), 0, math.sin(a)), -- which side of the base it guards
 		lastStrike = 0,
 		goal = nil :: Vector3?, -- last MoveTo sent, and when
 		goalAt = 0,
+		way = {}, -- its place in Nav's queue (moveTo)
 		Character = nil :: Model?,
 	}
 	ai.Name = "AI " .. ai.hero.name
-	table.insert(list, ai)
+	table.insert(listOf(faction), ai)
 	spawnBody(ai)
 end
 
+-- Every frame: the bug of one of the other team's goes where its hero does, and each takes what the other has lost.
+local function sync(ai)
+	local b = ai.bug
+	if not b then
+		return
+	end
+	local hum = b.guise.hum
+	if b.hp < b.seen then
+		hum.Health -= b.seen - b.hp -- not a blow or fire, which its hero takes at once (Bugs.hurt, Abilities): the field being cleared
+	end
+	if hum.Health <= 0 or not b.guise.root.Parent then
+		b.hp, ai.bug = 0, nil
+		return
+	end
+	b.hp = hum.Health
+	b.seen = b.hp
+	Bugs.embody(b)
+end
+AiHeroes.sync = sync
+RunService.Heartbeat:Connect(function()
+	for _, ai in Bugs.foeHeroes do
+		sync(ai)
+	end
+end)
+
 local function remove(ai)
+	local list = listOf(ai.faction)
 	table.remove(list, table.find(list, ai))
+	if ai.bug then
+		ai.bug.hp = 0
+	end
 	Bugs.removeOwner(ai)
 	Abilities.forget(ai)
 	if ai.Character then
@@ -78,11 +138,12 @@ end
 
 -- Each cell is flat triples { b, x, z, b, x, z, ... }: posOf (a Surfaces frame for a bug on a wall) runs once per bug
 -- per tick here, not once per bug per AI hero.
-local function scanEnemies(stash: Vector3)
+local function scanEnemies(stash: Vector3, faction: string, targets: { any })
 	local grid = {}
 	local threat, threatD2 = nil, GUARD * GUARD
-	for _, b in Bugs.list do
-		if b.hp > 0 and b.faction ~= ALLY and not b.stats.static then
+	for _, b in targets do
+		local down = b.guise and b.guise.hum:GetAttribute("Downed")
+		if b.hp > 0 and b.faction ~= faction and not b.stats.static and (not down or down == "Open") then
 			local x, z = b.x, b.z -- what posOf gives a live bug on the ground, without the Vector3
 			if not (b.live and b.s == 0) then
 				local p = Bugs.posOf(b)
@@ -186,7 +247,7 @@ local function land(ai)
 				if not foot or p.Y - foot.Y <= LAND then
 					endFlight(ai)
 					if crash then
-						Abilities.crash(f.hum, root, crash)
+						Abilities.crash(f.hum, root, crash, nil, ai)
 					end
 					return
 				end
@@ -240,8 +301,7 @@ assert((standoff(Vector3.zero, Vector3.zero, 31, Vector3.zAxis) - Vector3.new(0,
 -- PathfindingService: when the straight way is blocked it walks to the next corner of a Nav path to the goal.
 -- shortcut: AI heroes walk round clumps, never climb them (players' climbing heroes do, HeroClimb).
 -- A hero with flight flies to a goal further than flyFrom (FLY_FROM by default); stay: it hovers there.
-local PATHS = 4 -- most ways searched in one think, all heroes together: eleven at once held up the frame
-local searched = 0
+local REPATH = 12 -- studs its goal may move before its way is searched again (or an eighth of the way there, if that's more)
 local function moveTo(ai, hum: Humanoid, goal: Vector3, flyFrom: number?, stay: boolean?)
 	local root = hum.RootPart
 	if root and ai.hero.flight and (ai.fly or flat(goal - root.Position).Magnitude > (flyFrom or FLY_FROM)) then
@@ -253,11 +313,15 @@ local function moveTo(ai, hum: Humanoid, goal: Vector3, flyFrom: number?, stay: 
 	end
 	if root and not Nav.clear(root.Position.X, root.Position.Z, goal.X, goal.Z) then
 		local pos = root.Position
-		local key = (goal.X // 4) * 100003 + goal.Z // 4
-		if searched < PATHS and (ai.pathKey ~= key or os.clock() - (ai.pathAt or 0) > 2) then
-			searched += 1
+		-- Nav's queue searches for the way a slice a frame: across Carnage's map one took 80 ms. Until it's found, the last one does.
+		local way = ai.way
+		if way.asked and not way.waiting then
+			ai.path, ai.pathI, way.asked = way.pts, 1, false
+		end
+		if not way.asked and (not ai.pathTo or flat(goal - ai.pathTo).Magnitude > math.max(REPATH, flat(goal - pos).Magnitude / 8) or os.clock() - ai.pathAt > 2) then
 			-- (to the open ground by it: a goal on a wall is in the wall's cells)
-			ai.path, ai.pathI, ai.pathKey, ai.pathAt = Nav.path(pos.X, pos.Z, Nav.free(goal.X, goal.Z)), 1, key, os.clock()
+			Nav.request(way, pos.X, pos.Z, Nav.free(goal.X, goal.Z))
+			way.asked, ai.pathTo, ai.pathAt = true, goal, os.clock()
 		end
 		local p = ai.path
 		while p and ai.pathI * 2 < #p and (p[ai.pathI * 2 - 1] - pos.X) ^ 2 + (p[ai.pathI * 2] - pos.Z) ^ 2 < 9 do
@@ -274,17 +338,29 @@ local function moveTo(ai, hum: Humanoid, goal: Vector3, flyFrom: number?, stay: 
 	end
 end
 
+-- Where a side's heroes hold: Carnage gives each its own; in Clash both make for the middle.
+local function frontOf(faction: string): Vector3?
+	return if faction ~= ALLY and Bugs.foeFront then Bugs.foeFront else Bugs.front
+end
+
 local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, threat)
 	local char = ai.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not (hum and root and hum.Health > 0) then
+	if not (hum and root) or HeroBody.out(hum) then
 		endFlight(ai) -- shot down: the body falls
 		ai.goal = nil -- a respawned body needs its first MoveTo
 		return
 	end
-	local base = Bugs.home :: any
-	local home = if Bugs.front then Bugs.front + ai.post * 22 -- Carnage: hold the front instead
+	if ai.bug and os.clock() < math.max(ai.bug.stun or 0, hum:GetAttribute("StunUntil") or 0) then
+		moveTo(ai, hum, root.Position) -- staggered
+		return
+	end
+	if (char :: Model):FindFirstChildOfClass("ForceField") then
+		return -- executing someone
+	end
+	local base, front = Bugs.home :: any, frontOf(ai.faction)
+	local home = if front then front + ai.post * 22 -- Carnage: hold the front instead
 		else base.pos + ai.post * (base.radius + 16)
 	local gun = ai.hero.gun
 	local airGun = gun ~= nil and ai.hero.flight ~= nil -- a flying gunner is safe up there: it fights on, hurt or not
@@ -324,6 +400,12 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 		return
 	end
 	local target = Bugs.posOf(best)
+	if best.guise and best.guise.hum:GetAttribute("Downed") then -- finish him
+		if ai.fly or not Execute.hero(ai, char, ai.hero, best.guise.hum) then
+			moveTo(ai, hum, target)
+		end
+		return
+	end
 	local dist = (flat(target) - pos).Magnitude
 	local function face()
 		local cf = CFrame.lookAt(root.Position, Vector3.new(target.X, root.Position.Y, target.Z))
@@ -344,9 +426,10 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 	-- Each ability when it would pay off; Abilities.use keeps every slot's cooldown, so a slot still cooling is a no-op.
 	-- shortcut: AI never uses hunker (a toggle it would have to undo), grapple (it has nowhere to be but at its enemy) or kit.
 	ai.waits = ai.waits or {} -- per slot: don't try before this (its cooldown, or a short retry after a dud)
+	local disarmed = Defense.disarmed(hum) -- just parried
 	for i, a in ai.hero.abilities do
 		local k = a.kind
-		local worth = now >= (ai.waits[i] or 0) and (not ai.fly or AIRBORNE[k]) and ((k == "whirl" and around(a.radius) >= 3)
+		local worth = now >= (ai.waits[i] or 0) and not (disarmed and Heroes.melee(ai.hero, a)) and (not ai.fly or AIRBORNE[k]) and (ai.faction == ALLY or not OURS_ONLY[k]) and ((k == "whirl" and around(a.radius) >= 3)
 			or (k == "descent" and around(a.radius) >= 3)
 			or (k == "will" and around(a.radius) >= 8) -- stuns our own creeps too: only for a big crowd
 			or (k == "claim" and #dists >= 10)
@@ -394,12 +477,15 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 	end
 	if near and (airGun or not ai.fly) then
 		face()
-		if now - ai.lastStrike >= (if gun then gun.rate else Config.Hero.cooldown) then
+		if (gun or not disarmed) and now - ai.lastStrike >= (if gun then gun.rate else Config.Hero.cooldown) then
 			ai.lastStrike = now
+			if best.guise and not gun then
+				Defense.warn(best.guise.hum, now + Swings.list[ai.hero.weapon].hit) -- a player can dodge it
+			end
 			strike(ai, root, ai.hero, Bugs.aimOf(best))
 			if gun and gun.rate <= 0.15 then -- faster than this brain thinks (every 0.3 s): a second shot between
 				task.delay(0.15, function()
-					if root.Parent and hum.Health > 0 and best.hp > 0 and not Bugs.combatPaused then
+					if root.Parent and not HeroBody.out(hum) and best.hp > 0 and not Bugs.combatPaused then
 						strike(ai, root, ai.hero, Bugs.aimOf(best))
 					end
 				end)
@@ -408,21 +494,33 @@ local function think(ai, strike: (any, BasePart, any, Vector3?) -> (), grid, thr
 	end
 end
 
+-- How many AI heroes each side wants now, and whether it's PVP.
+local function seats(): (number, number, boolean)
+	local players = #Players:GetPlayers()
+	if ReplicatedStorage:GetAttribute("Pvp") and table.find(Config.Pvp.battles, ReplicatedStorage:GetAttribute("BattleType")) then
+		if not (Clash.ready() or Carnage.running()) then
+			return 0, 0, true -- the field isn't laid out yet
+		end
+		return math.max(0, Config.Pvp.team - players), Config.Pvp.team, true
+	end
+	return if Bugs.openBattle then 0 else math.max(0, Config.Onslaught.heroes - players), 0, false
+end
+
 -- Keeps the seat count right as players come and go, and runs every AI hero's brain. strike(owner, root, hero, aim)
 -- is the hero basic attack (Main.server.luau).
 function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> (), running: () -> boolean)
 	task.spawn(function()
-		local turn = 0 -- who thinks first, so everyone gets to search
 		while true do
 			task.wait(0.3)
-			if running() and not Bugs.combatPaused and #list > 0 and Bugs.home then
+			if running() and not Surfaces.aloft and not Bugs.combatPaused and #Bugs.aiHeroes + #Bugs.foeHeroes > 0 and Bugs.home then
 				local p0 = os.clock() -- PROF
-				local grid, threat = scanEnemies(Bugs.front or Bugs.home.pos)
-				searched = 0
-				turn += PATHS
-				for i = 1, #list do
-					local ai = list[(turn + i) % #list + 1]
-					if ai then
+				for _, faction in { ALLY, FOE } do
+					local list = listOf(faction)
+					if #list == 0 then
+						continue
+					end
+					local grid, threat = scanEnemies(frontOf(faction) or Bugs.home.pos, faction, Bugs.targets(list[1]))
+					for _, ai in table.clone(list) do
 						think(ai, strike, grid, threat)
 					end
 				end
@@ -431,13 +529,22 @@ function AiHeroes.run(strike: (any, BasePart, any, Vector3?) -> (), running: () 
 		end
 	end)
 	while true do
-		local want = if running() and not Bugs.openBattle then math.max(0, Config.Onslaught.heroes - #Players:GetPlayers()) else 0
-		local short = #list < want
-		if short then
-			add() -- one body at a time: building eleven in one frame froze the battle's start
+		local ours, theirs, pvp = 0, 0, false
+		if running() then
+			ours, theirs, pvp = seats()
 		end
-		while #list > want do
-			remove(list[#list])
+		local short = false
+		for faction, want in { [ALLY] = ours, [FOE] = theirs } do
+			local list = listOf(faction)
+			for i = #list, 1, -1 do
+				if not list[i].side and (i > want or list[i].pvp ~= pvp) then -- (a Revelation's have a side: Rivals.luau)
+					remove(list[i])
+				end
+			end
+			if not short and #list < want then
+				short = true
+				add(faction, pvp) -- one body at a time: building eleven in one frame froze the battle's start
+			end
 		end
 		task.wait(if short then 0.25 else 2)
 	end

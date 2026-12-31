@@ -39,7 +39,7 @@ local locked={id="oru",price=1,bxp=1,arsenal=arsenal,weaponTags={Melee="Heavy",R
 local Heroes={byId={kett=kett,oru=locked},unlocked=function(h) return h==kett end,equipped=function(_,h) return h end,mine=function() return kett end,
  choices=function(h,c) return if h~=kett then {} elseif c=="Melee" then {"Branch","Hammer"} else {"Pistol"} end}
 local warn=function(m) error(m) end
-local Progress={}
+local Progress={} local Score={earn=function() end,kill=function() end}
 ${progress}
 local plr={UserId=7,Name="x",Parent=true,at={}}
 function plr:GetAttribute(k) return self.at[k] end

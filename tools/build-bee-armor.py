@@ -304,7 +304,7 @@ def xml(on, piece, cf):
 	size = "".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", size))
 	return (f'<Item class="MeshPart"><Properties><string name="Name">{on}</string><bool name="Anchored">true</bool><bool name="CanCollide">false</bool><bool name="CanTouch">false</bool><bool name="CastShadow">false</bool>'
 		f'<CoordinateFrame name="CFrame">{at}</CoordinateFrame><Color3uint8 name="Color3uint8">{0xFF000000 + (fur[0] << 16) + (fur[1] << 8) + fur[2] if fur else 4294967295}</Color3uint8><token name="Material">{matte.of(on, fur or ())}</token><Content name="MeshId"><url>{MESH_IDS[piece] or "BB_beearmor_" + piece}</url></Content>'
-		f'{"" if fur else look[0]}<Vector3 name="InitialSize">{size}</Vector3><Vector3 name="size">{size}</Vector3></Properties>{'' if fur else look[1]}</Item>\n')
+		f'{"" if fur else look[0]}<Vector3 name="InitialSize">{size}</Vector3><Vector3 name="size">{size}</Vector3></Properties>{matte.plain(fur) if fur else look[1]}</Item>\n')
 
 
 bearer = next(i for i in re.split(r'(?=<Item class="MeshPart")', read("Bee Banner Bearer.rbxmx"))[1:] if '<string name="Name">Body</string>' in i)

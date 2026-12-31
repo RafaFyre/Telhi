@@ -11,6 +11,8 @@ local AbilityText = require(ReplicatedStorage.Shared.AbilityText)
 local Soundscape = require(script.Parent.Soundscape)
 local Ui = require(script.Parent.Ui)
 local Execution = require(script.Parent.Execution)
+local LockOn = require(script.Parent.LockOn)
+local Radial = require(script.Parent.Radial)
 
 local player = Players.LocalPlayer
 local abilityRemote = ReplicatedStorage:WaitForChild("Ability") :: RemoteEvent
@@ -63,11 +65,19 @@ barText.TextColor3 = Color3.new(1, 1, 1)
 barText.Font = Enum.Font.BuilderSansBold
 barText.TextSize = 19
 barText.Parent = barBack
--- Slot i is the hero's ability i (Heroes.luau): 1 on E or 1, 2-4 on 2-4. A slot past the hero's kit does nothing.
+-- Slot i is the hero's ability i (Heroes.luau), on key i. A slot past the hero's kit does nothing. The sixth is anyone's, in a Revelation only: the transport.
+local TRANSPORT = { kind = "transport", name = "Call in transport", cooldown = require(ReplicatedStorage.Shared.Transport).COOLDOWN }
+local transportRemote = ReplicatedStorage:WaitForChild("Transport") :: RemoteEvent
+local function abilityAt(i: number): any
+	if i == 6 then
+		return if player:GetAttribute("Mode") == "Revelation" then TRANSPORT else nil
+	end
+	return Heroes.active(player).abilities[i]
+end
 -- Its background is the ability's type color (AbilityText); an empty slot is grey.
 local EMPTY_SLOT = Ui.DARK
 local slots = {}
-for i = 1, 5 do
+for i = 1, 6 do
 	local s = Instance.new("TextButton")
 	s.Text = ""
 	s.AutoButtonColor = true
@@ -97,6 +107,13 @@ for i = 1, 5 do
 	s.Parent = body
 	slots[i] = s
 end
+local function fit() -- as wide as the slots there are
+	local n = if player:GetAttribute("Mode") == "Revelation" then 6 else 5
+	slots[6].Visible = n == 6
+	hud.Size = UDim2.new(0, n * SLOT + (n - 1) * GAP + 12, 0, TAB + BODY)
+end
+player:GetAttributeChangedSignal("Mode"):Connect(fit)
+fit()
 gui.Parent = player:WaitForChild("PlayerGui")
 
 -- Onslaught's upgrade panel: open between Onslaught waves, one button per Config.War.upgrades entry, paid from the
@@ -130,7 +147,7 @@ ReplicatedStorage:GetAttributeChangedSignal("Supplies"):Connect(updateUpgrades)
 player:GetAttributeChangedSignal("Mode"):Connect(updateUpgrades)
 updateUpgrades()
 
-local ACTIONS = { "Sprint", "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Ability5", "Rally", "Follow" }
+local ACTIONS = { "Sprint", "Strike", "Ability", "Ability2", "Ability3", "Ability4", "Ability5", "Ability6", "Execute", "Rally", "Follow", "Flag" }
 
 -- Strike feedback, heard at once on this client: a swish. The swing and its trail are BugAnim's.
 local function swingFx()
@@ -168,10 +185,11 @@ local function watchHits(char: Model)
 	local hp = hum.Health
 	local function showHealth()
 		barFill.Size = UDim2.fromScale(math.clamp(hum.Health / math.max(hum.MaxHealth, 1), 0, 1), 1)
-		barText.Text = string.format("%d / %d", math.ceil(hum.Health), hum.MaxHealth)
+		barText.Text = if hum:GetAttribute("Downed") then "DOWN" else string.format("%d / %d", math.ceil(hum.Health), hum.MaxHealth)
 	end
 	showHealth()
 	hum.HealthChanged:Connect(showHealth)
+	hum:GetAttributeChangedSignal("Downed"):Connect(showHealth)
 	hum:GetPropertyChangedSignal("MaxHealth"):Connect(showHealth)
 	hum.HealthChanged:Connect(function(new)
 		local hit = new < hp
@@ -201,23 +219,33 @@ local function strikeEvery(): number
 	return if hero.gun then hero.gun.rate else STRIKE_COOLDOWN / (hero.haste or 1)
 end
 -- Where a gun points: the first enemy, wall or ground under the cursor, or out to the sky if nothing's there.
--- Mouse locked: under the raised reticle (Heroes.GUN_AIM_Y).
+-- Mouse locked: under the raised reticle (Heroes.GUN_AIM_Y). Locked on to an enemy (LockOn): ahead of it, by as long as
+-- a shot doing `speed` takes to get there (none: no time at all).
 local AIM_REACH = 500 -- studs, past any gun's range
 local aimRays = RaycastParams.new()
-local function gunAim(root: BasePart): Vector3
+-- The ray under the cursor, from beside your hero, and which way it goes.
+local function aimRay(root: BasePart): (Vector3, Vector3)
 	local cam = workspace.CurrentCamera
 	local at = if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
 		then cam.ViewportSize * Vector2.new(0.5, Heroes.GUN_AIM_Y)
 		else UserInputService:GetMouseLocation()
 	local ray = cam:ViewportPointToRay(at.X, at.Y)
 	local way = ray.Direction
-	local from = ray.Origin + way * math.max(0, (root.Position - ray.Origin):Dot(way)) -- not at what's between the camera and your hero
+	return ray.Origin + way * math.max(0, (root.Position - ray.Origin):Dot(way)), way -- not at what's between the camera and your hero
+end
+local function gunAim(root: BasePart, speed: number?): Vector3
+	local ahead = LockOn.lead(root.Position + Vector3.yAxis, speed or math.huge)
+	if ahead then
+		return ahead
+	end
+	local from, way = aimRay(root)
 	aimRays.FilterDescendantsInstances = { root } -- all a ray can hit of the hero, and cheaper to set than its whole model
 	local hit = workspace:Raycast(from, way * AIM_REACH, aimRays)
 	local reach = if hit then ((Surfaces.pileOn(from, hit.Position) or hit.Position) - from).Magnitude else AIM_REACH
 	return from + way * (require(script.Parent.BugView).pointed(from, way, reach) or reach)
 end
--- Your own gun follows the cursor between shots too (BugAnim tilts it by Aim; the server sets it as you fire, for everyone).
+-- Your own gun follows the cursor between shots too (BugAnim tilts it by OwnAim). Not by Aim: the server
+-- sets that as you fire, for everyone else, from where you were a moment ago, which jerked your gun about in flight.
 task.spawn(function()
 	while true do
 		task.wait(0.05)
@@ -227,8 +255,8 @@ task.spawn(function()
 		local model = char and char:FindFirstChild("HeroBody")
 		local body = model and model:FindFirstChild("Body")
 		if root and body then
-			local d = gunAim(root) - root.Position - Vector3.yAxis -- from where shots leave (Abilities.shoot)
-			body:SetAttribute("Aim", if gun.lob or d.Magnitude < 0.5 then 0 else math.asin(math.clamp(d.Unit.Y, -1, 1)))
+			local d = gunAim(root, gun.shellSpeed) - root.Position - Vector3.yAxis -- from where shots leave (Abilities.shoot)
+			body:SetAttribute("OwnAim", if gun.lob or d.Magnitude < 0.5 then 0 else math.asin(math.clamp(d.Unit.Y, -1, 1)))
 		end
 	end
 end)
@@ -240,11 +268,22 @@ local function shotsLeft(a): number
 	return a.shots - #spent
 end
 local lastSwing = 0
+-- Seconds until his melee works again after a parry (server/Defense.luau).
+local function disarmed(): number
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	return (hum and hum:GetAttribute("NoMelee") or 0) - workspace:GetServerTimeNow()
+end
 local strikeQueued = false
 local function useAbility(i: number, level: number?)
 	if player:GetAttribute("Executing") or player:GetAttribute("DrillCamera") or player:GetAttribute("Mode")=="Tutorial" and (player:GetAttribute("DrillStage")~="duel" or player:GetAttribute("DrillHits")~=3) then return end
-	local a = Heroes.active(player).abilities[i]
-	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) or (Heroes.GUN_ONLY[a.kind] and not Heroes.active(player).gun) then
+	local a = abilityAt(i)
+	if a == TRANSPORT then -- (the server says when it's ready: TransportReady)
+		if not player:GetAttribute("Arriving") and not player:GetAttribute("Strategic") then
+			transportRemote:FireServer("call")
+		end
+		return
+	end
+	if player:GetAttribute("Arriving") or not a or os.clock() < (readyAt[i] or 0) or (Heroes.GUN_ONLY[a.kind] and not Heroes.active(player).gun) or (Heroes.melee(Heroes.active(player), a) and disarmed() > 0) then
 		return
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -252,7 +291,7 @@ local function useAbility(i: number, level: number?)
 	if level and (not hum or hum.Health <= 0 or hum:GetAttribute("Flying")) then
 		return -- the server won't: dead, or in mid leap
 	end
-	if a.shots then
+	if a.recharge then
 		if shotsLeft(a) <= 0 then
 			return
 		end
@@ -261,12 +300,12 @@ local function useAbility(i: number, level: number?)
 	waitOf[i] = if level then a.levels[level].cooldown else a.cooldown
 	readyAt[i] = os.clock() + waitOf[i]
 	local shot = root and (a.kind == "web" or a.kind == "grapple" or a.kind == "power" and Heroes.active(player).gun ~= nil) -- a web, or Overpower with a gun out
-	abilityRemote:FireServer(i, if shot then gunAim(root) else mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
+	abilityRemote:FireServer(i, if shot then gunAim(root, if a.kind == "power" then Heroes.active(player).gun.shellSpeed else nil) else mouse.Hit.Position, level) -- where it points: Firebomb, Burning Wall, Ant Hole
 end
 -- A charged ability (a.levels: Kingswrath) builds up while its key or slot is held and goes when it's let go.
 local charging: { i: number, a: any, at: number }? = nil
 local function press(i: number)
-	local a = Heroes.active(player).abilities[i]
+	local a = abilityAt(i)
 	if not (a and a.levels) then
 		useAbility(i)
 	elseif os.clock() >= (readyAt[i] or 0) and not player:GetAttribute("Arriving") then
@@ -297,7 +336,10 @@ task.spawn(function()
 			end
 			tab.Text = name -- set once: each change lays the text out again
 			for i, s in slots do
-				local a = hero.abilities[i]
+				local a = abilityAt(i)
+				if a == TRANSPORT then
+					readyAt[i] = os.clock() + (player:GetAttribute("TransportReady") or 0) - workspace:GetServerTimeNow()
+				end
 				if a ~= shown[i] then
 					shown[i] = a
 					if a then
@@ -311,7 +353,7 @@ task.spawn(function()
 					end
 				end
 				local left = if a then (readyAt[i] or 0) - os.clock() else 0
-				local shots = if a and a.shots then shotsLeft(a) else nil
+				local shots = if a and a.recharge then shotsLeft(a) else nil
 				local wait = if a then waitOf[i] or a.cooldown else 1
 				if shots == 0 then
 					left, wait = spent[1] + a.recharge - os.clock(), a.recharge
@@ -328,7 +370,7 @@ task.spawn(function()
 end)
 for i, s in slots do
 	local function charged(input: InputObject): boolean
-		local a = Heroes.active(player).abilities[i]
+		local a = abilityAt(i)
 		return a ~= nil and a.levels ~= nil and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1)
 	end
 	s.InputBegan:Connect(function(input)
@@ -342,7 +384,7 @@ for i, s in slots do
 		end
 	end)
 	s.Activated:Connect(function()
-		local a = Heroes.active(player).abilities[i]
+		local a = abilityAt(i)
 		if not (a and a.levels) then -- (a charged one went when it was let go)
 			useAbility(i)
 		end
@@ -373,12 +415,15 @@ local function bind(name: string, fn: () -> (), ...: Enum.KeyCode | Enum.UserInp
 end
 
 local function strikeNow()
-	if player:GetAttribute("Executing") or player:GetAttribute("DrillCamera") or player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
+	if player:GetAttribute("MapOpen") and UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+		return -- a click on the battle map; F still strikes
+	end
+	if player:GetAttribute("Executing") or player:GetAttribute("DrillCamera") or player:GetAttribute("Strategic") or player:GetAttribute("Arriving") or player:GetAttribute("Radial") then
 		return -- clicks select units in Strategic View; you can't act yet while you arrive
 	end
 	local hero = Heroes.active(player)
 	local gun = Heroes.mine(player).gun
-	local cooldownLeft = strikeEvery() - (os.clock() - lastSwing)
+	local cooldownLeft = math.max(strikeEvery() - (os.clock() - lastSwing), if gun then 0 else disarmed())
 	if cooldownLeft > 0 then
 		-- Matches the server's cooldown, so the swing you see is a swing that lands. A melee hero keeps
 		-- one strike clicked mid-swing and throws it when the cooldown ends, the next swing starting from where
@@ -401,7 +446,7 @@ local function strikeNow()
 	if gun then
 		shotFx(gun)
 		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-		strike:FireServer(if root then gunAim(root) else nil)
+		strike:FireServer(if root then gunAim(root, gun.shellSpeed) else nil)
 	else
 		strike:FireServer()
 		swingFx()
@@ -428,24 +473,58 @@ local function starterAction(action)
 	else return false end
 	return true
 end
--- Your creep flag, where the mouse points: on the map itself, past any bug or hero in the way, and which way that faces.
-local function rally()
+-- Where the mouse points: on the map itself, past any bug or hero in the way, and which way that faces.
+local function pointed(): (Vector3, Vector3?)
 	local map = RaycastParams.new()
 	map.FilterType = Enum.RaycastFilterType.Include
-	map.FilterDescendantsInstances = { workspace:FindFirstChild("Map") or workspace.Terrain, workspace.Terrain }
+	map.FilterDescendantsInstances = { workspace:FindFirstChild("Map") or workspace.Terrain, workspace:FindFirstChild("MegaMap") or workspace.Terrain, workspace.Terrain }
 	local ray = mouse.UnitRay
 	local hit = workspace:Raycast(ray.Origin, ray.Direction * 5000, map)
 	if hit and hit.Instance.Transparency < 1 then
 		local pile, slope = Surfaces.pileOn(ray.Origin, hit.Position)
-		order:FireServer("rally", pile or hit.Position, slope or hit.Normal)
-	else -- an unseen part (the map's edge, a road's guide), or none: the ground there
-		order:FireServer("rally", mouse.Hit.Position)
+		return pile or hit.Position, slope or hit.Normal
+	end
+	return mouse.Hit.Position, nil -- an unseen part (the map's edge, a road's guide), or none: the ground there
+end
+local function rally()
+	order:FireServer("rally", pointed())
+end
+-- G: a tap plants your creep flag where you pointed; held, a menu round the pointer.
+local HOLD = 0.25 -- seconds
+local flagPress: any = nil -- while it's down: where it pointed
+local function flagKey(state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		if player:GetAttribute("Strategic") or player:GetAttribute("Arriving") or player:GetAttribute("Mode") == "Tutorial" then
+			return
+		end
+		local press = { at = table.pack(pointed()) }
+		flagPress = press
+		task.delay(HOLD, function()
+			if flagPress ~= press or player:GetAttribute("Strategic") or player:GetAttribute("Arriving") then
+				return
+			end
+			flagPress = nil
+			local options = {
+				{ "PLANT FLAG", function() order:FireServer("rally", press.at[1], press.at[2]) end },
+				{ "FOLLOW ME", function() order:FireServer("follow") end },
+			}
+			if player:GetAttribute("Revelation") then
+				table.insert(options, { "TAKE COMMAND OF BLOCK", function() order:FireServer("block") end })
+			end
+			Radial.open(options)
+		end)
+	elseif state == Enum.UserInputState.End and flagPress then
+		order:FireServer("rally", flagPress.at[1], flagPress.at[2])
+		flagPress = nil
+	else
+		flagPress = nil
+		Radial.release(state == Enum.UserInputState.End)
 	end
 end
--- Sprint: double-tap W, or tap Ctrl (again to stop). It lasts until you stand still.
-local TAP = 0.3 -- seconds: between the two taps of W, and the longest a tap of Ctrl is (held, it dives or is Ctrl+Q)
+-- Sprint: hold Ctrl, or double-tap W, which lasts until you stand still.
+local TAP = 0.3 -- seconds between the two taps of W
 local sprinting = false
-local lastW, ctrlAt = -math.huge, -math.huge
+local lastW = -math.huge
 local function sprint(on: boolean)
 	if sprinting == on then return end
 	sprinting = on
@@ -456,7 +535,7 @@ local function sprint(on: boolean)
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local moved = os.clock()
 		while sprinting and hum and player.Character == char and os.clock() - moved < 0.2 do -- 0.2: turning about stops you for a moment
-			if hum.MoveDirection.Magnitude > 0.1 then moved = os.clock() end
+			if hum.MoveDirection.Magnitude > 0.1 or UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moved = os.clock() end
 			task.wait()
 		end
 		sprint(false)
@@ -467,26 +546,37 @@ UserInputService.InputBegan:Connect(function(input,processed)
 	if input.KeyCode==Enum.KeyCode.W then
 		if os.clock()-lastW<TAP then sprint(true) end
 		lastW=os.clock()
-	elseif input.KeyCode==Enum.KeyCode.LeftControl then ctrlAt=os.clock()
-	elseif input.KeyCode==Enum.KeyCode.Q then ctrlAt=-math.huge end
+	elseif input.KeyCode==Enum.KeyCode.LeftControl and not player:GetAttribute("Arriving") then sprint(true) end -- (the arrival sets your pace itself)
 	if processed or player:GetAttribute("Mode")=="Tutorial" then return end
-	if input.KeyCode==Enum.KeyCode.G then rally() end
+	if input.UserInputType==Enum.UserInputType.MouseButton3 and UserInputService.MouseBehavior==Enum.MouseBehavior.LockCenter then -- (with the cursor free, a map has the button)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if root then
+			local from, way = aimRay(root)
+			LockOn.toggle(from, way, root)
+		end
+	end
 	if input.KeyCode==Enum.KeyCode.Q and UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then order:FireServer("follow") end
 end)
 UserInputService.InputEnded:Connect(function(input)
-	if input.KeyCode==Enum.KeyCode.LeftControl and os.clock()-ctrlAt<TAP then sprint(not sprinting) end
+	if input.KeyCode==Enum.KeyCode.LeftControl then sprint(false) end
 end)
 player:GetAttributeChangedSignal("DrillStage"):Connect(showHud)
 local function bindAll()
 	bind("Strike", strikeNow, Enum.UserInputType.MouseButton1, Enum.KeyCode.F, Enum.KeyCode.ButtonR2)
 
 	bind("Ability", function()
-		if not UserInputService:IsKeyDown(Enum.KeyCode.One) and Execution.try() then return end -- E finishes a staggered enemy beside you; 1 is always the ability
+		if not UserInputService:IsKeyDown(Enum.KeyCode.One) and Execution.try() then return end -- gamepad X and the touch button finish a staggered enemy beside you first; 1 is always the ability
 		useAbility(1)
-	end, Enum.KeyCode.E, Enum.KeyCode.One, Enum.KeyCode.ButtonX)
+	end, Enum.KeyCode.One, Enum.KeyCode.ButtonX)
+	ContextActionService:BindAction("Execute", function(_, state)
+		if state == Enum.UserInputState.Begin then
+			Execution.try()
+		end
+		return Enum.ContextActionResult.Pass
+	end, false, Enum.KeyCode.E)
 	ContextActionService:SetTitle("Ability", Heroes.active(player).ability.name)
 	-- No touch buttons for these: on mobile the slots themselves are the buttons.
-	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 }, { Enum.KeyCode.Five, Enum.KeyCode.DPadUp } } do
+	for i, keys in { { Enum.KeyCode.Two, Enum.KeyCode.ButtonB }, { Enum.KeyCode.Three, Enum.KeyCode.ButtonL1 }, { Enum.KeyCode.Four, Enum.KeyCode.ButtonR1 }, { Enum.KeyCode.Five, Enum.KeyCode.DPadUp }, { Enum.KeyCode.Six, Enum.KeyCode.DPadDown } } do
 		ContextActionService:BindAction("Ability" .. i + 1, function(_, state)
 			if state == Enum.UserInputState.Begin then
 				press(i + 1)
@@ -505,6 +595,12 @@ local function bindAll()
 		rally()
 	end, Enum.KeyCode.R, Enum.KeyCode.ButtonL2)
 
+	ContextActionService:BindAction("Flag", function(_, state)
+		flagKey(state)
+		return Enum.ContextActionResult.Pass
+	end, player:GetAttribute("Mode") == "Revelation", Enum.KeyCode.G, Enum.KeyCode.DPadRight) -- (a touch button where the menu has something the others don't)
+	ContextActionService:SetTitle("Flag", "Orders")
+
 	bind("Follow", function()
 		if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or starterAction("switch") then return end
 		order:FireServer("follow")
@@ -513,13 +609,11 @@ local function bindAll()
 		ContextActionService:SetTitle("Rally","Reload")
 		ContextActionService:SetTitle("Follow","Switch")
 	end
-	if player:GetAttribute("Mode")=="Tutorial" or table.find(Heroes.starters,Heroes.active(player).id) then
-		ContextActionService:BindAction("Sprint",function(_,state)
-			controls:FireServer("sprint",state==Enum.UserInputState.Begin)
-			return Enum.ContextActionResult.Pass
-		end,true,Enum.KeyCode.ButtonL3)
-		ContextActionService:SetTitle("Sprint","Sprint")
-	end
+	ContextActionService:BindAction("Sprint",function(_,state)
+		controls:FireServer("sprint",state==Enum.UserInputState.Begin)
+		return Enum.ContextActionResult.Pass
+	end,true,Enum.KeyCode.ButtonL3)
+	ContextActionService:SetTitle("Sprint","Sprint")
 end
 
 -- Controls are bound only while playing a mode, not while the main menu is up.

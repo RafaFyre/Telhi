@@ -55,10 +55,10 @@ do
  local k={army={clash=true},cx=150,cz=-20,members={1}}
  local flank={army=k.army,cx=150,cz=350,members={1}}
  local queries,searches=0,0
- local Bugs={regiments={},spatial={
+ local Surfaces={aloft=false} local Bugs={regiments={},spatial={
   query=function() queries+=1;return {k,flank} end,
   closest=function() searches+=1;return k,150^2+20^2 end}}
- local function route(_,_,_,x,z) return x,z end
+ local function steer(_,x,z) return x,z end
  ${extract('WarTurtle','local function relative','local function sideOf')}
  ${extract('WarTurtle','local function broadside','-- One tick')}
  ${extract('WarTurtle','local function clearPath','-- Kills every enemy creep')}
@@ -198,6 +198,15 @@ do
   assert(map:GetAttribute("BattleWidth")== (if enabled then 10240 else 2048))
   for _,o in {stash,tower,fort} do assert((o.Parent==map)==not enabled) end
  end
+ -- Carnage: the fortress and towers go, the stash stays, whatever was there before; and they come back after.
+ for _,before in {false,true} do
+  World.setClashWidth(before)
+  World.setClashWidth(false,false,nil,true)
+  assert(stash.Parent==map and tower.Parent==nil and fort.Parent==nil and not map:FindFirstChild("ClashGround"))
+  World.setClashWidth(before)
+  for _,o in {stash,tower,fort} do assert((o.Parent==map)==not before) end
+ end
+ World.setClashWidth(false)
  -- A Fungal Incursion's own ground: the fortress, towers and stash go, whatever was there before, and come back after.
  for _,before in {false,true} do
   World.setClashWidth(before)
@@ -219,7 +228,7 @@ local banner={model="Ant Banner Bearer",per=cfg.Field.big}
 local boss={model="Super Major",per=cfg.Field.huge,keywords={'Miniboss'},speed=11,hp=1,traits={line='shock'}}
 local who={name='Faction',general={},line={melee,ranged,banner,boss},beasts=BEASTS and {'Tarantula Morning','Tarantula Night'} or nil}
 local bugs={blocks={},regiments={}}
-local spawned=0
+local spawned,retinues,led=0,0,{}
 function bugs.spawn(f,s,p) return {faction=f,stats=s,pos=p,x=p.X,z=p.Z,hp=3000} end
 function bugs.posOf(b) return b.pos end
 function bugs.newBlock(f,p,fx,fz) local k={faction=f,cx=p.X,cz=p.Z,speed=12,members={}};table.insert(bugs.blocks,k);return k end
@@ -230,10 +239,11 @@ do
  melee.speed,ranged.speed,banner.speed,banner.traits=10,11,9,{}
  melee.hp,ranged.hp,banner.hp=1,1,1
  __SPAWN__
+ function Bugs.retinue(k,s) assert(s==boss and #k.members>0) retinues+=1 led[k]=true end
  local muster=Bugs.muster
  function Bugs.muster(k,s,flag,n)
   muster(k,s,flag,n)
-  assert(#k.members==n and k.uniform==(not flag) and k.dirty==(flag==boss))
+  assert(#k.members==n and k.uniform==(not flag) and k.dirty==false)
   assert(k.speed==math.min(s.speed,if flag then flag.speed else s.speed)*.9)
   for i,m in k.members do
    assert(m.army==k.army and m.block==k and m.rank==i and m.muster)
@@ -265,6 +275,7 @@ local result=nil
 Clash.start({grand=GRAND,onEnd=function(won) result=won end})
 local function resume() local ok,e=coroutine.resume(thread);assert(ok,tostring(e)) end
 while not Clash.ready() do resume() end
+assert(retinues==#bugs.blocks*200//2000,'a miniboss to 2000, in a block of his own: '..retinues)
 if GRAND then
  assert(#field.armies==6 and #bugs.blocks==15000)
  assert(#elders==60)
@@ -340,16 +351,14 @@ local flags,reserveFlags,minis,inFront=0,0,0,0
 for _,k in bugs.blocks do
  local n=0
  for _,b in k.members do if b.stats==banner then n+=1 end end
- local m=0
- for _,b in k.members do if b.stats==boss then m+=1 end end
- assert(n+m<=1 and not (m==1 and k.ranged),'a miniboss leads a melee block, in place of its flag')
- minis+=m
- if m==1 and not k.reserve then inFront+=1 end
+ for _,b in k.members do assert(b.stats~=boss,'a miniboss is never in the ranks') end
+ assert(n<=1)
+ if led[k] then assert(not k.ranged,'he goes with a melee block') minis+=1 if not k.reserve then inFront+=1 end end
  flags+=n
  if k.reserve then reserveFlags+=n end
 end
 assert(minis==150 and inFront>=70,'one miniboss to every 2000 troops, half of them on the field from the start')
-assert(flags==1350 and reserveFlags==750-(150-inFront))
+assert(flags==1500 and reserveFlags==750)
 assert(command.PrimaryAlias=="/engage")
 trigger({UserId=2})
 for _,e in elders do assert(e.reserveRange==1600) end

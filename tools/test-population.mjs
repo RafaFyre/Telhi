@@ -108,6 +108,25 @@ k.members[2].owner="test"
 k.hasOwner=true
 Bugs.regiments[1]={count=1,members={{hp=10,owner="test"}},faction=ALLY}
 assert(Bugs.count(ALLY)==300000 and #Bugs.all()==300001 and Bugs.countOwned().test==2)
+do -- a summons at the cap: the furthest leave, one for one, and never a hero's own or a stunned one
+ local far={}
+ for i,b in Bugs.list do if b.block then b.block={heroD=i} far[b]=i end end
+ local owned,stunned=Bugs.list[2400],Bugs.list[2399]
+ owned.block.owned,stunned.stun=true,1
+ linedUp=-math.huge
+ local spawned={}
+ local at=os.clock()
+ for i=1,100 do spawned[i]=Bugs.spawn("other",stats,{X=2,Z=3}) end
+ print(string.format("100 spawns at the cap: %.1f ms",(os.clock()-at)*1000))
+ assert(#Bugs.list==2500 and owned.live and stunned.live)
+ for _,b in spawned do assert(b.live) end
+ local kept,least,gone=0,math.huge,0
+ for b,d in far do
+  if b.live then if b~=owned and b~=stunned then kept=math.max(kept,d) end
+  else gone+=1 least=math.min(least,d) end
+ end
+ assert(gone==100 and least>kept)
+end
 return "Passed 300k population, 12k in range, direct spawn, dirty and regiment tests"
 `;
 try {

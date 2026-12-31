@@ -516,3 +516,4 @@ BB_hare_RightThigh = rbxassetid://128258226274557
 BB_hare_RightUpperArm = rbxassetid://137569287316369
 BB_hare_RightWrap = rbxassetid://92557218465450
 BB_hare_UpperLid = rbxassetid://82756606837521
+BB_giantrabbit_Cape = rbxassetid://112713032417780

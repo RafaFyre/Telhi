@@ -37,6 +37,7 @@ local BugFace = require(script.Parent.BugFace)
 local Flag = require(script.Parent.Flag)
 local muzzleFlash = require(script.Parent.MuzzleFlash)
 local Soundscape = require(script.Parent.Soundscape)
+local Cape = require(script.Parent.Cape)
 local BugView = require(script.Parent.BugView) -- also starts drawing the bugs this script animates
 
 local UPPER = { Leg = "leg", Arm = "arm", WeaponArm = "weapon" }
@@ -321,7 +322,7 @@ type Chain = { shotAt: number?, kind: string, upper: Stick?, lower: Stick?, extr
 -- follows its root). rigid: a hero's other parts, placed with the Body (a bug's are welded to it and follow).
 type Anim = {
 	body: BasePart, chains: { Chain }, ranged: boolean, gun: boolean?, heavyGun: boolean?, last: Vector3, speed: number, step: number, swingAt: number,
-	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
+	face: BugFace.Face?, root: BasePart?, bodyRest: CFrame, downed: string?, downedAt: number?, rigid: { Stick }, mesh: SpecialMesh?, meshScale: Vector3,
 	worn: { { part: BasePart, rest: CFrame, size: Vector3 } }, -- the armor on a Body that swells as it breathes: it swells too
 	lungs: { { part: BasePart, size: Vector3 } }, -- a robed Body and its Robe: the chest fills as it breathes
 	breath: number, twist: number, roll: number,
@@ -352,12 +353,14 @@ type Anim = {
 		combo: number?, hips: Vector3? }?, -- which move of its combo it is; what the torso of a hero without a keyed walk turns about
 	kick: { back: number, flip: number }?, -- how its gun jumps
 	guard: number, guards: Guard?, -- how far a hero is into blocking (0 to 1), and how he does it with what he holds (worked out as he first does)
-	pitch: number, -- how far up a hero's gun points (radians), easing to its Body's Aim attribute
+	flies: boolean?, -- a hero who can fly (HeroFlight)
+	pitch: number, -- how far up a hero's gun points (radians), easing to its Body's Aim attribute (OwnAim for your own)
 	-- Keyed moves (Moves.luau) by name; the one playing since `at`, and the one it cut short, if any, fading out until `from`.
 	moves: { [string]: Moves.Keys }?, playing: Playing?,
 	striker: Chain?, strikes: number, flaps: { [Instance]: { root: Vector3, side: number, open: CFrame } }, open: number, -- of the arms that hold weapons, the one striking (they take turns), and blows so far
-	flag: Flag.Flag?,
+	flags: { Flag.Flag },
 	clips: any, -- baked animations (Clips.luau), if its gait has any
+	cloths: { any }, -- its cape and its long hair, if any (Cape.luau)
 	owed: number?, -- a far hero's seconds since it was last posed
 	crowdPhase: number?, crowdDt: number?,
 	grip: Grip?, grips: { [string]: Grip }, heldAt: number, -- how a hero's arms hold its weapons now, since when, and each way it has held any (HeroBody's Held attribute)
@@ -838,12 +841,14 @@ local function track(m: Instance)
 	local a: Anim = {
 		body = body, chains = {}, ranged = RANGED[m.Name] == true, last = body.Position, speed = 0, step = 0, swingAt = -math.huge,
 		bodyRest = CFrame.identity, rigid = {}, worn = {}, lungs = {}, stuck = {}, mesh = mesh, meshScale = if mesh then mesh.Scale else Vector3.one,
+		flags = {}, cloths = {},
 		breath = math.random() * 2 * math.pi, -- so a crowd doesn't breathe in step
 		twist = TWIST, roll = ROLL, posed = {}, grips = {}, heldAt = 0, strikes = 0, flaps = {}, open = 0, pitch = 0, guard = 0,
 	}
 	local hero = Heroes.byId[m:GetAttribute("Hero")]
 	if hero then
 		a.twist, a.roll, a.timing, a.voice, a.slam = hero.sway.twist, hero.sway.roll, hero.poses or hero.slam, hero.voice, hero.slam
+		a.flies = hero.flight ~= nil or nil
 		a.gun = hero.gun ~= nil -- shots kick the gun straight back (gunKick), not up
 		a.mace = if hero.mace then { move = Mace.forehand } else nil
 		a.moves = if hero.walk and hero.leap then { raise = Moves.raise, tap = Moves.tap, leap = Moves.leap(hero.leap) } else nil
@@ -1108,12 +1113,16 @@ local function track(m: Instance)
 			end
 		end
 	end
-	a.flag = Flag.new(m, body.CFrame)
-	if a.flag then
-		for _, s in a.flag.strips do
+	local worn = m:FindFirstChild("BackBanner") -- a hero's back banner
+	for _, flag in { Flag.new(m, body.CFrame) or false, worn and Flag.new(worn, body.CFrame) or false } do
+		if not flag then
+			continue
+		end
+		table.insert(a.flags, flag)
+		for _, s in flag.strips do
 			unweld(s.part)
 		end
-		for _, e in a.flag.marks do
+		for _, e in flag.marks do
 			unweld(e.part)
 		end
 	end
@@ -1376,6 +1385,28 @@ local function track(m: Instance)
 			eye = if head then body.CFrame:PointToObjectSpace(head.Position) else Vector3.zero,
 			gaze = if own then { yaw = 0, pitch = 0, glance = 0, fighting = false, nextAt = 0, watchTill = 0 } else nil,
 		}
+		local hair = {}
+		for p, link in links do
+			if link.hair and p:IsA("MeshPart") then
+				table.insert(hair, { part = p, rest = tilt * body.CFrame:ToObjectSpace(p.CFrame) })
+			end
+		end
+		if #hair > 0 then
+			table.insert(a.cloths, Cape.new(hair))
+		end
+		for _, p in descendants do
+			if Cape.NAMES[p.Name] and p:IsA("MeshPart") then
+				local wide = body.Size.X / 2 -- of him with his arms
+				for _, c in a.chains do
+					if c.kind ~= "leg" and c.upper then
+						local z = c.upper.part.Size
+						wide = math.max(wide, math.abs(c.upper.rest.Position.X) + math.min(z.X, z.Y, z.Z) / 2)
+					end
+				end
+				table.insert(a.cloths, Cape.new({ { part = p, rest = tilt * body.CFrame:ToObjectSpace(p.CFrame) } }, wide, body.Size.Z / 2))
+				break
+			end
+		end
 	end
 	a.clips = if gait and gait.clips then Clips.new(gait.clips) else nil
 	-- Other heroes' swings and shots are heard from here; your own play at once from Hero.client's strike instead.
@@ -1697,6 +1728,7 @@ local function show(m: Instance)
 	local a = anims[m :: Model]
 	if a then
 		a.stand = stand
+		a.list = m:FindFirstAncestorWhichIsA("ScrollingFrame") -- hero select's: most of its faces are scrolled out of sight
 		for _, w in m:GetDescendants() do
 			if w:IsA("Weld") then
 				table.insert(a.stuck, w)
@@ -1740,6 +1772,24 @@ for _, c in workspace:GetChildren() do
 	trackAi(c)
 end
 
+-- Where a downed hero's body is off its root (HeroBody.hurt, Executions.fallen): it turns about its middle, and lies its own thickness off the ground.
+local ROOT_Y = 3 -- HeroBody.ROOT_Y: the root's centre above the feet
+local function fallen(m: Model, a: any, now: number): CFrame
+	local hum = a.root.Parent and a.root.Parent:FindFirstChildOfClass("Humanoid")
+	local state = hum and hum:GetAttribute("Downed")
+	if not state then
+		return CFrame.identity
+	end
+	if a.downed ~= state then
+		a.downed, a.downedAt = state, now
+	end
+	local out, up, tip, low = Executions.fallen(state, now - a.downedAt)
+	local tall = m:GetAttribute("Height") or 4
+	local mid = tall / 2
+	local y = mid + (math.min(mid, a.root.Size.Z / 2) - mid) * low + up * tall
+	return CFrame.new(0, y - ROOT_Y, out * tall) * CFrame.Angles(tip, 0, 0) * CFrame.new(0, ROOT_Y - mid, 0)
+end
+
 local FAR, FAR_RATE = 150, 1 / 15 -- distant non-local heroes
 local posePhase = 0
 local parts, cframes = {}, {} -- reused each frame (cleared, not remade): less garbage
@@ -1761,6 +1811,20 @@ RunService.PreRender:Connect(function(dt)
 			anims[m] = nil
 			continue
 		end
+		local dt = dt
+		if a.list then
+			local face, list = m.Parent :: GuiObject, a.list :: GuiObject
+			local y = face.AbsolutePosition.Y - list.AbsolutePosition.Y
+			if y >= list.AbsoluteSize.Y or y + face.AbsoluteSize.Y <= 0 then
+				continue
+			end
+			if not a.owed and dt < 0.021 and m:GetAttribute("Still") then -- a small face, only breathing: every other frame
+				a.owed = dt
+				continue
+			end
+			dt += a.owed or 0
+			a.owed = nil
+		end
 		-- (A hero's Body is placed here, so its root says where it is. Yours is always posed: it drives the camera.)
 		local staged = bases[m]
 		local position = if staged then staged.Position else (a.root or a.body).Position
@@ -1776,13 +1840,12 @@ RunService.PreRender:Connect(function(dt)
 			a.last = position -- so its speed doesn't jump when it comes back on screen
 			continue
 		end
-		local dt = dt
 		-- Keep a rig together (including its body) between poses. Never
 		-- defer a first pose, nearby fighter, attack, teleport or slow frame.
 		if staged and not a.root and not a.stand then
 			if a.crowdPhase == nil then
 				a.crowdPhase = if a.breath < math.pi then 0 else 1
-			elseif d > 16 and now-a.swingAt > CREEP_HIT+0.65 and dt < 0.021
+			elseif d > 16 and now-a.swingAt > CREEP_HIT+0.65 and dt < (if d > 60 then 0.034 else 0.021) -- (far off, 15 poses a second will do: as FAR_RATE)
 				and a.crowdPhase ~= posePhase and not a.crowdDt and (position-a.last).Magnitude < 1 then
 				a.crowdDt = dt
 				continue
@@ -1798,7 +1861,7 @@ RunService.PreRender:Connect(function(dt)
 			end
 			a.owed = nil
 		end
-		local base = if a.root then a.root.CFrame * a.bodyRest
+		local base = if a.root then a.root.CFrame * fallen(m, a, now) * a.bodyRest
 			elseif a.stand then CFrame.Angles(0, if m:GetAttribute("Still") then 0 else now * SHOW_TURN, 0) * a.stand.Rotation + a.stand.Position
 			else staged or a.body.CFrame
 		local pos = base.Position
@@ -1815,7 +1878,8 @@ RunService.PreRender:Connect(function(dt)
 		a.step += if keyed and fast then dt * 2 * math.pi * math.min(a.speed, keyed.top + (fast.top - keyed.top) * run) / (keyed.stride + (fast.stride * keyed.scale - keyed.stride) * run)
 			elseif keyed then dt * 2 * math.pi * math.min(a.speed, keyed.top) / keyed.stride
 			else dt * 14 * walk * (if a.chest then a.chest.tempo elseif snail then 0.5 else 1) -- chest-first heroes, snails: their own pace
-		local aloft = a.body:GetAttribute("Aloft") == true
+		local flier = a.flies and a.root and a.root.Parent and a.root.Parent:FindFirstChildOfClass("Humanoid")
+		local aloft = a.body:GetAttribute("Aloft") == true or flier ~= nil and flier:GetAttribute("Flying") == true -- (a hero in flight doesn't run on air)
 		a.open += ((if aloft then 1 else 0) - a.open) * math.min(1, dt * FLIGHT.open)
 		if a.dragonfly then
 			local from = #parts + 1
@@ -2007,7 +2071,7 @@ RunService.PreRender:Connect(function(dt)
 				yaw += blow.yaw * (1 - held)
 				lean += blow.lean * (1 - held)
 			end
-			lean -= FLIGHT.lean * a.open * math.min(1, a.speed / 12)
+			lean -= if a.root and a.gun then 0 else FLIGHT.lean * a.open * math.min(1, a.speed / 12) -- (a hero's gun stays on its aim)
 			if keyed.punch and not a.overhead and not (mace and mace.arms) then
 				local turned, leant = heave(t, keyed.punch)
 				yaw, lean = yaw + turned, lean + leant
@@ -2167,11 +2231,16 @@ RunService.PreRender:Connect(function(dt)
 				then (at * s.rest):Lerp(cf * turn(flap.root, CFrame.Angles(0, 0, flap.side * FLIGHT.sweep * math.sin(now * FLIGHT.beat + a.breath)) * flap.open) * s.rest, a.open)
 				else at * s.rest)
 		end
-		if a.flag then
-			Flag.pose(a.flag, if a.root and snail and snail.rider then ride else cf, now, a.breath, parts, cframes) -- a rider's flag stands on the snail
+		for _, flag in a.flags do
+			local first = #parts + 1
+			local on = if a.root and snail and snail.rider then ride else cf -- a rider's flag stands on the snail
+			Flag.pose(flag, on, now, a.breath, parts, cframes)
+			if a.root and a.root.Parent == Players.LocalPlayer.Character then
+				Flag.keepClear(flag, workspace.CurrentCamera, on, parts, cframes, first)
+			end
 		end
 		if a.root then
-			a.pitch += (math.clamp(a.body:GetAttribute("Aim") or 0, -1, 1) - a.pitch) * math.min(1, dt * 20)
+			a.pitch += (math.clamp(a.body:GetAttribute("OwnAim") or a.body:GetAttribute("Aim") or 0, -1, 1) - a.pitch) * math.min(1, dt * 20)
 		end
 		local chin = m:GetAttribute("Chin") :: Vector3?
 		local gripped: CFrame? = nil -- how far a weapon held in both hands has moved from where it rests
@@ -2493,6 +2562,29 @@ RunService.PreRender:Connect(function(dt)
 				 into = now - a.swingAt, chained = a.root ~= nil and made ~= nil and made.combo > 1, lands = if a.root then 0.34 else CREEP_HIT,
 				off = pose ~= nil or aloft or a.overhead or mace ~= nil and made == nil and blow ~= nil,
 			}, base, now, dt, parts, cframes, first, faceCF)
+		end
+		local cloths = a.cloths
+		for n = 1, if a.stand or hidden then 0 else #cloths do
+			local cloth = cloths[n]
+			local yours = a.root ~= nil and a.root.Parent == Players.LocalPlayer.Character
+			if not (cloth.shape or yours or d < Cape.NEAR) then
+				continue
+			end
+			local c0 = os.clock() -- PROF
+			local upright = (if cloth.side then cframes[first] else faceCF) * a.walk.tilt:Inverse()
+			if Cape.step(cloth, upright, now, dt, d, yours) then
+				for _, e in cloth.pieces do
+					local i = first + (e.offset or 0)
+					if parts[i] ~= e.part then -- (it's nearly always where it was last frame)
+						i = table.find(parts, e.part, first)
+						e.offset = if i then i - first else nil
+					end
+					if i then
+						cframes[i] = upright * e.rest -- it hangs from him now, whatever a clip or his run does with a stiff one
+					end
+				end
+			end
+			if _G.cprofAdd then _G.cprofAdd("Capes", os.clock() - c0) end -- PROF
 		end
 		if a.face then
 			BugFace.pose(a.face, faceCF, now, dt, t >= 0 and t < 2, parts, cframes) -- scowls for 2s after each attack

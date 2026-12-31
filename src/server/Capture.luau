@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Layout = require(ReplicatedStorage.Shared.MegaLayout)
 local Points = require(ReplicatedStorage.Shared.Points)
+local March = require(ReplicatedStorage.Shared.March)
 local MegaMap = require(script.Parent.MegaMap)
 
 local Capture = {}
@@ -78,9 +79,9 @@ function Capture.step(dt: number, heroes, orders)
 				end
 			end
 			for _, b in standing[front] do
-				if math.abs(b.x - p.at.X) < Points.NEAR then -- however deep they stand: the ones behind are what holds it
-					troops[b.side] += 1
-				end
+				-- As much of it as faces the point, however deep they stand: the ones behind are what holds it.
+				local wide = March.WIDE
+				troops[b.side] += b.men * math.max(0, math.min(b.x + wide / 2, p.at.X + Points.NEAR) - math.max(b.x - wide / 2, p.at.X - Points.NEAR)) / wide
 			end
 			for _, o in orders do
 				if o.front == front and o.o.share and ((o.at - p.at) * Vector3.new(1, 0, 1)).Magnitude < Points.NEAR then

@@ -89,12 +89,12 @@ local function refill(blocks)
 end
 
 -- Partial blocks of a kind within F.join of each other fill up to F.size, the fullest from the smallest. Blocks under a
--- player's order, still forming or in retreat are left alone, as are Clash's (their members share templates).
+-- player's order, still forming or in retreat are left alone, as are Clash's (their members share templates) and those a player took command of.
 function Mass.fill(blocks)
 	local list = {}
 	for _, k in blocks do
 		if alive(k) and #k.members < F.size and not k.forming and not k.retreat and not (k.unit and k.unit.order)
-			and not (k.army and k.army.clash) then
+			and not (k.army and k.army.clash) and not k.taken then
 			table.insert(list, k)
 		end
 	end

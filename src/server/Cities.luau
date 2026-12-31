@@ -10,6 +10,8 @@ local MemoryStoreService = game:GetService("MemoryStoreService")
 local WorldMap = require(ReplicatedStorage.Shared.OnslaughtAtlas)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Incursion = require(ReplicatedStorage.Shared.Incursion)
+local WorldWar = require(ReplicatedStorage.Shared.WorldWar)
+local Config = require(ReplicatedStorage.Shared.Config)
 local Standing = require(script.Parent.Standing)
 
 local Cities = {}
@@ -55,6 +57,7 @@ function Cities.decide(plr: Player)
 	if data and typeof(data.city) == "string" and WorldMap.byId[data.city] then
 		ReplicatedStorage:SetAttribute("CityId", data.city) -- before ServerKind: World.build waits on that, then reads this
 	end
+	ReplicatedStorage:SetAttribute("Pvp", data ~= nil and data.pvp == true)
 	local zone = data and data.incursion
 	if typeof(zone) == "table" and Incursion.valid(zone.tier, zone.kind) then
 		ReplicatedStorage:SetAttribute("IncursionTier", zone.tier)
@@ -128,8 +131,11 @@ local function send(plr: Player, name: string, key: string, data: { [string]: an
 	end
 end
 
+-- Those who search with PVP on and off never meet: a city has a server for each.
+local PVP = ":pvp"
 local function teleportToCity(plr: Player, cityId: string)
-	send(plr, WorldMap.byId[cityId].name, cityId, { city = cityId })
+	local pvp = plr:GetAttribute("Pvp") == true
+	send(plr, WorldMap.byId[cityId].name, cityId .. (if pvp then PVP else ""), { city = cityId, pvp = pvp })
 end
 
 -- shortcut: one server for each tier and kind, so a full one turns people away; open a second when that happens.
@@ -204,7 +210,7 @@ quickMatch.OnServerEvent:Connect(function(plr)
 	if not canTeleport(plr, true) then
 		return
 	end
-	local loads = {}
+	local loads, pvp = {}, plr:GetAttribute("Pvp") == true
 	local after = nil -- the last city read: they come 200 at most at a time
 	while okLoad do
 		local ok, items = pcall(loadMap.GetRangeAsync, loadMap, Enum.SortDirection.Ascending, 200, after)
@@ -212,8 +218,9 @@ quickMatch.OnServerEvent:Connect(function(plr)
 			break
 		end
 		for _, item in items do
-			if typeof(item.value) == "number" then
-				loads[item.key] = item.value
+			local cityId, rest = item.key:match("^([^:]+)(.*)$")
+			if typeof(item.value) == "number" and rest == (if pvp then PVP else "") then
+				loads[cityId] = item.value
 			end
 		end
 		if #items < 200 then
@@ -221,8 +228,9 @@ quickMatch.OnServerEvent:Connect(function(plr)
 		end
 		after = { key = items[#items].key, sortKey = items[#items].sortKey }
 	end
+	local now = workspace:GetServerTimeNow()
 	local cityId = Cities.pickQuickMatch(loads, Players.MaxPlayers, math.random(), function(location)
-		return Standing.canEnter(plr, location)
+		return Standing.canEnter(plr, location) and (not pvp or table.find(Config.Pvp.battles, WorldWar.battles(location, now, true)[1]) ~= nil)
 	end)
 	if cityId then
 		teleportToCity(plr, cityId)
@@ -250,7 +258,7 @@ function Cities.arrive(plr: Player)
 		if okLoad then
 			task.spawn(function()
 				while true do
-					pcall(loadMap.SetAsync, loadMap, data.city, #Players:GetPlayers(), REPORT_TTL)
+					pcall(loadMap.SetAsync, loadMap, data.city .. (if data.pvp == true then PVP else ""), #Players:GetPlayers(), REPORT_TTL)
 					task.wait(REPORT_EVERY)
 				end
 			end)

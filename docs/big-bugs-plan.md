@@ -291,7 +291,7 @@ From Rafa, 2026-12-29: the Rumblebee and the Spider Lord are minibosses, and "we
 troops (`Sides.luau`). The three new ones come from `tools/build-minibosses.py` (sheets: [Super Major](../assets/models/super-major/sheet.png), [Giant Rabbit](../assets/models/giant-rabbit/sheet.png),
 [Flea Blademaster](../assets/models/flea-blademaster/sheet.png)), on the Ant Major's and Flea1's own meshes. Looks awaiting approval.
 
-- **Super Major**: "like a regular major, but super", with a giant butcher's knife (after Zaraki's in Bleach) and an elephant gun. He changes over by how far his enemy is (`swap` in `Units.luau`, `Bugs.step`): the gun beyond 26 studs, the knife within 16.
+- **Super Major**: "like a regular major, but super", with a giant butcher's knife (after Zaraki's in Bleach) and an elephant gun. He changes over by how far his enemy is (`swap` in `Units.luau`, `Bugs.step`): the gun beyond 26 studs, the knife within 16. Its bullet goes through up to 7 enemies (`pierces`; Rafa, 2026-12-29), the hero's too.
 - **Giant Rabbit**: an animal's head, ears swept back like a headdress, "heavy metal armor, like Kett". The Jishin Kanabo is our guess.
 - **Flea Blademaster**: small and "extremely skilled ... think Yoda", with Malenia's long sword, flowing hair (`Hair` links in `BugAnim.client.luau`) and winged sallet. He steps aside from shots (`dodges`). The name is our guess. Under the armor he wears dark blue-black chainmail (Rafa, same day; the skirt was dropped, and the gold bands over his shoulders and back too: "the cape will fill that role"): shirt, sleeves and trousers, with a ring picture of their own that repeats, `BB_fleablademaster_Chain.png`.
 

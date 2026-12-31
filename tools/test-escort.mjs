@@ -44,7 +44,7 @@ mods.Field={heroCover=function() return 1e9 end}
 mods.BattleSound=any
 local F=Config.Field
 local ALLY="Telhi"
-local Bugs={list={},blocks={},regiments={},aiHeroes={},stash={pos=vec()},heroList={}}
+local Bugs={sideOf=function() return "Telhi" end,list={},blocks={},regiments={},aiHeroes={},stash={pos=vec()},heroList={}}
 mods.Bugs=Bugs
 ${section(bugs,'local function heroOwned(','function Bugs.setFort')}
 ${section(bugs,'function Bugs.join(','-- Where a block')}

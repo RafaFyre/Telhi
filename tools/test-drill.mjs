@@ -9,6 +9,7 @@ const gear=read('shared/Gear').replaceAll('\r','').split('Gear.classes = {')[1].
 const guns=`Gear.weapons={} do local Guns=(function() ${read('shared/Guns')}\nend)() local script,CFrame={Parent={}},{} local function require() return Guns end\n${read('shared/Gear').split('-- The modelled guns')[1].split('\n').slice(1).join('\n').split('-- Whether a unit')[0]} end`
 const heroes=read('shared/Heroes').split('local Heroes = {}')[1].split('local templates =')[0]
 const drill=read('server/Drill').split('local Drill={}')[1].split('return Drill\n')[0].replace(/return Drill\s*$/,'')
+const camp=read('shared/DrillCamp').replace(/^local origin=.*$/m,'local origin=surfaceMock.DrillOrigin')
 const rooms=read('server/Session').split('remote("TourRoom").OnServerEvent:Connect(')[1].split('end)')[0]
 await state.loadstring(`
 local Config={Platoon={size=20}}
@@ -27,15 +28,17 @@ end)()
 local Heroes={}
 ${heroes}
 local Vector3={new=vector.create,yAxis=vector.create(0,1,0),zero=vector.create(0,0,0)}
-local surfaceMock={DrillOrigin=vector.create(3000,256,420)}
+local surfaceMock={DrillOrigin=vector.create(3000,256,1500)}
 local oldRequire=require
-local function require(id) if id=="range" then return surfaceMock end return oldRequire(id) end
+local Camp=(function() ${camp}
+end)()
+local function require(id) if id=="range" then return surfaceMock end if id=="camp" then return Camp end return oldRequire(id) end
 local function blank() end
 local Instance={new=function() return {Destroy=blank,Clone=function(self) return table.clone(self) end,ClearAllChildren=blank} end}
 local CFrame={new=function() return 1 end,Angles=function() return 1 end}
 local Enum={Material={Grass=1}}
 local task={spawn=blank,wait=blank}
-local RS={Shared={Config="range",Surfaces="range"}}
+local RS={Shared={Config="range",Surfaces="range",DrillCamp="camp"}}
 local now=0
 local os={clock=function() return now end}
 local Studio=true
@@ -57,7 +60,7 @@ local HeroBody=Body
 function Heroes.buildModel() error("Q rebuilt the moving ant") end
 ${read('server/HeroBody').match(/local function mount\([\s\S]*?(?=function HeroBody.dress)/)[0]}
 local Drill={}
-${drill.replace('(aim-from).Unit','vector.normalize(aim-from)').replace('(target-from):Dot(ray)','vector.dot(target-from,ray)').replace(/\((root.Position-origin|from\+ray\*d-target|root.Position-target)\)\.Magnitude/g,'vector.magnitude($1)')}
+${drill.replace('(aim-from).Unit','vector.normalize(aim-from)').replace('(target-from):Dot(ray)','vector.dot(target-from,ray)').replace(/\((from\+ray\*d-target|root.Position-target)\)\.Magnitude/g,'vector.magnitude($1)')}
 local visit=${rooms}end
 for _,id in Heroes.starters do
  local p={SetAttribute=function(self,k,v) self[k]=v end,GetAttribute=function(self,k) return self[k] end}
@@ -66,23 +69,38 @@ for _,id in Heroes.starters do
  assert((h.gun~=nil)~=(h.secondary.gun~=nil))
  root.CFrame=7
  Drill.start(p)
- root.Position=origin+Vector3.new(6,6,0)
+ root.Position=Camp.at(Camp.spawn,3)
+ send(p,"move") assert(p.DrillStage=="move","the lane first")
+ root.Position=Camp.at(Camp.lane,3)
  send(p,"move") send(p,"look")
  assert(p.DrillStage=="fire")
  local function shoot(at) for i=1,12 do Drill.strike(p,root,at) end end
+ shoot(target) assert(p.DrillStage=="fire","only at the range")
+ root.Position=Camp.at(Camp.range,3)
  shoot(target)
  assert(p.DrillStage=="reload")
  local char=p.Character
  local rig=char.HeroBody
  assert(char.hero==Heroes.drillGunner and char.Humanoid.Health==26)
  char.Humanoid.Health=13
- send(p,"reload") send(p,"switch") send(p,"sprint")
+ send(p,"reload") send(p,"switch") assert(p.DrillStage=="switch","the yard first")
+ root.Position=Camp.at(Camp.yard,3)
+ send(p,"switch") send(p,"sprint")
  assert(Heroes.active(p)==Heroes.drillSword and rig.Gun==false)
  assert(rig.Held=="Sword")
  send(p,"switch")
  assert(p.DrillSword and char.Humanoid.Health==13 and char==p.Character and root.Size==99 and root.CFrame==7)
+ assert(p.DrillStage=="stab")
+ root.Position=Camp.at(Camp.yard,3) shoot(target)
+ assert(p.DrillStabs==0,"too far from a dummy")
+ root.Position=Camp.at(Camp.dummies[13],3)
+ Drill.strike(p,root,target) Drill.strike(p,root,target)
+ assert(p.DrillStage=="stab" and p.DrillStabs==2)
+ Drill.strike(p,root,target)
  assert(p.DrillStage=="sprint")
  p.Character.Humanoid.WalkSpeed=25
+ send(p,"sprint") assert(p.DrillStage=="sprint","the lane's end first")
+ root.Position=Camp.at(Camp.finish,3)
  send(p,"sprint") now+=1 send(p,"switch")
  assert(Heroes.active(p)==Heroes.drillGunner and rig.Gun and char.Humanoid.WalkSpeed==25 and char.Humanoid.Health==13)
  assert(rig.Held=="Gun")
@@ -92,7 +110,8 @@ for _,id in Heroes.starters do
   send(p,"switch")
   assert(char.HeroBody==rig and rig.Gun==(i%2==0) and root.CFrame==i*3 and char.Humanoid.WalkSpeed==25)
  end
- shoot(origin+Vector3.new(90,0,0))
+ root.Position=Camp.at(Camp.range,3)
+ shoot(root.Position+Vector3.new(90,0,0))
  assert(p.DrillStage=="miss")
  send(p,"reload") shoot(target)
  send(p,"pickup")

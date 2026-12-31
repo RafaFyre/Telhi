@@ -3,6 +3,7 @@
 local B, F = {hitShare=0.6}, {files=10,spacing=5}
 local THINK, CONTACT, LANCHESTER_CAP = 0.5, 11, 600
 local Blocks = {}
+local Mounds = {fallen=function() end}
 local _G, Bugs = {}, {blocks={}, volleys={}}
 local Traits = {exposed=function() return 1 end}
 local function old()

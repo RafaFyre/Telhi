@@ -40,10 +40,10 @@ local function setOpen(value: boolean)
 end
 
 local function button(text: string, y: number, color: Color3, onClick: () -> ()): TextButton
-	return Ui.button(card, text, UDim2.fromScale(0.8, 0.12), UDim2.fromScale(0.1, y), color, onClick)
+	return Ui.button(card, text, UDim2.fromScale(0.8, 0.09), UDim2.fromScale(0.1, y), color, onClick)
 end
 
-local resume = button("RESUME", 0.17, Ui.GREEN, function()
+local resume = button("RESUME", 0.15, Ui.GREEN, function()
 	setOpen(false)
 end)
 
@@ -65,20 +65,50 @@ local function nextOf(list, value)
 	return list[i % #list + 1]
 end
 local detailButton, distanceButton
-detailButton = button("", 0.59, Ui.WHITE, function()
+detailButton = button("", 0.465, Ui.WHITE, function()
 	player:SetAttribute("NearbyDetail", nextOf(DETAILS, player:GetAttribute("NearbyDetail")))
 	detailButton.Label.Text = "NEARBY DETAIL: " .. player:GetAttribute("NearbyDetail")
 end)
 detailButton.Label.Text = "NEARBY DETAIL: " .. player:GetAttribute("NearbyDetail")
-distanceButton = button("", 0.73, Ui.WHITE, function()
+distanceButton = button("", 0.57, Ui.WHITE, function()
 	player:SetAttribute("ModelDistance", nextOf(DISTANCES, player:GetAttribute("ModelDistance")))
 	distanceButton.Label.Text = "MODEL DISTANCE: " .. string.upper(player:GetAttribute("ModelDistance"))
 end)
 distanceButton.Label.Text = "MODEL DISTANCE: " .. string.upper(player:GetAttribute("ModelDistance"))
 
+-- Blood, and bodies cut in half or smashed (Gore.luau). Off, a body still falls, whole: bodies are part of the battlefield.
+local goreButton
+local function goreText()
+	goreButton.Label.Text = "BLOOD & GORE: " .. (if player:GetAttribute("Gore") then "ON" else "OFF")
+end
+if player:GetAttribute("Gore") == nil then
+	player:SetAttribute("Gore", true)
+end
+goreButton = button("", 0.675, Ui.WHITE, function()
+	player:SetAttribute("Gore", not player:GetAttribute("Gore"))
+	goreText()
+end)
+goreText()
+
+-- How loud the music is (Music.client.luau), 0 to 1.
+local LOUDNESS = { 1, 0.75, 0.5, 0.25, 0 }
+local musicButton
+local function musicText()
+	local v = player:GetAttribute("MusicVolume")
+	musicButton.Label.Text = "MUSIC: " .. (if v == 0 then "OFF" else `{v * 100}%`)
+end
+if player:GetAttribute("MusicVolume") == nil then
+	player:SetAttribute("MusicVolume", 1)
+end
+musicButton = button("", 0.78, Ui.WHITE, function()
+	player:SetAttribute("MusicVolume", nextOf(LOUDNESS, player:GetAttribute("MusicVolume")))
+	musicText()
+end)
+musicText()
+
 -- Back to the hub (the main menu with the hub off): lobby modes leave straight away, campaigns quit to the lobby.
 -- Hidden where neither applies. ReturnToHub (local only) tells Menu.client.luau to open the hub, not the menu.
-local mainMenu = button(if Config.Hub.enabled then "RETURN TO HUB" else "MAIN MENU", 0.31, Ui.YELLOW, function()
+local mainMenu = button(if Config.Hub.enabled then "RETURN TO HUB" else "MAIN MENU", 0.255, Ui.YELLOW, function()
 	setOpen(false)
 	player:SetAttribute("ReturnToHub", Config.Hub.enabled and player:GetAttribute("TutorialDone"))
 	if player:GetAttribute("Campaign") then
@@ -88,7 +118,7 @@ local mainMenu = button(if Config.Hub.enabled then "RETURN TO HUB" else "MAIN ME
 	end
 end)
 
-button("LEAVE GAME", 0.45, Ui.RED, function()
+button("LEAVE GAME", 0.36, Ui.RED, function()
 	player:Kick("Thanks for playing Telhi!") -- the only way a game can make a player leave
 end)
 

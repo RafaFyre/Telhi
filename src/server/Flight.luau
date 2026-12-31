@@ -41,12 +41,12 @@ function Flight.launch(s, faction, origin, goal, target, isBug, duration, tracer
 	schedule(p)
 end
 
-function Flight.volley(k,t,s,damage,deal,files,spacing)
+function Flight.volley(k,t,s,damage,deal,files,spacing,owner)
 	local p = acquire()
 	p.start,p.deal,p.damage,p.target = os.clock(),deal,damage,t
 	p.x,p.z = t.cx,t.cz
 	p.duration = math.sqrt((k.cx-t.cx)^2+(k.cz-t.cz)^2)/(s.shellSpeed or 90)
-	p.files,p.spacing = files,spacing
+	p.files,p.spacing,p.owner = files,spacing,owner
 	schedule(p)
 end
 
@@ -59,7 +59,7 @@ local function landVolley(p)
 	local depth = math.ceil(#t.members/p.files)*p.spacing
 	local overlap = math.max(0,1-math.abs(dx*fz-dz*fx)/width)
 		* math.max(0,1-math.abs(dx*fx+dz*fz)/depth)
-	if overlap>0 then p.deal(t,p.damage*overlap) end
+	if overlap>0 then p.deal(t,p.damage*overlap,p.owner) end
 end
 
 local function cell(x) return math.floor(x/CELL) end
@@ -138,7 +138,7 @@ local function advance(p,now,Bugs,impact,cover)
 			local list=grid[x*1048576+z]
 			if not list then continue end
 			for _,o in list do
-				if o==p.pierced or o.faction==p.faction or (if o.hum then o.hum.Health<=0 else o.hp<=0) then continue end
+				if (p.pierced and p.pierced[o.hum or o]) or o.faction==p.faction or (if o.hum then o.hum.Health<=0 else o.hp<=0) then continue end
 				local move=o.flightPos-o.flightOld
 				local f=entry(a-o.flightOld-move*begin,delta-move*(finish-begin),o.flightRadius+pad)
 				if f and f<=best then best,hit=f,o end
@@ -147,7 +147,7 @@ local function advance(p,now,Bugs,impact,cover)
 	end
 	-- A soldier can be put back into a numeric formation mid-flight.
 	local t=p.target
-	if p.isBug and t and t~=p.pierced and not t.live and t.hp>0 and (t.block or t.regiment) then
+	if p.isBug and t and not (p.pierced and p.pierced[t]) and not t.live and t.hp>0 and (t.block or t.regiment) then
 		local f=entry(a-Bugs.aimOf(t),delta,t.radius+pad)
 		if f and f<=best then best,hit=f,t end
 	end
@@ -159,10 +159,20 @@ local function advance(p,now,Bugs,impact,cover)
 		local bug=hit~=nil and hit.hp~=nil and not hit.stash
 		local pierce=bug and not p.pierced and p.s.piercing and not hit.stats.static
 			and p.s.ap>math.max(hit.stats.light,hit.stats.heavy)
-		if not pierce and p.tracer and (wall or hit) then p.stop(wall or point,p.tracer) end
-		impact(p.s,p.faction,p.origin,wall or point,hit,bug,true)
+		-- pierces: so many enemies, bugs and heroes, whatever their armor and at full damage. Only a building or cover stops it sooner.
+		local count=(p.count or 0)+1
+		local through=hit and p.s.pierces and count<p.s.pierces and (p.s.splash or 0)==0
+			and not hit.stash and not (hit.stats and hit.stats.static)
+		if not pierce and not through and p.tracer and (wall or hit) then p.stop(wall or point,p.tracer) end
+		impact(p.s,p.faction,p.origin,wall or point,hit,bug,true,p.count~=nil)
+		if through then
+			p.count=count
+			p.pierced=p.pierced or {}
+			p.pierced[hit.hum or hit]=true
+			return advance(p,now,Bugs,impact,cover)
+		end
 		if pierce then
-			p.pierced=hit
+			p.pierced={[hit]=true}
 			p.s=table.clone(p.s)
 			p.s.damage*=0.5
 			p.s.ap-=1

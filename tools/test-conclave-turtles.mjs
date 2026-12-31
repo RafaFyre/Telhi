@@ -74,6 +74,12 @@ assert(b.hover>150,"off its deck")
 local last=b.hover
 for _=1,400 do clock+=.1 Turtles.tick(clock) if b.hover then assert(b.hover<=last+.001,"down, never up") last=b.hover end if landed then break end end
 assert(landed==b and math.abs(b.z-camp.Z)<1 and math.abs(b.x-camp.X)<12,"it lands at the camp")
+-- a dragonfly doesn't walk down: it's off at once, from the top, wherever it stood
+local up
+Turtles.pour(d,{flight="orbit"},function(b) up=b end)
+local p=spawned[2] local x,z,h=p.x,p.z,p.hover
+clock+=.1 Turtles.tick(clock)
+assert(up==p and p.x==x and p.z==z and p.hover==h and h>150 and not p.stun,"it flies off the top of the ramp")
 return "Conclave turtles: deliveries by turns, camps and ramps passed"
 `,'Conclave turtles',true)());
 }finally{state.destroy()}

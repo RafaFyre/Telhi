@@ -80,6 +80,7 @@ assert(writes==1,"one that could be read does save")
 -- joining: turned away if a save can't be read, never in Studio
 local Cities,ReplicatedStorage={isReserved=false,kind=function() return "lobby" end},{GetAttribute=function()end}
 local Heroes={starters={},default="kett"} local Drill={} local travel=function()end local print=function()end
+local function remote() return {OnServerEvent={Connect=function() end}} end
 local bad local Progress={load=function() return bad~="Progress" end} local Standing={load=function() return bad~="Standing" end}
 local function enters()
  ${cut('server/Session','local function turnAway','Players.PlayerAdded:Connect(onPlayer)')}
@@ -109,7 +110,7 @@ end
  local Enum={ProductPurchaseDecision={NotProcessedYet="later",PurchaseGranted="granted"}}
  local task={wait=task.wait,spawn=go}
  mods.Remote=function() return {OnServerEvent=on} end
- mods.Heroes={byId={}} mods.WeaponUpgrades={byId={}} mods.HeroBody={}
+ mods.Heroes={byId={}} mods.WeaponUpgrades={byId={}} mods.HeroBody={} mods.Score={earn=function() end,kill=function() end}
  mods.Progression={KILLS_PER_BXP=10,COIN_LOSS=.5,BXP_WIN=100,COIN_PRODUCT={id=5,coin=5000},bannerById={},skillById={}}
  local Progress=(function() ${read('server/Progress')}
 end)()
@@ -160,6 +161,7 @@ onJoin(j,ruin.id) assert(sent==nil and told==false,"refused")
 onJoin(j,"glasshollow") assert(sent=="glasshollow","let through")
 
 -- Quick Match reads every running city, past the first page
+local workspace,PVP,Config,WorldWar={GetServerTimeNow=function() return 0 end},":pvp",{Pvp={battles={"Clash"}}},{battles=function() return {"Clash"} end}
 local quick local quickMatch={OnServerEvent={Connect=function(_,f) quick=f end}}
 local okLoad,Players,Enum=true,{MaxPlayers=25},{SortDirection={}}
 local running={} for _,l in WorldMap.list do table.insert(running,{key=l.id,value=1}) end
@@ -170,6 +172,9 @@ local loadMap={GetRangeAsync=function(_,_,n,after)
  local page={} for _,r in running do if #page<n and (not after or r.key>after.key) then table.insert(page,r) end end return page end}
 ${cut('server/Cities','quickMatch.OnServerEvent:Connect','TeleportService.TeleportInitFailed')}
 quick(j) assert(sent==last.key,"the busiest city, on the second page")
+local duel for _,r in running do if r~=last and can(WorldMap.byId[r.key]) then duel=r.key end end
+table.insert(running,{key=duel..PVP,value=2}) quick(j) assert(sent==last.key,"PVE never joins a PVP server")
+function j:GetAttribute(k) return k=="Pvp" end quick(j) assert(sent==duel,"and PVP only its own")
 return true
 `,'Saves test',true)()
 if(!ok)throw Error('failed')

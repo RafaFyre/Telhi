@@ -22,18 +22,26 @@ local hub = remote("Hub")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Cities = require(script.Parent.Cities)
+local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local Bugs = require(script.Parent.Bugs)
+local Nav = require(script.Parent.Nav)
 local ProvingGrounds = require(script.Parent.ProvingGrounds)
 local HeroBody = require(script.Parent.HeroBody)
 local Standing = require(script.Parent.Standing)
 local Progress = require(script.Parent.Progress)
+local Score = require(script.Parent.Score)
 local Incursion = require(script.Parent.Incursion)
 local Revelation = require(script.Parent.Revelation)
 local Zone = require(ReplicatedStorage.Shared.Incursion)
 local joinResult = remote("JoinResult")
 
--- A random spot on the battle map's HeroSpawn pad, spread out like Roblox spawns.
-local function padCFrame(): CFrame
+-- A random spot on the battle map's HeroSpawn pad, spread out like Roblox spawns; in Carnage by the outpost they picked, or our corner one.
+local function padCFrame(picked: Vector3?): CFrame
+	local base = picked or Bugs.respawn -- (Carnage.luau)
+	if base then
+		local x, z = Nav.free(base.X + math.random(-14, 14), base.Z + math.random(-8, 8))
+		return CFrame.new(x, Surfaces.ground(x, z) + HeroBody.ROOT_Y, z)
+	end
 	-- WaitForChild: a city server builds its map only once the first arrival says which city it is
 	local pad = assert(workspace:WaitForChild("Map"):FindFirstChild("HeroSpawn", true), "the map needs a part named HeroSpawn") :: BasePart
 	local x, z = (math.random() - 0.5) * pad.Size.X, (math.random() - 0.5) * pad.Size.Z
@@ -56,23 +64,48 @@ local function travel(plr, mode, destination)
 	plr:SetAttribute("PendingMode", mode)
 end
 
--- Every hero spawns through here, never LoadCharacter (that would load the Roblox avatar). Respawns after death.
-local function spawn(plr: Player)
+-- Carnage: the flag a fallen player picked on the battle map. They may pick while PickSpawn (the server time they can be back) is set.
+local picks = setmetatable({}, { __mode = "k" }) :: any
+remote("SpawnPick").OnServerEvent:Connect(function(plr, flag)
+	if plr:GetAttribute("PickSpawn") then
+		picks[plr] = flag -- checked by Carnage.spawnPoint
+	end
+end)
+
+-- Every hero spawns through here, never LoadCharacter (that would load the Roblox avatar). Respawns after death, in Carnage at `picked`.
+local function spawn(plr: Player, picked: Vector3?)
+	plr:SetAttribute("PickSpawn", nil)
 	local mode = plr:GetAttribute("Mode")
 	local at = if mode == "ProvingGrounds" then ProvingGrounds.spawnCFrame(plr) elseif mode == "Incursion" then Incursion.spawnCFrame()
-		elseif mode == "Revelation" then Revelation.spawnCFrame(plr) else padCFrame()
+		elseif mode == "Revelation" then Revelation.spawnCFrame(plr) else padCFrame(picked)
 	local char, hum = HeroBody.spawn(plr, require(script.Parent.Armory).hero(plr), at)
 	if mode == "Revelation" then
 		require(script.Parent.MegaMap).hold(plr)
+		Revelation.tag(plr, char)
 	end
 	hum.Died:Connect(function()
+		Score.death(plr)
+		local Carnage = require(script.Parent.Carnage)
+		local picking = Carnage.running() and mode ~= "ProvingGrounds" and mode ~= "Incursion" and mode ~= "Revelation"
+		if picking then
+			picks[plr] = nil
+			plr:SetAttribute("PickSpawn", workspace:GetServerTimeNow() + RESPAWN_DELAY)
+		end
 		task.delay(RESPAWN_DELAY, function()
+			local point: Vector3? = nil
+			while picking and Carnage.running() and plr.Parent and plr:GetAttribute("Mode") and plr.Character == char do
+				point = Carnage.spawnPoint(picks[plr])
+				if point then
+					break
+				end
+				task.wait(0.1) -- no pick yet, or its flag was lost meanwhile
+			end
 			-- Skip if they left the mode meanwhile (Leave clears Character) or already respawned.
 			if plr.Parent and plr:GetAttribute("Mode") and plr.Character == char then
 				if plr:GetAttribute("Mode") == "Incursion" and not Incursion.respawn(plr) then
 					return -- the shared lives are spent: out until the next match
 				end
-				spawn(plr)
+				spawn(plr, point)
 			end
 		end)
 	end)
@@ -127,6 +160,7 @@ local function onPlayer(plr: Player)
 			print("Telhi: loaded " .. plr.Name .. " (" .. plr.UserId .. "), Tutorial done = " .. tostring(done))
 		end
 	end
+	plr:SetAttribute("Pvp", true) -- match searching, until they switch it off (below); not saved
 	plr:SetAttribute("Hero", Heroes.default) -- before TutorialDone: the menu reads both once TutorialDone arrives
 	-- Progress before Standing, which puts a hero that isn't unlocked back to the default; both before Cities.arrive: a
 	-- faction hero carried over needs the Faction attribute
@@ -145,6 +179,9 @@ local function onPlayer(plr: Player)
 		travel(plr, "Incursion", "the fungal zone")
 	end
 end
+remote("Pvp").OnServerEvent:Connect(function(plr, on)
+	plr:SetAttribute("Pvp", on == true)
+end)
 Players.PlayerAdded:Connect(onPlayer)
 Players.PlayerRemoving:Connect(function(plr)
 	if plr.Character then
@@ -163,6 +200,11 @@ play.OnServerEvent:Connect(function(plr, mode, tier, kind)
 		return
 	end
 	if mode ~= "Tutorial" and not plr:GetAttribute("TutorialDone") then
+		return
+	end
+	local busy = require(script.Parent.MegaArmy).busy(mode == "Revelation")
+	if busy then
+		joinResult:FireClient(plr, false, busy)
 		return
 	end
 	if mode=="Tutorial" then Drill.start(plr) return end
@@ -255,6 +297,7 @@ function Session.endMode(plr: Player)
 	plr:SetAttribute("TravelTo", nil)
 	plr:SetAttribute("Mode", nil)
 	plr:SetAttribute("TrialHero", nil)
+	require(script.Parent.Wing).release(plr, require(script.Parent.MegaArmy).rejoin)
 	Bugs.removeOwner(plr)
 	if plr.Character then
 		plr.Character:Destroy()

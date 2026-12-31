@@ -4,10 +4,9 @@ local Config = require(script.Parent.Config)
 
 local Armory = {}
 
--- Clash has no fortress or replacement turtle deliveries.
-function Armory.available(item): boolean
-	return game:GetService("ReplicatedStorage"):GetAttribute("BattleType") ~= "Clash"
-		or (item.section ~= "Base" and item.id ~= "PersonalShellrazer")
+-- Requisition and the armory belong to the Onslaught match alone.
+function Armory.inUse(): boolean
+	return game:GetService("ReplicatedStorage"):GetAttribute("BattleType") == "Onslaught"
 end
 
 -- Up/down on the armory cycles these in order, looping.
@@ -34,13 +33,10 @@ Armory.NEAR_BASE = 30 -- studs from the food stash or an outpost within which th
 -- The armory opens between waves (the Director's UpgradeOpen), or during one for a hero near the base or an outpost
 -- (any part tagged "Outpost"). The server checks it on every purchase; the client closes the armory when it turns false.
 function Armory.canShop(plr: Player): boolean
-	local storage=game:GetService("ReplicatedStorage")
-	if storage:GetAttribute("BattleType")=="Incursion" then return false end -- cut off from the armory
-	if storage:GetAttribute("BattleType")=="Clash" then
-		local phase=storage:GetAttribute("ClashPhase")
-		return phase=="Deployment" or phase=="Night"
+	if not Armory.inUse() then
+		return false
 	end
-	if storage:GetAttribute("UpgradeOpen") then
+	if game:GetService("ReplicatedStorage"):GetAttribute("UpgradeOpen") then
 		return true
 	end
 	local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") :: BasePart?

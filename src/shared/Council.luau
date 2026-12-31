@@ -5,7 +5,6 @@ local Council = {}
 Council.TIME = 120 -- seconds to vote, talk and change equipment before each assault
 Council.ASSAULT = 600
 Council.ASSAULTS = 5
-Council.OVER = 12 -- seconds the result shows before everyone goes home
 Council.IDLE = 30 -- a general who hasn't finished discarding by then has it done at random
 Council.KEEP = 6 -- cards left for the vote
 

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Heroes = require(ReplicatedStorage.Shared.Heroes) -- the active hero's gun sets the reticle height
 
 local HeroArm = require(script.Parent.HeroArm)
+local LockOn = require(script.Parent.LockOn)
 
 local player = Players.LocalPlayer
 
@@ -24,6 +25,7 @@ local cross = Instance.new("Frame") -- 0x0 at the aim point; ranged heroes move 
 cross.BackgroundTransparency = 1
 cross.Position = UDim2.fromScale(0.5, 0.5)
 cross.Parent = reticle
+local bars = {}
 for _, size in { Vector2.new(16, 2), Vector2.new(2, 16) } do
 	local bar = Instance.new("Frame")
 	bar.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -34,6 +36,14 @@ for _, size in { Vector2.new(16, 2), Vector2.new(2, 16) } do
 	outline.Transparency = 0.4
 	outline.Parent = bar
 	bar.Parent = cross
+	table.insert(bars, bar)
+end
+-- White, or on an enemy you're locked on to (LockOn): red, yellow while it's out of your gun's range.
+local LOCKED, FAR = Color3.fromRGB(255, 60, 50), Color3.fromRGB(255, 205, 60)
+local function paint(color: Color3)
+	for _, bar in bars do
+		bar.BackgroundColor3 = color
+	end
 end
 
 local locked = false
@@ -71,23 +81,38 @@ RunService:BindToRenderStep("TelhiShiftLock", Enum.RenderPriority.Camera.Value +
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-	arm(char, root, dt)
 	local want = hum ~= nil and root ~= nil and hum.Health > 0
 		and player:GetAttribute("Mode") ~= nil
 		and not player:GetAttribute("DrillCamera")
 		and not player:GetAttribute("MenuOpen")
 		and not player:GetAttribute("ArmoryOpen") -- the armory needs a free cursor
 		and not player:GetAttribute("ClashConsulting") -- select the assigned army wing
+		and not player:GetAttribute("MapOpen") -- the battle map is dragged about
+		and not player:GetAttribute("ElevatorOpen") -- its list of floors is clicked
 		and not player:GetAttribute("Strategic") -- Strategic View needs a free cursor
+		and not player:GetAttribute("Radial") -- so does the G menu (Radial.luau)
 		and not player:GetAttribute("Arriving") -- the arrival turns your hero and the camera
 		and not GuiService.MenuIsOpen
 		and not UserInputService:IsKeyDown(Enum.KeyCode.LeftAlt)
+	if not want then
+		LockOn.clear()
+	end
+	local gun = Heroes.active(player).gun
+	local y = if gun then Heroes.GUN_AIM_Y else 0.5
+	local foe = root and LockOn.step(root.Position, dt)
+	if foe and armed == char then
+		HeroArm.face(root :: BasePart, foe, y, dt)
+	end
+	arm(char, root, dt)
 	setLocked(hum, want)
 	if not want then
 		return
 	end
+	paint(if not foe then Color3.new(1, 1, 1)
+		elseif gun and (foe - (root :: BasePart).Position).Magnitude > Heroes.mine(player).gun.range then FAR
+		else LOCKED)
 	UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
-	cross.Position = UDim2.fromScale(0.5, if Heroes.active(player).gun then Heroes.GUN_AIM_Y else 0.5)
+	cross.Position = UDim2.fromScale(0.5, y)
 	local look = HeroArm.turn().LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
 	if flat.Magnitude > 1e-3 and not player:GetAttribute("Executing") and not (char :: Model):GetAttribute("Climbing") then -- on a wall HeroClimb turns it

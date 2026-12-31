@@ -17,7 +17,7 @@
 -- fly: it can fly, its swarm's middle this many studs up (Traits.drift). It marches like anyone else but for (Bugs.step, k.flies):
 -- bombers, always up; every other block of shooters, over its own front line (k.air); and flankers going wide round the
 -- enemy, down again Tactics.LAND studs from them at least (k.leap). On its own, only with a hero who's flying.
--- soars: it's in the air by itself (a live bug), whatever its block does: whoever has riders, the dragonflies.
+-- soars: it's in the air by itself (a live bug), whatever its block does: whoever has riders, the dragonflies. They fly at Traits.CRUISE.
 -- bomber: it flies over its enemy, and drops what it shoots.
 -- Whoever is in the air is Vulnerable (Keywords.luau): shot at from Traits.VULNERABLE times as far (Traits.exposed).
 local Traits = {}
@@ -26,6 +26,7 @@ export type Traits = { line: string?, charge: number?, focus: boolean?, loyal: b
 
 Traits.LOW = 1.5 -- studs a flyer's feet are off the ground (or over its enemy's) in a fight: a blow from the ground still reaches it
 Traits.VULNERABLE = 3 -- times a shooter's range and sight at which it can shoot a flyer in the air
+Traits.CRUISE = 120 -- studs up a dragonfly flies when it isn't attacking (Dogfight.luau has the rest)
 Traits.CLOUD = 12 -- studs from the bottom of a flying swarm to its top
 local SPREAD = 8 -- studs across which a flyer may be off its place in the ranks, so no rows show
 
@@ -72,6 +73,9 @@ function Traits.of(unit): Traits
 			end
 		end
 	end
+	if unit.riders then
+		out.fly = Traits.CRUISE
+	end
 	for k, v in Traits.names[unit.name] or {} do
 		out[k] = v
 	end
@@ -91,6 +95,7 @@ do
 	local bomber = Traits.of({ name = "x", keywords = { "Insect", "Medium", "Bomber", "Flyer" }, ranged = true })
 	assert(bomber.line == "bomber" and bomber.fly == 20, "a bomber flies higher than the other flyers")
 	assert(Traits.of({ name = "x", keywords = {}, ranged = true }).line == "ranged" and Traits.of({ name = "x", keywords = {} }).line == "melee", "its weapon, with no keyword to say")
+	assert(Traits.of({ name = "x", keywords = { "Flyer" }, riders = {} }).fly == Traits.CRUISE, "and a dragonfly far higher")
 	assert(Traits.exposed({ ranged = true }, true) == 3 and Traits.exposed({ ranged = true }, false) == 1, "a flyer in the air is shot from 3 times as far")
 	assert(Traits.exposed({}, true) == 1 and Traits.exposed({ ranged = true, lob = true }, true) == 1, "but not by blades or bombs")
 	local low, high = math.huge, -math.huge

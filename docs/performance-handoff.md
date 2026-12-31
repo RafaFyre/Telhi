@@ -147,3 +147,88 @@ Changed:
 Looked at and left alone: Field.target (its 122 ms slice fell in a frame the whole process stalled; 300,000 bugs peak at 3.5 ms offline), Director.tick, the live bug step, deploy bursts, creep pools and slots, General and Wing, client surfaces, the tier queue, BugAnim's tracking, the battle map's copy, WarTurtles.client, Fx batches, sounds, and the small per-frame hero loops. The log also has 160 "Unable to transcode" errors, one per runtime-baked mesh, and a few image or mesh IDs that no longer load; neither comes from a line of code that can be fixed here.
 
 Offline, old against new with the same output: painting a 1536-stud map 803 to 403 ms, longest frame 803 to 117 ms; 35 turrets against 40 blocks and 900 loose bugs 7.9 to 3.1 ms a pass. Run test-battle-start.mjs after touching any of these.
+
+## The live-bug step, December 29
+
+The Studio log put this pass (Bugs.active) at about 18.5 ms a tick near the 2,500 cap, all in one frame. tools/bench-live.mjs runs the real finishStep with 2,500 bugs in a melee, in the open and by a fortress of 67 boxes, and hashes every bug's place, HP and attacks each tick. Give it an older Bugs.luau to compare: it fails unless both fight the same battle.
+
+1. finishStep yields once, about half way by the clock, with 600 live bugs or more. Main finishes it on the next heartbeat, before combat or another tick. Bugs take their turns from a copy of the list, so waking, sleeping and dropping off riders in between is safe.
+2. Bugs.nearFort turns boxes away by their upright bounds, and each bug keeps its answer until it has walked far enough to change it. A bug with an enemy in reach doesn't ask.
+3. nearestMember starts from the last enemy found, so far ranks are turned away at once. Ties still go to the first in rank.
+4. A block's spots are checked once a tick, the ground is looked up only after a move, and a bug in its place in the ranks skips the walking code.
+
+Offline (luau-web), old against new with the same checksums: in the open 19.9 to 18.2 ms a tick, by the fortress 23.4 to 18.9. The longer of the two frames averages 11.5 and 11.3 ms. Bugs.step in PROF covers only the first frame, so compare Bugs.active and the frame p95.
+
+## Ability spikes, menu faces and slow clients, December 29
+
+1. The 28 to 44 ms casts were summons (Comrades, 200 bugs) with 2,500 bugs live: each new bug scanned the whole list for one to send back to numbers. makeRoom now lines up everyone who may leave once and serves the whole burst from that. The furthest still leave first. 100 spawns at the cap, offline: 30.7 to 3.6 ms (tools/test-population.mjs prints it).
+2. Hero select posed every hero's face each frame, about 8 ms at 46 fps. BugAnim now skips the ones scrolled out of its list and poses the rest every other frame.
+3. Spreading tiny sprites over frames, and posing far rigs every other frame, used to stop as the frame rate fell. Both now go on down to 30 fps, never below 15 updates a second.
+4. finishStep is split: placeAll, nearestHostile, flyAt, pushApart, bumpHeroes, flyCorpses and clearDead stand before it, moved as they were. bench-live's checksums are the same.
+
+## Measured in Studio, December 29
+
+Five minutes each, one player fighting at the front, Studio in front, quality 21 (medians of 5 s rows; server / client):
+
+| Mode | fps | lowest fps | frame p95 | live, highest |
+|---|---|---|---|---|
+| Clash (Ironford) | 56 / 56 | 51 / 52 | 23 / 22 ms | 2,453 |
+| Onslaught (Ambermere) | 60 / 60 | 10 / 42, while joining | 19 / 21 ms | 2,703 |
+| Carnage (Flintford) | 55 / 55 | 42 / 41 | 24 / 23 ms | 2,493 |
+
+Hero select: 60 fps, BugAnim 84 to 120 ms a second (was 46 fps, 373).
+
+Carnage's opening froze the server 80 to 90 ms about once a second for 40 s: each AI hero searched its way across the map in one go (AiHeroes.moveTo, Nav.path). They now ask Nav.request, which uses the formations' sliced queue. In a second Carnage AiHeroes.think peaked at 2.1 ms (was 89) and the opening ran at 60 fps, but the heroes kept the queue full for 50 s. So formations now go first and far goals are searched less often; that last part has passed the tests but not been run in Studio.
+
+Still the largest: Bugs.step and Bugs.active together about 19 ms a tick in Carnage, over two frames; on the client BugView (up to 420 ms a second in Clash), then Shellrazers (115 ms a second in Clash) and BulkMove. Joining Onslaught ran at 10 fps for about 5 s. Live bugs can pass the 2,500 cap in Onslaught. (Next section.)
+
+## Drawing, paths and joining, December 29
+
+Made from the numbers above. Replayed in Studio the same evening (table below).
+
+1. WarTurtles.client posed every large war beast within 600 studs each frame. Now only one your hero could step on is; others near get 30 a second, 15 standing still. Those behind the camera are skipped at any distance. Two full rigs of each kind are kept when they go far off, not built again (44 ms).
+2. BugView: tiny sprites take turns while the camera turns too, live bugs' as well, and formation sprites under 64 pixels go every other frame at 60 fps. tools/test-draw-turns.mjs, 900 sprites: 701 to 503 moved a frame, 900 to 500 with the camera turning; none is left more than about 1/15 s.
+3. Nav.along asked for a new path whenever the goal had moved 3 cells. A goal far off may now move an eighth of the way still to go (not on the last leg). Offline, 300 formations after moving goals for 30 s: 4,411 to 1,158 searches, and 144 to 14 of them standing still for one at a time. In Carnage the search queue was full on every frame.
+4. The 1.8 s frame on joining Carnage was World.refresh making the map's surfaces in one go; it's now spread over frames as Clash's is, and nobody arrives meanwhile.
+5. Onslaught's attackers wait for room under the live cap (5 come every half second even so).
+
+Before and after, same hero, different battles, so read small differences as noise:
+
+| | Clash | Onslaught | Carnage |
+|---|---|---|---|
+| played | 5 min | 6 min | 2 min (the user stopped it; before = a 3 min run) |
+| fps server / client, median | 56/57 to 57/56 | 60/60 to 59/59 | 60/60 to 55/55 |
+| lowest 5 s, server / client | 51/52 to 47/48 | 10/17 to 37/36 | 44/40 to 31/31 |
+| BugView ms/s | 223 to 247 | 109 to 132 | 131 to 142 |
+| Shellrazers ms/s | 111 to 22 | none | none |
+| Nav.searchSlice ms/s | 7 to 11 | under 1 | 72 to 21 |
+| most live bugs | 2,453 to 2,462 | 2,703 to 2,531 | 2,463 to 2,457 |
+
+Better: war beasts, path searches in Carnage, both joins (Carnage's 1.8 s frame is now 0.4 s). Not better: frame rates in battle, and BugView, which the turns for tiny sprites did not visibly lower. Onslaught's slow join did not come back (3 slow frames), so its cause is still unknown; Prof.client prints a CPROF OPEN line for each frame over 80 ms in the first 20 s after the hub, with what came into the world before it.
+
+Open: one 2.3 s frame a minute into Carnage (00:18:07 UTC), server and client together, no timer over 10 ms. Clash's opening still has about 30 frames of 80 to 290 ms while its dots and blocks are made.
+
+Facing: a live bug kept the way it last stepped, so a block that shuffled back to make room stood with its faces to the rear. After a second still it now faces its block's way (yawOf in BugView, tools/test-facing.mjs), and a bug in no block turns to what it shoots (BugView.aim). Not yet seen in Studio.
+
+The two TEMPORARY profilers (Prof.server, Prof.client) are still in; take them out before release, with every line marked PROF and the profAdd and cprofAdd calls.
+
+## Eight sweeps, December 31
+
+Every before and after here was measured OFFLINE (the real Luau in Node, or counts). None of it has been seen in Studio. "Logs" are the Studio logs of December 29 and 30, before these changes.
+
+1. Live bugs (Bugs.luau, Surfaces.luau). The live pass in the open 18.87 to 16.67 ms a tick, by the fortress 19.29 to 17.36. Packing the snapshots: 1 player 1.62 to 0.60 ms, 4 players 4.82 to 2.26, 12 players 8.00 to 4.31, the same bytes. Line of sight 1.73 to 0.66. tools/bench-live.mjs, bench-capture.mjs.
+2. Drawing bugs (BugView.luau). Which tier each bug is drawn in is sorted over three frames: longest frame 1.48 to 0.83 ms. Tiny sprites moved a frame 501 to 302 of 900. test-draw-turns.mjs.
+3. Battle openings (BattleBackground.client.luau, BugView.luau). Scenery enters the world 120 parts a frame, not about 4,600 at once; new rows about 100 to 40 a frame; new rigs up to 6 to 2. Logs before: a 107 to 543 ms frame and another of about 170 ms. test-battle-start.mjs.
+4. Leaving the hub (Hub.luau). Its 10,254 objects go in slices of about 150 a frame, not all in one. Logs before: 174 to 396 ms on the first battle frame. Entering the hub is unchanged (one 491 ms frame): in slices it would pop in before the player's eyes.
+5. Paths (Nav.luau, Routes.luau). Nav: a way into a walled-off yard is refused without a search (40,001 cells to 0), as is a repeat of one that was too long; and a search no longer starts over each time its goal walks a few cells, which could go on for ever and hold up everyone else's. Mean search 12.08 to 5.32 ms at 60 studs, 28.47 to 17.15 at 600, the same lengths. Routes: 12 blocks with no way to their goal by the GlassView walls 43.06 to 0.19 ms a tick. Logs before: Nav.searchSlice about 105 ms/s for minutes. test-nav.mjs, bench-nav.mjs. This also mends a bug: blocks that waited for ever for a path now get one. AiHeroes was only 8 to 10 ms/s and was left alone.
+6. Revelation's armies (March.luau, Fight.luau), 1,836 blocks with the same outcome: a fight step 3.66 to 1.74 ms (worst 9.87 to 4.99), a shell landing 0.539 to 0.166, placing every block for a client frame 10.85 to 7.59. bench-armies.mjs.
+7. Shells and blasts (HiveBattle.luau). Properties set a frame 853 to 140 (102 parts moved together besides); parts left over after a battle 448 to 0. test-hive-shots.mjs. There is no cap: at most 344 shells, fires and smokes at once at 42 shots a second there, and up to 581 shots known at once with nine armed forts.
+8. Network and memory. Shellrazers' places go in a buffer, with their names, weapons and owners only when those change and once a second: 24 of them 23.7 to 6.9 KB a second for each player (test-turtle-places.mjs; WarTurtle.luau and WarTurtles.client.luau change together). Fortress banners behind the camera aren't moved (Wind.client.luau). Corpses compares kinds as numbers. No table was found that grows without end, and Lua memory in the logs doesn't either.
+
+Measure in Studio: Nav.searchSlice, Bugs.formations, Bugs.active, Bugs.step, Bugs.send, the peak of Tiers, BulkMove, and the CPROF OPEN lines on leaving the hub and in Clash's opening.
+
+Left to do:
+- `--!native` on Rules, Traits, Follow, March and Fight may help; it can't be measured offline.
+- MegaMap.luau (another session's file at the time): targets() makes about 1,800 closures and tables once a second; each landing shell makes a new RaycastParams; heroes() runs five times a second; nothing caps the shells in the air.
+- MemProf.luau (temporary) walks every instance on both sides every 20 s, a hitch of its own. Take it out with the two profilers.
+- The Proving Grounds sends one HitFx for every bug hit. Only there, so left.

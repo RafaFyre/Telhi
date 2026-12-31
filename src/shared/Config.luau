@@ -3,7 +3,7 @@ local Units = require(script.Parent.Units)
 
 local BLOCK_SIZE = 200
 local Config = {
-	DrillOrigin = Vector3.new(3000, 256, 420),
+	DrillOrigin = Vector3.new(3000, 256, 1500), -- the camp's middle: its ground is 2,000 studs square and must miss the Proving Grounds
 	AllyFaction = "Telhi",
 
 	-- Each server picks its maps at random from Models/Maps/<mode> (World.pickMap); a city server from its own
@@ -125,6 +125,10 @@ local Config = {
 		hitShare = 0.6, -- share of a block's shots that land (band 4 volleys)
 	},
 
+	-- The dead and their piles (client Corpses.luau, server Mounds.luau). limit: false draws every body and raises every pile, wherever they are;
+	-- true, for slow machines, keeps only the nearest: the furthest bodies go for good, and piles rise only near players.
+	Corpses = { limit = false },
+
 	Field = {
 		size = BLOCK_SIZE, files = 20, spacing = 5, gap = 6, big = BLOCK_SIZE, huge = 2000, join = 300,
 		filesPerWing = 3, lineGap = 12, shootBack = 10,
@@ -137,6 +141,11 @@ local Config = {
 	-- Onslaught (city servers): a match always fields this many heroes; AI heroes take the seats players don't.
 	-- battles: the battle types an Onslaught server takes turns at, in this order, starting over after each one ends.
 	Onslaught = { heroes = 12, battles = { "Onslaught", "Clash", "Carnage" } },
+
+	-- PVP (the switch on the main menu, a player's Pvp attribute): in these battles and in a Revelation both sides field a team of heroes, `team` or
+	-- `revelation` of them, AI heroes in the seats no player takes. Never in an Onslaught match or a Fungal Incursion.
+	-- shortcut: in Clash and Carnage every player is still on the defenders' side; only a Revelation has players on both.
+	Pvp = { team = 6, revelation = 8, battles = { "Clash", "Carnage" } },
 
 	-- The hub (client/Hub.luau): Onslaught's five-room tower on a walking turtle, walked by your hero. enabled = false
 	-- goes straight to the world map, as before. speed: studs per second the scenery scrolls past. origin: where it's
@@ -171,26 +180,32 @@ local Config = {
 		arrow = 20, tier = 5,
 		stash = { pickup = 8, coin = 100 },
 		hold = { radius = 20, time = 15 },
-		outpost = { engineers = 8, build = 30, radius = 28, near = 60 },
-		sabotage = { engineers = 8, build = 40, radius = 28, near = 60 },
+		outpost = { engineers = 8, build = 30, radius = 36, near = 60 },
+		sabotage = { engineers = 8, build = 40, radius = 36, near = 60 },
 		assassinate = { guards = 60, out = 350, aura = 50, regen = 1 },
 		champion = { hp = 2500 },
 		miniboss = { hp = 4000 },
 	},
 
-	-- Onslaught's Carnage (Director.luau): two armies of armySize creeps each, the Telhi and the Swarm, meet in the
-	-- field until one side retreats. Each side is 3 armies (one per x in `armies`) of 3 wings, wingGap apart; each
-	-- army's commander (a General-model bug with commanderHp) stands `back` studs behind it. Wings form on their line
-	-- (z offsets from the stash) and march on the opposite wing's line. An army whose commander falls routs: it stops
-	-- reinforcing and falls back. A side retreats once what it has left (alive + reserves of armies still standing)
-	-- drops to `retreatAt` of armySize, if the stash is eaten (the Telhi), or, after maxTime, if it has less left.
-	-- shortcut: at most fieldCap of a side are alive at once (fieldCap / 9 per wing); the rest march in as they fall.
-	-- Raise it once the bug-count stress test says the server can take more.
+	-- Onslaught's Carnage (server/Carnage.luau): two hosts fight over five flags. Each flag a side holds scores it `perPoint` a second; first to
+	-- `win`, or whoever has more after `maxTime`. All places are studs from the middle of the map; the defenders' side is +z.
+	-- Each side takes the field armySize strong, as 3 armies (one per x in `armies`) of 3 wings of `files` files, formed up `line` studs from
+	-- the middle, each under a commander (commanderHp) `back` studs behind it. An army whose commander falls routs, and the next wave brings a
+	-- new one. Once a side is down to waveAt, `wave` more march in from off the map, in blocks. A side `behind` points or more
+	-- gets a lobby beast with its wave, one at a time. ranged: the share of shooter blocks.
+	-- points: `clump` ones go to the nearest big clump (within clumpReach) on whatever map it is, the rest stay in the open. A side
+	-- stronger within `radius` of a flag takes it: captureTime seconds from neutral if it's alone there. A hero counts as heroWorth troops.
 	Carnage = {
-		firstDelay = 15, maxTime = 1500,
-		armySize = 100008, retreatAt = 0.6, -- 100,008 = 9 wings of 11,112
-		fieldCap = 12000, burst = 20, spawnEvery = 0.5, -- up to `burst` per wing every spawnEvery seconds (raised for the band plan)
-		armies = { -800, 0, 800 }, wingGap = 90, telhiLine = -60, swarmLine = -1000, back = 40,
+		firstDelay = 15, maxTime = 1800,
+		win = 1000, perPoint = 0.25, -- all five flags: 13 minutes; three: 22
+		armySize = 30000, waveAt = 20000, wave = 10000, behind = 50, ranged = 0.32,
+		armies = { -680, 0, 680 }, files = 2, line = 450, back = 40,
+		points = {
+			{ at = Vector3.new(-450, 0, -60), clump = true }, { at = Vector3.new(300, 0, -470), clump = true },
+			{ at = Vector3.new(0, 0, 0) }, { at = Vector3.new(-300, 0, 470), clump = true }, { at = Vector3.new(470, 0, 60) },
+		},
+		corner = 150, -- each side's own outpost, where its heroes come back: this far in from its corner (ours the map's bottom right, theirs the top left)
+		clumpReach = 350, radius = 110, captureTime = 20, heroWorth = 200,
 		commanderHp = 3000,
 		tier = 5, -- troops are picked as on this Onslaught wave: every unit unlocked, elites not yet weighted up
 	},

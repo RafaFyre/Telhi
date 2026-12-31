@@ -253,7 +253,7 @@ end
 -- What each weapon does in a hero's hands: heroes have no damage of their own (units do: Units.luau). heft: how hard it
 -- knocks back (Rules.knockback). gun: it shoots, where you point (Abilities.shoot): shell, shellSpeed, splash, lob and
 -- piercing as for bugs, out to `range` studs, every `rate` seconds, `clip` shots, then `reload` seconds to refill. blast:
--- bursts on the first enemy in its path. heavyBullet: the Heavy Bullet tag, full posture damage and stun (Defense.bullet). pellets: a shotgun's, this many a shot, fanned over `spread` degrees side to side; damage is each one's. projectileRadius: how thick its shots are (Flight). sound: Soundscape.luau's, "rifle" if not said. How a weapon moves, and what a melee one hits: Swings.luau. muzzle: shots leave from the hero model's front-most part of that name, else the root.
+-- bursts on the first enemy in its path. pierces: hits up to this many enemies in a line, each at full damage (Flight). heavyBullet: the Heavy Bullet tag, full posture damage and stun (Defense.bullet). pellets: a shotgun's, this many a shot, fanned over `spread` degrees side to side; damage is each one's. projectileRadius: how thick its shots are (Flight). sound: Soundscape.luau's, "rifle" if not said. How a weapon moves, and what a melee one hits: Swings.luau. gore: what its kills leave (client/Corpses.luau): "cleave", cut in half, or "smash", in bits; a whole body if not said. muzzle: shots leave from the hero model's front-most part of that name, else the root.
 Gear.stats = {
 	Claws = { damage = 24, ap = 4, heft = 3 },
 	Sword = { damage = 22, ap = 2, heft = 5 },
@@ -275,16 +275,16 @@ Gear.stats = {
 	["Sledge Hammer"] = { damage = 28, ap = 2, heft = 11 },
 	["Storm Axe"] = { damage = 30, ap = 4, heft = 9 },
 	["Great Kanabo"] = { damage = 30, ap = 3, heft = 12 },
-	["Jishin Kanabo"] = { damage = 32, ap = 3, heft = 14 },
+	["Jishin Kanabo"] = { damage = 32, ap = 3, heft = 14, gore = "smash" },
 	["Super Masher"] = { damage = 34, ap = 3, heft = 13 },
 	-- own: sculpted for its bearer's hands, so no other hero is given it (Heroes.canWield).
 	Axe = { damage = 24, ap = 2, heft = 8, own = true }, -- as the Hammer
 	["Rabbit Axe"] = { damage = 32, ap = 2, heft = 5, own = true }, -- the pair, as the Blades
 	["Rabbit Sword"] = { damage = 22, ap = 2, heft = 5, own = true }, -- as the Sword
 	["Rabbit Mace"] = { damage = 24, ap = 2, heft = 8, own = true }, -- as the Hammer
-	["Butcher Knife"] = { damage = 40, ap = 5, heft = 16, own = true }, -- the miniboss heroes'
+	["Butcher Knife"] = { damage = 40, ap = 5, heft = 16, own = true, gore = "cleave" }, -- the miniboss heroes'
 	["Long Sword"] = { damage = 34, ap = 6, heft = 5, own = true },
-	["Elephant Gun"] = { damage = 110, ap = 12, own = true, gun = { sound = "sniper", shell = 12, projectileRadius = 0.4, shellSpeed = 260, range = 90, rate = 1, clip = 2, reload = 3 } },
+	["Elephant Gun"] = { damage = 110, ap = 12, own = true, gun = { sound = "sniper", shell = 12, projectileRadius = 0.4, shellSpeed = 260, pierces = 7, range = 90, rate = 1, clip = 2, reload = 3 } },
 	Pistol = { damage = 8, ap = 1, gun = { sound = "pistol", shell = 1.5, projectileRadius = 0.15, shellSpeed = 90, range = 35, rate = 0.15, clip = 10, reload = 1.5 } },
 	Fireball = { damage = 14, ap = 3, gun = { sound = "fireball", shell = 2, projectileRadius = 0.8, shellSpeed = 90, splash = 2.5, blast = true, color = Color3.fromRGB(255, 120, 30), range = 45, rate = 0.225, clip = 10, reload = 1.5 } },
 	Gun = { damage = 9, ap = 2, gun = { shell = 2, projectileRadius = 0.25, shellSpeed = 90, range = 40, rate = 0.125, clip = 12, reload = 2 } },
@@ -664,7 +664,7 @@ local function dress(m: Model, suit: { string }, hat: boolean, paint: Color3?, f
 	return cut:FindFirstChild("Head") ~= nil
 end
 
--- Puts the ants' war flag in his left hands, its strips and emblem in the model itself, where Flag.luau looks for them.
+-- Puts the ants' war flag in his left hands (or hand), its strips and emblem in the model itself, where Flag.luau looks for them.
 local function hoist(m: Model, piece)
 	local bearer = (script.Parent :: Instance).Models.Bugs["Ant Banner Bearer"]
 	local pole: BasePart -- the long one: the knob on its top is a Pole too, and a client may have it first
@@ -675,17 +675,23 @@ local function hoist(m: Model, piece)
 	end
 	local way = pole.CFrame.XVector * (if pole.CFrame.XVector.Y > 0 then 1 else -1)
 	local foot = pole.Position - way * pole.Size.X / 2
+	local arms = armsOf(m)
+	local hands = if arms.leftLow then { "left", "leftLow" } else { "left" } -- (a rodent has the one)
+	local stand = piece.foot -- nearer him if his arms are too short for it there
+	for i, hand in hands do
+		local to = stand + way * piece.grips[i]
+		stand += (jointsOf(arms[hand]) - to).Unit * math.max(0, Gear.short(m, hand, to))
+	end
 	for _, was in bearer:GetChildren() do
 		if was:IsA("BasePart") and (was.Name == "Pole" or was.Name == "Banner" or was.Name == "Mark") then
 			local p = was:Clone()
 			p.Size *= piece.scale
-			p.CFrame = p.CFrame.Rotation + piece.foot + (p.Position - foot) * piece.scale
+			p.CFrame = p.CFrame.Rotation + stand + (p.Position - foot) * piece.scale
 			wear(p, m)
 		end
 	end
-	local arms = armsOf(m)
-	for i, hand in { "left", "leftLow" } do
-		reach(arms[hand], piece.foot + way * piece.grips[i], Vector3.new(-1, -0.6, 0))
+	for i, hand in hands do
+		reach(arms[hand], stand + way * piece.grips[i], Vector3.new(-1, -0.6, 0))
 		arms[hand].upper.Name, arms[hand].lower.Name = "FlagArm", "FlagForearm" -- (BugAnim holds these still)
 	end
 end

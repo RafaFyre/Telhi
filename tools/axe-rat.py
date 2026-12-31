@@ -49,6 +49,8 @@ def item(name, piece, ids, inside=""):
 		e = e.replace("</Properties>", '<float name="Transparency">1</float></Properties>')
 	if mesh != EGG and all(maps.values()):
 		e += '<Item class="SurfaceAppearance"><Properties><string name="Name">SurfaceAppearance</string>' + "".join(f'<Content name="{k}Map"><url>{url}</url></Content>' for k, url in maps.items()) + "</Properties></Item>"
+	else:
+		e += matte.plain((color >> 16, color >> 8 & 255, color & 255))
 	if "joint" in p:
 		e += f'<Item class="Attachment"><Properties><string name="Name">Joint</string><CoordinateFrame name="CFrame">{frame(p["joint"], Matrix.Identity(3))}</CoordinateFrame></Properties></Item>'
 	if "roll" in p:

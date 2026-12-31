@@ -11,6 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Nav = require(script.Parent.Nav)
 local TurtleModel = require(ReplicatedStorage.Shared.TurtleModel)
 local Bugs = require(script.Parent.Bugs)
 local HeroBody = require(script.Parent.HeroBody)
@@ -139,6 +140,7 @@ function WarTurtle.add(b,personal)
 			t.cfg.turn*=.5
 		end
 	end
+	b.beast = t -- (Scaling: its attackers climb it)
 	table.insert(turtles, t)
 	return t
 end
@@ -174,6 +176,7 @@ function WarTurtle.personal(player,personal)
 	local t=WarTurtle.add(Bugs.spawn(ALLY,STATS,at),personal)
 	t.berth=index
 	t.owner=player.UserId
+	t.master=player -- its kills count as his creeps'
 	t.personal=personal
 end
 
@@ -189,8 +192,9 @@ function WarTurtle.enter(stop: Vector3)
 	WarTurtle.add(Bugs.spawn(ALLY, STATS, at), name and { name = name, layout = Rooms.defaultLayout(name) }).inZ = stop.Z
 end
 
+-- The beast a point is on board, if any. legs: or by its legs, which reach out past its body.
 -- The Juvenile's ramp runs to port from the rear tower. Keep the extra area narrow.
-HeroBody.aboard = function(at: Vector3): boolean
+local function boarded(at: Vector3, legs: boolean?)
 	for _, t in turtles do
 		local ahead, right = relative(t.fx, t.fz, at.X - t.b.x, at.Z - t.b.z)
 		local geo=t.geometry
@@ -200,11 +204,20 @@ HeroBody.aboard = function(at: Vector3): boolean
 			else ahead > -82*t.k and ahead < 56*t.k and math.abs(right)<33*t.k
 		local overRamp=ramp and t.boarding and math.abs(ahead+ramp.rear*u)<ramp.width*u/2+1
 			and right<0 and right>-(ramp.hinge+ramp.reach)*u-3
-		if (overBody or overRamp) and at.Y-Surfaces.ground(t.b.x,t.b.z)<(if geo then 32*u else 120*t.k) then
-			return true
+		local byLegs=legs and geo and math.abs(ahead)<20*u and math.abs(right)<20*u
+		if (overBody or overRamp or byLegs) and at.Y-Surfaces.ground(t.b.x,t.b.z)<(if geo then 32*u else 120*t.k) then
+			return t
 		end
 	end
-	return false
+	return nil
+end
+HeroBody.aboard = function(at: Vector3, legs: boolean?): boolean
+	return boarded(at, legs) ~= nil
+end
+-- The one a hero is up on, for the creeps that go up with him or after him: not one he only walks under.
+Bugs.beastAt = function(at: Vector3)
+	local t = boarded(at, true)
+	return if t and t.geometry and at.Y - Surfaces.ground(at.X, at.Z) > 4 * t.geometry.unit then t else nil
 end
 
 -- Where to walk next on the way from (x, z) to (gx, gz): there itself if nothing tall is between, else the farthest point
@@ -253,6 +266,20 @@ local function route(grid, x: number, z: number, gx: number, gz: number): (numbe
 	return nextX, nextZ
 end
 
+-- The point t walks at on its way to (gx, gz). On the mega map the tall things are Nav's.
+local function steer(t, gx: number, gz: number): (number, number)
+	if Surfaces.aloft then
+		t.nav = t.nav or { side = math.min(Nav.HALF, t.cfg.crush.Y) }
+		local x, z = Nav.corner(t.nav, t.b.x, t.b.z, gx, gz)
+		while (x - t.b.x) ^ 2 + (z - t.b.z) ^ 2 < (1.5 * CLOSE * t.k) ^ 2 and t.nav.pts and t.nav.i * 2 < #t.nav.pts do
+			t.nav.i += 1 -- (nearer than that is there, for one so big: on to the next corner)
+			x, z = Nav.corner(t.nav, t.b.x, t.b.z, gx, gz)
+		end
+		return x, z
+	end
+	return route(t.grid, t.b.x, t.b.z, gx, gz)
+end
+
 -- Hold a rival through a pass so two nearby opponents cannot cause oscillation.
 local function broadside(t)
 	if not t.armyGoal and t.name~="Elder Shellrazer" then return false end
@@ -263,7 +290,7 @@ local function broadside(t)
 		rival,t.opponent=nil,nil
 	end
 	if not rival then
-		local best=if t.armyGoal then math.huge else (1.25*LENGTH)^2
+		local best=if not t.armyGoal then (1.25*LENGTH)^2 elseif Surfaces.aloft then 1500^2 else math.huge -- (the mega map's fronts are miles apart)
 		for _,o in turtles do
 			local other=o.b
 			if not o.reserveRange and (o.name==t.name or (t.armyGoal and o.battery)) and other.faction~=b.faction and other.hp>0 then
@@ -279,7 +306,7 @@ local function broadside(t)
 	if d>1.25*LENGTH then
 		-- Bound the route search even across the grand battlefield.
 		local step=math.min(600,d)/d
-		local x,z=route(t.grid,b.x,b.z,b.x+dx*step,b.z+dz*step)
+		local x,z=steer(t,b.x+dx*step,b.z+dz*step)
 		t.way,t.passSpeed=Vector3.new(x,0,z),1
 		return true
 	end
@@ -287,7 +314,7 @@ local function broadside(t)
 	-- Opposing headings on the same circle. Close from afar and peel away inside gun range.
 	local inward=math.clamp((d-.53*LENGTH)/(.24*LENGTH),-1.6,2)
 	local scale=.55*LENGTH/(d*math.sqrt(1+inward*inward))
-	local x,z=route(t.grid,b.x,b.z,b.x+(dz+dx*inward)*scale,b.z+(-dx+dz*inward)*scale)
+	local x,z=steer(t,b.x+(dz+dx*inward)*scale,b.z+(-dx+dz*inward)*scale)
 	t.way=Vector3.new(x,0,z)
 	t.passSpeed=math.clamp(.42+math.abs(inward)*.4,.42,1)
 	return true
@@ -297,7 +324,7 @@ end
 -- Returns whether it moved.
 local function walk(t, i: number, dt: number): boolean
 	local b = t.b
-	local speed, dx, dz = b.stats.speed, 0, -1
+	local speed, dx, dz = t.run or b.stats.speed, 0, -1
 	if t.rival then speed*=t.passSpeed end
 	if t.inZ then
 		speed = Config.Turtle.speed -- in line with the deliveries, at their pace
@@ -447,7 +474,7 @@ end
 local function attackColumn(t)
 	local b = t.b
 	local goal = t.armyGoal
-	local x,z,d2 = goal.X,goal.Z,math.huge
+	local x,z,d2 = goal.X,goal.Z,if Surfaces.aloft then 1500^2 else math.huge
 	if Bugs.spatial then
 		local k,dist = Bugs.spatial.closest(b.faction,b.x,b.z)
 		if k then x,z,d2 = k.cx,k.cz,dist end
@@ -461,7 +488,7 @@ local function attackColumn(t)
 	end
 	local dx,dz=x-b.x,z-b.z
 	local step=600/math.max(600,math.sqrt(dx*dx+dz*dz))
-	x,z=route(t.grid,b.x,b.z,b.x+dx*step,b.z+dz*step)
+	x,z=steer(t,b.x+dx*step,b.z+dz*step)
 	t.way=Vector3.new(x,0,z)
 end
 
@@ -555,14 +582,17 @@ local function crush(t)
 	local b = t.b
 	local function step(o, x: number, z: number)
 		if under(t.cfg.crush, relative(t.fx, t.fz, x - b.x, z - b.z)) then
-			Bugs.hit(o, o.hp, math.huge) -- through any armor
+			local dealt = Bugs.hit(o, o.hp, math.huge) -- through any armor
+			if t.master then
+				Bugs.credit(t.master, o, dealt)
+			end
 		end
 	end
 	local r = t.cfg.crush.Magnitude + 1 -- past this no corner of it reaches: most of the field, and cheap to rule out
 	local bx, bz, r2 = b.x, b.z, r * r
 	for _, o in Bugs.list do
 		local dx, dz = o.x - bx, o.z - bz
-		if dx * dx + dz * dz < r2 and o.hp > 0 and o.faction ~= b.faction and o.s == 0 and not o.air and (o.hover or 0) < 3 and not o.stats.static and not o.stats.hero then
+		if dx * dx + dz * dz < r2 and o.hp > 0 and o.faction ~= b.faction and o.s == 0 and not o.mount and not o.air and (o.hover or 0) < 3 and not o.stats.static and not o.stats.hero then
 			step(o, o.x, o.z)
 		end
 	end
@@ -623,26 +653,48 @@ local function fire(t, now: number)
 			local from = Vector3.new(b.x - t.fx * m.Z - t.fz * m.X, Surfaces.ground(b.x, b.z) + m.Y, b.z - t.fz * m.Z + t.fx * m.X)
 			local aim = Bugs.aimOf(target)
 			if Surfaces.clear(from, aim) then
-				Bugs.shoot(s, b.faction, from, aim, target, true)
+				Bugs.shoot(if t.master then Bugs.owned(s, t.master) else s, b.faction, from, aim, target, true)
 				t.ready[i] = now + s.cooldown * (0.8 + 0.4 * math.random()) -- so they don't all go off at once
 			end
 		end
 	end
 end
 
--- Every War Turtle's place, for the clients: { id, name, x, y, z, yaw (models face -Z), share of its health left }.
+-- Every War Turtle for the clients, ten times a second: where each is in a buffer, 24 bytes apiece (id, x, y, z, yaw (models face -Z), share
+-- of its health left), and a card with the rest (id, name, weapons, boarding, owner, ours) only when that changes, and once a second for
+-- whoever has just come. WarTurtles.client.luau puts them together again.
+local carded, cardsAt = {}, 0 -- by id: the card everyone has, as text; and when they all go out next
 local volleyPhase=0
 local function tell()
 	if #turtles == 0 and not told then
 		return
 	end
-	local list = {}
-	for _, t in turtles do
-		local b = t.b
-		table.insert(list, { b.id, t.name or b.stats.name, b.x, Surfaces.ground(b.x, b.z) + (b.hover or 0), b.z, math.atan2(-t.fx, -t.fz), math.max(0, b.hp) / b.stats.hp, t.code or "", t.boarding or false, t.owner or false, b.faction == ALLY })
+	local now = workspace:GetServerTimeNow()
+	local all = now >= cardsAt
+	if all then
+		cardsAt = now + 1
+		table.clear(carded)
 	end
-	told = #list > 0 -- once more when the last is gone
-	remote:FireAllClients(workspace:GetServerTimeNow(), list)
+	local places, cards = buffer.create(#turtles * 24), nil
+	for i, t in turtles do
+		local b = t.b
+		local at = (i - 1) * 24
+		buffer.writeu32(places, at, b.id)
+		buffer.writef32(places, at + 4, b.x)
+		buffer.writef32(places, at + 8, Surfaces.ground(b.x, b.z) + (b.hover or 0))
+		buffer.writef32(places, at + 12, b.z)
+		buffer.writef32(places, at + 16, math.atan2(-t.fx, -t.fz))
+		buffer.writef32(places, at + 20, math.max(0, b.hp) / b.stats.hp)
+		local card = { b.id, t.name or b.stats.name, t.code or "", t.boarding or false, t.owner or false, b.faction == ALLY }
+		local text = `{card[2]} {card[3]} {card[4]} {card[5]} {card[6]}`
+		if carded[b.id] ~= text then
+			carded[b.id] = text
+			cards = cards or {}
+			table.insert(cards, card)
+		end
+	end
+	told = #turtles > 0 -- once more when the last is gone
+	remote:FireAllClients(now, places, cards)
 end
 
 local actions={}

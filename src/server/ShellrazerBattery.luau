@@ -13,7 +13,18 @@ local Battery={}
 local function geometry(name)
 	if mounts[name] then return mounts[name] end
 	local model,_,rig=Shellrazer.build(name~=Rooms.defaultName,nil,false,name=="Elder Shellrazer",nil,nil,Beasts.kinds[name] and name)
-	local data={unit=rig.unit,ramp=rig.ramp}
+	-- Its hide standing square, for the creeps that climb it (Scaling.luau), and where its feet are.
+	rig.pose(CFrame.identity,{},0,0,0,-10,0)
+	local data={unit=rig.unit,ramp=rig.ramp,hide=rig.hide,feet={}}
+	for _,e in rig.hide do
+		e.rest=rig.motions[e.group]*e.cf
+		local h=e.half
+		local long=if h.X>h.Y and h.X>h.Z then Vector3.xAxis elseif h.Y>h.Z then Vector3.yAxis else Vector3.zAxis
+		for _,s in {-1,1} do
+			local tip=e.rest*(long*h*s)
+			if tip.Y<rig.unit then table.insert(data.feet,tip) end
+		end
+	end
 	for _,id in Rooms.slots[name] do
 		local floor=rig.floors[id]
 		local frame,scale=Rooms.mount(floor)
@@ -135,7 +146,7 @@ function Battery.step(t,now,scan,batch)
 			local muzzle=pivot+delta.Unit*(stats.length-.25)*mount.scale
 			if not stats.lob and not Surfaces.clear(muzzle,aim) then continue end
 			local cooldown=stats.cooldown/t.rate
-			Bugs.shoot(stats,b.faction,muzzle,aim,target,true)
+			Bugs.shoot(if t.master then Bugs.owned(stats,t.master) else stats,b.faction,muzzle,aim,target,true)
 			send(batch,b.id,id,aim,cooldown)
 			g.ready=now+cooldown
 		elseif scan then

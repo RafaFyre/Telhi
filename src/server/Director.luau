@@ -4,7 +4,7 @@
 -- call each wave back once it's spent, and come back bigger and more elite; the defenders' creeps come from a pool
 -- that refills every wave, objectives at the POIs earn supplies, and supplies buy upgrades between waves. Hold every
 -- wave to win; lose the stash and you lose. Either way it starts over, with the next of Config.Onslaught.battles:
--- the Onslaught match or Carnage (Config.Carnage), two 100,000-strong armies fighting until one side retreats.
+-- the Onslaught match, Clash or Carnage (Carnage.luau), two hosts fighting over five flags.
 -- Finite (campaign battles, opts.targetWaves): clear that many waves to win; lose the stash and you lose. Calls opts.onEnd(won).
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -19,6 +19,8 @@ local WorldWar = require(ReplicatedStorage.Shared.WorldWar)
 local Bugs = require(script.Parent.Bugs)
 local Field = require(script.Parent.Field)
 local Armory = require(script.Parent.Armory)
+local Score = require(script.Parent.Score)
+local Carnage = require(script.Parent.Carnage)
 local Clash = require(script.Parent.Clash)
 local Incursion = require(script.Parent.Incursion)
 local Zone = require(ReplicatedStorage.Shared.Incursion)
@@ -106,13 +108,12 @@ local stashPart: BasePart, stashColor: Color3, status: StringValue
 -- The Onslaught match while one runs, else nil:
 -- { phase = "attack" | "retreat" | "break", deployed, spawned, reserve, defMax, supplies, breakEnd, nextObj }
 local war = nil
-local carnage = nil -- the Carnage battle while one runs (see runCarnage)
 local natives = {} -- { the dragon at each camp, its model, the camp's marker }: a side's beasts (Sides.luau) stand in for them
 local camps, dragons, pois = {}, {}, {} -- world positions; the turtle at each (Turtles.pour); POI markers (parts)
 local markers: Folder
 
 Bugs.onStashHit = function(damage)
-	if Bugs.openBattle then return end
+	if Bugs.openBattle or Carnage.running() then return end -- (Carnage is decided by its flags)
 	stashHp = math.max(0, stashHp - damage)
 end
 
@@ -203,7 +204,7 @@ function Director.stop()
 	opts = nil
 	endObjective()
 	war = nil
-	carnage = nil
+	Carnage.stop()
 	Clash.stop()
 	Incursion.stop()
 	Field.clear()
@@ -237,9 +238,13 @@ local function finish(won: boolean)
 	local pitched = Bugs.openBattle
 	Director.stop()
 	status.Value = if won then `Victory! We've driven out {Sides.theirs.the}.` elseif pitched then "Defeat. Our armies have fallen." elseif Bugs.fort then "Defeat. The fortress has fallen." else "Defeat. The stash has been eaten."
-	task.delay(4, function() -- let players read the result
-		Bugs.clear()
-		o.onEnd(won)
+	Score.battle(won)
+	local r = round
+	task.delay(Score.SHOW, function() -- let players read the result
+		if round == r then -- else everyone left meanwhile, and another battle may be on
+			Bugs.clear()
+			o.onEnd(won)
+		end
 	end)
 end
 
@@ -481,7 +486,9 @@ local function runOnslaught(myRound: number)
 		local started = os.clock()
 		while round == myRound do
 			local alive = Bugs.count("Enemy")
-			local n = math.max(0, math.min(WAR.burst, WAR.fieldCap - alive, war.deployed - war.spawned))
+			-- Whoever comes down a ramp is live, so they wait for room under the cap; a few come even so, or a wave could stall.
+			local room = math.max(5, Config.Bands.liveCap - #Bugs.list)
+			local n = math.max(0, math.min(WAR.burst, room, WAR.fieldCap - alive, war.deployed - war.spawned))
 			if n > 0 then
 				deploy(n)
 			end
@@ -530,7 +537,8 @@ local function runOnslaught(myRound: number)
 			if opts.onEnd then finish(true); return end
 			status.Value = string.format("We've held all %d waves, and they're pulling back. The onslaught is over.", waves)
 			Standing.win()
-			task.delay(10, function()
+			Score.battle(true)
+			task.delay(Score.SHOW, function()
 				if round == myRound then
 					Bugs.clear()
 					Director.start(opts)
@@ -546,131 +554,6 @@ local function runOnslaught(myRound: number)
 	end
 end
 
--- Carnage (Config.Carnage): two whole armies, until one side retreats.
--- carnage = { phase = "muster" | "battle" | "over", startAt, sides = { side } }
--- side = { faction, name, pool, left, armies = { { commander, routed, wings = { { at, to, reserve, alive } } } } }
-local CAR = Config.Carnage
-
-local function newSide(faction: string, who, line: number, toward: number, back: number)
-	local s = (Bugs.stash :: any).pos
-	local perWing = math.ceil(CAR.armySize / (#CAR.armies * 3))
-	local side = { faction = faction, name = who.name, pool = who.line, left = CAR.armySize, armies = {} }
-	local fz = math.sign(toward - line)
-	for _, x in CAR.armies do
-		local cmd = table.clone(who.general)
-		cmd.hp, cmd.speed = CAR.commanderHp, Config.Field.generalSpeed
-		local army = { commander = Bugs.spawn(faction, cmd, s + Vector3.new(x, 0, line + back)), routed = false, wings = {} }
-		local plan = {}
-		for k = -1, 1 do
-			local wx = x + k * CAR.wingGap
-			local wing = { at = s + Vector3.new(wx, 0, line), to = s + Vector3.new(wx, 0, toward), reserve = perWing, alive = 0 }
-			table.insert(army.wings, wing)
-			table.insert(plan, { at = wing.at, goal = wing.to, files = Config.Field.filesPerWing })
-		end
-		army.field = Field.army(faction, army.commander, 0, fz, plan) -- the commander is its general
-		table.insert(side.armies, army)
-	end
-	return side
-end
-
--- The army stops reinforcing and every living bug of it falls back to where its wing formed (Bugs.step removes it there).
-local function rout(army)
-	army.routed = true
-	Field.rout(army.field)
-end
-
-local function endCarnage(loser)
-	ending = true
-	carnage.phase = "over"
-	for _, a in loser.armies do
-		rout(a)
-	end
-	status.Value = if loser.faction == ALLY
-		then `Defeat. Our army sounds the retreat. The field goes to {Sides.theirs.the}.`
-		else `Victory! We've broken {Sides.theirs.the}. The field is ours.`
-	if loser.faction ~= ALLY then
-		Standing.win(Progression.COIN_WIN.Carnage)
-	else
-		Progress.lose(Progression.COIN_WIN.Carnage)
-	end
-	local o, r = opts, round
-	task.delay(12, function()
-		if round == r then
-			Bugs.clear()
-			Director.start(o)
-		end
-	end)
-end
-
-local function runCarnage(myRound: number)
-	carnage.startAt = os.clock() + CAR.firstDelay
-	task.wait(CAR.firstDelay)
-	if round ~= myRound then
-		return
-	end
-	carnage.phase = "battle"
-	local began = os.clock()
-	local perWingCap = CAR.fieldCap // (#CAR.armies * 3)
-	while round == myRound and carnage.phase == "battle" do
-		for _, side in carnage.sides do
-			for _, a in side.armies do
-				for _, w in a.wings do
-					w.alive = 0
-				end
-			end
-		end
-		for _, b in Bugs.all() do -- numbers and regiments count too
-			if b.wing and b.hp > 0 and not b.retreat then
-				b.wing.alive += 1
-			end
-		end
-		for _, side in carnage.sides do
-			side.left = 0
-			for _, a in side.armies do
-				if not a.routed and a.commander.hp <= 0 then
-					rout(a)
-				end
-				for wi, w in a.wings do
-					if not a.routed then
-						local n = math.max(0, math.min(CAR.burst, w.reserve, perWingCap - w.alive))
-						for _ = 1, n do
-							local ang, r = rng:NextNumber(0, 2 * math.pi), rng:NextNumber(0, 18)
-							local b = Bugs.spawn(side.faction, Sides.pick(w, side.pool, CAR.tier, rng:NextNumber()), w.at + Vector3.new(math.cos(ang) * r, 0, math.sin(ang) * r))
-							b.wing, b.march = w, w.to -- march: only if it ever leaves its block
-							Field.enlist(a.field, wi, b)
-						end
-						w.reserve -= n
-						side.left += w.alive + n + w.reserve
-					end
-				end
-			end
-		end
-		local telhi, swarm = carnage.sides[1], carnage.sides[2]
-		local breaks = CAR.armySize * CAR.retreatAt
-		if telhi.left <= breaks or swarm.left <= breaks or os.clock() - began > CAR.maxTime then
-			-- Both broken at once, or out of time: whoever has less left goes.
-			endCarnage(if telhi.left / CAR.armySize <= swarm.left / CAR.armySize then telhi else swarm)
-			return
-		end
-		task.wait(CAR.spawnEvery)
-	end
-end
-
-local function carnageStatus(label: string): string
-	local function side(s): string
-		local standing = 0
-		for _, a in s.armies do
-			standing += if a.routed then 0 else 1
-		end
-		return string.format("%s %d (%d / 3 armies)", s.name, s.left, standing)
-	end
-	local head = string.format("%s  |  CARNAGE  |  %s  vs  %s", label, side(carnage.sides[1]), side(carnage.sides[2]))
-	if carnage.phase == "muster" then
-		return string.format("%s  |  armies forming, battle in %ds", head, math.max(0, math.ceil(carnage.startAt - os.clock())))
-	end
-	return string.format("%s  |  %s %d / %d", head, baseName(), math.ceil(stashHp), stashMax)
-end
-
 -- opts: { label: string?, cityId: string? (a campaign's target), targetWaves: number?, onEnd: ((won: boolean) -> ())? }
 local battleIndex = 0 -- Onslaught takes turns at Config.Onslaught.battles
 function Director.start(o)
@@ -678,6 +561,7 @@ function Director.start(o)
 	stopSignals()
 	opts = nil
 	Turtles.cancel()
+	Score.reset()
 	Armory.reset() -- a new match: armory upgrades and Requisition last one match
 	wave = 0
 	stashMax = if Bugs.fort then Config.Fortress.hp else Config.Stash.hp
@@ -685,10 +569,11 @@ function Director.start(o)
 	ending = false
 	opts = o
 	war=nil
-	carnage, Bugs.front = nil, nil
+	Bugs.front = nil
+	Carnage.stop()
 	Clash.stop()
 	Incursion.stop()
-	Field.clear() -- before newSide raises Carnage's armies
+	Field.clear()
 	endObjective()
 	local city = WorldMap.byId[o.cityId or ReplicatedStorage:GetAttribute("CityId") or ""]
 	-- For the general's speech (client/Arrival.client.luau) and the battle map.
@@ -697,8 +582,7 @@ function Director.start(o)
 	Sides.draw(city, city and WorldWar.attacker(city, now), rng:NextNumber(), rng:NextNumber()) -- before anything spawns
 	ReplicatedStorage:SetAttribute("BattleFaction", Sides.ours.id)
 	ReplicatedStorage:SetAttribute("BattleEnemy", Sides.theirs.id)
-	local fight = city and WorldWar.at(city.id, now) -- the battle the world map shows here
-	local battles = if fight then { fight.type } else city and city.battles or Config.Onslaught.battles
+	local battles = WorldWar.battles(city, now, ReplicatedStorage:GetAttribute("Pvp") == true)
 	battleIndex = battleIndex % #battles + 1
 	local battleType = o.battleType or battles[battleIndex]
 	ReplicatedStorage:SetAttribute("BattleType", battleType)
@@ -716,44 +600,53 @@ function Director.start(o)
 		elseif city and city.id == "rustspires" and clash then "rustspires"
 		elseif battleType == "Incursion" then Zone.ground(ReplicatedStorage:GetAttribute("IncursionTier") or 1)
 		else nil
-	World.setClashWidth(clash, grand, district)
+	local bare = battleType == "Carnage" -- no fort on its map
+	World.setClashWidth(clash, grand, district, bare)
 	if round ~= loadingRound or opts ~= o then return end
 	ReplicatedStorage:SetAttribute("CinderveilScenery", grand and city.id == "cinderveil")
-	Structures.setClash(Bugs.openBattle)
+	Structures.setClash(Bugs.openBattle, bare)
 	stashMax = if Bugs.fort then Config.Fortress.hp else Config.Stash.hp
 	stashHp = stashMax
 
 	if battleType == "Carnage" then
 		war = nil
 		markers.Parent = nil
-		-- The Telhi line forms in front of the fortress, its commanders too, not inside it.
-		local home = Bugs.home :: any
-		local telhiLine = math.min(CAR.telhiLine, home.pos.Z - (home.reach or home.radius) - (Bugs.stash :: any).pos.Z - CAR.back)
-		local s = CAR.swarmLine - telhiLine
-		carnage = { phase = "muster", startAt = 0, sides = {
-			newSide(ALLY, Sides.ours, telhiLine, CAR.swarmLine, CAR.back * math.sign(-s)),
-			newSide("Enemy", Sides.theirs, CAR.swarmLine, telhiLine, CAR.back * math.sign(s)),
-		} }
-		-- shortcut: one front for every AI hero (the field's center); give each AI an army to fight with if they bunch up.
-		Bugs.front = (Bugs.stash :: any).pos + Vector3.new(0, 0, (telhiLine + CAR.swarmLine) / 2)
-		task.spawn(runCarnage, round)
+		local r = round
+		Carnage.start(function(won: boolean)
+			ending = true
+			status.Value = if won then `Victory! {Sides.theirs.name} sound the retreat. The field is ours.` else `Defeat. The field goes to {Sides.theirs.the}.`
+			if won then
+				Standing.win(Progression.COIN_WIN.Carnage)
+			else
+				Progress.lose(Progression.COIN_WIN.Carnage)
+			end
+			Score.battle(won)
+			task.delay(Score.SHOW, function()
+				if round == r then
+					Bugs.clear()
+					Director.start(o)
+				end
+			end)
+		end)
 	elseif battleType == "Incursion" then
 		war = nil
 		markers.Parent = nil
 		local tier, kind = ReplicatedStorage:GetAttribute("IncursionTier") or 1, ReplicatedStorage:GetAttribute("IncursionKind") or "push"
-		wave = tier -- what the Requisition payouts grow with (Armory.run)
+		wave = tier
 		local r = round
 		Incursion.start(tier, kind, function(result: string)
+			local won = result == "won"
 			ending = true
-			status.Value = if result == "won" then "Victory! The last nest is down and the zone is clear."
+			status.Value = if won then "Victory! The last nest is down and the zone is clear."
 				elseif result == "time" then "Defeat. Out of time: the fungus has taken the zone."
 				else "Defeat. No lives left: the zone is lost."
-			if result == "won" then
+			if won then
 				Progress.win(Progression.COIN_WIN.Incursion * tier)
 			else
 				Progress.lose(Progression.COIN_WIN.Incursion * tier)
 			end
-			task.delay(12, function()
+			Score.battle(won)
+			task.delay(Score.SHOW, function()
 				if round == r then
 					Bugs.clear()
 					Director.start(o)
@@ -774,7 +667,8 @@ function Director.start(o)
 			else
 				Progress.lose(Progression.COIN_WIN.Clash)
 			end
-			task.delay(12, function()
+			Score.battle(won)
+			task.delay(Score.SHOW, function()
 				if round == r then
 					Bugs.clear()
 					Director.start(o)
@@ -884,9 +778,7 @@ function Director.tick()
 		return
 	end
 	Missions.tick(onslaught) -- the Onslaught match's arrows
-	if stashHp <= 0 and not ending and carnage then
-		endCarnage(carnage.sides[1]) -- the Telhi can't fight on without their food
-	elseif stashHp <= 0 and not ending then
+	if stashHp <= 0 and not ending then
 		ending = true
 		if opts.targetWaves then
 			finish(false)
@@ -895,7 +787,8 @@ function Director.tick()
 		endObjective()
 		status.Value = string.format("%s You held out for %d waves.", if Bugs.fort then "The fortress has fallen!" else "The stash has been eaten!", math.max(0, wave - 1))
 		local o, r = opts, round
-		task.delay(8, function()
+		Score.battle(false)
+		task.delay(Score.SHOW, function()
 			if round == r then
 				Bugs.clear()
 				Director.start(o)
@@ -908,15 +801,15 @@ function Director.tick()
 	if not ending and os.clock() >= statusAt then
 		statusAt = os.clock() + 0.5
 		local label = opts.label or ReplicatedStorage:GetAttribute("CityName") or "Outskirts" -- lobby battles have no city
-		if not carnage and not Clash.running() then -- (those two name the sides in their scores)
+		if not Carnage.running() and not Clash.running() then -- (those two name the sides in their scores)
 			label = string.format("%s  |  %s vs %s", label, Sides.ours.name, Sides.theirs.name)
 		end
 		if war then
 			status.Value = onslaughtStatus(label)
 			return
 		end
-		if carnage then
-			status.Value = carnageStatus(label)
+		if Carnage.running() then
+			status.Value = Carnage.status(label)
 			return
 		end
 		status.Value = "Preparing battlefield"

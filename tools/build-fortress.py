@@ -64,11 +64,13 @@ def cut(b, clear=0.0, less=()):  # a box less the AIR in it, and clear studs rou
 	return left
 
 
-def draw(p):  # a Block or CornerWedge in Blender too
+def draw(p):  # a Block, Wedge or CornerWedge in Blender too
 	verts = [(-0.5, -0.5, -0.5), (0.5, -0.5, -0.5), (0.5, -0.5, 0.5), (-0.5, -0.5, 0.5)]
 	if p["kind"] == "Block":
 		verts += [(x, 0.5, z) for x, _, z in verts]
 		faces = [(0, 1, 2, 3), (4, 5, 6, 7), *((i, (i + 1) % 4, (i + 1) % 4 + 4, i + 4) for i in range(4))]
+	elif p["kind"] == "Wedge":  # its upright face to +Z
+		verts, faces = [(x, y, z) for x in (-0.5, 0.5) for y, z in ((-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5))], [(0, 1, 2), (3, 4, 5), *((i, (i + 1) % 3, (i + 1) % 3 + 3, i + 3) for i in range(3))]
 	else:
 		verts, faces = verts + [(0.5, 0.5, -0.5)], [(0, 1, 2, 3), *((i, (i + 1) % 4, 4) for i in range(4))]
 	size = p["size"]
@@ -515,10 +517,10 @@ def xml(it):
 	cf, solid, (c, _) = it["cf"], str(it["solid"]).lower(), colors[it["mat"]]
 	frame = "".join(f"<{t}>{cf[i][3]:.5f}</{t}>" for i, t in enumerate("XYZ")) + "".join(f"<R{i}{j}>{cf[i][j]:.7f}</R{i}{j}>" for i in range(3) for j in range(3))
 	size = "".join(f"<{t}>{v:.5f}</{t}>" for t, v in zip("XYZ", it["size"]))
-	corner = it["kind"] == "CornerWedge"
+	corner = it["kind"] in ("Wedge", "CornerWedge")
 	shape = "" if corner else f'<token name="shape">{("Ball", "Block", "Cylinder").index(it["kind"])}</token>'
 	light = f'<Item class="PointLight"><Properties><string name="Name">Light</string><float name="Range">{it["light"]}</float><float name="Brightness">1.5</float><Color3 name="Color"><R>1</R><G>0.8</G><B>0.55</B></Color3></Properties></Item>' if "light" in it else ""
-	return (f'<Item class="{"CornerWedgePart" if corner else "Part"}">{name}<bool name="Anchored">true</bool>'
+	return (f'<Item class="{it["kind"] + "Part" if corner else "Part"}">{name}<bool name="Anchored">true</bool>'
 		f'<bool name="CanCollide">{solid}</bool><bool name="CanQuery">{solid}</bool><bool name="CanTouch">false</bool><CoordinateFrame name="CFrame">{frame}</CoordinateFrame>'
 		f'<Color3uint8 name="Color3uint8">{0xFF000000 | c[0] << 16 | c[1] << 8 | c[2]}</Color3uint8><token name="Material">{MATTE.get(it["mat"], 816)}</token>'
 		f'<token name="TopSurface">0</token><token name="BottomSurface">0</token>{shape}<Vector3 name="size">{size}</Vector3><float name="Transparency">{it.get("clear", 0)}</float></Properties>{light}</Item>\n')

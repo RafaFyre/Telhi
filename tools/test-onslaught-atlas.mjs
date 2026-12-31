@@ -47,6 +47,7 @@ for id,nation in {ant="Black Ant Empire",redant="Red Ant Empire",bee="Bee Kingdo
 end
 script.Parent.OnslaughtAtlas=atlas
 script.Parent.AtlasFronts=(function() ${read('shared/AtlasFronts')} end)()
+script.Parent.Config={Onslaught={battles={"Onslaught","Clash","Carnage"}},Pvp={battles={"Clash","Carnage"}}}
 local war=(function() ${read('shared/WorldWar')} end)()
 war.selfTest()
 local function checkClock(t)

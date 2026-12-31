@@ -129,7 +129,7 @@ end
 local Color3={fromRGB=function() end}
 local Vector3={new=function(x,y,z) return {X=x,Y=y,Z=z} end}
 local Surfaces={ground=function() return 0 end}
-local Field,Bugs={},{list={},blocks={},regiments={}}
+local Field,Bugs={},{HIGH=5000,list={},blocks={},regiments={}}
 local F={size=20,big=200,spacing=5,files=10,lineGap=12}
 local Fx={puff=function() end}
 local Defense={strike=function(hit,_,...) return hit(...) end,bullet=function() return 1 end}
@@ -147,6 +147,7 @@ function Bugs.hit(m,d) m.hp-=d end
 function Field.file() end
 ${slice(bugs,"local function regimentSlot","-- The same, as high")}
 ${slice(bugs,"local SHAKE_SHELL","-- A shot of")}
+local Nav={free=function(x,z) return x,z end}
 ${slice(blocks,"local function wingFiles","-- A split appends")}
 for _,size in {20,100} do
  for _,sign in {-1,1} do
@@ -277,7 +278,7 @@ do
  local _G, goneBlocks, stepCount, captures = {}, {}, 0, 0
  local function tick() end
  local Nav={tick=tick,revision=function() return 1 end,shortObstacles=function() return {} end}
- local Routes,Climb={tick=tick},{tick=tick}
+ local Routes,Climb,leadRetinues={tick=tick},{tick=tick},tick
  local function finishStep() captures+=1 end
  ${slice(bugs,"local function moveFormations(", "-- Build the hit grid only")}
  ${slice(bugs,"function Bugs.step(", "-- Shots (Config.Enemies")}
@@ -309,10 +310,12 @@ do
  local Bugs={list=table.create(600,true)}
  local stepCount=0
  local function tick() end
- local Nav,Routes,Climb={tick=tick},{tick=tick},{tick=tick}
+ local Nav,Routes,Climb,leadRetinues={tick=tick},{tick=tick},{tick=tick},tick
  local function moveFormations(dt) moves+=1 clock+=0.006 end
- local function finishStep(dt,now,started)
+ local busy=true
+ local function finishStep(dt,now,started,pause)
   assert(dt==0.1 and now==42 and math.abs(clock-started-0.006)<0.00001)
+  if pause and busy then coroutine.yield(true) end
   captures+=1
  end
  ${slice(bugs,"function Bugs.step(", "-- Shots (Config.Enemies")}
@@ -324,6 +327,8 @@ do
  resume=Bugs.step(.1,42,true)
  Bugs.spatial={}
  assert(not resume() and captures==2)
+ busy,Bugs.spatial=false,nil
+ assert(not Bugs.step(.1,42,true) and captures==3,"a quick tick is done in one frame")
 end
 return "Passed motion batching, cancellation, parking, order wake, terrain, cleanup, index movement, hero teleport, idle, removal, precise blasts, both facings and HP/identity through split"
 `;

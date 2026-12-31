@@ -52,12 +52,31 @@ function Defense.open(b)
 	execute:FireAllClients("Open",b.id,OPEN)
 end
 
+-- A parried attacker can't strike with melee for LOCK seconds, long enough to strike back at; they can still block, dodge and parry that.
+-- On the Humanoid, in server time, so the player's own client holds its swings too (Hero.client).
+Defense.LOCK = 1
+function Defense.disarmed(h)
+	return workspace:GetServerTimeNow()<(h:GetAttribute("NoMelee") or 0)
+end
+-- A hero's melee blow: passes on what it dealt, and disarms the one whose root it came from if it was parried.
+function Defense.blow(root,dealt,parried)
+	local h=parried and root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
+	if h then
+		h:SetAttribute("NoMelee",workspace:GetServerTimeNow()+Defense.LOCK)
+		local p=Players:GetPlayerFromCharacter(root.Parent)
+		if p then remote:FireClient(p,"PARRIED",Defense.LOCK) end
+	end
+	return dealt
+end
+
 -- Puts a hero's guard down.
 function Defense.lower(h)
 	state(h).guard=false
 	h:SetAttribute("Guarding",false)
 end
 
+-- A block parries for its first PARRY seconds. If nothing struck in them, no block parries again for MISS seconds.
+local PARRY, MISS = 0.3, 1
 remote.OnServerEvent:Connect(function(p,key,dir)
 	local c = p.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
@@ -74,8 +93,8 @@ remote.OnServerEvent:Connect(function(p,key,dir)
 		s.guard=true
 		h:SetAttribute("Guarding",true)
 		if now>=s.ready then
-			s.ready=now+1
-			s.parry=s.ready
+			s.parry=now+PARRY
+			s.ready=s.parry+MISS
 			s.dodge=0
 		end
 	elseif key=="Dodge" and now>=s.dash and typeof(dir)=="Vector3" and dir.Magnitude<=1.01 then
@@ -111,7 +130,7 @@ end
 function Defense.absorb(h,damage,stagger,posture)
 	local s=states[h]
 	local now=os.clock()
-	if not s or now<s.broken or damage<=0 then return false end
+	if not s or now<s.broken or damage<=0 or h:GetAttribute("Downed") then return false end
 	local p=h.Parent and Players:GetPlayerFromCharacter(h.Parent)
 	if not p then return false end
 	if now<=s.parry then
@@ -157,7 +176,7 @@ task.spawn(function()
 	end
 end)
 
-function Defense.strike(hit,p,b,damage,ap,from,heft)
+function Defense.strike(hit,p,b,damage,ap,from,heft,gore)
 	if p and not b.training and b.hp>0 then
 		if math.random()<0.1 then
 			damage*=2
@@ -167,19 +186,20 @@ function Defense.strike(hit,p,b,damage,ap,from,heft)
 		local dealt=Rules.damage(damage,ap,b.stats.light,b.stats.heavy)
 		if b.live and not b.worn and not b.stats.girth and os.clock()>=(b.spared or 0) and b.hp-dealt<=b.stats.hp*WORN and (b.hp>dealt or b.stats.hp>=Defense.TOUGH) then
 			b.worn,b.hp=true,math.max(b.hp,dealt+1)
-			dealt=Defense.mark(p,b,hit(b,damage,ap,from,heft))
+			dealt=Defense.mark(p,b,hit(b,damage,ap,from,heft,gore))
 			if b.hp>0 and dealt>0 then Defense.open(b) end
 			return dealt
 		end
 	end
-	return Defense.mark(p,b,hit(b,damage,ap,from,heft))
+	return Defense.mark(p,b,hit(b,damage,ap,from,heft,gore))
 end
 
--- Tells player `p` that they hit `b` for `dealt`, or killed it, once a frame however many one blow strikes: DefenseHud's hitmarker.
+-- Tells player `p` that they hit `b` for `dealt`, or killed it (and passes on whether it was parried), once a frame however many one blow strikes: DefenseHud's hitmarker.
 local marks = {}
-function Defense.mark(p,b,dealt)
+function Defense.mark(p,b,dealt,parried)
 	if p and dealt>0 then
-		if b.hp<=0 and b.hp+dealt>0 then Progress.kill(p) end -- not a hit on one already dead this tick
+		if b.guise then HeroBody.credit(b.guise.hum,function() Defense.mark(p,{hp=0,stats=b.stats},1) end) end -- a hero dies later (HeroBody.hurt)
+		if b.hp<=0 and b.hp+dealt>0 then Progress.kill(p,b) end -- not a hit on one already dead this tick
 		if not marks[p] then
 			task.defer(function()
 				local kind=marks[p]
@@ -189,6 +209,6 @@ function Defense.mark(p,b,dealt)
 		end
 		marks[p]=if b.hp<=0 or marks[p]=="Kill" then "Kill" else "Hit"
 	end
-	return dealt
+	return dealt,parried
 end
 return Defense

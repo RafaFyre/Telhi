@@ -113,8 +113,10 @@ for sx in (1, -1):
 		bore = tipped.to_3x3() @ V((1, 0, 0))
 		start = put((2.6, 0.3, 0))
 		part(head, "Shield", start + bore * 0.4, (1.2, 2.8, 3), DARK, tipped)
-		bar(head, "Barrel", start, start + bore * 6, 1.3, 1.3, DARK, "cylinder")
-		bar(head, "Muzzle", start + bore * 5.2, start + bore * 7, 1.9, 1.9, IRON, "cylinder")
+		for side in (0.75, -0.75):  # a twin machine gun; server/Structures.luau fires from the Muzzles by turns
+			a = start + tipped.to_3x3() @ V((0, 0, side))
+			bar(head, "Barrel", a, a + bore * 6, 0.65, 0.65, DARK, "cylinder")
+			bar(head, "Muzzle", a + bore * 5.4, a + bore * 7, 0.95, 0.95, IRON, "cylinder")
 
 # --- the spotlight tower, on one side of the roof
 TX, TZ = -9, 1
@@ -153,8 +155,8 @@ part(flag, "Base", (FX, 28.9, FZ), (4, 2, 4), IRON, solid=True)
 bar(flag, "Pole", (FX, 28, FZ), (FX, 53, FZ), 0.9, 0.9, DARK, "cylinder", up=(1, 0, 0))
 part(flag, "Finial", (FX, 53.4, FZ), (1.5, 1.5, 1.5), BRASS)
 STRIPS = 18
-wave = [V((FX + 0.3 + 0.95 * i, 46.5 + 0.8 * math.sin(i * 0.4), FZ + 1.1 * math.sin(i * 0.4) * min(1, i / 4))) for i in range(STRIPS + 1)]
-for a, b in zip(wave, wave[1:]):  # upright strips, so the edges wave as in the sketch
+wave = [V((FX + 0.3 + 0.95 * i, 46.5, FZ)) for i in range(STRIPS + 1)]
+for a, b in zip(wave, wave[1:]):  # modelled flat: client/Flag.luau waves it strip by strip, each Band with the Banner it lies in
 	along = V((b.x - a.x, 0, b.z - a.z))
 	part(flag, "Banner", (a + b) / 2, (along.length + 0.15, 11, 0.3), ALLY, facing(along))
 	part(flag, "Band", (a + b) / 2, (along.length + 0.15, 1.6, 0.42), BRASS, facing(along))

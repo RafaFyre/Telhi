@@ -18,7 +18,7 @@ local Armory = {}
 Armory.onBuild = function(_item) end
 Armory.onReset = function() end
 
-local BATTLE = { Onslaught = true, QuickMatch = true, Incursion = true } -- the modes that earn and spend Requisition
+local BATTLE = { Onslaught = true, QuickMatch = true, Incursion = true } -- the modes paid through the match: Prestige, and Requisition where it's in use (Catalog.inUse)
 local saved: { [number]: { requisition: number, owned: { [string]: boolean }, personal: any? } } = {} -- by UserId, so it outlasts a leave
 local base: { [string]: boolean } = {} -- Base items, bought for everyone
 
@@ -108,7 +108,7 @@ function Armory.reset()
 	end
 end
 
--- Pays every PAY_EVERY seconds: 1 Requisition a second times the wave (wave 0 and Carnage, which has none, pay as wave 1).
+-- Pays every PAY_EVERY seconds: 1 Requisition a second times the wave (wave 0 pays as wave 1), in the Onslaught match; Prestige in every battle.
 function Armory.run(wave: () -> number, running: () -> boolean)
 	task.spawn(function()
 		while true do
@@ -117,8 +117,10 @@ function Armory.run(wave: () -> number, running: () -> boolean)
 				local pay = Catalog.PAY_EVERY * math.max(1, wave())
 				for _, plr in Players:GetPlayers() do
 					if BATTLE[plr:GetAttribute("Mode")] then
-						data(plr).requisition += pay
-						sync(plr)
+						if Catalog.inUse() then
+							data(plr).requisition += pay
+							sync(plr)
+						end
 						Progress.earn(plr, 0, Progression.BXP_PAYOUT)
 					end
 				end
@@ -159,7 +161,7 @@ remote("ArmoryBuy").OnServerEvent:Connect(function(plr, ids)
 	local items, total = {}, 0
 	for _, id in ids do
 		local item = typeof(id) == "string" and Catalog.byId[id]
-		if not item or not Catalog.available(item) or (if item.section == "Base" then base else d.owned)[id] or items[item] then
+		if not item or (if item.section == "Base" then base else d.owned)[id] or items[item] then
 			return -- unknown, already owned or listed twice: a stale or forged request
 		end
 		items[item] = true

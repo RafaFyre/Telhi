@@ -23,6 +23,7 @@ local Ui = require(script.Parent.Ui)
 local HeroSelect = require(script.Parent.HeroSelect)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Mega = require(ReplicatedStorage.Shared.MegaLayout)
 local controls = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: any):GetControls()
 
 local HIGHLIGHT = Color3.fromRGB(120, 255, 120) -- selected units, cards and move markers
@@ -517,13 +518,13 @@ local function selectCards(a: Vector2, b: Vector2, add: boolean)
 end
 
 -- Where a click lands, and the surface's normal there: the map's parts (roofs, walls) and Terrain, not bugs or heroes;
--- off the map, the flat ground at y = 0.
+-- off the map, flat ground as high as where you look.
 local hitParams = RaycastParams.new()
 hitParams.FilterType = Enum.RaycastFilterType.Include
 local filtered: any = false -- the Map the filter was last set for (setting it every ray is costly, as in HeroClimb)
 ground = function(screen: Vector2): (Vector3?, Vector3)
 	local ray = workspace.CurrentCamera:ViewportPointToRay(screen.X, screen.Y)
-	local map = workspace:FindFirstChild("Map")
+	local map = (if player:GetAttribute("Revelation") then workspace:FindFirstChild("MegaMap") else nil) or workspace:FindFirstChild("Map")
 	if map ~= filtered then
 		filtered = map
 		hitParams.FilterDescendantsInstances = if map then { map, workspace.Terrain } else { workspace.Terrain }
@@ -536,20 +537,21 @@ ground = function(screen: Vector2): (Vector3?, Vector3)
 	if ray.Direction.Y >= -1e-3 then
 		return nil, Vector3.yAxis
 	end
-	return ray.Origin + ray.Direction * (-ray.Origin.Y / ray.Direction.Y), Vector3.yAxis
+	return ray.Origin + ray.Direction * ((Surfaces.ground(focus.X, focus.Z) - ray.Origin.Y) / ray.Direction.Y), Vector3.yAxis
 end
 
 -- Enemies you can see: live bugs, and blocks by their centre (as BugView moves them on between records).
 local function enemies(): { { id: number, block: boolean, pos: Vector3 } }
 	local out = {}
 	local now = os.clock()
+	local ours = player:GetAttribute("Revelation") ~= "defend" -- (a Revelation's defenders fight on the other side)
 	for id, v in BugView.bugs do
-		if not v.ally then
+		if v.ally ~= ours then
 			out[#out + 1] = { id = id, block = false, pos = BugView.position(v, now) }
 		end
 	end
 	for id, k in BugView.blocks do
-		if not k.ally and (k.alive or 0) > 0 then
+		if k.ally ~= ours and (k.alive or 0) > 0 then
 			local t = math.min(now - k.at, 35)
 			local x, z = k.x + k.vx * t, k.z + k.vz * t
 			out[#out + 1] = { id = id, block = true, pos = Vector3.new(x, Surfaces.ground(x, z), z) } -- shortcut: block centres on the ground
@@ -963,7 +965,7 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if not on then
+	if not on or player:GetAttribute("MapOpen") then
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.MouseWheel then
@@ -976,11 +978,13 @@ player:GetAttributeChangedSignal("Mode"):Connect(function()
 		setOn(false) -- left the battle
 	end
 end)
-player:GetAttributeChangedSignal("Arriving"):Connect(function()
-	if player:GetAttribute("Arriving") then
-		setOn(false)
-	end
-end)
+for _, name in { "Arriving", "MatchOver" } do
+	player:GetAttributeChangedSignal(name):Connect(function()
+		if player:GetAttribute(name) then
+			setOn(false)
+		end
+	end)
+end
 
 local PAN = {
 	[Enum.KeyCode.W] = Vector3.new(0, 0, -1), [Enum.KeyCode.Up] = Vector3.new(0, 0, -1),
@@ -1023,7 +1027,9 @@ RunService:BindToRenderStep("TelhiStrategic", Enum.RenderPriority.Camera.Value +
 	end
 	local turn = CFrame.Angles(0, yaw, 0)
 	focus += turn:VectorToWorldSpace(move) * zoom * 1.2 * dt
-	if focus.Magnitude > 1300 then -- the map is 2400 x 2400
+	if player:GetAttribute("Revelation") then
+		focus = Vector3.new(math.clamp(focus.X, -Mega.WIDTH / 2, Mega.WIDTH / 2), 0, math.clamp(focus.Z, -Mega.DEPTH / 2, Mega.DEPTH / 2))
+	elseif focus.Magnitude > 1300 then -- the map is 2400 x 2400
 		focus = focus.Unit * 1300
 	end
 	local cam = workspace.CurrentCamera

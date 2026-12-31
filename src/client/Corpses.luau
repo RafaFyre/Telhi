@@ -30,7 +30,8 @@ local Corpses = {}
 
 local NEAR, STAYS = 120, 1.15 -- studs from the camera past which all are far ones, and how many times that before a near one is again
 local SQUARE = 24 -- studs, the squares of the map that are near or far
-local LAID = 150 -- parts laid a frame, about: the rest wait their turn
+local LAID = 150 -- parts laid a frame, about, blood too: the rest wait their turn
+local WORK = 200 -- bodies looked at a frame, about, when piles change under them: the rest wait their turn
 local RATE = 0.25 -- seconds between two looks at which are nearest, and
 local MOVED = 6 -- studs the camera has to have moved for one, if nothing else changed
 local GRAVITY = 80 -- as Bugs.luau's
@@ -69,7 +70,8 @@ local have = {} :: { [number]: boolean } -- the numbers of those the server has 
 local flying = {} :: { [any]: number } -- those whose pieces are still in the air -> since when
 local filled = 0 -- bodies that fill mounds
 local example = nil :: any -- one that was frozen, to fill mounds with if there's nobody else
-local laid = 0 -- parts laid this frame
+local laid, work = 0, 0 -- parts laid this frame, and bodies looked at because piles changed
+local stale, unsettled = {} :: { [any]: boolean }, {} :: { [number]: boolean } -- squares with frozen bodies, and corners, whose pile changed: to be looked at
 local changed = false -- bodies came or went since the last look at which are nearest
 
 local unlist: (any) -> ()
@@ -273,6 +275,7 @@ local function bleed(c)
 	end
 	q.Parent = folder
 	c.blood = q
+	laid += 1
 end
 
 -- What's merged. Something in c's mesh, or the one it's being put in, isn't so any more: it's to be made again.
@@ -412,18 +415,18 @@ local function fused(m): (boolean, any)
 	if not mesh then
 		return false, "no room for a mesh"
 	end
-	since = os.clock()
 	local ok, result = pcall(function()
 		local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
 		local middle = m.square.at
 		local all = {}
-		for _, c in m.bodies do -- each corner's place, round the square's middle: the mesh's own middle isn't known yet
+		for n, c in m.bodies do -- each corner's place, round the square's middle: the mesh's own middle isn't known yet
 			local vs, ns, cs, ts, team = {}, {}, {}, {}, {}
-			local floor = c.floor - middle
-			local x, z = c.floor.X, c.floor.Z
+			local lies = m.floors[n] -- (where it lay when its pieces were worked out)
+			local floor = lies - middle
+			local x, z = lies.X, lies.Z
 			-- (half of one that lies on the bare ground is in it. Not on a roof: it may hang over the edge)
-			local buried = c.born < 0.05 and math.abs(c.floor.Y + Surfaces.rise(x, z) - Surfaces.ground(x, z)) < 0.05
-			for _, s in c.gone and {} or merging(c) or {} do
+			local buried = c.born < 0.05 and math.abs(lies.Y + Surfaces.rise(x, z) - Surfaces.ground(x, z)) < 0.05
+			for _, s in c.gone and {} or m.made[n] do
 				local g, cf, scale = s[1], s[2] - middle, s[3]
 				local places, under, at = {}, {}, {} -- at: each corner's number in the mesh, if it's in it
 				for i, v in g.v do
@@ -451,7 +454,7 @@ local function fused(m): (boolean, any)
 				end
 			end
 			table.insert(all, { vs, ns, cs, ts })
-			c.lies = c.floor.Position
+			m.made[n] = false
 			breathe()
 		end
 		local center = (low + high) / 2
@@ -507,10 +510,17 @@ end
 -- Merges a square's far bodies: those that aren't yet, with a mesh that something is wrong in, or with those that have no more than they do. (So each body
 -- is put in a mesh a few times, not once for each that falls later.)
 local function merge(sq): string?
-	local m = { square = sq, bodies = {}, triangles = 0 } :: any
+	local m = { square = sq, bodies = {}, triangles = 0, made = {}, floors = {} } :: any -- made, floors: each body's pieces, and its floor then
 	sq.fresh, sq.wrong = 0, false
-	local was = {}
+	since = os.clock()
+	local was, loose = {}, {}
+	for c in sq.bodies do -- (others may come while it waits)
+		if not c.chunk then
+			table.insert(loose, c)
+		end
+	end
 	local function join(c)
+		breathe()
 		if c.gone then
 			return
 		end
@@ -521,12 +531,15 @@ local function merge(sq): string?
 		if all and c.settled and m.triangles + n <= FULL then
 			m.triangles += n
 			table.insert(m.bodies, c)
+			table.insert(m.made, all)
+			table.insert(m.floors, c.floor)
+			c.lies, c.going = c.floor.Position, m -- (what happens to it from here on spoils m)
 		elseif all then
 			sq.fresh += 1 -- (next time)
 		end
 	end
 	local bad = false
-	for _, o in sq.merged do
+	for _, o in table.clone(sq.merged) do
 		if o.wrong then
 			if bad then
 				sq.wrong = true
@@ -539,10 +552,8 @@ local function merge(sq): string?
 			end
 		end
 	end
-	for c in sq.bodies do
-		if not c.chunk then
-			join(c)
-		end
+	for _, c in loose do
+		join(c)
 	end
 	for _, o in table.clone(sq.merged) do
 		if not o.wrong and #o.bodies <= #m.bodies and m.triangles + o.triangles <= FULL then
@@ -552,20 +563,18 @@ local function merge(sq): string?
 			end
 		end
 	end
-	if #m.bodies < FEW and not bad then
-		return nil
-	end
-	for _, c in m.bodies do
-		c.going = m
-	end
 	local ok, q = true, nil
-	if #m.bodies > 0 then
+	local enough = #m.bodies >= FEW or bad
+	if #m.bodies > 0 and enough and squares[sq.key] == sq then
 		ok, q = fused(m)
 	end
 	for _, c in m.bodies do
 		c.going = nil
 	end
-	if squares[sq.key] ~= sq then -- it was cleared meanwhile
+	m.made, m.floors = nil, nil
+	if not enough then
+		return nil
+	elseif squares[sq.key] ~= sq then -- it was cleared meanwhile
 		if ok and q then
 			q:Destroy()
 		end
@@ -658,7 +667,7 @@ local function fuseFar(now: number)
 		scanned = now
 		for _, s in squares do
 			if s.tier == "far" then
-				if not s.cold and now - math.max(s.since, s.woke, s.made) > STILL and #s.merged > 0 and not s.wrong and not Config.Corpses.limit then
+				if not s.cold and now - math.max(s.since, s.woke, s.made) > STILL and #s.merged > 0 and not s.wrong and not Config.Corpses.limit and not next(stale) and not next(unsettled) then
 					freeze(s, now)
 				end
 				if now >= off and (s.fresh >= BATCH or s.fresh >= FEW and now - s.since > QUIET) or s.wrong and now - s.made > AGAIN then
@@ -767,6 +776,7 @@ function thaw(sq)
 		return
 	end
 	sq.cold, sq.woke = nil, os.clock()
+	work += buffer.len(b) // COLD
 	for at = 0, buffer.len(b) - 1, COLD do
 		local function f(i: number): number
 			return buffer.readf32(b, at + i * 4)
@@ -789,15 +799,23 @@ local function thawAll()
 		thaw(sq)
 	end
 end
--- What lies within r studs of (x, z) is about to be asked for.
-local function wake(x: number, z: number, r: number)
+-- The squares within r studs of (x, z) that have frozen bodies.
+local function frozen(x: number, z: number, r: number): { any }
+	local all = {}
 	for i = (x - r) // SQUARE, (x + r) // SQUARE do
 		for j = (z - r) // SQUARE, (z + r) // SQUARE do
 			local sq = squares[Surfaces.corner(i, j)]
-			if sq then
-				thaw(sq)
+			if sq and sq.cold then
+				table.insert(all, sq)
 			end
 		end
+	end
+	return all
+end
+-- What lies within r studs of (x, z) is about to be asked for.
+local function wake(x: number, z: number, r: number)
+	for _, sq in frozen(x, z, r) do
+		thaw(sq)
 	end
 end
 
@@ -845,9 +863,9 @@ local function drop(c, hidden: boolean?) -- hidden: under so many others that wh
 	changed = true
 end
 
--- Whether so much fell on c since that nothing of it shows.
-local function deep(c): boolean
-	return Surfaces.rise(c.floor.X, c.floor.Z) - c.born > c.over + 2 * BugView.look(c).radius * THICK + 0.5
+-- Whether so much fell on c since that nothing of it shows, the pile being `rise` high there.
+local function deep(c, rise: number): boolean
+	return rise - c.born > c.over + 2 * BugView.look(c).radius * THICK + 0.5
 end
 
 -- A bug killed at `pos`. False if its kind leaves no body. n: its number among the server's bodies; born: how high the pile was; old: it fell
@@ -894,7 +912,7 @@ function Corpses.add(pos: Vector3, id: number, kind: number, ally: boolean, gore
 		lift = seed % 8 * 0.012, -- so that two that overlap don't flicker
 		base = not old and BugView.fallen(id) or CFrame.new(pos) * CFrame.Angles(0, yaw, 0) * look.tilt,
 	} :: any
-	if deep(c) then
+	if deep(c, rise) then
 		return true
 	end
 	enter(c)
@@ -902,28 +920,36 @@ function Corpses.add(pos: Vector3, id: number, kind: number, ally: boolean, gore
 		Gore.burst(pos, (if gore == "" then 12 else 30) * (if finished then 2 else 1))
 		c.settled = c.square.tier == "far"
 	end
-	if laid < LAID then
+	local now = laid < LAID
+	if now then
 		wear(c)
 	else
 		wait(c)
 	end
-	bleed(c)
+	if now or not c.settled then -- (one that waits bleeds when it's laid, but one just killed at once)
+		bleed(c)
+	end
 	return true
 end
 
 function Corpses.clear()
-	thawAll() -- (so that it's all put away in one manner)
-	for i = #list, 1, -1 do
-		drop(list[i])
-	end
-	for _, there in table.clone(fills) do
-		for _, c in table.clone(there) do
-			drop(c)
+	for _, sq in squares do -- all at once, the frozen without a look
+		for _, m in sq.merged do
+			m.part:Destroy()
+		end
+		for c in sq.bodies do
+			c.gone = true
+			strip(c)
+			if c.blood then
+				give(c.blood, c.bled)
+				c.blood = nil
+			end
 		end
 	end
-	example = nil
-	table.clear(waiting)
-	first, last = 1, 0
+	for _, all in { list, squares, corners, cells, fills, waiting, flying, dirty, stale, unsettled } :: { any } do
+		table.clear(all)
+	end
+	first, last, filled, example, changed = 1, 0, 0, nil, true
 	for k in Surfaces.heaps() do
 		dirty[k] = true
 	end
@@ -955,27 +981,52 @@ local function anyone(): any
 	return one or example
 end
 
+-- How many frozen bodies fill corner `key`, at (x, z), and how many others lie on top of the pile there.
+local function resting(key: number, x: number, z: number): (number, number)
+	local fill, lying = 0, 0
+	for _, sq in frozen(x, z, Surfaces.MOUND) do
+		local b = sq.cold
+		work += buffer.len(b) // COLD / 4
+		for at = 0, buffer.len(b) - 1, COLD do
+			if buffer.readu8(b, at + 69) // 4 % 2 == 1 then
+				fill += if buffer.readu32(b, at + 64) == key then 1 else 0
+			else
+				local px, pz = buffer.readf32(b, at), buffer.readf32(b, at + 8)
+				if Surfaces.corner(math.round(px / Surfaces.MOUND), math.round(pz / Surfaces.MOUND)) == key and Surfaces.rise(px, pz) - buffer.readf32(b, at + 48) < ON then
+					lying += 1
+				end
+			end
+		end
+	end
+	return fill, lying
+end
+
 -- Covers the pile about a corner in bodies, less those that lie on it already. False if it isn't done yet.
 local function cover(key: number): boolean
 	local x, z = (key // 8192 - 4096) * Surfaces.MOUND, (key % 8192 - 4096) * Surfaces.MOUND
-	wake(x, z, Surfaces.MOUND)
+	local cold, lying = resting(key, x, z)
 	local there = fills[key] or {}
-	local n = 0
+	local has, n = #there + cold, 0
 	if Surfaces.heaps()[key] then
-		local enough, lying = COVER, 0
+		local enough = COVER
 		if Config.Corpses.limit then
 			local far = (Surfaces.stand(0, x, z, 0) - workspace.CurrentCamera.CFrame.Position).Magnitude
 			local _, _, _, most = limits()
 			enough = if far > FAR then 0 elseif far > NEAR then FARTHER else COVER
-			enough = math.min(enough, math.max(0, 2 * most - #list - filled + #there))
+			enough = math.min(enough, math.max(0, 2 * most - #list - filled + has))
 		end
 		for c in corners[key] or {} do
 			if not c.fill and Surfaces.rise(c.floor.X, c.floor.Z) - c.born < ON then
 				lying += 1
 			end
 		end
-		n = math.min(math.max(#there, enough - lying), enough) -- (none is taken away for a body that fell since)
+		n = math.min(math.max(has, enough - lying), enough) -- (none is taken away for a body that fell since)
 	end
+	if n == has then
+		return true
+	end
+	wake(x, z, Surfaces.MOUND)
+	there = fills[key] or {}
 	while #there > n do
 		drop(there[#there])
 	end
@@ -999,15 +1050,50 @@ local function cover(key: number): boolean
 	return #there >= n
 end
 
--- The pile rose or fell about some corners: those that only fill it go with its surface. The rest stay where they fell, under those that fell since,
--- but none hangs over it, and those too deep to show go.
+-- Looks at a square's frozen bodies, whose pile may have changed: they're thawed only if one of them has to move or go.
+local one = {} :: any -- of them
+local function stir(sq)
+	local b = sq.cold
+	if not b then
+		return
+	end
+	work += buffer.len(b) // COLD / 2
+	local heaps, moves = Surfaces.heaps(), false
+	for at = 0, buffer.len(b) - 1, COLD do
+		local fill = if buffer.readu8(b, at + 69) // 4 % 2 == 1 then buffer.readu32(b, at + 64) else nil
+		if fill and not heaps[fill] then
+			dirty[fill] = true
+		end
+		if moves then
+			continue
+		end
+		local p = Vector3.new(buffer.readf32(b, at), buffer.readf32(b, at + 4), buffer.readf32(b, at + 8))
+		if fill then
+			local floor = floorUnder(p)
+			moves = math.abs(floor.Y - p.Y) > 0.01 or floor.YVector:Dot(Vector3.new(buffer.readf32(b, at + 24), buffer.readf32(b, at + 28), buffer.readf32(b, at + 32))) < 0.9999
+		else
+			local rise = Surfaces.rise(p.X, p.Z)
+			one.kind, one.over, one.born = buffer.readu8(b, at + 68), buffer.readf32(b, at + 44), buffer.readf32(b, at + 48)
+			moves = rise < one.born - 0.05 or deep(one, rise)
+		end
+	end
+	if moves then
+		thaw(sq)
+		for c in sq.bodies do
+			unsettled[c.corner] = true
+		end
+	end
+end
+
+-- The pile rose or fell about some corners: they're to be looked at, and covered again.
 local mounds = 0
-local function settle()
-	local near = {}
+local function disturbed()
 	if Surfaces.moundTurn > mounds + 1 then -- (one was missed)
-		thawAll()
+		for _, sq in squares do
+			stale[sq] = sq.cold and true or nil
+		end
 		for k in corners do
-			near[k] = true
+			unsettled[k] = true
 		end
 		for k in Surfaces.heaps() do
 			dirty[k] = true
@@ -1018,17 +1104,36 @@ local function settle()
 	else
 		for k in Surfaces.moundChanged do
 			dirty[k] = true
-			wake((k // 8192 - 4096) * Surfaces.MOUND, (k % 8192 - 4096) * Surfaces.MOUND, 1.5 * Surfaces.MOUND)
+			for _, sq in frozen((k // 8192 - 4096) * Surfaces.MOUND, (k % 8192 - 4096) * Surfaces.MOUND, 1.5 * Surfaces.MOUND) do
+				stale[sq] = true
+			end
 			for i = -1, 1 do
 				for j = -1, 1 do
-					near[k + i * 8192 + j] = true
+					unsettled[k + i * 8192 + j] = true
 				end
 			end
 		end
 	end
 	mounds = Surfaces.moundTurn
-	for k in near do
+end
+
+-- The bodies there, a bit a frame: those that only fill it go with its surface. The rest stay where they fell, under those that fell since,
+-- but none hangs over it, and those too deep to show go.
+local function settle()
+	for sq in stale do
+		if work >= WORK then
+			return
+		end
+		stale[sq] = nil
+		stir(sq)
+	end
+	for k in unsettled do
+		if work >= WORK then
+			break
+		end
+		unsettled[k] = nil
 		for c in table.clone(corners[k] or {}) do
+			work += 1
 			if c.fill then
 				local floor = floorUnder(c.floor.Position)
 				if floor ~= c.floor then
@@ -1041,7 +1146,7 @@ local function settle()
 			if rise < c.born - 0.05 then
 				c.born, c.over, c.floor, c.settled = rise, 0, floorUnder(c.floor.Position), true
 				moved(c)
-			elseif deep(c) then
+			elseif deep(c, rise) then
 				drop(c, true)
 			end
 		end
@@ -1107,10 +1212,11 @@ end
 
 local looked, eyed, tried = 0, Vector3.zero, 0
 RunService.Heartbeat:Connect(function()
-	if mounds ~= Surfaces.moundTurn then
-		settle()
-	end
 	local now = os.clock()
+	if mounds ~= Surfaces.moundTurn then
+		disturbed()
+	end
+	settle()
 	if now - looked >= RATE and next(squares) then
 		local eye = workspace.CurrentCamera.CFrame.Position
 		if changed or Config.Corpses.limit or (eye - eyed).Magnitude > MOVED then
@@ -1129,9 +1235,9 @@ RunService.Heartbeat:Connect(function()
 	if first > last then
 		first, last = 1, 0
 	end
-	if next(dirty) and now >= tried then
+	if next(dirty) and now >= tried and not next(stale) and not next(unsettled) then
 		for k in dirty do
-			if laid >= LAID then
+			if laid >= LAID or work >= WORK then
 				break
 			elseif cover(k) then
 				dirty[k] = nil
@@ -1154,8 +1260,11 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 	move()
-	laid = 0
+	laid, work = 0, 0
 	fuseFar(now)
+	if _G.cprofAdd then
+		_G.cprofAdd("Corpses", os.clock() - now) -- (and the first of a merge's slices: the rest are Corpses.merge)
+	end
 end)
 
 -- Turned on or off: those that were cut or smashed are laid again, and the blood comes or goes.
@@ -1209,9 +1318,10 @@ local function came(f: Instance)
 		end
 		own[key] = nil
 	end
+	local id = tonumber(kind)
 	for _, sq in squares do
 		for c in sq.bodies do
-			if tostring(c.kind) == kind then
+			if c.kind == id then
 				sq.triangles -= c.triangles
 				c.triangles = trianglesOf(c)
 				sq.triangles += c.triangles

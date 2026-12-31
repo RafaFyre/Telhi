@@ -498,7 +498,7 @@ if BOSS == "giant-rabbit":
 	beeparts.eyes(HEAD + V((0, 0.2, -0.42)), 0.5, (74, 58, 44), head, 0.92, -0.12, 1.08, 0.34)
 	WORN.append(("Ears", head, Matrix.Translation(HEAD), (1, 1, 1)))
 for piece, on, frame, scale in WORN:
-	name = {"Boot": "Foot", "Ears": "Ears", "Coat": "Coat", "Hair": "Hair", "Hair2": "Hair2", "Hair3": "Hair3"}.get(piece, "Armor")
+	name = {"Boot": "Foot", "Ears": "Ears", "Coat": "Coat", "Cape": "Cape", "Hair": "Hair", "Hair2": "Hair2", "Hair3": "Hair3"}.get(piece, "Armor")
 	p = molded(name, piece, WHITE, on, frame, scale)
 	if piece not in ("Boot", "Ears"):
 		p["both"] = True

@@ -28,6 +28,7 @@ ${section(read('server/Mass'),'local BIG_ROWS','function Mass.centre')}
 end
 src["server/Bugs"]=function()
  local Bugs=setmetatable({},{__index=function(_,k) return if k=="spatial" then nil else any end}) local CLEAR=1
+ local F=require("shared/Config").Field
  local function heroOwned() return false end
 ${section(read('server/Bugs'),'function Bugs.join(','-- Where a block')}
 ${section(read('server/Bugs'),'function Bugs.aloft','\nend\n')}

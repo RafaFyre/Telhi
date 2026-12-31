@@ -8,6 +8,19 @@
         "ClumpGenerator": { "$path": "plugins/ClumpTool/Generator.luau" }
       }
     },
+    "MaterialService": {
+      "Skyscraper": {
+        "$className": "MaterialVariant",
+        "$properties": {
+          "BaseMaterial": "Concrete",
+          "ColorMap": "rbxassetid://114934517536795",
+          "RoughnessMap": "rbxassetid://99969086300192",
+          "EmissiveMaskContent": "rbxassetid://115270683447568",
+          "EmissiveStrength": 2,
+          "StudsPerTile": 1400
+        }
+      }
+    },
     "ServerStorage": {
       "Fortress": { "$path": "assets/models/fortress/Fortress.rbxmx" }
     },

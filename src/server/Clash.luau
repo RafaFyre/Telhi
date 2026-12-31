@@ -80,6 +80,20 @@ local function poolOf(who, ranged)
 	return if #list > 0 then list else who.line
 end
 
+-- What a side's ready-made blocks are drawn from (Carnage.luau's too): its melee and its shooters, one kind a block; its flagbearer; and its
+-- minibosses, by turns: one to every F.huge troops, over and above them, each with a small block of his own (Bugs.retinue).
+function Clash.roster(who)
+	local roster = { melee = poolOf(who, false), ranged = poolOf(who, true), banner = nil :: any, bosses = {} }
+	for _, unit in who.line do
+		if table.find(unit.keywords or {}, "Miniboss") then
+			table.insert(roster.bosses, unit)
+		elseif not roster.banner and unit.per and (unit.model:find("Banner Bearer", 1, true) or table.find(unit.armor or {}, "War Banner")) then
+			roster.banner = unit
+		end
+	end
+	return roster
+end
+
 local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 	local tactic = tactics[wingIndex]
 	local at = open(x, z)
@@ -111,19 +125,8 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 	for _,file in army.files do file.clashX=file.x end
 	army.clash, army.pace, army.tactic = true,tactic.pace,tactic.name
 	local entry = { field=army, general=general, faction=faction, index=wingIndex, reserve={}, broken={}, tactic=tactic, start=at, goal=goal }
-	local melee, ranged = poolOf(who,false),poolOf(who,true)
-	local banner
-	for _, unit in who.line do
-		if unit.per and (unit.model:find("Banner Bearer", 1, true) or table.find(unit.armor or {}, "War Banner")) then
-			banner = unit
-			break
-		end
-	end
-	-- Its minibosses, by turns: one to every F.huge troops, in a block that leaves its flag behind (every block of 200 has one).
-	local bosses = {}
-	for _, unit in who.line do
-		if table.find(unit.keywords or {}, "Miniboss") then table.insert(bosses, unit) end
-	end
+	local roster = Clash.roster(who)
+	local melee, ranged, banner, bosses = roster.melee, roster.ranged, roster.banner, roster.bosses
 	local size = m.blockSize
 	local every = F.huge // size
 	army.blockSize, army.muster = size, at
@@ -151,7 +154,8 @@ local function muster(m, faction, who, wingIndex, x, z, fz, width, depth, files)
 		k.heroD,k.nearHero,k.marching,k.fighting = math.huge,1,false,false
 		Traits.mark(k,stats.traits.line)
 		local carries = interval > 0 and (i-1) % interval == interval // 2
-		Bugs.muster(k,stats,boss or if carries then banner else nil,size)
+		Bugs.muster(k,stats,if carries then banner else nil,size)
+		if boss then Bugs.retinue(k,boss) end
 		if i > active then
 			k.reserve = true
 			entry.reserve[per-i+1] = k
@@ -499,6 +503,11 @@ function Clash.ready() return match~=nil and match.ready end
 function Clash.status(label: string)
 	local m=match
 	return string.format("%s | CLASH | Day %d | %s %d - %d %s | %s%s",label,m.day,Sides.ours.name,m.left[1],m.left[2],Sides.theirs.name,m.phase,if m.phase=="Muster" then "" else string.format(" %d:%02d",math.ceil(math.max(0,m.untilAt-os.clock()))//60,math.ceil(math.max(0,m.untilAt-os.clock()))%60))
+end
+-- Where a side's AI heroes come in (1 ours, 2 theirs): by its centre general.
+function Clash.base(side: number): Vector3?
+	local m = match
+	return if m and m.ready then m.sides[side][2].generalHome else nil
 end
 function Clash.arrival(plr)
 	local m=match

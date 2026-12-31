@@ -13,6 +13,7 @@ local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Progression = require(ReplicatedStorage.Shared.Progression)
 local WeaponUpgrades = require(ReplicatedStorage.Shared.WeaponUpgrades)
 local HeroBody = require(script.Parent.HeroBody)
+local Score = require(script.Parent.Score)
 
 local okStore, store = pcall(DataStoreService.GetDataStore, DataStoreService, "Heroes")
 if not okStore or game.GameId == 0 then
@@ -153,6 +154,7 @@ end
 local function add(plr: Player, coin: number, bxp: number)
 	local p = profiles[plr]
 	if p then
+		Score.earn(plr, coin, bxp)
 		p.coin += coin
 		p.bxp += bxp
 		p.dCoin += coin
@@ -192,8 +194,9 @@ function Progress.lose(coin: number)
 	end
 end
 
--- plr killed an enemy itself (Defense.mark).
-function Progress.kill(plr: Player)
+-- plr killed the enemy `bug` itself (Defense.mark).
+function Progress.kill(plr: Player, bug)
+	Score.kill(plr, bug)
 	local p = profiles[plr]
 	if p and BATTLE[plr:GetAttribute("Mode")] then
 		p.kills = (p.kills or 0) + 1

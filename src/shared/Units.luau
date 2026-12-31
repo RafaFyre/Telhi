@@ -12,6 +12,7 @@
 --   keywords  its kind, size and roles (Keywords.luau), which decide how it behaves (Traits.luau): an Armored unit stands in
 --             front, a Shocktroop leads the assault, a Sniper picks off the toughest.
 --   name      its own, which can set it apart from others with the same keywords (Traits.names).
+--   flank     (optional): the flagbearer a miniboss has two of, one at each side, so he is easy to find: a block of three (Bugs.retinue), or if he is alone just by him (Bugs.accompany).
 --   riders    (optional): the units on a dragonfly, in the order DragonflyCrew.luau seats them; it says what each does and what guns he's fitted with.
 --             The first steers. Whoever has a mounted gun or a load to see to leaves his own at home; the troops on a bench keep theirs.
 -- Then its numbers, and look (optional): the model repainted, scaled or given wings (StandIns.luau).
@@ -39,6 +40,7 @@ function Units.unit(u)
 	u.ranged = Gear.ranged(u.weapons)
 	for _, name in u.weapons or {} do
 		local w = Gear.stats[name]
+		u.gore = u.gore or w and w.gore
 		u.heavyBullet = u.heavyBullet or (w and w.gun and w.gun.heavyBullet) -- its gun's tag, though its numbers are its own
 	end
 	u.traits = Traits.of(u)
@@ -166,7 +168,7 @@ Units.list = {
 	},
 	{
 		-- Clash's enemy heroes and its champion (Clash.luau), never in a wave.
-		-- shortcut: a big bug standing in for an enemy hero; make it a real HeroBody once heroes can fight for the Swarm.
+		-- shortcut: a big bug standing in for an enemy hero. PVP's enemy heroes are real ones, and a bug with these stats stands for each (Bugs.guise).
 		name = "Enemy Hero",
 		model = "Ant",
 		weapons = {}, armor = { "Armor 1" },
@@ -470,7 +472,7 @@ Units.list = {
 		weapons = { right = "Super Masher" }, holds = { swing = "heave" }, build = { size = 2.5, fist = 1, upper = {} },
 		sidearm = { hands = { "rightLow", "leftLow" }, weapon = "CBJ-MS", damage = 5, ap = 1, range = 35, every = 0.25, shell = 1.5, shellSpeed = 90, flash = 0.5 }, -- (first-guess numbers)
 		keywords = { "Insect", "Large", "Bee", "Flyer", "Heavily Armored", "Shocktroop", "Miniboss", "Super Creep" },
-		minWave = math.huge, weight = 0,
+		minWave = math.huge, weight = 0, flank = "Bee Banner Bearer",
 		hp = 200, light = 4, heavy = 2, speed = 9, mass = 9, heft = 20, damage = 40, ap = 5, range = 7, aggro = 28, attackCooldown = 2.4,
 	},
 	{
@@ -479,7 +481,7 @@ Units.list = {
 		model = "Rumblebee Shotgunner",
 		weapons = { right = "Super Shotgun", leftLow = "Octagon Shield" }, holds = { shoot = "hip", leftLow = "ward" }, build = { size = 2.5, low = 1.2, fist = 1, upper = {} },
 		keywords = { "Insect", "Large", "Bee", "Flyer", "Heavily Armored", "Shocktroop", "Miniboss" },
-		minWave = math.huge, weight = 0,
+		minWave = math.huge, weight = 0, flank = "Bee Banner Bearer",
 		hp = 200, light = 5, heavy = 3, speed = 9, mass = 9, shell = 3, shellSpeed = 90, damage = 60, ap = 3, range = 25, aggro = 30, attackCooldown = 2,
 	},
 	{
@@ -584,7 +586,7 @@ Units.list = {
 		model = "Spider Lord",
 		weapons = SpiderLord.loadouts.Loud.weapons, holds = SpiderLord.loadouts.Loud.holds, build = SpiderLord.build, look = SpiderLord.look,
 		keywords = { "Insect", "Huge", "Gunner", "Miniboss", "Super Creep" },
-		minWave = math.huge, weight = 0, web = { range = 45, every = 7 },
+		minWave = math.huge, weight = 0, flank = "Spider Banner Bearer", web = { range = 45, every = 7 },
 		hp = 1500, light = 4, heavy = 3, speed = 11, mass = 14, shell = 3, shellSpeed = 110, damage = 9, ap = 3, range = 60, aggro = 65, attackCooldown = 0.15,
 	},
 	-- The other factions' minibosses (Rafa, 2026-12-29; tools/build-minibosses.py), one for every 2000 or so of their troops (Sides.luau). First-guess stats.
@@ -594,7 +596,7 @@ Units.list = {
 		model = "Super Major",
 		weapons = { right = "Butcher Knife" }, holds = { swing = "haul" },
 		keywords = { "Insect", "Huge", "Heavily Armored", "Ant", "Shocktroop", "Miniboss", "Super Creep" },
-		minWave = math.huge, weight = 0, swap = { to = "Super Major Gunner", beyond = 26 },
+		minWave = math.huge, weight = 0, flank = "Ant Banner Bearer", swap = { to = "Super Major Gunner", beyond = 26 },
 		hp = 1500, light = 4, heavy = 4, speed = 11, mass = 13, heft = 24, damage = 70, ap = 6, range = 8, aggro = 95, attackCooldown = 2.2,
 	},
 	{
@@ -602,8 +604,8 @@ Units.list = {
 		model = "Super Major",
 		weapons = { right = "Elephant Gun" }, holds = { shoot = "heft" },
 		keywords = { "Insect", "Huge", "Heavily Armored", "Ant", "Shocktroop", "Miniboss", "Super Creep" },
-		minWave = math.huge, weight = 0, swap = { to = "Super Major", within = 16 },
-		hp = 1500, light = 4, heavy = 4, speed = 11, mass = 13, shell = 12, shellSpeed = 260, damage = 150, ap = 12, range = 90, aggro = 95, attackCooldown = 3.2,
+		minWave = math.huge, weight = 0, flank = "Ant Banner Bearer", swap = { to = "Super Major", within = 16 },
+		hp = 1500, light = 4, heavy = 4, speed = 11, mass = 13, shell = 12, shellSpeed = 260, pierces = 7, damage = 150, ap = 12, range = 90, aggro = 95, attackCooldown = 3.2,
 	},
 	{
 		-- A hare the size of a house, in armor like Kett's.
@@ -611,7 +613,7 @@ Units.list = {
 		model = "Giant Rabbit",
 		weapons = { right = "Jishin Kanabo", left = "Rabbit Grip" },
 		keywords = { "Mammal", "Huge", "Heavily Armored", "Shocktroop", "Miniboss", "Super Creep" },
-		minWave = math.huge, weight = 0,
+		minWave = math.huge, weight = 0, flank = "Rodent Banner Bearer",
 		hp = 1800, light = 4, heavy = 5, speed = 12, mass = 15, heft = 26, damage = 65, ap = 5, range = 8, aggro = 32, attackCooldown = 2.2,
 	},
 	{
@@ -620,8 +622,33 @@ Units.list = {
 		model = "Flea Blademaster",
 		weapons = { right = "Long Sword" },
 		keywords = { "Insect", "Small", "Shocktroop", "Miniboss", "Super Creep" },
-		minWave = math.huge, weight = 0, dodges = 1.2,
+		minWave = math.huge, weight = 0, flank = "Flea Banner Bearer", dodges = 1.2,
 		hp = 900, light = 3, heavy = 1, speed = 22, mass = 2, heft = 8, damage = 55, ap = 8, range = 8, aggro = 40, attackCooldown = 1,
+	},
+	-- The rodents', the League's and the Conclave's flagbearers, only ever at a miniboss's sides (flank). shortcut: borrowed bodies and first-guess stats, until they have their own.
+	{
+		name = "Rodent Banner Bearer",
+		model = "Rabbit Mauler",
+		weapons = { right = "Rabbit Mace" }, armor = { "War Banner" },
+		keywords = { "Mammal", "Medium" },
+		minWave = math.huge, weight = 0, dot = 2.6,
+		hp = 45, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Flea Banner Bearer",
+		model = "Flea",
+		weapons = { right = "Sword" }, armor = { "Armor 1", "War Banner" },
+		keywords = { "Insect", "Small" },
+		minWave = math.huge, weight = 0, dot = 1.8,
+		hp = 40, light = 2, heavy = 0, speed = 14, mass = 1, heft = 1, damage = 6, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
+	},
+	{
+		name = "Spider Banner Bearer",
+		model = "Spider Helmet",
+		weapons = { right = "Razor" }, armor = { "War Banner" },
+		keywords = { "Insect", "Medium" },
+		minWave = math.huge, weight = 0, dot = 2.6,
+		hp = 45, light = 2, heavy = 0, speed = 12, mass = 2, heft = 2, damage = 7, ap = 1, range = 3.5, aggro = 25, attackCooldown = 1,
 	},
 	-- The League's two officers (Rafa, 2026-12-29; Sides.luau). shortcut: first-guess stats.
 	{
@@ -648,14 +675,14 @@ Units.list = {
 	-- shortcut: first-guess stats; the riders fall with him; far off, as numbers (Blocks.luau), only his main weapon counts, and each bomb as one shot.
 	-- leash: how far from his block he goes after an enemy. tail: the rear gunner's own gun, on whoever they fight once it's behind them (Bugs.tail).
 	{
-		-- Two ants in the middle load and fire a minigun, at whoever is below on his left. He hovers, strafes round them, and dodges: a shot at him
-		-- makes him jump aside, or up, once every `dodges` seconds (Bugs.sidestep). with: he never comes without his Dropship.
+		-- Two ants in the middle load and fire a minigun, at whoever is below on his left. He circles them, that side always to them, and dodges: a shot at him
+		-- makes him turn hard away, up or down, once every `dodges` seconds (Bugs.sidestep). with: he never comes without his Dropship.
 		name = "Dragonfly Gunship",
 		model = "Dragonfly Gunship",
 		weapons = { right = "Heavy MG" }, riders = { "Ant Warrior", "Ant Gunner", "Ant Warrior" },
 		keywords = { "Insect", "Huge", "Flyer", "Gunner", "Monstrum" },
-		minWave = math.huge, weight = 0, dot = 6, flight = "hover", leash = 60, dodges = 3, with = "Dragonfly Dropship",
-		hp = 340, light = 2, heavy = 1, speed = 22, mass = 8, shell = 2, shellSpeed = 110, damage = 7, ap = 2, range = 48, aggro = 65, attackCooldown = 0.15,
+		minWave = math.huge, weight = 0, dot = 6, flight = "orbit", leash = 600, dodges = 3, with = "Dragonfly Dropship",
+		hp = 340, light = 2, heavy = 1, speed = 66, mass = 8, shell = 2, shellSpeed = 330, damage = 7, ap = 2, range = 480, aggro = 650, attackCooldown = 0.15,
 	},
 	{
 		-- The pilot fires the two machine guns on his harness as he runs in. Much the fastest: by more than their speeds' standard deviation (below).
@@ -663,9 +690,9 @@ Units.list = {
 		model = "Dragonfly Fighter",
 		weapons = { right = "M60E4" }, riders = { "Ant Warrior", "Ant Gunner" },
 		keywords = { "Insect", "Huge", "Flyer", "Gunner", "Monstrum" },
-		minWave = math.huge, weight = 0, dot = 6, flight = "runs", leash = 120,
-		tail = { damage = 7, ap = 2, range = 45, every = 0.3, shell = 2, shellSpeed = 110, flash = 0.8 },
-		hp = 200, light = 1, heavy = 1, speed = 46, mass = 6, shell = 2, shellSpeed = 140, damage = 9, ap = 2, range = 50, aggro = 80, attackCooldown = 0.2,
+		minWave = math.huge, weight = 0, dot = 6, flight = "runs", leash = 1200,
+		tail = { damage = 7, ap = 2, range = 450, every = 0.3, shell = 2, shellSpeed = 330, flash = 0.8 },
+		hp = 200, light = 1, heavy = 1, speed = 138, mass = 6, shell = 2, shellSpeed = 420, damage = 9, ap = 2, range = 500, aggro = 800, attackCooldown = 0.2,
 	},
 	{
 		-- He dives at them and lets `racks` bombs go from the belt round his middle, to both sides by turns, a flea at the levers.
@@ -673,19 +700,19 @@ Units.list = {
 		model = "Dragonfly Dive Bomber",
 		weapons = { right = "Bomb" }, riders = { "Ant Warrior", "Engineer Flea", "Ant Gunner" },
 		keywords = { "Insect", "Huge", "Flyer", "Monstrum" },
-		minWave = math.huge, weight = 0, dot = 6, flight = "dives", leash = 120, racks = 6,
-		tail = { damage = 7, ap = 2, range = 45, every = 0.3, shell = 2, shellSpeed = 110, flash = 0.8 },
-		hp = 260, light = 2, heavy = 1, speed = 30, mass = 8, shell = 12, shellSpeed = 40, splash = 6, lob = true, drop = true,
-		damage = 20, ap = 3, range = 18, aggro = 75, attackCooldown = 2.5,
+		minWave = math.huge, weight = 0, dot = 6, flight = "dives", leash = 1200, racks = 6,
+		tail = { damage = 7, ap = 2, range = 450, every = 0.3, shell = 2, shellSpeed = 330, flash = 0.8 },
+		hp = 260, light = 2, heavy = 1, speed = 90, mass = 8, shell = 12, shellSpeed = 40, splash = 6, lob = true, drop = true,
+		damage = 20, ap = 3, range = 18, aggro = 750, attackCooldown = 2.5,
 	},
 	{
-		-- Unarmed. He comes only with a Gunship, keeps behind it (Bugs.follow), and once it's in a fight sets his troops down: who sits on his benches.
+		-- Unarmed. He comes only with a Gunship, circles with it (Bugs.follow), and once it's in a fight lands his troops behind it: who sits on his benches.
 		name = "Dragonfly Dropship",
 		model = "Dragonfly Dropship",
 		weapons = {}, riders = { "Ant Warrior", "Ant Gunner", "Ant Warrior", "Ant Warrior", "Ant Gunner" },
 		keywords = { "Insect", "Huge", "Flyer", "Monstrum" },
-		minWave = math.huge, weight = 0, dot = 6,
-		hp = 380, light = 3, heavy = 1, speed = 22, mass = 9, heft = 0, damage = 0, ap = 0, range = 0, aggro = 0, attackCooldown = 1,
+		minWave = math.huge, weight = 0, dot = 6, flight = "hauls",
+		hp = 380, light = 3, heavy = 1, speed = 66, mass = 9, heft = 0, damage = 0, ap = 0, range = 0, aggro = 0, attackCooldown = 1,
 	},
 	-- The fungal dead, only in a Fungal Incursion (Incursion.luau says who comes on which tier, server/Incursion.luau
 	-- spawns them): other units' characters, sick and overgrown (look.fungus).
@@ -753,6 +780,15 @@ Units.list = {
 		hp = 600, light = 2, heavy = 1, speed = 0, mass = 1000, heft = 0, damage = 0, ap = 0, range = 0, aggro = 0, attackCooldown = 1,
 		girth = 4,
 	},
+	{
+		-- What there is to hit of an outpost's machine gun (server/Structures.luau, which also fires it). girth: never drawn, so the model is only borrowed.
+		name = "Outpost Gun",
+		model = "Fungal Nest",
+		keywords = { "Robot", "Huge" },
+		minWave = math.huge, weight = 0, static = true,
+		hp = 600, light = 3, heavy = 2, speed = 0, mass = 1000, heft = 0, damage = 0, ap = 0, range = 0, aggro = 0, attackCooldown = 1,
+		girth = 3,
+	},
 }
 
 -- The Red Ant Empire's ants (Sides.luau): the black ones' twins, name for name, in orange-red. swap: the black ants' skin and
@@ -772,6 +808,7 @@ for i = 1, #Units.list do
 				red.riders[seat] = if rider:find("^Ant") then "Red " .. rider else rider
 			end
 		end
+		red.flank = u.flank and "Red " .. u.flank
 		if u.swap then
 			red.swap = table.clone(u.swap)
 			red.swap.to = "Red " .. u.swap.to
@@ -840,6 +877,9 @@ for _, u in Units.list :: { any } do
 		assert(other.swap.to == u.name and other.model == u.model and other.hp == u.hp and other.speed == u.speed and other.traits.line == u.traits.line, u.name .. " is one bug, whatever it holds")
 		assert((u.swap.beyond or math.huge) > (other.swap.beyond or other.swap.within), u.name .. " would swap back and forth")
 	end
+end
+for _, u in Units.list :: { any } do
+	assert((u.flank ~= nil) == (table.find(u.keywords, "Miniboss") ~= nil) and (not u.flank or Units.byName[u.flank]), u.name .. ": a miniboss, and nobody else, has a flagbearer at each side")
 end
 for name in Traits.names do
 	assert(Units.byName[name], "traits for a unit that doesn't exist: " .. name)

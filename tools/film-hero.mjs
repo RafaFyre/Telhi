@@ -105,7 +105,7 @@ I.__index=function(s,k)
  if k=="Destroying" or k=="AncestryChanged" or k=="ChildAdded" or k=="ChildRemoved" or k=="CharacterAdded" or k=="PlayerAdded" or k=="Changed" then s.sig[k]=s.sig[k] or signal() return s.sig[k] end
  return nil end
 I.__newindex=function(s,k,v) local p=rawget(s,"p")
- if k=="Parent" then if p.Parent then local i=table.find(p.Parent.kids,s) if i then table.remove(p.Parent.kids,i) end end p.Parent=v if v then table.insert(v.kids,s) if v.sig.ChildAdded then v.sig.ChildAdded.fire(s) end end
+ if k=="Parent" then if p.gone and v then error("The Parent property of "..p.Name.." is locked, new parent "..v.p.Name) end if p.Parent then local i=table.find(p.Parent.kids,s) if i then table.remove(p.Parent.kids,i) end end p.Parent=v if v then table.insert(v.kids,s) if v.sig.ChildAdded then v.sig.ChildAdded.fire(s) end end
  elseif k=="Position" then p.CFrame=p.CFrame.Rotation+v else p[k]=v end end
 I.__eq=function(a,b) return rawequal(a,b) end
 function IM:IsA(c) local k=self.p.ClassName return k==c or c=="BasePart" and PARTS[k]==true or c=="PVInstance" and (PARTS[k] or k=="Model") or c=="JointInstance" and k=="Weld" or c=="Instance" end
@@ -118,8 +118,8 @@ function IM:FindFirstChildWhichIsA(k) for _,c in self.kids do if c:IsA(k) then r
 function IM:FindFirstAncestorOfClass() return nil end
 function IM:IsDescendantOf(o) local u=self.p.Parent while u do if rawequal(u,o) then return true end u=u.p.Parent end return false end
 function IM:GetFullName() local n,u=self.p.Name,self.p.Parent while u do n=u.p.Name.."."..n u=u.p.Parent end return n end
-function IM:Clone() local function go(n) local c=make(n.p.ClassName) for k,v in n.p do if k~="Parent" then c.p[k]=v end end for k,v in n.at do c.at[k]=v end for _,o in n.kids do go(o).Parent=c end return c end return go(self) end
-function IM:Destroy() self.Parent=nil for _,c in table.clone(self.kids) do c:Destroy() end end IM.Remove=IM.Destroy
+function IM:Clone() local function go(n) local c=make(n.p.ClassName) for k,v in n.p do if k~="Parent" and k~="gone" then c.p[k]=v end end for k,v in n.at do c.at[k]=v end for _,o in n.kids do go(o).Parent=c end return c end return go(self) end
+function IM:Destroy() self.Parent=nil self.p.gone=true for _,c in table.clone(self.kids) do c:Destroy() end end IM.Remove=IM.Destroy
 function IM:ClearAllChildren() for _,c in table.clone(self.kids) do c:Destroy() end end
 function IM:GetAttribute(k) return self.at[k] end function IM:GetAttributes() return self.at end
 function IM:GetAttributeChangedSignal(k) local n="@"..k self.sig[n]=self.sig[n] or signal() return self.sig[n] end
@@ -156,7 +156,7 @@ local seen={bugface=(function() local script={Parent=RS} ${face.replaceAll('requ
 end)(),flag=(function() ${flag}
 end)()}
 ;(function()
- local script={Parent={BugFace=function() return seen.bugface end,Soundscape=function() return any end,Flag=function() return seen.flag end,MuzzleFlash=function() return function() end end,BugView=function() return BugView end}}
+ local script={Parent={BugFace=function() return seen.bugface end,Soundscape=function() return any end,Cape=function() return {NAMES={}} end,Flag=function() return seen.flag end,MuzzleFlash=function() return function() end end,BugView=function() return BugView end}}
 ${anim}
 end)()
 -- server/HeroBody's mount, and what holding a weapon sets
@@ -182,18 +182,18 @@ ${CREW?`do
  local Units=require(Shared.Units) local u=Units.byName[${JSON.stringify(CREW[0])}] local m=Units.build(u) local body=m.Body local lift=body.Position.Y local at=body.CFrame local rest=at.Rotation -- (some lean)
  local list={} local welds={} for _,p in m:GetDescendants() do if p:IsA("BasePart") then table.insert(list,p) if p~=body then local w=make("Weld") w.C0=at:ToObjectSpace(p.CFrame) w.Part1=p w.Parent=p table.insert(welds,w) end end end
  m.Parent=workspace.Bugs
- local b={id=1,x=8,z=if u.flight=="hover" then 40 else 62} local foe=vec(0,1.5,0) local high,yaw,shotAt,tailAt=if u.riders then 12 else 0,0,0,0
+ local b={id=1,x=8,z=if u.flight=="orbit" then 40 else 62} local foe=vec(0,1.5,0) local high,yaw,shotAt,tailAt=if u.riders then 12 else 0,0,0,0
  local frames,shots,first={},{},1 b.hover=high local px,pz=b.x,b.z local left=false
  for f=1,${+CREW[1]*30} do local t=f/30 local fired=false
   for _=1,2 do local dt=1/60
-   if u.flight then
-    local gx,gz,h=Dogfight.step(b,u,foe.X,foe.Z,t+3,dt) local d=math.sqrt((gx-b.x)^2+(gz-b.z)^2) if d>.3 then local k=math.min(1,u.speed*dt/d) b.x+=(gx-b.x)*k b.z+=(gz-b.z)*k end
+   if u.flight and u.flight~="hauls" then
+    local gx,gz,h=Dogfight.step(b,u,foe.X,foe.Z,dt) local d=math.sqrt((gx-b.x)^2+(gz-b.z)^2) if d>.3 then local k=math.min(1,u.speed*dt/d) b.x+=(gx-b.x)*k b.z+=(gz-b.z)*k end
     b.hover+=math.clamp((h or 12)-b.hover,-24*dt,24*dt)
-   elseif u.riders then -- the Dropship: in, down, its troops off, and up again
-    if t<2 then b.z-=22*dt elseif t<5.5 then b.hover=math.max(0,b.hover-24*dt) else b.hover=math.min(12,b.hover+24*dt) if t>6.2 then b.z-=22*dt end end
-    if t>3.2 and not left then left=true bump(m,"Attack") end
+   elseif u.riders then -- the Dropship: in, down along the ground, its troops off, and up again
+    if t<2 then b.z-=22*dt elseif t<5.5 then b.hover=math.max(0,b.hover-Dogfight.SINK*dt) if b.hover>=1 then b.z-=22*Dogfight.throttle(-Dogfight.SINK,b.hover)*dt end else b.hover=math.min(12,b.hover+24*dt) b.z-=22*dt end
+    if t>3.8 and not left then left=true bump(m,"Attack") end
    end
-   local mx,mz=b.x-px,b.z-pz px,pz=b.x,b.z local to=if u.flight=="hover" then math.atan2(foe.Z-b.z,b.x-foe.X) elseif mx*mx+mz*mz>1e-6 then math.atan2(-mx,-mz) else yaw
+   local mx,mz=b.x-px,b.z-pz px,pz=b.x,b.z local to=if u.flight=="orbit" then math.atan2(foe.Z-b.z,b.x-foe.X) elseif mx*mx+mz*mz>1e-6 then math.atan2(-mx,-mz) else yaw
    if f==1 then yaw=to end local by=(to-yaw+math.pi)%(2*math.pi)-math.pi yaw+=math.clamp(by,-3.5*dt,3.5*dt)
    at=CFrame.new(b.x,lift+b.hover,b.z)*CFrame.Angles(0,yaw,0)*rest body:SetAttribute("Aloft",b.hover>1) body.CFrame=at workspace.CurrentCamera.CFrame=CFrame.lookAt(at.Position+vec(0,3,-14),at.Position) run(dt)
   end
@@ -350,6 +350,28 @@ for _,h in Heroes.list do
    assert(near==0 and tip.Z<m.Body.Position.Z-1 and (front==1e9 or h.build or tip.Z<front+.15),h.id.."'s "..tostring(hero.weapon).." shoots from "..tip.Z..", its front is at "..front)
    tips+=1
   end
+  if h.flight and hero.gun and hero.weapon~="Fireball" then -- flying and firing: he doesn't run on air, and the server's late aim (Aim) doesn't move his own gun
+   local root=char.HumanoidRootPart local home=root.CFrame
+   local function shake() -- how far his body moves about, once he's up
+    local lo,hi=1e9,-1e9
+    for i=1,120 do
+     root.CFrame+=vec(0,0,-h.flight.speed/60)
+     if i%8==0 then bump(m,"Attack") end
+     run(1/60)
+     if i>60 then
+      local y=root.CFrame:PointToObjectSpace(m.Body.Position).Y lo,hi=math.min(lo,y),math.max(hi,y)
+     end
+    end
+    return hi-lo
+   end
+   m.Body:SetAttribute("OwnAim",.2) hum:SetAttribute("Flying",true)
+   local body=shake()
+   hum:SetAttribute("Flying",nil) local ran=shake()
+   assert(body<ran/3,h.id.." runs on air: "..body.." "..ran)
+   local function aimed(by) m.Body:SetAttribute("Aim",by) run(2*math.pi/2.2) return root.CFrame:PointToObjectSpace(BugView.muzzle(m)).Y end
+   run(1) assert(math.abs(aimed(.2)-aimed(-.8))<.1,h.id.."'s gun follows the server's aim, not his own")
+   m.Body:SetAttribute("OwnAim",nil) m.Body:SetAttribute("Aim",0) root.CFrame=home run(1)
+  end
   checked+=1
   char:Destroy()
  end end
@@ -455,14 +477,14 @@ for _,name in flown do -- each crew sits in its seats, feet and hands where they
  local mains={} for _,g in guns do if g.Name=="Gun" then table.insert(mains,g) end end
  local tips={}
  for n=1,4 do -- at what it fights, below and to the side its gun is on
-  local aim=at*(if u.flight=="hover" then vec(-25,-12,if n%2==0 then 2 else -2) else vec(0,-12,-40)) body:SetAttribute("AimAt",aim) bump(m,"Attack")
+  local aim=at*(if u.flight=="orbit" then vec(-25,-12,if n%2==0 then 2 else -2) else vec(0,-12,-40)) body:SetAttribute("AimAt",aim) bump(m,"Attack")
   body:SetAttribute("TailAt",at*vec(if n%2==0 then 12 else -12,-12,30)) bump(m,"Tail") go(.6,clear)
   local tip=BugView.muzzle(m) assert((tip~=nil)==(#mains>0),name.." shoots from a gun, if it has one")
   if tip then table.insert(tips,body.CFrame:PointToObjectSpace(tip)) local way=1e9 for _,g in mains do local p=g:GetChildren()[1] way=math.min(way,math.acos(math.clamp(p.CFrame.LookVector:Dot((aim-p.Position).Unit),-1,1))) end assert(way<(if u.flight=="runs" then .45 else .25),name.."'s gun points at its enemy: "..way.." off") end
   local rear=BugView.muzzle(m,true) assert((rear~=nil)==(u.tail~=nil),"a rear gun, or none") if rear then assert(body.CFrame:PointToObjectSpace(rear).Z>3,name.."'s rear gun points back") end
   if n==1 then shoot("creep "..name.."|shoots",m) end end
  if #mains==2 then assert(math.sign(tips[1].X)~=math.sign(tips[2].X),name.."'s two guns take turns") end
- if u.flight=="hover" then assert(tips[1].X<-3,"the minigun is on his left") end
+ if u.flight=="orbit" then assert(tips[1].X<-3,"the minigun is on his left") end
  local bench=0 for _,ant in ants do if ant:GetAttribute("Bench") then bench+=1 for _,p in ant:GetDescendants() do if p:IsA("BasePart") then assert(p.LocalTransparencyModifier==1,"he has set his troops down") end end end end assert(bench==(if u.model=="Dragonfly Dropship" then 4 else 0),"four on the benches")
  body:SetAttribute("Attack",0) go(1.2) for i=1,8 do body.CFrame=at at*=CFrame.new(0,0,-.3) run(1/60) clear() end shoot("creep "..name.."|flies on",m)
  creeps+=1 m:Destroy()

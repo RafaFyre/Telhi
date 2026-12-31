@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Heroes = require(ReplicatedStorage.Shared.Heroes)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Scale = require(ReplicatedStorage.Shared.Scale)
 
 local HeroBody = {}
 
@@ -84,6 +85,7 @@ function HeroBody.dress(char: Model, hero)
 	hum.JumpHeight = if hero.leap then 0 else SP.CharacterJumpHeight
 	hum:SetAttribute("Walk", hero.speed) -- its own pace; BaseWalk: that with whatever is speeding or slowing it (Abilities)
 	hum:SetAttribute("BaseWalk", hero.speed)
+	hum:SetAttribute("Sprinting", nil)
 	if os.clock() >= (hum:GetAttribute("StunUntil") or 0) then
 		hum.WalkSpeed = hero.speed
 	end
@@ -167,6 +169,19 @@ function HeroBody.build(name: string, hero, at: CFrame): (Model, Humanoid)
 	return char, hum
 end
 
+-- His name over his head in his side's color: in PVP, who is with whom.
+function HeroBody.tag(char: Model, name: string, color: Color3)
+	local g = Instance.new("BillboardGui")
+	g.Name = "SideTag"
+	g.Size, g.StudsOffset, g.MaxDistance = UDim2.fromOffset(140, 22), Vector3.new(0, 6, 0), 400
+	local t = Instance.new("TextLabel")
+	t.Size, t.BackgroundTransparency = UDim2.fromScale(1, 1), 1
+	t.Text, t.TextColor3, t.TextScaled, t.Font = name, color, true, Enum.Font.BuilderSansBold
+	t.TextStrokeTransparency = 0.4
+	t.Parent = g
+	g.Parent = char.PrimaryPart
+end
+
 -- Replaces the player's character with a fresh `hero`, its root placed at `at`.
 function HeroBody.spawn(plr: Player, hero, at: CFrame): (Model, Humanoid)
 	local old = plr.Character
@@ -188,7 +203,7 @@ surfaceRemote.Name = "HeroSurface"
 surfaceRemote.Parent = ReplicatedStorage
 local surfaceOf = {} :: { [Player]: number }
 surfaceRemote.OnServerEvent:Connect(function(plr, s)
-	if typeof(s) == "number" and s == s and (s == 0 or Surfaces.list[s] ~= nil) then
+	if typeof(s) == "number" and s == s and (s == 0 or s == Scale.ID or Surfaces.list[s] ~= nil) then
 		surfaceOf[plr] = s
 	end
 end)
@@ -214,7 +229,8 @@ local floorRays = RaycastParams.new()
 floorRays.FilterType = Enum.RaycastFilterType.Exclude
 
 -- Whether a point is on board a War Turtle, whose decks only clients have (WarTurtle.luau sets it): no falling there.
-HeroBody.aboard = function(_at: Vector3): boolean
+-- legs: or by its legs, for a hero whose client says he's climbing it (Scale.ID).
+HeroBody.aboard = function(_at: Vector3, _legs: boolean?): boolean
 	return false
 end
 
@@ -241,18 +257,112 @@ function HeroBody.falls(heroes)
 		local root, y = h.root, h.root.Position.Y
 		local s = if typeof(h.owner) == "Instance" then surfaceOf[h.owner] or 0 else 0
 		local on = Surfaces.list[s]
-		local held = on ~= nil and s ~= 0 and math.abs(on.cf:PointToObjectSpace(root.Position).Y) < HeroBody.ROOT_Y + 3
+		local held = if s == Scale.ID then HeroBody.aboard(root.Position, true)
+			else on ~= nil and s ~= 0 and math.abs(on.cf:PointToObjectSpace(root.Position).Y) < HeroBody.ROOT_Y + 3
 		if h.hum:GetAttribute("Flying") or h.hum:GetAttribute("Arriving") or HeroBody.aboard(root.Position) then
 			tops[root] = nil -- flying or gliding down: it lands softly
 		elseif held or floorOf(root) then
 			local top = tops[root]
 			if top and top - y >= FALL and h.hum.Health > 0 then
-				h.hum:TakeDamage((top - y) // FALL * h.hero.toughness)
+				HeroBody.hurt(h.hum, (top - y) // FALL * h.hero.toughness)
 			end
 			tops[root] = nil
 		else
 			tops[root] = math.max(tops[root] or y, y)
 		end
+	end
+end
+
+-- Down: a hero whose health runs out doesn't die of it. He drops where he is (out of the sky, if he was up there), and once he's on the
+-- ground he's open to an execution (Execute.luau) for OPEN seconds. If no hero gets to him, an enemy creep's next blow finishes him
+-- (HeroBody.pounce), or he bleeds out. The Humanoid's Downed attribute says how far along he is: "Falling", "Open", the name of the
+-- execution that has him (Executions.luau), or "Dead" of anything else. He's never up again: he respawns.
+HeroBody.OPEN = 6
+local GRACE = 2 -- seconds of those in which only a hero can finish him
+local LONGEST = 6 -- seconds he can fall before it counts as landed
+local openedAt = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: number }
+local credits = setmetatable({}, { __mode = "k" }) :: { [Humanoid]: () -> () } -- what his death pays, and whom
+
+HeroBody.opened = function(_hum: Humanoid) end -- he's landed (Execute.luau tells his enemies)
+
+-- Dead, or as good as.
+function HeroBody.out(hum: Humanoid): boolean
+	return hum.Health <= 0 or hum:GetAttribute("Downed") ~= nil
+end
+
+function HeroBody.die(hum: Humanoid)
+	if hum.Health > 0 and hum.Parent then
+		hum.Health = 0
+		if credits[hum] then
+			credits[hum]()
+		end
+	end
+end
+
+-- `pay` runs when a downed hero dies: the first to ask is who brought him down; `anew`: whoever finishes him takes it over.
+function HeroBody.credit(hum: Humanoid, pay: () -> (), anew: boolean?)
+	if hum:GetAttribute("Downed") and hum.Health > 0 and (anew or not credits[hum]) then
+		credits[hum] = pay
+	end
+end
+
+local function fall(hum: Humanoid)
+	local root, began, floor = (hum.Parent :: Model).PrimaryPart :: BasePart, os.clock(), nil
+	repeat
+		task.wait(0.1)
+		if not root.Parent then
+			return
+		end
+		floor = if root.Anchored then nil else floorOf(root) -- (anchored: still in a leap)
+	until floor or not root.Anchored and HeroBody.aboard(root.Position) or os.clock() - began > LONGEST
+	local at, look = root.Position, root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	at = if floor then Vector3.new(at.X, floor.Y + HeroBody.ROOT_Y, at.Z) else at
+	root.Anchored = true -- he stays there, his own client's say or not
+	root.CFrame = CFrame.lookAt(at, at + (if look.Magnitude > 0.01 then look else Vector3.zAxis))
+	openedAt[hum] = os.clock()
+	hum:SetAttribute("Downed", "Open")
+	HeroBody.opened(hum)
+	task.wait(HeroBody.OPEN)
+	if hum:GetAttribute("Downed") == "Open" then
+		hum:SetAttribute("Downed", "Dead")
+		HeroBody.die(hum)
+	end
+end
+
+-- Everything that hurts a hero comes through here. Returns what it took off him.
+function HeroBody.hurt(hum: Humanoid, dealt: number): number
+	if HeroBody.out(hum) or (hum.Parent :: Instance):FindFirstChildOfClass("ForceField") then
+		return 0
+	elseif dealt < hum.Health then
+		hum:TakeDamage(dealt)
+		return dealt
+	end
+	hum:SetAttribute("Downed", "Falling")
+	hum:SetAttribute("StunUntil", math.huge) -- no blows, abilities, dodges or steps
+	hum:SetAttribute("Flying", nil)
+	hum:SetAttribute("Guarding", false)
+	hum.WalkSpeed, hum.JumpPower, hum.JumpHeight = 0, 0, 0
+	hum.Health = math.min(hum.Health, 1)
+	task.spawn(fall, hum)
+	return dealt
+end
+
+-- A creep's blow at him. True if he's down, when it does nothing but, after GRACE, finish him.
+function HeroBody.pounce(hum: Humanoid): boolean
+	if hum:GetAttribute("Downed") == "Open" and os.clock() - openedAt[hum] >= GRACE then
+		hum:SetAttribute("Downed", "Dead")
+		HeroBody.die(hum)
+	end
+	return HeroBody.out(hum)
+end
+
+-- Execution `name` has him, by someone standing at `from`: he's turned to face it.
+function HeroBody.take(hum: Humanoid, name: string, from: Vector3)
+	local root = (hum.Parent :: Model).PrimaryPart :: BasePart
+	local at = root.Position
+	hum:SetAttribute("Downed", name)
+	if ((from - at) * Vector3.new(1, 0, 1)).Magnitude > 0.1 then
+		root.CFrame = CFrame.lookAt(at, Vector3.new(from.X, at.Y, from.Z))
 	end
 end
 

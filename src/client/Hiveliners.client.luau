@@ -156,6 +156,10 @@ RunService.PreSimulation:Connect(function()
 	end
 	for c, d in drops do
 		if not (dropped and c.Parent == dropped) then
+			if dropped and c:GetAttribute("Fallen") and d.landed then -- a fort's guns had it: it goes up with its powder
+				local now, at = workspace:GetServerTimeNow(), c:GetAttribute("Ground") + Vector3.new(0, 60, 0)
+				HiveBattle.shell(at + Vector3.new(0, 20, 0), at, now, now + 0.2, 400)
+			end
 			d.model:Destroy()
 			d.fx:Destroy()
 			drops[c] = nil
@@ -268,7 +272,7 @@ RunService.PreSimulation:Connect(function()
 		nearest = nil -- its beasts have walked out with the army
 	end
 	park(nearest, far, now, eye, made)
-	HiveArmies.step(map, now, eye, hulls, made)
+	HiveArmies.step(map, now, hulls)
 	HiveBattle.step(now, eye, hulls)
 end)
 

@@ -109,6 +109,9 @@ local KINDS: { [string]: { icon: string, type: string, text: (any) -> string } }
 			#l, l[1].damage, l[2].damage, l[3].damage, l[1].radius, l[2].radius, l[3].radius, l[1].cooldown, l[2].cooldown, l[3].cooldown
 		)
 	end },
+	transport = { type = "mobility", icon = "🛬", text = function()
+		return "Call in a dragonfly transport. It flies you and your creeps back to the hive, or where you right-click on the map."
+	end },
 	claim = { type = "summon", icon = "📜", text = function(a)
 		return f("Enemy Ant blocks within %d studs join you. Majors and captains don't.", a.radius)
 	end },

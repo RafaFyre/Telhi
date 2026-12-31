@@ -8,12 +8,17 @@ local muzzleFlash = require(script.Parent.MuzzleFlash)
 local Soundscape = require(script.Parent.Soundscape)
 local BugView = require(script.Parent.BugView)
 local Peons = require(script.Parent.Peons)
+local Corpses = require(script.Parent.Corpses)
+local BodyNet = require(ReplicatedStorage.Shared.BodyNet)
+local Gore = require(script.Parent.Gore)
 local Debris = game:GetService("Debris")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 
 local Fx = {}
+local FAR = 700 -- studs from the camera past which effects aren't drawn
+local LASTS = { crater = true, fell = true, dead = true, bury = true } -- but these last, so they always are
 
 local folder = Instance.new("Folder")
 folder.Name = "FxLocal" -- (the server's workspace.Fx holds rally flags)
@@ -58,6 +63,26 @@ function Fx.puff(pos: Vector3, color: Color3)
 	e:Emit(10)
 end
 
+-- Bugs killed: their bodies (BodyNet), the first of them the server's n-th.
+function Fx.fell(bodies: buffer, n: number, before: boolean?)
+	local eye = workspace.CurrentCamera.CFrame.Position
+	for i = 0, buffer.len(bodies) // BodyNet.SIZE - 1 do
+		local pos, id, kind, ally, gore, way, finished, born = BodyNet.read(bodies, i)
+		local old = before or (pos - eye).Magnitude > FAR
+		local left = Corpses.add(pos, id, kind, ally, gore, way, finished, n + i, born, old)
+		if not old and not (left and Gore.on()) then
+			Fx.puff(pos, BugView.look({ kind = kind }).color)
+		end
+	end
+end
+function Fx.dead(bodies: buffer, n: number) -- they fell before
+	Fx.fell(bodies, n, true)
+end
+Fx.bury = Corpses.bury
+function Fx.blood(pos: Vector3)
+	Gore.burst(pos, 14)
+end
+
 -- Shot from a ranged bug: a bolt that flies to the target at `speed` studs a second, trailing a streak. Bugs.fire
 -- lands the hit when it arrives. Like BugView's dots, every bolt is a clone of one part, reused, so they batch-draw
 -- and don't churn instances.
@@ -75,8 +100,9 @@ trail.Transparency = NumberSequence.new(0, 1)
 trail.Parent = bullet
 local freeBullets: { Part } = {}
 
+local TURNS = 400 -- studs from the camera within which an outpost's gun turns to its shots
 -- Where a shot is drawn from: the tip of the gun as `by` (a hero's character, or a bug's id) holds it here, or `from` if that's not drawn as a model.
--- by: the bug whose gun it is, or minus its id for its second one (a dragonfly's rear gun). at: what it's shot at, which a mounted gun turns to.
+-- by: a hero's character, an outpost gun's Head, or the bug whose gun it is, or minus its id for its second one (a dragonfly's rear gun). at: what it's shot at, which a mounted gun turns to.
 local function gunTip(from: Vector3, by: (Model | number)?, at: Vector3?): Vector3
 	local model
 	local tail = type(by) == "number" and by < 0
@@ -85,6 +111,14 @@ local function gunTip(from: Vector3, by: (Model | number)?, at: Vector3?): Vecto
 		model = v and v.model
 		if v and at then
 			BugView.aim(v, at, tail)
+		end
+	elseif by and by.Name == "Head" then -- an outpost's gun (Structures.luau): turned here, as only those near it see it turn
+		local pivot = by:GetPivot()
+		if at and (at - from).Magnitude > 0.1 and (pivot.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < TURNS then
+			local way = (at - from).Unit
+			if pivot.LookVector:Dot(way) < 0.9995 then -- (not for a turn nobody would see)
+				by:PivotTo(CFrame.lookAt(pivot.Position, pivot.Position + way))
+			end
 		end
 	elseif by then
 		model = by:FindFirstChild("HeroBody")
@@ -129,6 +163,18 @@ function Fx.tracer(from: Vector3, to: Vector3, color: Color3, speed: number, id,
 		end)
 	end)
 	tw:Play()
+end
+
+-- The first of a machine gun's `rounds` shots (Bugs.shoot): it's drawn, the others are just flashes and noise from here.
+local BETWEEN = 0.16 -- seconds between them (Structures.luau's MG)
+function Fx.burst(from: Vector3, to: Vector3, color: Color3, speed: number, id, flash: number, rounds: number, by: (Model | number)?)
+	Fx.tracer(from, to, color, speed, id, flash, by)
+	for i = 1, rounds - 1 do
+		task.delay(i * BETWEEN, function()
+			muzzleFlash(from, to - from, flash)
+			Soundscape.play("turret", from)
+		end)
+	end
 end
 
 -- BugAnim swings the arm and shoots the web, at the Body's WebAt: kept on the victim till the web leaves.
@@ -269,7 +315,7 @@ local lobs = {}
 local lobParts,lobFrames={},{}
 local freeLobs: { Part } = {} -- landed shells, reused as tracers are
 function Fx.lob(from: Vector3, to: Vector3, time: number, color: Color3, splash: number, flash: number, by: (Model | number)?, drop: boolean?, snare: number?)
-	from = gunTip(from, by)
+	from = gunTip(from, by, if drop then nil else to)
 	local apex = if drop then 0 else math.max(6, (to - from).Magnitude * 0.4)
 	if flash > 0 then
 		muzzleFlash(from, to - from + Vector3.new(0, 4 * apex, 0), flash) -- the way the shell sets off
@@ -435,7 +481,8 @@ local GOLD = Color3.fromRGB(255, 220, 90)
 -- style "dash": the charge, a white star flash where it starts, a fat white beam in a cyan glow with crackles off it,
 -- and orange speed streaks shooting along it.
 -- style "dark": the forking crackle with a thick black core in place of the white one (Kingswrath).
-function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?)
+function Fx.bolt(from: Vector3, to: Vector3, color: Color3, style: string?, by: (Model | number)?)
+	from = gunTip(from, by, to)
 	local len = (to - from).Magnitude
 	if len < 0.1 then
 		return
@@ -693,13 +740,12 @@ local batchRemote = ReplicatedStorage:WaitForChild("FxBatch") :: RemoteEvent
 -- Effects past FAR from the camera aren't drawn (the server only culls by our focus, sent twice a second). Craters always
 -- are: they last, and the camera may get there. An effect with two ends (tracer, lob, streak) is drawn if either is near.
 -- shortcut: a long shot between two far ends that passes right by the camera isn't drawn; test the line if it shows.
-local FAR = 700
 batchRemote.OnClientEvent:Connect(function(batch)
 	local eye = workspace.CurrentCamera.CFrame.Position
 	for _, e in batch do
 		local f = Fx[e[1]]
 		local b = e[3]
-		if e[1] ~= "crater" and (e[2] - eye).Magnitude > FAR and not (typeof(b) == "Vector3" and (b - eye).Magnitude <= FAR) then
+		if not LASTS[e[1]] and (e[2] - eye).Magnitude > FAR and not (typeof(b) == "Vector3" and (b - eye).Magnitude <= FAR) then
 			continue
 		end
 		if f then

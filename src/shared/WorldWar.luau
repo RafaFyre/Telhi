@@ -6,6 +6,7 @@
 local Atlas = require(script.Parent.OnslaughtAtlas)
 local fronts = require(script.Parent.AtlasFronts)
 local Factions = require(script.Parent.Factions)
+local Config = require(script.Parent.Config)
 
 local WorldWar = {}
 
@@ -131,6 +132,18 @@ function WorldWar.at(id: string, t: number)
 	return index[id]
 end
 
+-- What a server at `location` (none: the lobby) plays by turns: the battle the map shows there, or its own. pvp: those with two teams of heroes, if it has any.
+function WorldWar.battles(location, t: number, pvp: boolean): { string }
+	local fight = location and WorldWar.at(location.id, t)
+	local all, out = if fight then { fight.type } else location and location.battles or Config.Onslaught.battles, {}
+	for _, b in if pvp then all else {} do
+		if table.find(Config.Pvp.battles, b) then
+			table.insert(out, b)
+		end
+	end
+	return if #out > 0 then out else all
+end
+
 -- The Location whose nation attacks this one: its battle's, or else its nearest neighbor.
 function WorldWar.attacker(location, t: number)
 	local battle = WorldWar.at(location.id, t)
@@ -138,6 +151,7 @@ function WorldWar.attacker(location, t: number)
 end
 
 function WorldWar.selfTest()
+	assert(#WorldWar.battles(nil, 1.8e9, true) == #Config.Pvp.battles and WorldWar.battles(nil, 1.8e9, false) == Config.Onslaught.battles, "PVP leaves the Onslaught match out")
 	local seen, load = {}, {}
 	local nations = {}
 	for _, l in Atlas.list do

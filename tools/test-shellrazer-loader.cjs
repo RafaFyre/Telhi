@@ -159,6 +159,7 @@ local oldIndex=mt.__index
 function mt.__index(a,k)
  if k=="RightVector" then return a.x end
  if k=="VectorToWorldSpace" then return function(_,v)return a*v-a.pos end end
+ if k=="VectorToObjectSpace" then return function(_,v)return V(vector.dot(a.x,v),vector.dot(a.y,v),vector.dot(a.z,v)) end end
  return oldIndex(a,k)
 end
 Enum.SurfaceType={Smooth=1}
@@ -172,6 +173,9 @@ for _,parts in received do
   end
  end
 end
+all.Wind=(function() local workspace={GetServerTimeNow=function() return 0 end}
+`+read('Wind')+`
+end)()
 all.ShellrazerMeshes=received
 function storage:FindFirstChild()return nil end
 storage.Shared=script.Parent

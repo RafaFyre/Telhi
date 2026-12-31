@@ -3,7 +3,8 @@
 //         helmets still fit, and the lids keep the ant's color.
 //   arms: in one piece, hand and all, in place of sticks with a ball for a hand: the Major's upper arms and fists, the Beetle's open hands on arms that hold
 //         nothing. All uploaded already. Those who swing weapons have a separate right hand. The build scripts keep the sticks, which the armor is cut to.
-// Usage: node tools/finish-bugs.mjs    after any script that builds one of these models (build-ant.py, build-ant-major.py, build-ant-captain.py, build-bee-game.py, build-roach-game.py, build-kett.py, build-mereum.py). Running it twice changes nothing.
+//   capes: the Giant Rabbit's own, and the Super Major's and Flea Blademaster's down to their ankles (Rafa, 2026-12-30). Cape.luau makes them flow.
+// Usage: node tools/finish-bugs.mjs    after any script that builds one of these models (build-ant.py, build-ant-major.py, build-ant-captain.py, build-bee-game.py, build-roach-game.py, build-kett.py, build-mereum.py, build-minibosses.py). Running it twice changes nothing.
 import fs from 'node:fs'
 import assert from 'node:assert'
 const file=n=>new URL(`../src/shared/Models/Bugs/${n}.rbxmx`,import.meta.url)
@@ -193,6 +194,27 @@ for(const name of ['Beetle','Ant','Ant Major','Ant Captain']){
  }
  write(file(name),s)
  if(done)console.log(name+': fists round the pole')
+}
+
+// Capes. They hang to the ankles. The rabbit's own (tools/build-rabbit-cape.mjs) lies along the upper gold band of his back plate, held by gold clasps (tools/test-capes.mjs checks it against them).
+{
+ const name='Giant Rabbit',props=mold('Rabbit Mauler','Cloak').props
+ let s=fs.readFileSync(file(name),'utf8')
+ for(const old of items(s).filter(i=>i.name==='Cape'||i.name==='Clasp').reverse())s=s.slice(0,old.start)+s.slice(old.end).replace(/^\r?\n/,'')
+ const own=/^BB_giantrabbit_Cape = (\S+)/m.exec(fs.readFileSync(new URL('../assets/models/big-bugs-upload/ids.txt',import.meta.url),'utf8'))[1]
+ const obj=fs.readFileSync(new URL('../assets/models/big-bugs-upload/giant-rabbit/BB_giantrabbit_Cape.obj',import.meta.url),'utf8'),v=[...obj.matchAll(/^v (\S+) (\S+) (\S+)/gm)].map(m=>[+m[1],+m[2],+m[3]])
+ const span=[0,1,2].map(i=>Math.max(...v.map(p=>p[i]))-Math.min(...v.map(p=>p[i])))
+ const from=props.replace(/<url>[^<]*<\/url>/,`<url>${own}</url>`).replace(/(<Vector3 name="InitialSize">).*?(<\/Vector3>)/s,(_,a,b)=>a+xyz(span)+b)
+ const cape=mesh(colored('name="Color3uint8">'+(0xff000000+150*65536+128*256+88),'Cape',from,/^# at (.*)/.exec(obj)[1].split(' ').map(Number),[-1,0,0,0,1,0,0,0,-1],span).replace(/<Content name="TextureID">.*?<\/Content>/s,''))+'</Item>\n'
+  +[[-1.6,1.1],[-0.55,1.55],[0.55,1.55],[1.6,1.1]].map(([x,z])=>mesh(colored('name="Color3uint8">'+(0xff000000+226*65536+170*256+52),'Clasp',BALL,[x,5.16,z],[1,0,0,0,1,0,0,0,1],[0.34,0.34,0.4]))+'</Item>\n').join('')
+ const end=s.lastIndexOf('</Item>')
+ write(file(name),s.slice(0,end)+cape+s.slice(end))
+ console.log(name+': a cape')
+}
+for(const [name,part,at,tall] of [['Super Major','Coat',[0,3.275,0.607],5.823],['Flea Blademaster','Cape',[0,1.277,-0.12],2.154]]){ // stretched down from its top
+ const s=fs.readFileSync(file(name),'utf8'),it=items(s).find(i=>i.name===part),x=s.slice(it.start,it.end),z=sizeOf(x)
+ write(file(name),s.slice(0,it.start)+x.replace(/<CoordinateFrame.*?<\/CoordinateFrame>/s,`<CoordinateFrame name="CFrame">${frame(at,turn(x))}</CoordinateFrame>`).replace(/<Vector3 name="size">.*?<\/Vector3>/s,`<Vector3 name="size">${xyz([z[0],tall,z[2]])}</Vector3>`)+s.slice(it.end))
+ console.log(name+': his cape to his ankles')
 }
 
 // The Captain's and Kett's keyed swings hold every part's place in each pose (src/shared/Poses): their eyes go wherever their heads do.

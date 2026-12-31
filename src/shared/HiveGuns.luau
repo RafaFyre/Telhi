@@ -50,9 +50,9 @@ function HiveGuns.aim(hull: CFrame, mount, point: Vector3): (number, number)
 	return math.atan2(-v.X, -v.Z), math.max(0, math.atan2(v.Y, math.sqrt(v.X * v.X + v.Z * v.Z)))
 end
 
--- Where a shell is, k (0 to 1) of the way: a shallow arc.
-function HiveGuns.path(from: Vector3, to: Vector3, k: number): Vector3
-	return from + (to - from) * k + Vector3.new(0, (to - from).Magnitude * 0.16 * k * (1 - k), 0)
+-- Where a shell is, k (0 to 1) of the way: a shallow arc, if not said how high.
+function HiveGuns.path(from: Vector3, to: Vector3, k: number, arc: number?): Vector3
+	return from + (to - from) * k + Vector3.new(0, (to - from).Magnitude * (arc or 0.16) * k * (1 - k), 0)
 end
 
 -- hulls: { attacks, cf = (time) -> CFrame }. random: () -> 0 to 1. ground: (x, z) -> its height, or nil off the map.

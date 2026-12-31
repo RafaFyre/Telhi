@@ -1,4 +1,4 @@
--- The armory (B, or click your Requisition at the top right) and the Requisition readout, in battle. It opens between waves, or
+-- The armory (B, or click your Requisition at the top right) and the Requisition readout, in an Onslaught match. It opens between waves, or
 -- near the base or an outpost (Armory.canShop). Laid out pixel for pixel from
 -- the armory mockup: every position below is the mockup's pixel, measured on its 1008x658 screen.
 local Players = game:GetService("Players")
@@ -123,9 +123,6 @@ local function owned(): { [string]: boolean }
 end
 
 local function draw()
-	if Catalog.sections[section].name == "Base" and not Catalog.available({section="Base"}) then
-		section, aisle = 1, 1
-	end
 	local s = Catalog.sections[section]
 	sectionLabel.Text = string.upper(s.name)
 	for i, t in tabs do
@@ -143,13 +140,13 @@ local function draw()
 	end
 	local have, n = owned(), 0
 	for id in selected do
-		if have[id] or not Catalog.available(Catalog.byId[id]) then
+		if have[id] then
 			selected[id] = nil -- bought
 		end
 	end
 	buyButton.Visible = next(selected) ~= nil
 	for _, item in Catalog.items do
-		if Catalog.available(item) and item.section == s.name and item.aisle == s.aisles[aisle] then
+		if item.section == s.name and item.aisle == s.aisles[aisle] then
 			-- cards at x 107..405, 67 tall, every 77.25 px from y 98 (the mockup's 98, 175, 252, 330, 407)
 			local top = 10 + math.round(77.25 * n)
 			n += 1
@@ -215,9 +212,7 @@ buyButton.Activated:Connect(function()
 end)
 
 local function stepSection(by: number)
-	repeat
-		section = (section - 1 + by) % #Catalog.sections + 1
-	until Catalog.available({section=Catalog.sections[section].name})
+	section = (section - 1 + by) % #Catalog.sections + 1
 	aisle = 1
 	showAisle()
 end
@@ -234,7 +229,6 @@ for i, t in tabs do
 	end)
 end
 player:GetAttributeChangedSignal("ArmoryOwned"):Connect(draw)
-ReplicatedStorage:GetAttributeChangedSignal("BattleType"):Connect(draw)
 
 -- Requisition, top right. Clicking it opens the armory too.
 local requisition = Ui.button(gui, "", UDim2.fromOffset(240, 40), UDim2.new(1, -10, 0, 10), Ui.YELLOW)
@@ -243,7 +237,7 @@ requisition.Visible = false
 
 local open = false
 local function refresh()
-	local inBattle = BATTLE[player:GetAttribute("Mode")] == true
+	local inBattle = BATTLE[player:GetAttribute("Mode")] == true and Catalog.inUse()
 	requisition.Visible = inBattle
 	requisition.Label.Text = "Requisition: " .. (player:GetAttribute("Requisition") or 0)
 	screen.Visible = inBattle and open
@@ -256,7 +250,7 @@ local function toggle()
 end
 -- Shut it when the wave starts or you walk away from the base or outpost.
 RunService.Heartbeat:Connect(function()
-	if open and not Catalog.canShop(player) then
+	if open and (player:GetAttribute("MatchOver") or not Catalog.canShop(player)) then
 		open = false
 		refresh()
 	end
@@ -269,5 +263,6 @@ UserInputService.InputBegan:Connect(function(input, processed)
 end)
 player:GetAttributeChangedSignal("Requisition"):Connect(refresh)
 player:GetAttributeChangedSignal("Mode"):Connect(refresh)
+ReplicatedStorage:GetAttributeChangedSignal("BattleType"):Connect(refresh)
 draw()
 refresh()

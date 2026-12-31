@@ -18,6 +18,7 @@ local Flight = (function()
 end)()
 local Traits = {}
 -- INSERT_TRAITS
+local Mounds = {fallen=function() end}
 local Climb = {climbs=function() return false end}
 local Routes, airTurn, goneBlocks = {}, {}, {}
 local observers, heroes = {}, {}

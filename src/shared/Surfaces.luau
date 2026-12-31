@@ -116,7 +116,6 @@ end
 Surfaces.MOUND = 6
 Surfaces.moundTurn = 0 -- goes up when they change
 Surfaces.moundChanged = {} :: { [number]: boolean } -- the corners that did, the last time
-Surfaces.moundBox = { 0, 0, 0, 0 } -- where the last change was: x0, z0, x1, z1. Heights read outside it still hold.
 local MOUND = Surfaces.MOUND
 local mounds, mounded = {} :: { [number]: number }, false
 local x0, z0, x1, z1 = 0, 0, 0, 0 -- the box round them all: most of the field is outside it
@@ -175,9 +174,14 @@ function Surfaces.raise(text: string, only: { [number]: boolean }?)
 	end
 	mounded = next(mounds) ~= nil
 	x0, z0, x1, z1 = boxOf(mounds)
-	Surfaces.moundBox = { boxOf(changed) }
 	Surfaces.moundChanged = changed
 	Surfaces.moundTurn += 1
+end
+
+-- Whether the last change moved the ground at world (x, z): heights read anywhere else still hold.
+function Surfaces.moundMoved(x: number, z: number): boolean
+	local k, set = corner(x // MOUND, z // MOUND), Surfaces.moundChanged
+	return set[k] or set[k + 1] or set[k + 8192] or set[k + 8193] or false
 end
 
 -- The mounds go to the clients in tiles, TILE corners each way, so that a pile that grows sends only its own. The tile corner k is in, and all in one.
@@ -211,12 +215,11 @@ function Surfaces.mounds(heights: { [number]: number }): string
 	return table.concat(out)
 end
 
--- The elevated range has a flat field and a four-stud firing line with ten-stud slopes.
+-- The tutorial's camp hangs over the map and is flat (DrillCamp.GROUND studs either way).
 local function rangeHeight(x,z)
 	local o=Surfaces.drillOrigin
-	if math.abs(x-o.X)>550 or math.abs(z-o.Z-15)>185 then return nil end
-	local rise=if math.abs(x-o.X)<=520 then math.clamp((19-math.abs(z-o.Z))*.4,0,4) else 0
-	return o.Y+rise
+	if math.abs(x-o.X)>1000 or math.abs(z-o.Z)>1000 then return nil end
+	return o.Y
 end
 
 -- The ground's world height at world (x, z), without the mounds on it: y = 0 with no surfaces made yet.
@@ -351,8 +354,9 @@ function Surfaces.normal(s, u: number, v: number): Vector3
 	if not s.heights then
 		return s.cf.UpVector
 	end
-	local du = (Surfaces.height(s, u + s.cu, v) - Surfaces.height(s, u - s.cu, v)) / (2 * s.cu)
-	local dv = (Surfaces.height(s, u, v + s.cv) - Surfaces.height(s, u, v - s.cv)) / (2 * s.cv)
+	local cu, cv = s.step or s.cu, s.step or s.cv
+	local du = (Surfaces.height(s, u + cu, v) - Surfaces.height(s, u - cu, v)) / (2 * cu)
+	local dv = (Surfaces.height(s, u, v + cv) - Surfaces.height(s, u, v - cv)) / (2 * cv)
 	return s.cf:VectorToWorldSpace(Vector3.new(-du, 1, -dv).Unit)
 end
 
@@ -371,20 +375,23 @@ function Surfaces.frame(id: number, x: number, z: number, h: number): CFrame
 	elseif s.kind ~= Surfaces.GROUND then
 		return s.cf * CFrame.new(x, h, z)
 	end
+	local y = bare(x, z)
 	local rise, sx, sz = 0, 0, 0
 	if mounded then
-		rise, sx, sz = mound(x, z, bare(x, z))
+		rise, sx, sz = mound(x, z, y)
 	end
 	if not s.heights and rise == 0 then
-		return CFrame.new(x, s.cf.Y + h, z)
+		return CFrame.new(x, y + h, z)
 	end
-	local u, v = groundUV(s, x, z)
-	local n = Surfaces.normal(s, u, v)
+	local n
 	if rise > 0 then
 		n = Vector3.new(-sx, 1, -sz).Unit
+	else
+		local u, v = groundUV(s, x, z)
+		n = Surfaces.normal(s, u, v)
 	end
 	local along = (Vector3.xAxis - n * n.X).Unit
-	return CFrame.fromMatrix(Vector3.new(x, s.cf.Y + Surfaces.height(s, u, v) + rise, z) + n * h, along, n)
+	return CFrame.fromMatrix(Vector3.new(x, y + rise, z) + n * h, along, n)
 end
 
 -- Surfaces.frame's Position, without working out which way it's turned.
@@ -394,9 +401,14 @@ function Surfaces.stand(id: number, x: number, z: number, h: number): Vector3
 		return Vector3.new(x, h, z)
 	elseif s.kind ~= Surfaces.GROUND then
 		return s.cf:PointToWorldSpace(Vector3.new(x, h, z))
-	elseif mounded and x > x0 and x < x1 and z > z0 and z < z1 and Surfaces.rise(x, z) > 0 then
-		return Surfaces.frame(id, x, z, h).Position
-	elseif not s.heights then
+	elseif mounded and x > x0 and x < x1 and z > z0 and z < z1 then
+		local y = bare(x, z)
+		local rise, sx, sz = mound(x, z, y)
+		if rise > 0 then
+			return Vector3.new(x, y + rise, z) + Vector3.new(-sx, 1, -sz).Unit * h
+		end
+	end
+	if not s.heights then
 		return Vector3.new(x, s.cf.Y + h, z)
 	end
 	local u, v = groundUV(s, x, z)
@@ -496,9 +508,11 @@ local function inGround(g, p: Vector3): boolean
 	local l = g.cf:PointToObjectSpace(p)
 	return l.Y < Surfaces.height(g, l.X, l.Z)
 end
+local skyFrom = math.huge -- on the mega map: over this there's nothing in a shot's way
 -- Query the same baked solids and terrain as pathfinding. Include the
 -- endpoint even for a sub-stud step so short segments leave no gaps.
 function Surfaces.projectileCover(a: Vector3,b: Vector3): Vector3?
+	if a.Y > skyFrom and b.Y > skyFrom then return nil end
 	local solids,g=solidsOf[Surfaces.list],Surfaces.list[1]
 	local steps=math.max(1,math.ceil((b-a).Magnitude*2))
 	for i=1,steps do
@@ -800,6 +814,29 @@ function Surfaces.build(boxes, ground, solidGround: boolean, sample: ((number, n
 	return count
 end
 
+-- A second ground, up over the battle map: a Revelation's (March.surface), { y, w, d, height(x, z) } round 0, 0. While it's there everything stands
+-- on it instead, as whatever is worked out from Surfaces.list is worked out anew. nil: the battle map's own is back.
+-- shortcut: bare hills, no parts on it: soldiers go round cover and forts (Nav.wide) but shoot through them. Give it boxes (addSolid) when that shows.
+Surfaces.aloft = false
+local below -- the battle map's list meanwhile
+local OVER = 1200 -- studs over it: higher than any hill
+function Surfaces.sky(ground: any?)
+	if Surfaces.aloft then
+		Surfaces.list, Surfaces.aloft, skyFrom = below, false, math.huge
+	end
+	if ground then
+		local x, z = -ground.w / 2, -ground.d / 2
+		local g: any = newSurface(Surfaces.GROUND, CFrame.new(x, ground.y, z), ground.w, ground.d, 1000)
+		g.id, g.square, g.x0, g.z0, g.heights, g.step = 1, true, x, z, true, 4
+		g.detail = function(u: number, v: number): number
+			return ground.height(u + x, v + z)
+		end
+		below, Surfaces.list, Surfaces.aloft = Surfaces.list, { g }, true
+		skyFrom = ground.y + OVER
+		solidsOf[Surfaces.list], facesOf[Surfaces.list], baseOf[Surfaces.list] = {}, {}, 1
+	end
+end
+
 -- Structures built during a match (Structures.luau): their faces go after the map's own, so ids stay put, and the list
 -- becomes a new table, so everything worked out from the old one (Surfaces.list compared) is worked out again.
 local function swap(list)
@@ -907,17 +944,33 @@ end
 -- The ends themselves don't count (a shooter stands on its roof). Not the Ground part (it's the floor, not in the way).
 local HIDES = 3 -- studs of a pile of bodies that count: the lowest guns fire over the rest
 function Surfaces.clear(a: Vector3, b: Vector3): boolean
+	if a.Y > skyFrom and b.Y > skyFrom then return true end
 	local d = b - a
 	local len = d.Magnitude
 	local g = Surfaces.list[1]
 	local floor = (if g then g.cf.Y else 0) + 0.1
 	local hills = g and g.heights
 	local solids = solidsOf[Surfaces.list]
+	-- The ground is nowhere higher than the highest of the four samples round it: over that, there's no need to work it out.
+	local quick = hills and g.square and not g.detail and not Surfaces.drillOrigin
+	local ci, cj, top = -1, -1, 0
 	for t = 0.5, len - 0.5, 1 do
 		local p = a + d * (t / len)
 		if p.Y > floor and solidIn(solids, p) then
 			return false
 		elseif hills or mounded then
+			if quick and not (mounded and p.X > x0 and p.X < x1 and p.Z > z0 and p.Z < z1) then
+				local i = math.clamp((p.X - g.x0) / g.cu - 0.5, 0, g.nu - 1) // 1
+				local j = math.clamp((p.Z - g.z0) / g.cv - 0.5, 0, g.nv - 1) // 1
+				if i ~= ci or j ~= cj then
+					ci, cj = i, j
+					local k, right, down = (j * g.nu + i) * 4, if i < g.nu - 1 then 4 else 0, if j < g.nv - 1 then g.nu * 4 else 0
+					top = g.cf.Y + math.max(buffer.readf32(hills, k), buffer.readf32(hills, k + right), buffer.readf32(hills, k + down), buffer.readf32(hills, k + down + right))
+				end
+				if p.Y > top - 0.99 then
+					continue
+				end
+			end
 			local y = bare(p.X, p.Z)
 			if p.Y < y + math.min((mound(p.X, p.Z, y)), HIDES) - 1 then
 				return false -- (a stud of a hill, or of a pile of bodies, doesn't count: two bugs either side of a rise still see each other)

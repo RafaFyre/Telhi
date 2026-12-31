@@ -8,6 +8,7 @@ local Config = require(Shared.Config)
 local Layout = require(Shared.MegaLayout)
 local Orders = require(Shared.Orders)
 local Points = require(Shared.Points)
+local Wind = require(Shared.Wind)
 local Ui = require(script.Parent.Ui)
 
 local PointsView = {}
@@ -43,6 +44,7 @@ local function raise(c: Configuration)
 	local base = part(folder, Vector3.new(12, 26, 26), CFrame.new(at + Vector3.new(0, 2, 0)) * upright, Color3.fromRGB(46, 50, 56), Enum.Material.Concrete)
 	base.Shape, base.CanCollide = Enum.PartType.Cylinder, true
 	local flag = part(folder, Vector3.new(56, 32, 1.5), CFrame.new(at + Vector3.new(30, POLE - 20, 0)), COLOR.defend, Enum.Material.Fabric)
+	Wind.fly(flag, CFrame.new(-30, 0, 0))
 	local posts = {} -- round the edge of where you take it: a flat ring would sink into a hill
 	for i = 1, 24 do
 		local a = i / 24 * 2 * math.pi
@@ -81,8 +83,7 @@ for i, name in Points.NAMES do
 end
 local where = Ui.text(gui, "", UDim2.new(0.5, 0, 0, 20), UDim2.new(0.25, 0, 0.075, 58), Ui.WHITE, BOLD)
 local doing = Ui.text(gui, "", UDim2.new(0.5, 0, 0, 24), UDim2.new(0.25, 0, 0.075, 80), Ui.YELLOW, BOLD)
-local result = Ui.text(gui, "", UDim2.fromScale(0.8, 0.12), UDim2.fromScale(0.1, 0.36), Ui.YELLOW)
-for _, t in { where, doing, result } do
+for _, t in { where, doing } do
 	t.TextXAlignment = Enum.TextXAlignment.Center
 end
 
@@ -110,13 +111,10 @@ function PointsView.step(state: any)
 			marks[c] = nil
 		end
 	end
-	gui.Enabled = state ~= nil and state.phase ~= "council"
+	gui.Enabled = state ~= nil and state.phase == "assault" -- (MatchEnd.client.luau shows the result)
 	if not gui.Enabled then
 		return
 	end
-	local over = state.phase == "over"
-	result.Text = if not over then "" else `{if state.winner == state.side then "VICTORY" else "DEFEAT"}: {if state.winner == "attack" then "THE CAPITAL HAS FALLEN" else "THE CAPITAL STANDS"}`
-	result.TextColor3 = if state.winner == state.side then Ui.YELLOW else Ui.RED
 	local root = player.Character and player.Character.PrimaryPart
 	local p = if root then root.Position else nil
 	local front = if p then Orders.frontAt(p.X) else state.front
@@ -149,21 +147,21 @@ function PointsView.step(state: any)
 		end
 	end
 	for i, b in boxes do
-		b.box.Visible = drawn[i] == true and not over
+		b.box.Visible = drawn[i] == true
 	end
 	local sector = state.live[front]
-	where.Text = if over then "" elseif sector > Layout.SECTORS then `{FRONTS[front]}: through to the capital. Press M for another front.`
+	where.Text = if sector > Layout.SECTORS then `{FRONTS[front]}: through to the capital. Press M for another front.`
 		elseif not open then `{FRONTS[front]}, sector {sector} of {Layout.SECTORS}: waiting for the other fronts`
 		else `{FRONTS[front]}, sector {sector} of {Layout.SECTORS}: {if state.side == "attack" then "take all three" else "don't let them have all three"}`
 	local march = map and map:FindFirstChild("March")
 	local left, theirs = march and march:GetAttribute(state.side .. "Left"), march and march:GetAttribute(other(state.side) .. "Left")
-	if left and theirs and not over then
+	if left and theirs then
 		local function men(v: Vector3): string
 			return `{math.ceil((if front == 1 then v.X elseif front == 2 then v.Y else v.Z) / 1000)}k`
 		end
 		where.Text ..= `. Soldiers left: {men(left)} of yours, {men(theirs)} of theirs`
 	end
-	doing.Text = if over or not at then "" elseif not open then "Nothing changes hands here until the other fronts catch up." else word(at, state.side)
+	doing.Text = if not at then "" elseif not open then "Nothing changes hands here until the other fronts catch up." else word(at, state.side)
 end
 
 return PointsView

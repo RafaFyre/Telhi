@@ -220,6 +220,7 @@ do local BLOOD=Shapes.BLOOD
  assert(near()==was,"thawed, the very same") live,cold=Corpses.held() assert(live==60 and cold==0) look(0,5,2000) run(30) live,cold=Corpses.held() assert(cold==60) assert(bakes==before,"and no mesh made again for it")
  local _,_,_,_,had=merged() for i=101,104 do Corpses.add(vec(1.9,2,1.9),i,1,true,"",way,false,nil,0,true) end live,cold=Corpses.held() assert(live>=5,"awake") run(12) local _,_,_,_,has=merged() m,b=merged() assert(b==64 and has.Y>had.Y+.5,"heaped on those that were frozen: "..had.Y.." "..has.Y)
  run(30) live,cold=Corpses.held() assert(live==0 and cold==64) player:SetAttribute("Gore",false) run(12) m,b=merged() assert(b==0) player:SetAttribute("Gore",true) run(12) m,b=merged() assert(b==64) run(30) live,cold=Corpses.held() assert(cold==64)
+ raised[Surfaces.corner(1,0)]=1 Surfaces.moundChanged={[Surfaces.corner(1,0)]=true} Surfaces.moundTurn+=1 run(1) live,cold=Corpses.held() assert(live==0 and cold==64,"a pile that moves none of them wakes none: "..live) raised={} Surfaces.moundChanged={}
  before=bakes turn(9) run(3) live,cold=Corpses.held() assert(live==0 and cold==0 and #folder.kids==0 and bakes==before,"deep") turn(0) put(1,60) run(45) live,cold=Corpses.held() assert(cold==60) Corpses.clear() live,cold=Corpses.held() assert(#folder.kids==0 and live==0 and cold==0,"cleared")
  -- those that cover piles, too: none doubled, none lost
  raised={[Surfaces.corner(0,0)]=3,[Surfaces.corner(2,1)]=3} BugView.blocks[1]={kind=1,ally=true,alive=9} Surfaces.moundTurn+=2 run(50) live,cold=Corpses.held() assert(live+cold==16 and cold>0,"fills frozen: "..live.." "..cold) -- (a few across a square's edge are too few for a mesh)
@@ -230,6 +231,8 @@ do local BLOOD=Shapes.BLOOD
  put(1,40) for _=1,200 do run(1/60) if #threads>0 then break end end look(0,5,10) run(2) assert(#find("Pool")==40 and #find("Merged")==0) look(0,5,2000) run(12) m,b=merged() assert(b==40 and #find("Pool")==0) slow=false
  -- no room for a mesh any more: what's wrong in one is laid by itself, none is lost
  room=false player:SetAttribute("Gore",false) run(12) assert(#find("Merged")==0 and bodies()>=40,"laid by themselves") player:SetAttribute("Gore",true) run(3) assert(#find("Pool")==40) Corpses.clear() room=true run(31)
+ -- a page of old ones, told in one frame: their blood waits its turn too
+ put(1,300) assert(#folder.kids<=152,"too many at once: "..#folder.kids) run(.2) assert(#find("Pool")==300,"but all have it: "..#find("Pool")) Corpses.clear()
  -- thousands, falling as fast as they do: few parts, each body put in a mesh only a few times
  before=0 local spares local putIn=0 local was=ClientAsset.CreateMeshPartAsync ClientAsset.CreateMeshPartAsync=function(s,c) for _,k in c.mesh.c do if k==BLOOD then putIn+=1/8 end end return was(s,c) end
  for i=1,2000 do Corpses.add(vec(i*37%140-70,2,i*53%120-60),i,1+i%12,true,"",way,false,nil,0,true) if i%1==0 then run(1/60) end end run(15) m,b=merged() notes.many=string.format("2000 far bodies are %d parts, each put in a mesh %.1f times",#folder.kids,putIn/2000) assert(b+#find("Pool")==2000,"every one of 2000: "..b+#find("Pool")) assert(#folder.kids<200,"few parts: "..#folder.kids) assert(putIn/2000<5,"too often: "..putIn/2000)

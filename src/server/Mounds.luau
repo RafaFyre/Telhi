@@ -126,7 +126,7 @@ end
 function Mounds.fallen(side, n: number)
 	local first = side.members[1]
 	local size = first and leaves(first.stats)
-	if n <= 0 or not size or (side.s or 0) ~= 0 then
+	if n <= 0 or not size or (side.s or 0) ~= 0 or Surfaces.aloft then -- (no piles on the mega map: they're made for the battle map's own ground)
 		return
 	end
 	local x1, z1, x2, z2 = side.x1, side.z1, side.x2, side.z2
@@ -145,7 +145,7 @@ end
 function Mounds.add(b, pos: Vector3)
 	local drill = Surfaces.drillOrigin
 	local size = leaves(b.stats)
-	if size and (b.s or 0) == 0 and not (drill and (pos - drill).Magnitude < 600) then -- (not on a roof or wall)
+	if size and (b.s or 0) == 0 and not Surfaces.aloft and not (drill and (pos - drill).Magnitude < 600) then -- (not on a roof or wall)
 		count(pos.X, pos.Z, size)
 	end
 end

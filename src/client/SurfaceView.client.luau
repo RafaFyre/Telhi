@@ -7,6 +7,8 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
 local MoundFloor = require(ReplicatedStorage.Shared.MoundFloor)
 local Blueprints = require(ReplicatedStorage.Shared.Blueprints)
+local March = require(ReplicatedStorage.Shared.March)
+local Layout = require(ReplicatedStorage.Shared.MegaLayout)
 
 local RANGE = 250 -- studs from the camera to draw
 local CAP = 6000 -- most debug parts
@@ -17,6 +19,30 @@ while map:GetAttribute("SurfaceSum") == nil do
 end
 local remote = ReplicatedStorage:WaitForChild("Surfaces") :: RemoteEvent
 local generation, latest, loading = 0,nil,false
+-- A Revelation's assault: the mega map is the ground (server MegaArmy.luau).
+local function sky()
+	local seed = ReplicatedStorage:GetAttribute("MegaGround")
+	if not loading then
+		Surfaces.sky(if seed then March.surface(Layout.new(seed), 6000) else nil)
+	end
+end
+ReplicatedStorage:GetAttributeChangedSignal("MegaGround"):Connect(sky)
+-- The floors and ramps of the hives that have landed are ground too, for the armies on their way out (March.deck).
+task.spawn(function()
+	while true do
+		local landed = {}
+		local mega = ReplicatedStorage:GetAttribute("MegaGround") and workspace:FindFirstChild("MegaMap")
+		local fleet = mega and mega:FindFirstChild("Fleet")
+		for _, c in if fleet then fleet:GetChildren() else {} do
+			local to = c:GetAttribute("To")
+			if to and to.Y == Layout.HULL.radius and workspace:GetServerTimeNow() >= c:GetAttribute("Start") + c:GetAttribute("Time") then
+				table.insert(landed, to)
+			end
+		end
+		March.landed = landed
+		task.wait(1)
+	end
+end)
 -- A bounded, terrain-only height cache for the last few studs of relief
 -- between Cinderveil's shared samples. All nearby units share the same cells.
 local detailStep
@@ -64,6 +90,7 @@ local function refresh(packed, heights, edges, revision)
 	latest=revision
 	generation+=1
 	loading=true
+	Surfaces.sky(nil)
 	local token=generation
 	local deadline=os.clock()+0.006
 	local function cancelled() return token~=generation end
@@ -80,6 +107,7 @@ local function refresh(packed, heights, edges, revision)
 	refineGround(Surfaces.list[1])
 	Blueprints.reset()
 	Blueprints.apply(map:GetAttribute("Built") or "")
+	sky()
 	if revision and not cancelled() then remote:FireServer(revision) end
 	local say = if same then print else warn
 	say(("Telhi: client made %d surfaces, %d links, %.0f ms"):format(n, links, ms))

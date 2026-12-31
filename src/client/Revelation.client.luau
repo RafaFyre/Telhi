@@ -13,6 +13,7 @@ local RoomCreeps = require(script.Parent.RoomCreeps)
 local Ui = require(script.Parent.Ui)
 local WarRoom = require(script.Parent.WarRoom)
 local PointsView = require(script.Parent.PointsView)
+local Layout = require(ReplicatedStorage.Shared.MegaLayout)
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
@@ -67,7 +68,7 @@ local function open()
 	gui.IgnoreGuiInset = true
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 12 -- under the hero and creep screens it opens
-	local update, clock = WarRoom.screen(gui, state, function(action, value)
+	local update, clock, sheet = WarRoom.screen(gui, state, function(action, value)
 		remote:FireServer(action, value)
 	end, {
 		hero = openHero, warband = openWarband, ready = readyUp, walk = shut,
@@ -75,7 +76,7 @@ local function open()
 			leave:FireServer()
 		end,
 	})
-	screen = { gui = gui, update = update, clock = clock }
+	screen = { gui = gui, update = update, clock = clock, sheet = sheet }
 	update(state)
 	gui.Parent = playerGui
 	hud.Enabled = false
@@ -176,6 +177,33 @@ UserInputService.InputBegan:Connect(function(input, processed)
 	local covered = playerGui:FindFirstChild("HeroSelect") or playerGui:FindFirstChild("Warband")
 	if state and not processed and input.KeyCode == Enum.KeyCode.M and not covered then
 		(if screen then shut else open)()
+	end
+end)
+-- Aboard a transport, where on the map to land instead (server/Transport.luau): right-click, or press and hold on a touch screen.
+local transport = ReplicatedStorage:WaitForChild("Transport") :: RemoteEvent
+local function landAt(p: Vector2)
+	local sheet = screen and screen.sheet
+	if not (sheet and player:GetAttribute("Riding")) then
+		return
+	end
+	local u, v = (p.X - sheet.AbsolutePosition.X) / sheet.AbsoluteSize.X, (p.Y - sheet.AbsolutePosition.Y) / sheet.AbsoluteSize.Y
+	if u >= 0 and u <= 1 and v >= 0 and v <= 1 then
+		transport:FireServer(Vector3.new((u - 0.5) * Layout.WIDTH, 0, (v - 0.5) * Layout.DEPTH))
+	end
+end
+UserInputService.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton2 then
+		landAt(Vector2.new(input.Position.X, input.Position.Y))
+	end
+end)
+UserInputService.TouchLongPress:Connect(function(at, inputState)
+	if inputState == Enum.UserInputState.Begin then
+		landAt(at[1])
+	end
+end)
+player:GetAttributeChangedSignal("Riding"):Connect(function()
+	if screen and state and state.phase == "assault" and not player:GetAttribute("Riding") then
+		shut() -- he has landed
 	end
 end)
 ProximityPromptService.PromptTriggered:Connect(function(prompt)

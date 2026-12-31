@@ -5,7 +5,8 @@
 --   /general [name]   makes that player their side's Supreme General; no name: you
 -- shortcut: it all runs in the lobby's server, one match at a time. 64 players need a server of their own, as an Incursion has (Cities.joinIncursion).
 -- The troops march, fight and follow orders (MegaMap.march), and those left standing at a capture point lend strength there (Capture.luau).
--- shortcut: heroes and the armies can't hurt each other yet. The attackers win when all four sectors of all three fronts have fallen, the defenders if the
+-- With PVP on, AI heroes fill both sides and heroes can hurt each other (Rivals.luau); with it off they can't.
+-- The armies are the game's own soldiers (MegaArmy.luau), so they and the heroes hurt each other, PVP or not, and the forts' guns hurt both (MegaMap.luau). The attackers win when all four sectors of all three fronts have fallen, the defenders if the
 -- fifth assault ends before that; the Huge fort and the queen come later (docs/revelation-plan.md section 1).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,11 +22,14 @@ local Progression = require(ReplicatedStorage.Shared.Progression)
 local HeroBody = require(script.Parent.HeroBody)
 local Orders = require(ReplicatedStorage.Shared.Orders)
 local Progress = require(script.Parent.Progress)
+local Score = require(script.Parent.Score)
+local Rivals = require(script.Parent.Rivals)
 
 local Revelation = {}
 -- Session.luau fills these in, as it does Incursion's: a hero into its mode, and a player back to the menu.
 Revelation.spawn = nil :: ((Player) -> ())?
 Revelation.endMode = nil :: ((Player) -> ())?
+Revelation.troops = nil :: ((Player, string) -> ())? -- his creeps, round him (Main.server.luau)
 
 local remote = require(script.Parent.Remote)("Council") -- client: what it did; back: all its side may know
 local orderRemote = require(script.Parent.Remote)("WingOrder") -- client: an order; back: what came of it, to show
@@ -353,11 +357,17 @@ end
 
 function Revelation.spawnCFrame(plr: Player): CFrame
 	local p = match.players[plr]
-	local live, front = MegaMap.live(), p.front
-	if live[front] > Layout.SECTORS then -- through: to the front that's farthest behind
-		front = table.find(live, math.min(unpack(live)))
+	return MegaMap.spawnCFrame(p.side, Rivals.front(p.front), Council.roleById[p.role].aboard == true, true)
+end
+
+-- A player's hero has just spawned: his creeps with him, unless he's of the hive's crew, and with PVP on whose side he's on.
+function Revelation.tag(plr: Player, char: Model)
+	if Revelation.troops and not Council.roleById[match.players[plr].role].aboard then
+		task.spawn(Revelation.troops, plr, match.players[plr].side)
 	end
-	return MegaMap.spawnCFrame(p.side, front, Council.roleById[p.role].aboard == true)
+	if match.pvp then
+		HeroBody.tag(char, plr.DisplayName, LOOK[match.players[plr].side].flag)
+	end
 end
 
 ------------------------------------------------------------------ the match
@@ -449,6 +459,7 @@ local function runOrders(m)
 					w.followed[plr] = 0
 					w.paid[plr] = (w.paid[plr] or 0) + 1
 					Progress.earn(plr, Orders.COIN, Orders.XP)
+					Score.objective(plr)
 					orderRemote:FireClient(plr, `Order followed: +{Orders.COIN} Coin, +{Orders.XP} Prestige`)
 				end
 			end
@@ -473,11 +484,16 @@ local function runPoints(m)
 			table.insert(heroes, { side = p.side, at = body:GetPivot().Position, owner = plr })
 		end
 	end
+	Rivals.stand(m, heroes)
 	local fallen, taken = Capture.step(1, heroes, m.orders)
 	for _, t in taken do
 		shout(m, `{FRONTS[t.front]} FRONT: the {if t.side == "attack" then "attackers" else "defenders"} have {t.name}`)
 		for _, plr in t.by do
+			if not m.players[plr] then
+				continue -- an AI hero
+			end
 			Progress.earn(plr, Points.COIN, Points.XP)
+			Score.objective(plr)
 			orderRemote:FireClient(plr, `{t.name} is yours: +{Points.COIN} Coin, +{Points.XP} Prestige`)
 		end
 	end
@@ -508,6 +524,7 @@ local function run(m)
 		m.assault, m.chosen = assault, {}
 		m.council = { attack = Council.new(), defend = Council.new() }
 		Capture.close()
+		Rivals.clear(m)
 		MegaMap.recall()
 		for _, p in m.players do
 			p.ready = nil
@@ -535,9 +552,10 @@ local function run(m)
 		end
 		m.orders = {}
 		Capture.open()
-		MegaMap.march(Council.CARDS[m.chosen.attack].split, Council.CARDS[m.chosen.defend].split)
+		MegaMap.march(Council.CARDS[m.chosen.attack].split, Council.CARDS[m.chosen.defend].split, m.pvp)
 		local due = 0
 		phase(m, "assault", Council.ASSAULT, function(left)
+			Rivals.step(m)
 			if left <= Council.ASSAULT - due then
 				due = math.max(due + 1, Council.ASSAULT - left)
 				runOrders(m)
@@ -553,11 +571,16 @@ local function run(m)
 	end
 	m.winner = m.winner or "defend"
 	Capture.close()
+	Rivals.clear(m)
 	for plr, p in m.players do
 		local won = p.side == m.winner
 		Progress.earn(plr, math.floor(Progression.COIN_WIN.Clash * (if won then 1 else Progression.COIN_LOSS)), if won then Progression.BXP_WIN else 0)
 	end
-	phase(m, "over", Council.OVER, function() end)
+	Score.finish(function(plr)
+		local p = m.players[plr]
+		return if p then p.side == m.winner else nil
+	end)
+	phase(m, "over", Score.SHOW, function() end)
 	if match ~= m then
 		return
 	end
@@ -570,7 +593,8 @@ local function close()
 	for _, side in SIDES do
 		match.rooms[side]:Destroy()
 	end
-	match = nil
+	Rivals.clear(match)
+	match, Rivals.match = nil, nil
 	Capture.close()
 	MegaMap.close()
 end
@@ -580,11 +604,13 @@ function Revelation.join(plr: Player)
 	if new then
 		MegaMap.open()
 		match = {
+			pvp = plr:GetAttribute("Pvp") == true, bots = {}, -- as whoever opens it has it (Rivals.luau)
 			players = {}, general = {}, chosen = {}, assault = 1, phase = "council", ends = 0,
 			council = { attack = Council.new(), defend = Council.new() },
 			wings = { attack = Council.wings(), defend = Council.wings() }, orders = {}, ordered = 0,
 			rooms = { attack = buildRoom("attack"), defend = buildRoom("defend") },
 		}
+		Rivals.match = match
 	end
 	local side = if #sideOf("defend") < #sideOf("attack") then "defend" else "attack"
 	local fronts = { 0, 0, 0 }
@@ -592,6 +618,7 @@ function Revelation.join(plr: Player)
 		fronts[match.players[mate].front] += 1
 	end
 	match.players[plr] = { side = side, role = "ground", front = table.find(fronts, math.min(unpack(fronts))) }
+	Score.forget(plr) -- whatever they did in another match here
 	plr:SetAttribute("Revelation", side) -- the menu stays away while this is set
 	if not match.general[side] then
 		appoint(side)

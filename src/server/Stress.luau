@@ -17,7 +17,7 @@ local Field = require(script.Parent.Field)
 
 local F = Config.Field
 local MAX = 300000
-local TELHI_LINE = -60 -- studs from the stash (z), as Carnage's telhiLine
+local TELHI_LINE = -60 -- studs from the stash (z)
 local SWARM_GAP = 300 -- studs between the two lines
 local MAX_FILES, FILES_PER_WING = 100, 10
 

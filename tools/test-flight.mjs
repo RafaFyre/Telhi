@@ -55,6 +55,22 @@ other.stats.heavy=4
 Flight.launch({piercing=true,damage=10,ap=4},1,v(0),v(20),target,true,.4)
 step(.41)
 assert(#hits==1 and hits[1]==other,"heavy armor")
+do
+ local line,man={},{root={Position=v(4),Size=v(2,2,2)},hum={Health=20}}
+ for i=1,8 do line[i]=bug(4+i*4) line[i].stats={light=9,heavy=9} end
+ local old=Bugs.list
+ Bugs.list,heroes=line,{man}
+ local function pierce(splash)
+  Flight.clear() table.clear(hits) stopped=0
+  Flight.launch({pierces=7,splash=splash,damage=10,ap=1},1,v(0),v(60),line[1],true,.6,42,function(_,id) stopped=id end)
+  for i=1,7 do heroes={{root=man.root,hum=man.hum}} step(.1) end
+ end
+ pierce() assert(#hits==7 and hits[1].hum==man.hum and hits[7]==line[6] and stopped==42,"through seven, the hero once")
+ pierce(3) assert(#hits==1 and stopped==42,"a bursting round stops at the first")
+ line[2].stats.static=true
+ pierce() assert(#hits==3 and hits[3]==line[2] and stopped==42,"a building stops it")
+ Bugs.list,heroes=old,{}
+end
 other.pos=v(10,0,-5)
 shot() step(.1) other.pos=v(10,0,5) step(.2) assert(hits[1]==other,'crossing')
 other.hp=0

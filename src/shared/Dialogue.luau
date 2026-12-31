@@ -109,7 +109,7 @@ Dialogue.battles = {
 	Carnage = {
 		normal = {
 			{
-				"No hiding today, {hero}. A hundred thousand of ours, a hundred thousand of {enemy}.",
+				"No hiding today, {hero}. Thirty thousand of ours, thirty thousand of {enemy}, and more on the march.",
 				"{brag}",
 				"This is Carnage. Three armies a side. Drop a commander and his whole army comes apart.",
 				"One of us walks away from {place}. I've already planned dinner. Lock in.",
@@ -117,21 +117,21 @@ Dialogue.battles = {
 			{
 				"I've fought my whole life, {hero}, and I've never seen a field this full.",
 				"{enemy} filled half of it. The {faction} filled the half that matters.",
-				"We push until they turn and run. Find their commanders and end them.",
+				"Five flags. Take them, hold them, and don't let {enemy} breathe near one.",
 				"It'll be loud, and it'll be ugly. Be the calm thing in the middle. Lock in.",
 			},
 			{
 				"You feel the ground shaking? Half of that is us.",
 				"{enemy} calls this a battle. The {faction} calls it an introduction. {brag}",
-				"Carnage, plain and simple. The first side to break loses everything.",
-				"So don't break. Lock in, {hero}.",
+				"Carnage, plain and simple. Five flags, and whoever holds the most of them wins.",
+				"So plant ours and stand under it. Lock in, {hero}.",
 			},
 		},
 		royal = {
 			{
-				"Your Majesty. A hundred thousand of the {faction} await you. They've been asking if it's true you'd come.",
+				"Your Majesty. Thirty thousand of the {faction} await you, with more on the road. They've been asking if it's true you'd come.",
 				"{enemy} has brought as many. It has not brought you.",
-				"This is Carnage: army against army, until one turns its back. It will not be ours.",
+				"This is Carnage: army against army, for five flags. They will all be ours.",
 				"Show yourself to them, Your Majesty, and lock in. They will follow you through anything.",
 			},
 			{
@@ -143,13 +143,13 @@ Dialogue.battles = {
 			{
 				"Your Majesty, history is usually written by whoever is left. I mean for that to be us.",
 				"{enemy} covers the horizon. The {faction} has buried horizons before.",
-				"We advance until they break. No waves, no second chances.",
+				"Five flags stand out there. We take them, and we keep them.",
 				"Lock in, Your Majesty. Let today be the one they carve in stone.",
 			},
 		},
 		civil = {
 			{
-				"A hundred thousand a side, {hero}, and every one of them born to the {faction}.",
+				"Thirty thousand a side, {hero}, and every one of them born to the {faction}.",
 				"{enemy} wants the throne, and it has brought an army to ask for it.",
 				"This is Carnage. Three armies a side. Drop a commander and his whole army comes apart.",
 				"Check the flag before you swing. Ours is blue. Lock in.",
@@ -157,7 +157,7 @@ Dialogue.battles = {
 			{
 				"There are families on both sides of this field, {hero}. Remember that tomorrow. Not today.",
 				"{enemy} could have argued its case at court. It chose {place}.",
-				"Find their commanders and end them. The sooner they break, the more of our kin go home.",
+				"Take the flags and hold them. The sooner it's settled, the more of our kin go home.",
 				"Let's make this the only time. Lock in.",
 			},
 		},

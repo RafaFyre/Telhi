@@ -51,7 +51,9 @@ local function menuCamera()
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.CFrame = CFrame.lookAt(Vector3.new(0,5000,0), Vector3.new(0,5100,-1))
 end
-menuCamera()
+if not player:GetAttribute("Mode") then -- the tutorial's own server starts it before this script gets here
+	menuCamera()
+end
 
 local gui = Instance.new("ScreenGui")
 gui.Name = "MainMenu"
@@ -196,6 +198,17 @@ afterTutorial(rankPanel)
 smallButton("SETTINGS", 354, function()
 	(playerGui:WaitForChild("TelhiSettings"):WaitForChild("Open") :: BindableEvent):Fire()
 end)
+-- Match searching (Config.Pvp): Quick Match, the world map and Revelation. The server keeps the choice in the Pvp attribute.
+local pvpRemote = ReplicatedStorage:WaitForChild("Pvp") :: RemoteEvent
+local pvpBoard = MenuRig.small("PVP: ON", 574, function()
+	pvpRemote:FireServer(player:GetAttribute("Pvp") ~= true)
+end)
+afterTutorial(pvpBoard)
+local function showPvp()
+	(pvpBoard:FindFirstChildWhichIsA("TextLabel", true) :: TextLabel).Text = if player:GetAttribute("Pvp") then "PVP: ON" else "PVP: OFF"
+end
+player:GetAttributeChangedSignal("Pvp"):Connect(showPvp)
+showPvp()
 -- shortcut: placeholder credits card; fill in the real names.
 local credits = MenuRig.card("TELHI\nCredits coming soon")
 smallButton("CREDITS", 134, function()

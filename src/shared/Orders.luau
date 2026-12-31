@@ -32,6 +32,19 @@ for _, o in Orders.LIST do
 	Orders.byId[o.id] = o
 end
 
+-- A strike's shells: the seconds between them, and where number k of order o lands, the same on the server and every client.
+function Orders.beat(order: string): number
+	return if order == "bombard" then 0.6 else 0.45
+end
+function Orders.shell(o, k: number): Vector3
+	if o.order == "bomb" then -- in lines across the spot
+		return Vector3.new(o.x + (k % 15 - 7) * 70, 0, o.z + (k // 15 % 3 - 1) * 160)
+	end
+	local rng = Random.new(o.id * 10007 + k)
+	local a, r = rng:NextNumber() * 2 * math.pi, math.sqrt(rng:NextNumber()) * (if o.order == "bombard" then 450 else 320)
+	return Vector3.new(o.x + math.sin(a) * r, 0, o.z + math.cos(a) * r)
+end
+
 local function real(v: any): boolean
 	return typeof(v) == "Vector3" and v == v and v.Magnitude < 1e6
 end

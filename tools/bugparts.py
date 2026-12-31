@@ -245,6 +245,8 @@ def xml(it, ids):
 			f'<Vector3 name="size">{size}</Vector3></Properties>')
 		if it["piece"] in painted:
 			e = e.replace("</Properties>", f'<Content name="TextureID"><url>{painted[it["piece"]][2]}</url></Content></Properties>{matte.paint(painted[it["piece"]][2])}')
+		else:
+			e += matte.plain(c)
 		if it.get("both"):  # its inside is drawn too
 			e = e.replace("</Properties>", '<bool name="DoubleSided">true</bool></Properties>', 1)
 		if "clear" in it:

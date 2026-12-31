@@ -90,6 +90,7 @@ mega.open=function() mega.opened+=1 end mega.close=function() mega.closed+=1 end
 local events,marches,earned={},{},{} mega.event=function(e) table.insert(events,e) end mega.recall=function() marches.now=nil end mega.canTake=function() return true end mega.take=function(f) live[f]+=1 end mega.march=function(x,y) marches.now={x,y} end mega.aboard=function() return false end
 local orderRemote={OnServerEvent=signal()} local word={} function orderRemote:FireClient(p,s) word[p]=s end
 local Progress={earn=function(p,coin,xp) earned[p]=(earned[p] or 0)+coin assert(xp>=0) end}
+local finished={} local Score={SHOW=21,objective=function(p) finished.objective=p end,forget=function() end,finish=function(f) finished.of=f end}
 local MegaLayout=(function()
 ${read('src/shared/MegaLayout.luau')}
 end)()
@@ -100,7 +101,8 @@ local Points=(function()
 ${read('src/shared/Points.luau')}
 end)()
 local cap={open=0,shut=0} local Capture={open=function() cap.open+=1 end,close=function() cap.shut+=1 end,clear=function(f) cap.cleared=f end,step=function(dt,heroes,orders) cap.heroes=heroes local f,t=cap.fallen or {},cap.taken or {} cap.fallen,cap.taken=nil,nil return f,t end}
-local mods={Capture=Capture,Points=Points,MegaLayout=MegaLayout,Progression={COIN_WIN={Clash=1500},COIN_LOSS=.5,BXP_WIN=100},Orders=Orders,Progress=Progress,Config=Config,Council=Council,MegaMap=mega,HeroBody={ROOT_Y=3,spawn=function(p) bodies[p]="room" end},Remote=function(n) return if n=="WingOrder" then orderRemote else remote end,Armory={hero=function() return {} end}}
+local none=function() end
+local mods={Rivals={front=function(f) return f end,stand=none,step=none,clear=none},Capture=Capture,Points=Points,MegaLayout=MegaLayout,Progression={COIN_WIN={Clash=1500},COIN_LOSS=.5,BXP_WIN=100},Orders=Orders,Progress=Progress,Score=Score,Config=Config,Council=Council,MegaMap=mega,HeroBody={ROOT_Y=3,spawn=function(p) bodies[p]="room" end},Remote=function(n) return if n=="WingOrder" then orderRemote else remote end,Armory={hero=function() return {} end}}
 local script={Parent=setmetatable({},{__index=function(_,k) return k end})} local function require(m) return mods[m] end
 local typeof=function(v) return if type(v)=="table" and v.X and v.Magnitude then "Vector3" else type(v) end
 local R=(function()
@@ -161,7 +163,8 @@ earned={} R.join(a) R.join(b) pass(125) assert(told[a].phase=="assault" and cap.
 cap.taken={{front=1,name="B",side="attack",by={a}}} pass(1.5) assert(earned[a]==Points.COIN and word[b]:find("attackers have B"),"a point taken pays")
 orderRemote.OnServerEvent:Fire(a,{id="hold",at=spot}) local n=#events cap.fallen={1} pass(1.5) assert(live[1]==2 and cap.cleared==1 and told[b].live[1]==2 and #events==n+1 and events[#events].kind=="end","a sector falls, and its orders with it")
 for s=2,5 do for f=1,3 do if live[f]<5 then cap.fallen={f} pass(1.5) end end end pass(2) assert(told[a].phase=="over" and told[a].winner=="attack" and earned[a]>=1500 and earned[b]==750,"the attackers win")
-pass(15) assert(mega.closed==4 and a:GetAttribute("Revelation")==nil,"home after a win: "..mega.closed.." "..tostring(a:GetAttribute("Revelation")))
+assert(finished.of(a)==true and finished.of(b)==false and finished.of(c)==nil and finished.objective==a,"the end screen: who won, who lost, who was not there")
+pass(23) assert(mega.closed==4 and a:GetAttribute("Revelation")==nil,"home after a win: "..mega.closed.." "..tostring(a:GetAttribute("Revelation")))
 `,'council',true)()
 
 // The screen, in each state it has.
@@ -215,8 +218,8 @@ do -- what a hero sees at a capture point: the fourth page
  for i,p in pts do held[i]=point(2,i,if i<3 then "attack" else "defend",if i==3 then .35 else 0,p+Vector3.new(0,6000,0)) held[i].Parent=folder end
  hudPage=function(state,shape)
   local pg=Instance.new("PlayerGui")
-  local game={GetService=function(_,s) return if s=="Players" then {LocalPlayer={WaitForChild=function() return pg end,Character={PrimaryPart={Position=pts[3]+Vector3.new(9,6003,0)}}}} else {Shared={Config="Config",MegaLayout="MegaLayout",Orders="Orders",Points="Points"}} end}
-  local V=(function() local mods=table.clone(mods) mods.Orders={frontAt=function() return 2 end} local function require(m) return mods[m] end
+  local game={GetService=function(_,s) return if s=="Players" then {LocalPlayer={WaitForChild=function() return pg end,Character={PrimaryPart={Position=pts[3]+Vector3.new(9,6003,0)}}}} else {Shared={Config="Config",MegaLayout="MegaLayout",Orders="Orders",Points="Points",Wind="Wind"}} end}
+  local V=(function() local mods=table.clone(mods) mods.Orders={frontAt=function() return 2 end} mods.Wind={fly=function() end} local function require(m) return mods[m] end
 ${read('src/client/PointsView.luau')}
   end)()
   V.step(state) local g=pg.kids[1] g.Size={1,0,1,0} g.BackgroundColor3=Color3.new(.42,.44,.46) return dump(g) end
@@ -229,8 +232,8 @@ local states={base{out={true,false,true,false,false,false,true,false,false,false
  base{isGeneral=false,wing=1,wings={"Ana Banana","","Cy"},out=six,voting=true,vote=6,votes={0,4,0,0,3,11,0,6,0,1,2,0},role="captain"},
  base{phase="assault",assault=3,live={2,3,2},chosen=6,theirs=11,side="defend",isGeneral=false}}
 local pages={}
-local playing=hudPage({phase="assault",side="attack",live={1,1,1},front=2}) local won=hudPage({phase="over",winner="attack",side="attack",live={5,5,5},front=2})
-assert(playing:find("Taking C: 35%%") and won:find("VICTORY"),"what a hero reads at a point")
+local playing=hudPage({phase="assault",side="attack",live={1,1,1},front=2})
+assert(playing:find("Taking C: 35%%"),"what a hero reads at a point")
 for n,s in states do
  local gui=Instance.new("ScreenGui") local function no() end
  local update,clock=W.screen(gui,base{},function(a,v) table.insert(sent,a..(if type(v)=="table" then "" else tostring(v))) end,{hero=no,warband=no,ready=function() table.insert(sent,"ready") end,walk=no,leave=no})
@@ -240,7 +243,7 @@ for n,s in states do
 end
 local got={} for _,s in sent do got[s]=true end
 for _,s in {"discard2","vote6","rolelander","front3","wing2","replace","ready"} do assert(got[s],"no button sends "..s) end assert(not got.vote1,"a discarded card can be voted for")
-table.insert(pages,playing) table.insert(pages,won) return table.concat(pages,"\\n")`,'screen',true)
+table.insert(pages,playing) return table.concat(pages,"\\n")`,'screen',true)
 const [out]=await pages()
 const list=out.split('\n').map(p=>JSON.parse(p))
 const inside=(n,why)=>{for(const k of n.c){const w=k.s[0]*(k.ar?0:1),x=k.p[0]-k.ax*w;if(x<-.011||k.p[2]<-.011||x+w>1.011||(!k.ar&&k.p[2]+k.s[2]>1.011)) throw Error(why+' sticks out: '+JSON.stringify({...k,c:0}));if(!k.rim||k.rim[1]!==2) inside(k,why)}}

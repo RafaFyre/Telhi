@@ -7,6 +7,7 @@ local Config = require(ReplicatedStorage.Shared.Config)
 local Hills = require(ReplicatedStorage.Shared.Hills)
 local Nav = require(script.Parent.Nav)
 local Surfaces = require(ReplicatedStorage.Shared.Surfaces)
+local Wind = require(ReplicatedStorage.Shared.Wind)
 local WorldMap = require(ReplicatedStorage.Shared.WorldMap)
 local Remote = require(script.Parent.Remote)
 local Routes = require(script.Parent.Routes)
@@ -184,6 +185,9 @@ function World.build(cityId: string?): BasePart -- returns the stash
 		for _, p in map:GetDescendants() do
 			if p:IsA("BasePart") then
 				p.Anchored = true
+				if p.Name == "Flag" then -- on a clump's roof (ClumpTool/Generator.luau), its pole just past the end of it
+					Wind.fly(p, CFrame.new(-0.55 * p.Size.X, 0, 0))
+				end
 			end
 		end
 	end
@@ -231,8 +235,9 @@ function World.build(cityId: string?): BasePart -- returns the stash
 end
 
 -- Keep the same Map instance (the battle map, spawn and client map scripts hold references to it).
-function World.refresh(map, stash, stagger)
-	Nav.fromMap(map, if stagger then nil else stash and stash.Position)
+-- open: a battle with no stash to march on. stagger: spread over frames; yields.
+function World.refresh(map, stash, open, stagger)
+	Nav.fromMap(map, if open then nil else stash and stash.Position)
 	local nextPacked = Surfaces.pack(map)
 	local hills = map:FindFirstChild("Hills")
 	local work = {record=true}
@@ -264,15 +269,19 @@ local Fungal = require(script.Parent.FungalGround)
 local siegeScenery = {}
 local displaced = {}
 local originalFloor
-local function prepareField(enabled: boolean, grand: boolean?, district: string?)
+local function fortified(obj: Instance): boolean
+	return (obj.Name:match("^Fortress") or obj.Name:match("^Tower") or obj.Name:match("^Perimeter") or obj.Name:match("^Turret")) ~= nil
+end
+local function prepareField(enabled: boolean, grand: boolean?, district: string?, bare: boolean?)
 	local map = workspace:FindFirstChild("Map")
 	local ground = map and map:FindFirstChild("Ground")
 	if not ground or not ground:IsA("BasePart") then return end
 	local extension = map:FindFirstChild("ClashGround")
 	local width = if grand then Config.Clash.grand.width else ground.Size.X * (if enabled then Config.Clash.widthMultiplier else 1)
 	local depth = if grand then Config.Clash.grand.depth else ground.Size.Z
-	if not World.loading and map:GetAttribute("DistrictId") == district and enabled == (extension ~= nil) and (not enabled or map:GetAttribute("BattleWidth") == width) then return end
+	if not World.loading and map:GetAttribute("DistrictId") == district and (map:GetAttribute("Bare") == true) == (bare == true) and enabled == (extension ~= nil) and (not enabled or map:GetAttribute("BattleWidth") == width) then return end
 	World.loading = {}
+	map:SetAttribute("Bare", bare)
 	if map:FindFirstChild("District") then buildDistrict(map,nil,width,depth) end
 	if extension then extension:Destroy() end
 	for _,obj in displaced do obj.Parent=map end
@@ -297,7 +306,7 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 			if if fungal then obj ~= ground and obj.Name ~= "HeroSpawn" and obj.Name ~= "Hills" else district and (obj.Name:match("^Clump_") or obj.Name=="Ruin") then
 				table.insert(displaced,obj)
 				obj.Parent=nil
-			elseif obj == stash or obj.Name:match("^Fortress") or obj.Name:match("^Tower") or obj.Name:match("^Perimeter") or obj.Name:match("^Turret") then
+			elseif obj == stash or fortified(obj) then
 				table.insert(siegeScenery,obj)
 				obj.Parent=nil
 			end
@@ -305,6 +314,12 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 	else
 		for _, obj in siegeScenery do obj.Parent=map end
 		table.clear(siegeScenery)
+		for _, obj in if bare then map:GetChildren() else {} do
+			if fortified(obj) then
+				table.insert(siegeScenery,obj)
+				obj.Parent=nil
+			end
+		end
 	end
 	if grand or fungal then
 		if grand then
@@ -397,15 +412,16 @@ local function prepareField(enabled: boolean, grand: boolean?, district: string?
 	end
 	-- The stash is detached for Clash. There is no stash destination to
 	-- flood across the enlarged battlefield until siege play resumes.
-	World.refresh(map, stash or map:FindFirstChild("FoodStash"),enabled or fungal)
+	World.refresh(map, stash or map:FindFirstChild("FoodStash"), enabled or fungal, true)
 end
 
 -- A hero swap can restart the round while painting or building navigation.
 -- Finish publishing the field once so the returning round can reuse it.
 local preparing = false
 local request = 0
+-- bare: the map without its fort, but with its stash (Carnage).
 -- district: a look for the field (District.luau); "fungal" and "fungalheart" are a Fungal Incursion's, not a Clash's.
-function World.setClashWidth(enabled: boolean, grand: boolean?, district: string?)
+function World.setClashWidth(enabled: boolean, grand: boolean?, district: string?, bare: boolean?)
 	request += 1
 	local ticket = request
 	while preparing do
@@ -413,7 +429,7 @@ function World.setClashWidth(enabled: boolean, grand: boolean?, district: string
 		if ticket ~= request then return end
 	end
 	preparing = true
-	local ok, err = pcall(prepareField, enabled, grand, district)
+	local ok, err = pcall(prepareField, enabled, grand, district, bare)
 	preparing = false
 	if not ok then error(err) end
 end

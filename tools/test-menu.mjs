@@ -7,6 +7,16 @@ const {LuauState}=await import(pathToFileURL(createRequire(import.meta.url).reso
 const state=await LuauState.createAsync()
 const root=new URL('../',import.meta.url), read=f=>fs.readFileSync(new URL(f,root),'utf8')
 state.loadstring(read('src/client/Menu.client.luau'),'Menu',true) // compiles
+// A mode already running keeps its camera: the published tutorial starts on its own server before the menu script gets there.
+const aim=read('src/client/Menu.client.luau').split('local camera = workspace.CurrentCamera')[1].split('local gui =')[0]
+await state.loadstring(`
+for _,mode in {"Tutorial",false} do
+ local camera={CameraType="Custom"}
+ local player={GetAttribute=function() return mode or nil end}
+ local Enum={CameraType={Scriptable="Scriptable"}} local Vector3={new=function() end} local CFrame={lookAt=function() end}
+ do ${aim} end
+ assert(camera.CameraType==(if mode then "Custom" else "Scriptable"),"the menu takes the camera only when no mode is running")
+end`,'menu camera',true)()
 state.loadstring(read('src/client/MenuArt.luau'),'MenuArt',true)
 const names=fs.readdirSync(new URL('assets/ui/upload-menu/',root)).map(f=>f.slice(0,-4))
 const run=state.loadstring(`

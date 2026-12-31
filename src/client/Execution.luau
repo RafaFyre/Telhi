@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Executions = require(ReplicatedStorage.Shared.Executions)
 local BugView = require(script.Parent.BugView)
+local Gore = require(script.Parent.Gore)
 local HeroArm = require(script.Parent.HeroArm)
 local Soundscape = require(script.Parent.Soundscape)
 local Ui = require(script.Parent.Ui)
@@ -18,15 +19,15 @@ local player = Players.LocalPlayer
 local remote = ReplicatedStorage:WaitForChild("Execute") :: RemoteEvent
 local ROOT_Y = 3 -- HeroBody.ROOT_Y: the root's centre above the feet
 local EASE = 0.15 -- seconds to step up to it
-local GLOW, ICHOR = Color3.fromRGB(255, 70, 20), Color3.fromRGB(170, 190, 40)
+local GLOW = Color3.fromRGB(255, 70, 20)
 
 local function smooth(k: number): number
 	k = math.clamp(k, 0, 1)
 	return k * k * (3 - 2 * k)
 end
 
-local open: { [number]: { till: number, glow: Highlight } } = {} -- the staggered, by id
-local function close(id: number)
+local open: { [any]: { till: number, glow: Highlight } } = {} -- the staggered, by id; downed enemy heroes (HeroBody.hurt), by character
+local function close(id: any)
 	local o = open[id]
 	if o then
 		o.glow:Destroy()
@@ -50,22 +51,9 @@ function Execution.held(ex, t: number, look, root: BasePart, height: number): CF
 	return root.CFrame * CFrame.new(0, y - ROOT_Y, -(root.Size.Z / 2 + look.radius + Executions.GAP + out * height)) * CFrame.Angles(0, math.pi, 0) * CFrame.Angles(tip, 0, 0) * look.tilt
 end
 
--- What sprays from it as a blow lands.
-local function spray(at: Vector3, n: number)
-	local a = Instance.new("Attachment")
-	a.Position = at -- Terrain sits at the origin
-	a.Parent = workspace.Terrain
-	local e = Instance.new("ParticleEmitter")
-	e.Enabled, e.Color, e.Lifetime, e.Speed = false, ColorSequence.new(ICHOR), NumberRange.new(0.3, 0.6), NumberRange.new(8, 18)
-	e.SpreadAngle, e.Acceleration, e.Size = Vector2.new(180, 180), Vector3.new(0, -50, 0), NumberSequence.new(0.35, 0.1)
-	e.Parent = a
-	e:Emit(n)
-	task.delay(1, a.Destroy, a)
-end
-
 local mine: { char: Model, root: BasePart, at: number, ex: any, from: CFrame, to: CFrame }? = nil
 
-local function begin(id: number, char: Model, name: string)
+local function begin(id: any, char: Model, name: string)
 	close(id)
 	local ex, v, start = Executions.list[name], BugView.bugs[id], os.clock()
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -90,26 +78,34 @@ local function begin(id: number, char: Model, name: string)
 		task.delay(at, function()
 			if root.Parent then
 				local spot = root.CFrame * Vector3.new(0, 0, -root.Size.Z / 2 - 1)
-				spray(if v and v.body then v.body.Position else spot, if i == #ex.beats then 30 else 12)
+				Gore.burst(if v and v.body then v.body.Position else spot, if i == #ex.beats then 50 else 20)
 				Soundscape.play(if ex.shots and i > 1 then "shotgun" elseif i == #ex.beats then "slam" else "melee", spot, true)
 			end
 		end)
 	end
 	if char == player.Character then
 		local from = root.CFrame
-		local way = if v then (BugView.position(v, start) - root.Position) * Vector3.new(1, 0, 1) else from.LookVector
+		local vic = if typeof(id) == "Instance" then id:FindFirstChild("HumanoidRootPart") :: BasePart? else nil -- (a hero's own fall is BugAnim's)
+		local way = if v then (BugView.position(v, start) - root.Position) * Vector3.new(1, 0, 1)
+			elseif vic then (vic.Position - root.Position) * Vector3.new(1, 0, 1)
+			else from.LookVector
 		way = if way.Magnitude > 0.1 then way else from.LookVector
-		local gap = if v then root.Size.Z / 2 + BugView.look(v).radius + Executions.GAP else way.Magnitude
+		local gap = if v then root.Size.Z / 2 + BugView.look(v).radius + Executions.GAP
+			elseif vic then root.Size.Z / 2 + vic.Size.Z / 2 + Executions.GAP
+			else way.Magnitude
 		local stand = root.Position + way - way.Unit * gap
 		mine = { char = char, root = root, at = start, ex = ex, from = from, to = CFrame.lookAt(stand, stand + way) }
 		player:SetAttribute("Executing", true) -- ShiftLock leaves the hero to us
 	end
 end
 
-remote.OnClientEvent:Connect(function(what: string, id: number, a, b)
+remote.OnClientEvent:Connect(function(what: string, id: any, a, b)
 	if what == "Begin" then
 		begin(id, a, b)
 		return
+	end
+	if not id then
+		return -- a hero too far off to be here
 	end
 	close(id)
 	local glow = Instance.new("Highlight")
@@ -124,7 +120,7 @@ prompt.Name = "ExecutePrompt"
 prompt.Size, prompt.StudsOffset = UDim2.fromOffset(150, 34), Vector3.new(0, 3, 0)
 prompt.AlwaysOnTop, prompt.Active, prompt.Enabled, prompt.ResetOnSpawn = true, true, false, false
 prompt.Parent = player:WaitForChild("PlayerGui")
-local target: number? = nil
+local target: any = nil
 local button = Ui.button(prompt, "", UDim2.fromScale(1, 1), UDim2.new(), Ui.WHITE, function()
 	Execution.try()
 end)
@@ -145,7 +141,7 @@ end
 
 local rays = RaycastParams.new()
 rays.RespectCanCollide = true
-local function pick(now: number): number?
+local function pick(now: number): any
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
@@ -157,11 +153,12 @@ local function pick(now: number): number?
 	local best, near = nil, math.huge
 	for id in open do
 		local v = BugView.bugs[id]
-		if v and v.model then
-			local to = BugView.position(v, now) - root.Position
-			local far = Vector2.new(to.X, to.Z).Magnitude - root.Size.Z / 2 - BugView.look(v).radius
+		local vic = if typeof(id) == "Instance" then id:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+		if vic or v and v.model then
+			local to = (if vic then vic.Position else BugView.position(v, now)) - root.Position
+			local far = Vector2.new(to.X, to.Z).Magnitude - root.Size.Z / 2 - (if vic then vic.Size.Z / 2 else BugView.look(v).radius)
 			if far < math.min(near, Executions.REACH) and math.abs(to.Y) < 5 then
-				rays.FilterDescendantsInstances = { char, workspace.Bugs }
+				rays.FilterDescendantsInstances = if vic then { char, workspace.Bugs, id } else { char, workspace.Bugs }
 				if not workspace:Raycast(root.Position, to, rays) then -- not through a wall
 					best, near = id, far
 				end
@@ -176,10 +173,11 @@ RunService:BindToRenderStep("TelhiExecution", Enum.RenderPriority.Camera.Value +
 	local now = os.clock()
 	for id, o in open do
 		local v = BugView.bugs[id]
-		if now >= o.till or v and v.hp <= 0 then
+		local hum = if typeof(id) == "Instance" then id:FindFirstChildOfClass("Humanoid") else nil
+		if now >= o.till or v and v.hp <= 0 or hum and hum.Health <= 0 then
 			close(id)
 		else
-			o.glow.Adornee = v and v.model or nil
+			o.glow.Adornee = if hum then id else v and v.model or nil
 			o.glow.FillTransparency = 0.65 + 0.2 * math.sin(now * 9)
 			if v then
 				v.posed = reel
@@ -188,9 +186,9 @@ RunService:BindToRenderStep("TelhiExecution", Enum.RenderPriority.Camera.Value +
 	end
 	target = pick(now)
 	local v = target and BugView.bugs[target]
-	prompt.Enabled = v ~= nil
-	if v then
-		prompt.Adornee = v.body
+	prompt.Enabled = target ~= nil
+	if target then
+		prompt.Adornee = if v then v.body else target:FindFirstChild("HumanoidRootPart")
 		local by = UserInputService:GetLastInputType()
 		label.Text = if by == Enum.UserInputType.Touch then "EXECUTE" elseif by == Enum.UserInputType.Gamepad1 then "X   EXECUTE" else "E   EXECUTE"
 	end
@@ -199,11 +197,15 @@ RunService:BindToRenderStep("TelhiExecution", Enum.RenderPriority.Camera.Value +
 		local t = now - m.at
 		if t >= m.ex.move.back or player.Character ~= m.char or not m.root.Parent then
 			mine = nil
-			player:SetAttribute("Executing", nil)
 		else
 			m.root.CFrame = m.from:Lerp(m.to, smooth(t / EASE))
 			m.root.AssemblyLinearVelocity = Vector3.zero
 		end
+	end
+	local me = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	local busy = if mine or me and me:GetAttribute("Downed") then true else nil -- down (HeroBody.hurt), you can't do anything either
+	if player:GetAttribute("Executing") ~= busy then
+		player:SetAttribute("Executing", busy)
 	end
 	HeroArm.close += ((if mine and not GuiService.ReducedMotionEnabled then 1 else 0) - HeroArm.close) * (1 - math.exp(-dt * 7))
 	if HeroArm.close < 0.002 then

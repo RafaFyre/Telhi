@@ -24,7 +24,9 @@ local now=0 local workspace=Instance.new("Workspace") workspace.GetServerTimeNow
 local player=Instance.new("Player") local pg=Instance.new("PlayerGui") pg.Name="PlayerGui" pg.Parent=player
 local game={GetService=function(_,s) return if s=="Players" then {LocalPlayer=player} else {Shared=script.Parent} end}
 local L=${mod('src/shared/MegaLayout.luau')} mods.MegaLayout=L
-local March=${mod('src/shared/March.luau')} local Layout=L
+local March=${mod('src/shared/March.luau')} mods.March=March local Layout=L
+-- the soldiers themselves are test-mega-army.mjs's: here each division stands where it's told to, whole
+local function stand(army) for _,b in army.blocks do local s=b.spot or b.home b.army,b.x,b.z,b.there=true,s[1],s[2],true end return army end
 local Points=${mod('src/shared/Points.luau')} mods.Points=Points
 mods.Orders=${mod('src/shared/Orders.luau')}
 -- places
@@ -41,11 +43,11 @@ for _=1,100 do Points.step(p,none,none,1) end assert(p.take==0,"whole again") Po
 -- a front, on the real troops
 local layout=L.new(7) local MegaMap={Y=6000} local map={live={1,1,1}} local model=Instance.new("Model") model.Name="MegaMap" model.Parent=workspace
 MegaMap.layout=function() return layout end MegaMap.live=function() return map.live end MegaMap.folder=function(n) local f=model:FindFirstChild(n) if not f then f=Instance.new("Folder") f.Name=n f.Parent=model end return f end
-MegaMap.event=function(e) e.t=now March.event(map.army,e) end
+MegaMap.event=function(e) e.t=now March.event(map.army,e) stand(map.army) end
 ${troops}
 mods.MegaMap=MegaMap
 local C=${mod('src/server/Capture.luau')}
-map.army=March.new(layout,map.live,{attack={300,300,400},defend={300,500,200}},0) C.open()
+map.army=stand(March.new(layout,map.live,{attack={300,300,400},defend={300,500,200}})) C.open()
 local pts=L.points(layout,1,1) local me={side="attack",at=pts[1]+Vector3.new(30,6003,0),owner="me"}
 local first,second for s=1,400 do now=s local fallen,taken=C.step(1,{me},{}) assert(#fallen==0) for _,k in taken do assert(k.front==1 and k.side=="attack" and k.by[1]=="me") first=first or s end end
 assert(first and first<250,"one hero with even troops takes a point: "..tostring(first))
@@ -62,11 +64,12 @@ assert(folder:FindFirstChild("1A"):GetAttribute("Open")==false and folder:FindFi
 -- drawing
 Color3={fromRGB=function(r,g,b) return {r,g,b} end} local any=setmetatable({},{__index=function(_,k) return k end}) Enum=setmetatable({},{__index=function() return any end}) UDim2={fromOffset=function() return 1 end,fromScale=function(x,y) return {x,y} end,new=function() return 1 end}
 mods.Config={Flags={ally="ally",enemy="enemy"}} local texts={} mods.Ui={YELLOW=1,WHITE=2,INK=3,RED=4,text=function(p,s) local x=Instance.new("TextLabel") x.Text=s x.Parent=p table.insert(texts,x) return x end}
+mods.Wind={fly=function() end}
 local V=(function() local Color3,Enum,UDim2=Color3,Enum,UDim2 ${read('src/client/PointsView.luau')} end)()
 player.Character={PrimaryPart={Position=mid[2]+Vector3.new(5,6003,0)}} local s={phase="assault",side="attack",live=map.live,front=2} V.step(s) local function says(w) for _,x in texts do if tostring(x.Text):find(w) then return true end end end
 local function drawn() local n=0 for _,k in workspace.kids do if k.Name:find("^Point ") then n+=1 end end return n end
 assert(drawn()==9 and says("MIDDLE FRONT, sector 1 of 4") and says("B is held"),"what the hero reads") local march=Instance.new("Configuration") march.Name="March" march.at={attackLeft=Vector3.new(1000,211500,0),defendLeft=Vector3.new(0,90000,0)} march.Parent=model V.step(s) assert(says("212k of yours, 90k of theirs"),"who is left") march.Parent=nil player.Character.PrimaryPart.Position=pts[1]+Vector3.new(0,6000,-13000) V.step(s) assert(says("waiting for the other fronts"))
-s.phase,s.winner="over","attack" V.step(s) assert(says("VICTORY")) V.step(nil) assert(drawn()==0,"left behind")
+V.step(nil) assert(drawn()==0,"left behind")
 return first
 `,'test',true)()
 console.log(`Passed: points stand clear of forts and cover, are taken by heroes with troops behind them, and sectors fall; one hero alone had his first ${solo} s into the assault`)

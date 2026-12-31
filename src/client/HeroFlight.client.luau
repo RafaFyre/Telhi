@@ -109,7 +109,10 @@ RunService.Heartbeat:Connect(function()
 	if fly and fly.char ~= char then
 		land() -- a new body: the old one's flight goes with it
 	end
-	if not (hum and root and f) or hum.Health <= 0 or player:GetAttribute("Strategic") or not player:GetAttribute("Mode") then
+	if fly and hum and hum:GetAttribute("Downed") then
+		fly.diving = false -- shot down (HeroBody.hurt): he drops, and there's no Violent Landing
+	end
+	if not (hum and root and f) or hum.Health <= 0 or hum:GetAttribute("Downed") or player:GetAttribute("Strategic") or not player:GetAttribute("Mode") then
 		land()
 		tappedTwice = false
 		return
@@ -153,7 +156,8 @@ RunService.Heartbeat:Connect(function()
 		end
 	end
 	fly.lv.VectorVelocity = v
-	local face = Vector3.new(v.X, 0, v.Z)
+	-- Shift lock (it turns AutoRotate off) faces you where the camera looks: turning you to your course here would fight it every frame.
+	local face = if hum.AutoRotate then Vector3.new(v.X, 0, v.Z) else Vector3.zero
 	if face.Magnitude < 0.5 then
 		face = Vector3.new(cam.LookVector.X, 0, cam.LookVector.Z)
 	end

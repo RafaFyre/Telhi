@@ -65,23 +65,23 @@ local Web,Moves={SPEED=${speed},STUN=${stun}},{WEB=${leaves},BITE=.55} local tra
 V.__add=function(a,b) return V.new(a.X+b.X,a.Y+b.Y,a.Z+b.Z) end V.__mul=function(a,k) return V.new(a.X*k,a.Y*k,a.Z*k) end
 Vector3.yAxis=V.new(0,1,0)
 local function foe(id,x,far) local b=ant(far) b.id,b.at,b.radius,b.faction=id,V.new(x,2,far),1,"Conclave" return b end
-function Bugs.awaken() end
+function Bugs.awaken() end function Bugs.sideOf() return "Telhi" end function Bugs.targets() return Bugs.list end
 ${cut(abilities,"local WEB_SNAP","-- Every half second: planted flags")}
 local hum,root,char,cooldowns,look={Health=100,MaxHealth=320},{Position=V.new(0,3,0),Parent={},Size=V.new(5,2,3)},{},{},V.new(0,0,1)
 local owner,spent,lastUse,slot,was,traps,puffs={},{},{},1,nil,{},0
-local Color3={new=function() end} local BLOOD,ground,HeroBody={}, {}, {moved=0,ROOT_Y=3} function HeroBody.move() HeroBody.moved+=1 end
+local Color3={new=function() end} local BLOOD,ground,HeroBody={}, {}, {moved=0,ROOT_Y=3,out=function(h) return h.Health<=0 end} function HeroBody.move() HeroBody.moved+=1 end
 local hero={abilities={}}
 local function flat(v) return V.new(v.X,0,v.Z) end V.__index=function(a,k) if k=="Unit" then return a*(1/a.Magnitude) elseif k=="Dot" then return function(p,q) return p.X*q.X+p.Y*q.Y+p.Z*q.Z end end return nil end
 function Bugs.posOf(b) return b.at end
 Bugs.WRISTS=WRISTS
-Fx.puff=function() puffs+=1 end Fx.ring=function() end Fx.sound=function() end
+Fx.blood=function() puffs+=1 end Fx.ring=function() end Fx.sound=function() end
 ${cut(abilities,'	-- The nearest enemy within `reach` ahead','	-- Where a spot ability goes')}
 local function spot() return V.new(0,0,20) end
 local hits={} local function strike(b,d) b.hp-=d table.insert(hits,d) return d end
 Web.trap=function(at) return {at=at,Destroy=function(self) self.gone=true end} end
 local workspace={FindFirstChild=function() end}
 function Bugs.knock(b,from,dist) b.knocked=(b.at-from)*(dist/(b.at-from).Magnitude) end
-local function cast(a,aim) local now=clock
+local function cast(a,aim) local now,side=clock,"Telhi"
  if false then ${cut(abilities,'	elseif a.kind == "web" then','	elseif a.kind == "grab" then')} end
 end
 local ABILITY={} for _,x in {${zil.join('\n')}} do ABILITY[x.kind]=x end

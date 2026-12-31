@@ -51,7 +51,7 @@ local function ready(): (any, Humanoid?, BasePart?)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local a = Heroes.active(player).leap
-	if not (a and hum and root) or hum.Health <= 0 or os.clock() < readyAt or not player:GetAttribute("Mode")
+	if not (a and hum and root) or hum.Health <= 0 or hum:GetAttribute("Downed") or os.clock() < readyAt or not player:GetAttribute("Mode")
 		or player:GetAttribute("Arriving") or player:GetAttribute("Strategic") then
 		return nil
 	end
@@ -193,7 +193,7 @@ RunService:BindToRenderStep("TelhiLeap", Enum.RenderPriority.Camera.Value + 2, f
 		controls:Disable()
 	end
 	local v = view :: any
-	if v.hum.Health <= 0 or not v.root.Parent or not player:GetAttribute("Mode") or player:GetAttribute("Arriving") then
+	if v.hum.Health <= 0 or v.hum:GetAttribute("Downed") or not v.root.Parent or not player:GetAttribute("Mode") or player:GetAttribute("Arriving") or player:GetAttribute("MatchOver") then
 		close()
 		return
 	end

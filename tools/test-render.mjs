@@ -29,10 +29,30 @@ assert(not keyed({missing},part) and not keyed({leg,missing},part))
 assert(not keyed({},part) and not keyed({leg},{IsA=function() return false end}))
 assert(keyed({leg},nil)) -- the Stickbug has no Head
 
+do -- hero select's faces: those scrolled out of sight aren't posed, the rest every other frame
+ local posed,time={},{}
+ local function frame(anims,dt)
+  for m,a in anims do
+${section(anim,"\t\tlocal dt = dt\n\t\tif a.list then","\t\t-- (A hero's Body is placed here")}
+   posed[m]=(posed[m] or 0)+1
+   time[m]=(time[m] or 0)+dt
+  end
+ end
+ local list={AbsolutePosition={Y=100},AbsoluteSize={Y=300}}
+ local function face(y) return {Parent={AbsolutePosition={Y=y},AbsoluteSize={Y=90}},GetAttribute=function() return true end} end
+ local seen,edge,above,below=face(150),face(20),face(10),face(400)
+ local anims={[seen]={list=list},[edge]={list=list},[above]={list=list},[below]={list=list}}
+ for i=1,60 do frame(anims,1/60) end
+ assert(posed[seen]==30 and posed[edge]==30 and math.abs(time[seen]-1)<0.001)
+ assert(not posed[above] and not posed[below])
+ for i=1,30 do frame(anims,1/30) end
+ assert(posed[seen]==60) -- a slow device poses them each frame
+end
 local workspace = {CurrentCamera={CFrame={Position={X=0,Y=0,Z=0}}}}
 local BugView = {blocks={},regiments={}}
 local STALE_BLOCK, MESH_NEAR, meshCap = 35,330,0
 local RIGS, FLIPS, detailScale, focalPixels = 30,800,1,800
+local NEW_ROWS, newRows = 40, 0
 local F={files=10,spacing=5}
 ${section(view,"local distantIds, farSlot","local function dropBlock")}
 local liveBySlot = {}
@@ -177,7 +197,7 @@ return "Passed gait, sweep, budget, removal, replacement, regiment, frustum and 
 try {
     state.loadstring(view,"BugView",true);
     state.loadstring(anim,"BugAnim",true);
-    console.log(...await state.loadstring("local dropRows=function() end\nlocal BugNet={bears={}}\n"+test,"render",true)());
+    console.log(...await state.loadstring("local dropRows=function() end\nlocal BugNet={bears={},leads={}}\n"+test,"render",true)());
 } finally {
     state.destroy();
 }

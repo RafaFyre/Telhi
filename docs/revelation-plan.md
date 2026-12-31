@@ -7,12 +7,14 @@ Written 2026-12-28. Built so far: the mega map in grey, without troops or
 pathfinding (step 4, `src/server/MegaMap.luau`), and on it ten hiveliners that move up with the fronts and drop Elder Shellrazers
 (parts of steps 1, 7 and 8, `src/client/Hiveliners.client.luau`). They are scenery so far: nobody can board, fly or sink one.
 The mode itself is on the main menu with its war room, cards, roles and timers (the council half of step 6, `src/server/Revelation.luau`);
-in an assault both armies march out of their landed hiveliners by the chosen cards and form up at their fronts, and the generals'
-orders move them (`src/shared/March.luau`, `src/shared/Orders.luau`). There they fight, block against block, until one side is gone or the
-assault ends (`src/shared/Fight.luau`).
+in an assault both armies are the game's own soldiers, near and far (`src/server/MegaArmy.luau`): divisions of 10,000 by the chosen cards, who come down the ramps of their landed hives and march to their fronts round every fort and cover block (`Nav.wide`), and the generals'
+orders move them (`src/shared/March.luau`, `src/shared/Orders.luau`). They fight as in a grand Clash until one side is gone or the
+assault ends. Ground heroes start at the foot of their landed hive with their creeps, and can take command of a block (hold **G**).
+Over each front 10,000 dragonflies or more fight between the hives (`src/shared/SkyArmy.luau`): numbers drawn as photos far off, the game's real dragonflies near a hero in the air (`src/server/AirFight.luau`, at most 80 a side at once), and fort flak hits both, and ability 6 calls a transport (`src/server/Transport.luau`).
 Each front's live sector has three capture points, and holding all three breaks it (`src/shared/Points.luau`, `src/server/Capture.luau`):
 only heroes take a point, the troops left in the files that face it lend strength. All twelve sectors broken wins it for the attackers, five assaults survived for the
-defenders; the Huge fort and the hive come later. Heroes can't hurt each other yet, nor the armies, nor the armies them.
+defenders; the Huge fort and the hive come later. With PVP on, AI heroes fill
+both sides and heroes can hurt each other (`src/server/Rivals.luau`). Heroes and soldiers hurt each other as anywhere, PVP or not. While an assault is on, the mega map is the ground the battle code stands on, so a server holds a Revelation or another battle, never both. Limits: soldiers shoot through cover and forts, a division far from every hero is drawn as rows that can cut across a cover block, only a hero's creeps can enter a medium fort and nobody a large or huge one on foot in ranks, no piles of the dead rise up there, troops at a capture point count where their orders have them, and Shellrazers dropped from hives aren't real ones.
 
 **How to read this:** each section lists what is **decided** (by the designer) and what is **suggested** (first guesses,
 free to change). Section 13 lists the questions still open.
@@ -113,6 +115,10 @@ free to change). Section 13 lists the questions still open.
 - After the pickup they bring that player back to the hiveliner, or the passenger names a new position, once.
 - Players can turn off player pickups in settings. If every allied player in the match has, nobody can pick the lander role.
 
+**Built 2026-12-31, not yet tried in Studio:** the call (6, down on the D-pad, or its slot on a touch screen), flown by an AI pilot from the side's nearest hive. It waits 20 seconds within
+45 studs of you, takes you and your creeps within 400 studs back to the landed hive, or where you right-click (hold, on a touch screen) on the map (**M**), once, but not in a
+fort's reach. 600 studs a second, 90 seconds between calls, 1,500 health; shot down, you die with it. All those numbers are guesses. Still owed: the lander's role, the setting, shooting from the door, supplies.
+
 **Suggested**
 
 - With no lander free, or player pickups turned off, an AI pilot flies the call, slower and worse at dodging.
@@ -173,9 +179,9 @@ free to change). Section 13 lists the questions still open.
 | Size | Model |
 |---|---|
 | Light | the outpost, in the game |
-| Medium | the Onslaught fortress inside its perimeter walls, 464 studs square; both stand on the mega map |
-| Large | to be sketched by the designer; a box of 460 x 360 x 460 studs until then |
-| Huge | no design yet; a box of 1,380 x 900 x 1,380 studs until then |
+| Medium | the Onslaught fortress inside its perimeter walls, 464 studs square; both stand on the mega map, and their 38 guns fire like the bigger forts' (`MediumGuns.luau`) |
+| Large | a draft from the designer's reference, on a star fortress base (their pick), `tools/build-large-fort.py`; `tools/export-large-fort.py` fuses it into 40 meshes, uploaded and on the mega map since 2026-12-30; not yet seen in Studio; its 107 guns turn and fire like the Huge one's |
+| Huge | the "mega fort": a draft from the designer's four references, `tools/build-huge-fort.py`, pictures in `assets/models/huge-fort`; look not yet approved; thirteen halls joined by ramps, hallways and stairwells, the great tower's cut into 18 floors with four working elevators (`src/client/Elevator.client.luau`; the supreme general's floor has stairs only), all furnished with cover, a double vault door, all walked by `tools/test-huge-fort.mjs`; fused by `tools/export-large-fort.py -- parts huge`; on the mega map since 2026-12-30 (`/mega huge`), not yet seen in Studio; its bridges are scenery; its guns turn and shell whatever the other side has in reach: troops, war beasts, heroes, hiveliners and captured forts (`FortGuns.luau`, `/mega fire` to see them); a fort whose sector falls shoots for the attackers; their meshes, and the smoothed ant statues, were uploaded the same day |
 
 **Suggested**
 
@@ -226,7 +232,10 @@ free to change). Section 13 lists the questions still open.
 | Elder Shellrazers with guns | `src/shared/Shellrazer.luau`, `src/server/WarTurtle.luau` |
 | Light and Medium forts | `src/server/Structures.luau` |
 | Plain dropships | `src/client/DropShip.luau`: made of plain parts, they need real models |
-| AI heroes | `src/server/AiHeroes.luau` |
+| AI heroes | `src/server/Rivals.luau` |
+| Revelation's air battle | `src/shared/SkyArmy.luau`, `src/server/AirFight.luau`, `src/client/SkyView.client.luau` (`node tools/test-sky.mjs`) |
+| Ability 6's transport | `src/server/Transport.luau` (`node tools/test-transport.mjs`) |
+| Revelation's real soldiers | `src/server/MegaArmy.luau` (`node tools/test-mega-army.mjs`; the march: `node tools/test-mega-road.mjs`, `node tools/test-nav-wide.mjs`) |
 
 Missing altogether: airships players fly, the hiveliner, the bomb, sinking and wrecks, the council, the six roles, the queen
 fight, a player rank (there are only levels per hero), and Shellrazers that stomp heroes (today they crush creeps only).
@@ -272,10 +281,11 @@ Each step has a check that says it's done. Stop and rethink if one fails.
 5. **An assault.** One front, four sectors, today's outposts and fortress. Check: the line moves and a lost sector stays lost.
 6. **Three fronts and the council.** Supreme General, cards, vote, 2 minutes of changes. Check: a full vote with an idle general.
    *The council is built 2026-12-28 (rules in `src/shared/Council.luau`), not yet tried in Studio; so are the armies that
-   follow the cards and the wing generals' orders (`src/shared/March.luau`). The armies fight since 2026-12-29 (`src/shared/Fight.luau`). Still owed: sending the reserve, the room aboard the flagship and in the Huge fort, and a server of its own for 64 players.*
+   follow the cards and the wing generals' orders (`src/shared/March.luau`). The armies are the game's own soldiers since 2026-12-31 (`src/server/MegaArmy.luau`). Still owed: sending the reserve, the room aboard the flagship and in the Huge fort, and a server of its own for 64 players.*
 7. **The sky.** Flying hiveliners, fighters, boarding craft, captains. Check: a boarding from launch to explosion.
+   *Dragonflies fight over each front since 2026-12-31: real blocks, on a field of their own off the map, shown three times as large between the hives. Nobody on the ground, on a hive or in a transport can hit them or be hit by them yet.*
 8. **The fall.** Sinking, ramming, wrecks as terrain, dropped Shellrazers. Check: a wreck can be fought over in the next assault.
-9. **Ability 6 and the lander.** Check: a pickup under fire, a drop at a new position, and a ship shot down.
+9. **Ability 6 and the lander.** Check: a pickup under fire, a drop at a new position, and a ship shot down. *The ability is built 2026-12-31 (section 4); the lander's role isn't.*
 10. **The hive and the queen.** Check: a whole match from the first council to her death.
 
 Large and Huge forts go in whenever their designs are ready; until then the Medium one stands in for them.

@@ -31,7 +31,8 @@ local Config={AllyFaction="ally"}
 local HeroBody={swing=function() end}
 local shots={}
 local foe={hp=5,faction="foe",x=0,z=-20,radius=1}
-local Bugs={list={foe},awaken=function() end,aimOf=function(b) return Vector3.new(b.x,1,b.z) end,
+local Bugs
+Bugs={sideOf=function() return "ally" end,targets=function() return Bugs.list end,list={foe},awaken=function() end,aimOf=function(b) return Vector3.new(b.x,1,b.z) end,
  shoot=function(s,_,from,at,target,isBug) table.insert(shots,{s=s,from=from,at=at,target=target,isBug=isBug}) end}
 local Abilities={}
 ${cut(abilities,'local guns = {}','-- A ranged hero')}

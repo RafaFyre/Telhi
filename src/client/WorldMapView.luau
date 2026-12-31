@@ -35,6 +35,7 @@ local WorldMapView = {}
 -- Height attributes (map studs) size the ships' flights (WorldMapView.ship).
 local CITY_SIZE = 0.5 -- the whole city, towers too, at this size of the map model's towers (they stay buried)
 local HIVE_SCALE = 0.1 * CITY_SIZE -- map studs per Clump Tool stud: its 8-16 stud homes against towers 3-4 studs wide at full size
+WorldMapView.HIVE_SCALE = HIVE_SCALE
 local template = ReplicatedStorage.Shared.Models.Maps.WorldMap
 local coated = false
 function WorldMapView.template(): Model

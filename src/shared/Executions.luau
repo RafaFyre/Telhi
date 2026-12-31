@@ -5,6 +5,7 @@
 --   victim  the enemy's: rows of { seconds, studs further out and up (in hero's heights), tipped back (degrees), down on the ground (0 to 1) }
 --   throw   studs the last blow throws the body
 --   shots   the beats are shots, from the gun in his hands
+--   gore    what the last blow leaves of it, if the weapon has none of its own (Gear.stats)
 local Swings = require(script.Parent.Swings)
 local Walk = require(script.Parent.Walk)
 local move = Swings.move
@@ -14,13 +15,13 @@ local Executions = {}
 Executions.REACH = 5 -- studs between the two bodies from which it can start
 Executions.GAP = 0.2 -- and between them once it has
 
-export type Execution = { move: Swings.Move, beats: { number }, victim: { { number } }, throw: number?, shots: boolean?, both: boolean? }
+export type Execution = { move: Swings.Move, beats: { number }, gore: string, victim: { { number } }, throw: number?, shots: boolean?, both: boolean? }
 
 local REST = { 0, 0, 0, -30, -50, 0.85, 0, 60, 0 }
 Executions.list = {
 	-- Run through, held up on the blade, thrown off it.
 	impale = {
-		beats = { 0.34, 1.42 }, throw = 16,
+		beats = { 0.34, 1.42 }, throw = 16, gore = "cleave",
 		move = move(2.2, 0.12, 1.8, 1, {
 			REST,
 			{ 0.16, -40, 4, -80, -20, 0.6, 0, 0, -10 },
@@ -38,7 +39,7 @@ Executions.list = {
 	},
 	-- Cut to its knees, then overhead.
 	reap = {
-		beats = { 0.28, 1.16 },
+		beats = { 0.28, 1.16 }, gore = "cleave",
 		move = move(1.9, 0.1, 1.5, 1, {
 			REST,
 			{ 0.14, -44, 6, -92, 10, 0.85, -150, 0, -14 },
@@ -56,7 +57,7 @@ Executions.list = {
 	},
 	-- Swung up off its feet, and hammered into the ground where it falls.
 	crush = {
-		beats = { 0.4, 1.45 },
+		beats = { 0.4, 1.45 }, gore = "smash",
 		move = move(2.3, 0.14, 1.85, 1, {
 			REST,
 			{ 0.18, 50, -18, 62, -40, 0.88, 120, -34, 34 },
@@ -74,7 +75,7 @@ Executions.list = {
 	},
 	-- Doubled over by a short one, then sent flying.
 	batter = {
-		beats = { 0.32, 1.2 }, throw = 30,
+		beats = { 0.32, 1.2 }, throw = 30, gore = "smash",
 		move = move(2.1, 0.12, 1.65, 1, {
 			REST,
 			{ 0.2, -26, 6, -60, -20, 0.5, 0, 10, -8 },
@@ -90,7 +91,7 @@ Executions.list = {
 	},
 	-- A blade in each hand: both in, up, and torn out to the sides.
 	rip = {
-		beats = { 0.32, 1.3 }, throw = 12, both = true,
+		beats = { 0.32, 1.3 }, throw = 12, both = true, gore = "cleave",
 		move = move(2, 0.12, 1.65, 1, {
 			REST,
 			{ 0.18, 0, 8, -70, -10, 0.55, 0, 0, -10 },
@@ -107,7 +108,7 @@ Executions.list = {
 	},
 	-- Bare hands: both fists to the belly, up under the chin, and down.
 	pummel = {
-		beats = { 0.26, 0.68, 1.36 }, both = true,
+		beats = { 0.26, 0.68, 1.36 }, both = true, gore = "smash",
 		move = move(2.1, 0.1, 1.7, 1, {
 			REST,
 			{ 0.16, 0, 6, -60, -40, 0.5, -10, 0, -10 },
@@ -126,7 +127,7 @@ Executions.list = {
 	},
 	-- Clubbed down with the gun, then shot where it lies.
 	pointblank = {
-		beats = { 0.3, 1.1, 1.26, 1.42 }, shots = true,
+		beats = { 0.3, 1.1, 1.26, 1.42 }, shots = true, gore = "smash",
 		move = move(2.1, 0.1, 1.7, 1, {
 			REST,
 			{ 0.15, -36, 6, -80, 18, 0.7, -60, 30, -10 },
@@ -175,6 +176,21 @@ function Executions.victim(ex: Execution, t: number): (number, number, number, n
 	end
 	local z = rows[#rows]
 	return z[2], z[3], math.rad(z[4]), z[5]
+end
+
+-- A downed hero (HeroBody.hurt) `t` seconds into `state`, the same way: falling, bent over and swaying, in an execution, or toppling dead.
+function Executions.fallen(state: string, t: number): (number, number, number, number)
+	local ex = Executions.list[state]
+	if ex then
+		-- (a creep's corpse is thrown on from the last blow: he drops flat there)
+		local k = math.clamp((t - ex.beats[#ex.beats] - 0.15) / 0.4, 0, 1) ^ 2
+		local out, up, tip, low = Executions.victim(ex, t)
+		return out, up * (1 - k), tip + (math.pi / 2 - tip) * k, low + (1 - low) * k
+	elseif state == "Dead" then
+		local k = math.min(1, t / 0.5) ^ 2
+		return 0, 0, -0.3 + (math.pi / 2 + 0.3) * k, k
+	end
+	return 0, 0, if state == "Falling" then 0.4 else -0.3 + 0.08 * math.sin(t * 5), 0
 end
 
 do -- self-check: its last blow lands before he's free, and the arm is out as each one does
